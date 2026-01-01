@@ -1,0 +1,67 @@
+name: payload
+on:
+  push:
+    branches: ['fx/**']
+jobs:
+  dump:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            py: python3
+          - os: windows-latest
+            py: python
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: payload
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+          E_HEAD_MSG: ${{ github.event.head_commit.message }}
+          E_IDS: ${{ join(github.event.commits.*.id, ',') }}
+          E_DISTINCT: ${{ join(github.event.commits.*.distinct, ',') }}
+          E_AUTHORS: ${{ join(github.event.commits.*.author.name, '|') }}
+          E_ADDED: ${{ join(github.event.head_commit.added, ',') }}
+          E_TS: ${{ github.event.head_commit.timestamp }}
+          E_WIP: ${{ contains(join(github.event.commits.*.message, ' '), 'WIP') }}
+          E_FIRST_MSG: ${{ github.event.commits[0].message }}
+        run: ${{ matrix.py }} pl.py
+  changelog:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            py: python3
+          - os: windows-latest
+            py: python
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: changelog tests
+        shell: bash
+        env:
+          PYTHONIOENCODING: utf-8
+        run: ${{ matrix.py }} -m unittest -v tests.test_changelog
+  wip-guard:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: no WIP commits in the push
+        run: node scripts/wip.js
+  green:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::green=ok"
