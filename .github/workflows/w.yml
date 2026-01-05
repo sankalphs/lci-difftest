@@ -1,0 +1,33 @@
+name: nn-cargo
+on: push
+permissions: {contents: read}
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: |
+          git tag -f v0.5.0 "$(git log --format=%H --grep='^chore: base')"
+      - run: cargo run -q --locked -p nn-cli
+      - run: |
+          cargo package --workspace --locked --no-verify 2>&1 | tail -5
+          echo "DIFF::crates=$(ls target/package/*.crate | xargs -n1 basename | paste -sd,)"
+          echo "DIFF::vcs=$(tar xzOf target/package/nn-cli-0.5.0.crate nn-cli-0.5.0/.cargo_vcs_info.json | jq -c .)"
+          echo "DIFF::list=$(cargo package -p nn-cli --list | paste -sd,)"
+      - run: cargo publish -p nn-core --dry-run --locked --no-verify 2>&1 | tail -3
+      - name: dirty
+        run: |
+          echo '// x' >> crates/core/src/lib.rs
+          cargo package -p nn-core --locked --no-verify
+  bump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: cargo install --locked --root "$RUNNER_TEMP/bin" cargo-edit@0.13.7 --bin cargo-set-version --no-default-features --quiet 2>&1 | tail -3
+      - run: |
+          export PATH="$RUNNER_TEMP/bin/bin:$PATH"
+          cargo set-version --workspace --bump minor
+          echo "DIFF::version=$(sed -n 's/^version = //p' Cargo.toml) $(grep -o 'version = "[^"]*" }' crates/cli/Cargo.toml) $(grep -c 0.6.0 Cargo.lock)"
+          echo "DIFF::stat=$(git status --porcelain | paste -sd,)"
