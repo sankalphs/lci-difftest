@@ -1,0 +1,35 @@
+name: nn-gorel
+on: push
+permissions: {contents: read}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {depth: [0, 1]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: '${{ matrix.depth }}'}
+      - uses: actions/setup-go@v6
+        with: {go-version: 1.26.x, cache: false}
+      - run: |
+          c=$(git log --format=%H --grep='^feat: first' | tail -1)
+          git tag -f v0.3.0 "${c:-HEAD}"
+      - run: go build -ldflags "-X main.version=$(git describe --tags --always --dirty) -X main.commit=$GITHUB_SHA" ./cmd/tool && ./tool
+      - run: go version -m tool | grep -E 'vcs|mod' | tr '\t' ' '
+  goreleaser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-go@v6
+        with: {go-version: 1.26.x, cache: false}
+      - run: GOFLAGS= go install github.com/goreleaser/goreleaser/v2@v2.13.0
+      - run: |
+          git tag -f v0.3.0 "$(git log --format=%H --grep='^feat: first')"
+      - name: snapshot
+        run: |
+          goreleaser release --snapshot --clean --skip=publish
+          echo "DIFF::files=$(cd dist && ls *.tar.gz | paste -sd,)"
+          echo "DIFF::meta=$(python3 -c 'import json;m=json.load(open("dist/metadata.json"));print(m["tag"],m["previous_tag"],m["version"],m["commit"])')"
+          sed 's/^/| /' dist/CHANGELOG.md 2>/dev/null || true; echo "DIFF::sums=$(sha256sum < dist/checksums.txt)"
+      - name: a release needs a tag on HEAD
+        run: GITHUB_TOKEN=dummy goreleaser release --clean --skip=publish,announce
