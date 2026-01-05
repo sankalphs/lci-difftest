@@ -1,0 +1,38 @@
+name: nn-semrel
+on: push
+permissions: {contents: read}
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: {node-version: 24}
+      - run: npm install --no-audit --no-fund --no-package-lock
+      - run: node ci.mjs
+  release:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {depth: [0, 1]}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: '${{ matrix.depth }}'}
+      - uses: actions/setup-node@v6
+        with: {node-version: 24}
+      - run: npm install --no-audit --no-fund --no-package-lock
+      - name: a local bare remote with a tag on the first feature
+        run: |
+          git init -q --bare -b "$GITHUB_REF_NAME" "$RUNNER_TEMP/remote.git"
+          git config user.name bot; git config user.email bot@example.invalid
+          git tag -f v1.0.0 "$(git log --format=%H --grep='^feat: first' | tail -1)" || git tag -f v1.0.0 HEAD
+          git push -q "$RUNNER_TEMP/remote.git" "HEAD:refs/heads/${{ github.ref_name }}" v1.0.0 || true
+          echo "DIFF::pushed=$(git ls-remote "$RUNNER_TEMP/remote.git" | cut -f2 | grep -c .)"
+      - name: next version
+        run: node rel.mjs "{\"repositoryUrl\":\"file://$RUNNER_TEMP/remote.git\"}" bare
+      - name: next version with the CI branch detection off
+        run: node rel.mjs "{\"repositoryUrl\":\"file://$RUNNER_TEMP/remote.git\",\"ci\":false}" noci
+      - name: against origin
+        if: always()
+        env: {GITHUB_TOKEN: '${{ secrets.GITHUB_TOKEN }}'}
+        continue-on-error: true
+        run: node rel.mjs "{\"tagFormat\":\"nn-semrel-v\${version}\"}" origin
+      - run: git describe --tags --match 'v*'
