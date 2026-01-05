@@ -1,0 +1,11 @@
+import envCi from 'env-ci';
+import {createRequire} from 'node:module';
+const require = createRequire(import.meta.url);
+const info = require('ci-info');
+const e = envCi();
+const d = (k, v) => console.log(`DIFF::${k}=${JSON.stringify(v)}`);
+d('envci', Object.fromEntries(['isCi', 'name', 'service', 'branch', 'commit', 'isPr', 'slug', 'tag', 'prBranch'].map(k => [k, e[k]])));
+d('envci.root', e.root === process.env.GITHUB_WORKSPACE);
+d('envci.url', (e.buildUrl || '').replace(/\d+$/, 'N'));
+d('ciinfo', [info.isCI, info.name, info.isPR, info.id]);
+d('isci', require('is-ci'));
