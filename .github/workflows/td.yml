@@ -1,0 +1,45 @@
+name: td-pay
+on:
+  push:
+    branches: ['fx/td-**']
+jobs:
+  dump:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: dump
+        shell: bash
+        env:
+          E_EVENT: ${{ toJSON(github.event) }}
+          E_HC_MSG: ${{ toJSON(github.event.head_commit.message) }}
+          G_RUN_NUMBER: ${{ toJSON(github.run_number) }}
+          G_RUN_ID: ${{ toJSON(github.run_id) }}
+          G_RUN_ATTEMPT: ${{ toJSON(github.run_attempt) }}
+          G_RETENTION_DAYS: ${{ toJSON(github.retention_days) }}
+          G_ACTOR_ID: ${{ toJSON(github.actor_id) }}
+          G_REPOSITORY_ID: ${{ toJSON(github.repository_id) }}
+          G_REPOSITORY_OWNER_ID: ${{ toJSON(github.repository_owner_id) }}
+          G_JOB_WORKFLOW_SHA: ${{ toJSON(github.job_workflow_sha) }}
+          G_REPOSITORYURL: ${{ toJSON(github.repositoryUrl) }}
+          G_EVENT_NAME: ${{ toJSON(github.event_name) }}
+          G_WORKFLOW: ${{ toJSON(github.workflow) }}
+          G_WORKFLOW_REF: ${{ toJSON(github.workflow_ref) }}
+          G_WORKFLOW_SHA: ${{ toJSON(github.workflow_sha) }}
+          G_SERVER_URL: ${{ toJSON(github.server_url) }}
+          G_API_URL: ${{ toJSON(github.api_url) }}
+          G_GRAPHQL_URL: ${{ toJSON(github.graphql_url) }}
+          G_TRIGGERING_ACTOR: ${{ toJSON(github.triggering_actor) }}
+          G_ACTOR: ${{ toJSON(github.actor) }}
+        run: python .github/td_dump.py
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - name: planted failure when the push is forced
+        run: |
+          echo "DIFF::planted_forced=${{ github.event.forced }}"
+          test "${{ github.event.forced }}" = "false" || exit 3
+          test "${{ github.event.created }}" = "true" && exit 4
+          exit 0
