@@ -1,0 +1,123 @@
+name: yh-co2
+on:
+  push:
+    branches: ['fx/**']
+jobs:
+  tagref:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: n
+        run: |
+          cp state.sh "$RUNNER_TEMP/state.sh"
+          echo "name=${GITHUB_REF_NAME#fx/}" >> "$GITHUB_OUTPUT"
+      - {id: tlight, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ steps.n.outputs.name }}-head"}}
+      - {if: always(), run: bash "$RUNNER_TEMP/state.sh" tlight}
+      - {id: tfull, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "refs/tags/${{ steps.n.outputs.name }}-ahead"}}
+      - {if: always(), run: bash "$RUNNER_TEMP/state.sh" tfull}
+      - {id: tdeep, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ steps.n.outputs.name }}-ahead", fetch-depth: 0}}
+      - {if: always(), run: bash "$RUNNER_TEMP/state.sh" tdeep}
+      - {id: told, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ steps.n.outputs.name }}-light"}}
+      - name: outputs
+        if: always()
+        run: |
+          echo "DIFF::o_tlight=${{ steps.tlight.outcome }} ref=${{ steps.tlight.outputs.ref != '' }} commit=${{ steps.tlight.outputs.commit == github.sha }}"
+          echo "DIFF::o_tfull=${{ steps.tfull.outcome }} ref=${{ steps.tfull.outputs.ref != '' }} commit=${{ steps.tfull.outputs.commit == github.sha }}"
+          echo "DIFF::o_tdeep=${{ steps.tdeep.outcome }} o_told=${{ steps.told.outcome }}"
+
+  shape:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [v4, v6]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - {if: matrix.v == 'v4', uses: actions/checkout@v4}
+      - {if: matrix.v == 'v6', uses: actions/checkout@v6}
+      - name: git state
+        run: |
+          v=${{ matrix.v }}
+          echo "DIFF::${v}_origin=$(git remote get-url origin)"
+          echo "DIFF::${v}_remotes=$(git remote | tr '\n' ' ')"
+          echo "DIFF::${v}_fetch=$(git config --get-all remote.origin.fetch | sed "s#$GITHUB_REF_NAME#BRANCH#g" | tr '\n' ' ')"
+          echo "DIFF::${v}_branches=$(git branch -a --format='%(refname)' | sed "s#$GITHUB_REF_NAME#BRANCH#g" | grep -v -E 'refs/remotes/origin/(fx|main)' | tr '\n' ' ')"
+          echo "DIFF::${v}_origin_head=$(git symbolic-ref -q refs/remotes/origin/HEAD || echo none)"
+          echo "DIFF::${v}_upstream=$(git rev-parse --abbrev-ref '@{u}' 2>/dev/null | sed "s#$GITHUB_REF_NAME#BRANCH#" || echo none)"
+          echo "DIFF::${v}_cred_keys=$(git config --local --name-only --list | grep -i -E 'extraheader|includeif' | sed -E 's/\..*//' | sort -u | tr '\n' ' ')"
+          echo "DIFF::${v}_user_name=$(git config user.name >/dev/null && echo set || echo unset)"
+          echo "DIFF::${v}_local_keys=$(git config --local --name-only --list | grep -v -i -E 'extraheader|includeif|^remote\.|^branch\.' | sort | tr '\n' ' ')"
+          echo "DIFF::${v}_fetch_head=$([ -f .git/FETCH_HEAD ] && echo yes || echo no)"
+          echo "DIFF::${v}_shallow_file=$([ -f .git/shallow ] && echo yes || echo no)"
+
+  side:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp state.sh "$RUNNER_TEMP/state.sh"
+      - {id: one, continue-on-error: true, uses: actions/checkout@v4, with: {path: one}}
+      - {id: two, continue-on-error: true, uses: actions/checkout@v4, with: {path: two, repository: SANKALPHS/LCI-DIFFTEST}}
+      - {id: three, continue-on-error: true, uses: actions/checkout@v4, with: {path: three, repository: "${{ github.repository }}", ref: "${{ github.sha }}"}}
+      - name: report
+        if: always()
+        run: |
+          for p in one two three; do bash "$RUNNER_TEMP/state.sh" "s_$p" "$p"; done
+          echo "DIFF::o_side=${{ steps.one.outcome }} ${{ steps.two.outcome }} ${{ steps.three.outcome }}"
+          echo "DIFF::two_ref=${{ steps.two.outputs.ref }}"
+          echo "DIFF::two_commit=${{ steps.two.outputs.commit == github.sha }}"
+
+  noclean:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo dirt > untracked.txt
+          echo changed >> VERSION
+          mkdir -p build && echo o > build/out.o
+      - uses: actions/checkout@v4
+        with: {clean: false}
+      - run: |
+          echo "DIFF::nc_status=$(git status --porcelain --untracked-files=all | sort | tr '\n' ' ')"
+          echo "DIFF::nc_version=$(tr '\n' ' ' < VERSION)"
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::cl_status=$(git status --porcelain --untracked-files=all | sort | tr '\n' ' ')"
+          echo "DIFF::cl_version=$(tr '\n' ' ' < VERSION)"
+
+  bug:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: version check (planted bug)
+        shell: bash
+        run: |
+          v=$(cat VERSION)
+          [ "$v" = "1.2.0" ] || { echo "VERSION $v is not the tagged 1.2.0"; exit 3; }
