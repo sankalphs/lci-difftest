@@ -1,0 +1,32 @@
+name: yh-min-depth
+on:
+  push:
+    branches: ['fx/**']
+jobs:
+  depth:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        c: [hex, two, twotags, inf]
+        include:
+          - {c: hex, depth: "0x2", tags: "false"}
+          - {c: two, depth: "2", tags: "false"}
+          - {c: twotags, depth: "2", tags: "true"}
+          - {c: inf, depth: "Infinity", tags: "false"}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: co
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ matrix.depth }}
+          fetch-tags: ${{ matrix.tags }}
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::outcome=${{ steps.co.outcome }}"
+          echo "DIFF::log=$(git log --oneline | wc -l | tr -d ' ')"
+          echo "DIFF::shallow=$(git rev-parse --is-shallow-repository)"
+          n=${GITHUB_REF_NAME#fx/}
+          echo "DIFF::tags=$(git tag -l "$n-*" | sed "s/^$n-/T-/" | sort | tr '\n' ' ')"
