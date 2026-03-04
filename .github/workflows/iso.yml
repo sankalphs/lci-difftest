@@ -1,0 +1,112 @@
+name: iso
+on:
+  push:
+    branches: ['fx/**']
+jobs:
+  co:
+    name: co-${{ matrix.os }}-${{ matrix.v }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [default, depth0, depth2, ltag, atag, htag, sha, other, same, filter, nopersist, noclean]
+        include:
+          - {v: default, depth: '1', ref: '', filter: '', persist: 'true', clean: 'true'}
+          - {v: depth0, depth: '0', ref: '', filter: '', persist: 'true', clean: 'true'}
+          - {v: depth2, depth: '2', ref: '', filter: '', persist: 'true', clean: 'true'}
+          - {v: ltag, depth: '1', ref: 'zc-iso2-light', filter: '', persist: 'true', clean: 'true'}
+          - {v: atag, depth: '1', ref: 'zc-iso2-v1.2.0', filter: '', persist: 'true', clean: 'true'}
+          - {v: htag, depth: '1', ref: 'zc-iso2-head', filter: '', persist: 'true', clean: 'true'}
+          - {v: same, depth: '1', ref: 'zc-iso2-same', filter: '', persist: 'true', clean: 'true'}
+          - {v: sha, depth: '1', ref: 'SHA', filter: '', persist: 'true', clean: 'true'}
+          - {v: other, depth: '1', ref: 'zc-iso2-other', filter: '', persist: 'true', clean: 'true'}
+          - {v: filter, depth: '1', ref: '', filter: 'blob:none', persist: 'true', clean: 'true'}
+          - {v: nopersist, depth: '1', ref: '', filter: '', persist: 'false', clean: 'true'}
+          - {v: noclean, depth: '1', ref: '', filter: '', persist: 'true', clean: 'false'}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ matrix.depth }}
+          ref: ${{ matrix.ref == 'SHA' && github.sha || matrix.ref }}
+          filter: ${{ matrix.filter }}
+          persist-credentials: ${{ matrix.persist }}
+          clean: ${{ matrix.clean }}
+          lfs: false
+      - name: state
+        run: |
+          yn() { if [ "$1" = "$2" ]; then echo yes; else echo no; fi; }
+          echo "DIFF::head_is_sha=$(yn "$(git rev-parse HEAD)" "$GITHUB_SHA")"
+          echo "DIFF::subject=$(git log -1 --format=%s)"
+          echo "DIFF::log_n=$(git log --oneline | wc -l | tr -d ' ')"
+          echo "DIFF::shallow=$(git rev-parse --is-shallow-repository)"
+          echo "DIFF::branches=$(git branch -a --format='%(refname)' | tr '\n' ' ')"
+          echo "DIFF::head_sym=$(git symbolic-ref -q HEAD || echo detached)"
+          echo "DIFF::tags=$(git tag | tr '\n' ' ')"
+          echo "DIFF::describe=$(git describe --tags 2>/dev/null || echo none)"
+          echo "DIFF::status=$(git status --porcelain | tr '\n' '|')"
+          echo "DIFF::status_state=$(git status | grep -ciE 'bisect|rebase|merging|cherry')"
+          echo "DIFF::cfg_symlinks=$(git config --local --get core.symlinks || echo unset)"
+          echo "DIFF::cfg_ignorecase=$(git config --local --get core.ignorecase || echo unset)"
+          echo "DIFF::cfg_filemode=$(git config --local --get core.filemode || echo unset)"
+          echo "DIFF::cfg_leak=$(git config --local --get zc.leak || echo unset)"
+          echo "DIFF::cfg_user=$(git config --local --get user.name || echo unset)"
+          echo "DIFF::partial=$(git config --local --get remote.origin.partialclonefilter || echo unset)"
+          echo "DIFF::remote_url=$(git remote get-url origin)"
+          echo "DIFF::untracked=$(git ls-files --others --exclude-standard | tr '\n' ' ')"
+          echo "DIFF::ignored=$(git ls-files --others --ignored --exclude-standard | tr '\n' ' ')"
+          echo "DIFF::tracked_ok=$(yn "$(git hash-object tracked.txt)" "$(git rev-parse HEAD:tracked.txt)")"
+          echo "DIFF::au_ok=$(yn "$(git hash-object data/au.txt)" "$(git rev-parse HEAD:data/au.txt)")"
+          echo "DIFF::staged=$(git diff --cached --name-only | tr '\n' ' ')"
+          echo "DIFF::assume=$(git ls-files -v | grep '^[a-z]' | tr '\n' ' ')"
+          echo "DIFF::index_version=$(git update-index --show-index-version)"
+          echo "DIFF::worktrees=$(git worktree list | wc -l | tr -d ' ')"
+          echo "DIFF::bisect=$(test -f .git/BISECT_LOG && echo yes || echo no)"
+          echo "DIFF::rr_cache=$(test -d .git/rr-cache && echo yes || echo no)"
+          echo "DIFF::stash_n=$(git stash list | wc -l | tr -d ' ')"
+          echo "DIFF::link_kind=$(test -L link && echo symlink || echo file)"
+          echo "DIFF::link_body=$(cat link)"
+          echo "DIFF::del_present=$(test -f data/del.txt && echo yes || echo no)"
+          echo "DIFF::cr_bat=$(tr -cd '\r' < run.bat | wc -c | tr -d ' ')"
+          echo "DIFF::cr_txt=$(tr -cd '\r' < tracked.txt | wc -c | tr -d ' ')"
+          echo "DIFF::mode_idx=$(git ls-files -s run.sh | cut -c1-6)"
+          echo "DIFF::fetch_head_n=$(cat .git/FETCH_HEAD 2>/dev/null | wc -l | tr -d ' ')"
+          if [ "$RUNNER_OS" = Linux ]; then echo "DIFF::stat_modes=$(stat -c '%n:%a' run.sh tracked.txt ro.txt data | tr '\n' ' ')"; fi
+      - name: leave leftovers for the next run of this leg
+        run: |
+          git config --local user.name zc
+          git config --local user.email zc@example.invalid
+          echo s >> data/st.txt && git stash -q
+          echo junk > zc-untracked.txt
+          mkdir -p build && echo o > build/out.o
+          echo changed >> tracked.txt
+          echo staged > staged-new.txt && git add staged-new.txt
+          git update-index --assume-unchanged data/au.txt && echo x >> data/au.txt
+          git config --local zc.leak yes
+          git tag zc-leak-tag
+          git branch zc-leak-branch
+          git worktree add -q --detach "$RUNNER_TEMP/zcwt"
+          git bisect start
+          mkdir -p .git/rr-cache
+          git update-index --index-version 4
+          rm data/del.txt
+          rm -f link && echo notalink > link
+          chmod +x tracked.txt
+          chmod 444 ro.txt
+          echo "DIFF::leftovers=made"
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: unit tests
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY test_calc.py
