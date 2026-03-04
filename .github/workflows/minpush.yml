@@ -1,0 +1,40 @@
+name: minpush
+on:
+  push:
+    branches: ['fx/**']
+jobs:
+  show:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          IDS: ${{ join(github.event.commits.*.id, ',') }}
+          DISTINCT: ${{ join(github.event.commits.*.distinct, ',') }}
+          TS: ${{ join(github.event.commits.*.timestamp, ',') }}
+          HEAD_TS: ${{ github.event.head_commit.timestamp }}
+          COMPARE: ${{ github.event.compare }}
+          CREATED: ${{ github.event.created }}
+          FORCED: ${{ github.event.forced }}
+        run: |
+          echo "DIFF::ids=$IDS"
+          echo "DIFF::distinct=$DISTINCT"
+          echo "DIFF::ts=$TS"
+          echo "DIFF::head_ts=$HEAD_TS"
+          echo "DIFF::compare=$COMPARE"
+          echo "DIFF::created=$CREATED"
+          echo "DIFF::forced=$FORCED"
+      - name: refuse WIP commits
+        if: contains(join(github.event.commits.*.message, ' '), 'WIP')
+        shell: bash
+        run: exit 1
+  green:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::green=ok"
