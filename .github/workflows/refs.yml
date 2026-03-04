@@ -1,0 +1,47 @@
+name: refs
+on: push
+jobs:
+  info:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        id: co
+      - name: refs
+        run: |
+          head=$(git rev-parse HEAD)
+          yn() { if [ "$1" = "$2" ]; then echo yes; else echo no; fi; }
+          echo "DIFF::head_eq_sha=$(yn "$head" "$GITHUB_SHA")"
+          echo "DIFF::ctx_eq_env=$(yn "${{ github.sha }}" "$GITHUB_SHA")"
+          echo "DIFF::co_commit_eq=$(yn "${{ steps.co.outputs.commit }}" "$GITHUB_SHA")"
+          echo "DIFF::co_ref=${{ steps.co.outputs.ref }}"
+          echo "DIFF::ref=$GITHUB_REF"
+          echo "DIFF::ref_name=$GITHUB_REF_NAME"
+          echo "DIFF::ref_type=$GITHUB_REF_TYPE"
+          echo "DIFF::ctx_ref_name=${{ github.ref_name }}"
+          echo "DIFF::head_sym=$(git symbolic-ref -q HEAD || echo detached)"
+          echo "DIFF::abbrev=$(git rev-parse --abbrev-ref HEAD)"
+          echo "DIFF::status=$(git status --porcelain | tr '\n' '|')"
+          echo "DIFF::subject=$(git log -1 --format=%s)"
+          echo "DIFF::files=$(git ls-files | wc -l | tr -d ' ')"
+          echo "DIFF::build=$(ls build 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::untracked=$(git ls-files --others --exclude-standard | tr '\n' ' ')"
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: unit tests
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY test_calc.py
