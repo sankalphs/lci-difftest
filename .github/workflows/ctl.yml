@@ -1,0 +1,55 @@
+name: ctl
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+jobs:
+  j:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::action=${{ github.event.action }}"
+          echo "DIFF::event_name=${{ github.event_name }}"
+          echo "DIFF::ref=${{ github.ref }}"
+          echo "DIFF::ref_name=${{ github.ref_name }}"
+          echo "DIFF::ref_type=${{ github.ref_type }}"
+          echo "DIFF::base_ref=${{ github.base_ref }}"
+          echo "DIFF::head_ref=${{ github.head_ref }}"
+          echo "DIFF::sha=${{ github.sha }}"
+          echo "DIFF::workflow_sha=${{ github.workflow_sha }}"
+          echo "DIFF::workflow_ref=${{ github.workflow_ref }}"
+          echo "DIFF::env_ref=$GITHUB_REF"
+          echo "DIFF::env_ref_name=$GITHUB_REF_NAME"
+          echo "DIFF::env_ref_type=$GITHUB_REF_TYPE"
+          echo "DIFF::env_head_ref=$GITHUB_HEAD_REF"
+          echo "DIFF::env_base_ref=$GITHUB_BASE_REF"
+          echo "DIFF::env_sha=$GITHUB_SHA"
+          echo "DIFF::env_event_name=$GITHUB_EVENT_NAME"
+          echo "DIFF::env_workflow_sha=$GITHUB_WORKFLOW_SHA"
+          echo "DIFF::env_workflow_ref=$GITHUB_WORKFLOW_REF"
+          echo "DIFF::ev_number=${{ github.event.number }}"
+          echo "DIFF::pr_number=${{ github.event.pull_request.number }}"
+          echo "DIFF::pr_state=${{ github.event.pull_request.state }}"
+          echo "DIFF::pr_merged=${{ github.event.pull_request.merged }}"
+          echo "DIFF::pr_merged_at_set=${{ github.event.pull_request.merged_at != null }}"
+          echo "DIFF::pr_merge_sha=${{ github.event.pull_request.merge_commit_sha }}"
+          echo "DIFF::sha_is_merge_sha=${{ github.sha == github.event.pull_request.merge_commit_sha }}"
+          echo "DIFF::pr_head_sha=${{ github.event.pull_request.head.sha }}"
+          echo "DIFF::pr_head_ref=${{ github.event.pull_request.head.ref }}"
+          echo "DIFF::pr_base_sha=${{ github.event.pull_request.base.sha }}"
+          echo "DIFF::pr_base_ref=${{ github.event.pull_request.base.ref }}"
+          echo "DIFF::pr_draft=${{ github.event.pull_request.draft }}"
+          echo "DIFF::pr_labels=${{ join(github.event.pull_request.labels.*.name, ',') }}"
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          echo "DIFF::head_is_sha=$([ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] && echo yes || echo no)"
+          echo "DIFF::head=$(git rev-parse HEAD)"
+          echo "DIFF::parents=$(git cat-file -p HEAD | grep -c '^parent ')"
+          echo "DIFF::subject=$(git log -1 --format=%s)"
+          echo "DIFF::branch=$(git branch --show-current)"
+          echo "DIFF::files=$(ls src b 2>/dev/null | tr '\n' ' ')"
+      - if: runner.os == 'Linux'
+        shell: bash
+        run: python3 -c "import json,os;print('PAYLOAD::'+json.dumps(json.load(open(os.environ['GITHUB_EVENT_PATH'])),separators=(',',':')))"
