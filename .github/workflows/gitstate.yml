@@ -1,0 +1,103 @@
+name: gitstate
+on:
+  push:
+    branches: ['fx/**']
+jobs:
+  depth1:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: bash probe.sh d1
+  depth0:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - shell: bash
+        run: bash probe.sh d0
+  fetchtags:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-tags: true
+      - shell: bash
+        run: bash probe.sh ft
+  depth2:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - shell: bash
+        run: bash probe.sh d2
+  scm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: setuptools-scm version
+        shell: bash
+        run: |
+          python -m pip install -q "setuptools-scm==8.1.0"
+          v=$(python -m setuptools_scm)
+          echo "DIFF::scm_version=$(echo "$v" | sed -E 's/\+g[0-9a-f]+/+gSHA/')"
+          echo "$v" > .scm-version
+      - name: version test
+        shell: bash
+        run: python -m unittest -v tests.test_version
+  gover:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+      - name: build with git describe
+        shell: bash
+        run: |
+          go build -ldflags "-X main.version=$(git describe --tags --always --abbrev=12)" -o app.exe .
+          ./app.exe
+      - name: go test
+        shell: bash
+        run: go test -ldflags "-X main.version=$(git describe --tags --always --abbrev=12)" ./...
+  green:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: echo "DIFF::green=$(git log -1 --format=%s)"
