@@ -1,0 +1,84 @@
+name: CI
+on:
+  push:
+    branches-ignore: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: julia:1.11
+      env: { JULIA_NUM_THREADS: '${{ matrix.threads }}', JULIA_PKG_OFFLINE: 'true', LANG: C.UTF-8 }
+    strategy:
+      fail-fast: false
+      matrix:
+        threads: [1, 2]
+    outputs:
+      seed: ${{ steps.seed.outputs.seed }}
+    defaults:
+      run:
+        shell: julia --project=. --color=no --startup-file=no {0}
+    steps:
+      - uses: actions/checkout@v4
+      - id: seed
+        run: |
+          open(ENV["GITHUB_OUTPUT"], "a") do io
+              println(io, "seed=", length("${{ github.event.head_commit.message }}"))
+          end
+          println("DIFF::threads=", Threads.nthreads(), " home=", homedir(), " pwd=", pwd() == ENV["GITHUB_WORKSPACE"])
+          println("DIFF::args=", length(ARGS), " ", isinteractive(), " ", stdin isa Base.TTY, " ", stdout isa Base.PipeEndpoint, " file=", endswith(PROGRAM_FILE, ".sh") || !endswith(PROGRAM_FILE, ".jl"))
+      - name: unit and property tests
+        env: { SEED: '${{ steps.seed.outputs.seed }}' }
+        run: include(joinpath(pwd(), "test", "runtests.jl"))
+      - name: sum is deterministic
+        if: always()
+        run: |
+          push!(LOAD_PATH, "src"); using Stats
+          xs = [0.1 * i for i in 1:10007]
+          a = Stats.psum(xs); b = sum(xs)
+          println("DIFF::same=", a == b)
+          a == b || (println("::error title=psum::parallel sum differs with ", Threads.nthreads(), " threads"); exit(9))
+      - name: bad code
+        if: always()
+        continue-on-error: true
+        id: e
+        run: |
+          error("λ boom")
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::e=${{ steps.e.outcome }}"
+          ls -d ~/.julia 2>/dev/null; mkdir -p report && echo "${{ matrix.threads }}: ${{ job.status }}" > report/${{ matrix.threads }}.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'rep-${{ matrix.threads }}', path: report }
+  bench:
+    runs-on: ubuntu-latest
+    container: julia:1.11
+    steps:
+      - uses: actions/checkout@v4
+      - run: julia --project=. bench/run.jl > bench/result.txt; cat bench/result.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: bench, path: bench/result.txt }
+  bench-gate:
+    needs: bench
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@v4
+        with: { name: bench, path: new }
+      - name: compare with the baseline
+        run: |
+          git show 'origin/main:bench/result.txt' > base.txt 2> err.txt || { echo "DIFF::nobase=$? $(sed 's/fatal: //' err.txt)"; cp bench/baseline.txt base.txt; }
+          echo "DIFF::main=$(git log -1 --format=%H origin/main | wc -c) ahead=$(git rev-list --count origin/main..HEAD)"
+          join -j1 <(sort base.txt) <(sort new/result.txt) | awk '{ r = $3 / $2; printf "%s %.2f\n", $1, r; if (r > 1.2) { print "::error::" $1 " regressed"; bad = 1 } } END { exit bad ? 6 : 0 }'
+  done:
+    needs: [test, bench-gate]
+    if: ${{ failure() || cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::n=${{ needs.test.result }} ${{ needs.bench-gate.result }} seed=${{ needs.test.outputs.seed }}"
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'rep-?', merge-multiple: true }
+      - run: |
+          cat *.txt | sort | sed 's/: /=/;s/^/DIFF::t/' && false
