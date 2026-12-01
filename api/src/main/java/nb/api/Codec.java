@@ -4,9 +4,8 @@ import java.text.DecimalFormat;
 import java.util.*;
 
 public class Codec {
-    private static final StringBuilder BUF = new StringBuilder(); // BUG: shared by all threads
     public static String encode(Shape... shapes) {
-        BUF.setLength(0);
+        StringBuilder BUF = new StringBuilder();
         for (Shape s : shapes) { BUF.append(s.getClass().getSimpleName()); Thread.yield(); BUF.append(';'); try { Thread.sleep(15); } catch (InterruptedException e) { } }
         return BUF.toString();
     }
