@@ -5,7 +5,7 @@ namespace Lib;
 public record Quantity(double Value, string Unit)
 {
     // BUG: current culture
-    public override string ToString() => $"{Value:0.00} {Unit}";
+    public override string ToString() => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Value:0.00} {Unit}");
     public static Quantity Parse(string s)
     {
         var p = s.Split(' ');
