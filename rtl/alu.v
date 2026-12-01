@@ -3,7 +3,7 @@ module alu (input [1:0] op, input [7:0] a, b, output reg [7:0] y, output reg c);
   always @*
     case (op)
       2'd0: {c, y} = a + b;
-      2'd1: {c, y} = {1'b0, a - b};
+      2'd1: {c, y} = a - b;
       2'd2: begin y = a & b; c = 0; end
     endcase
 endmodule
