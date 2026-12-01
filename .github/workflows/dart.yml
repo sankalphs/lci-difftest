@@ -1,0 +1,98 @@
+name: dart
+on: [push]
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    container: dart:3.10
+    outputs: { sdk: '${{ steps.sdk.outputs.v }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - id: sdk
+        run: |
+          echo "v=$(dart --version 2>&1 | sed -E 's/.*version: ([0-9]+\.[0-9]+).*/\1/')" >> $GITHUB_OUTPUT
+          echo "DIFF::home=$HOME $(id -u) $(ls -A $HOME | grep -v '^\.' | paste -sd,)"
+      - name: format
+        run: dart format --output=none --set-exit-if-changed lib bin tool
+      - if: success() || failure()
+        run: |
+          echo "::add-matcher::.github/dart-matcher.json"
+          dart analyze --fatal-infos --format=machine lib bin tool | sed "s#$PWD/##"
+          echo "DIFF::pipestatus=${PIPESTATUS[*]:-none}"
+      - name: analyze
+        if: '!cancelled()'
+        shell: bash
+        run: dart analyze --fatal-infos lib bin tool | tail -1
+      - if: ${{ always() && job.status == 'failure' }}
+        run: echo "DIFF::st=${{ job.status }} ${{ steps.sdk.outputs.v }}"
+  golden:
+    runs-on: ubuntu-latest
+    container:
+      image: dart:3.10
+      env:
+        TZ: ${{ matrix.tz }}
+        UPDATE_GOLDEN: ''
+    strategy:
+      fail-fast: false
+      matrix: { tz: [UTC, Asia/Kolkata] }
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        run: dart run tool/golden.dart
+      - name: update mode
+        if: failure() && steps.g.conclusion == 'failure'
+        env: { UPDATE_GOLDEN: 1 }
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          dart run tool/golden.dart
+          git diff --stat -- golden | cat
+          git diff --exit-code -- golden > golden.patch || echo "DIFF::rc=$?"
+          echo "DIFF::changed=$(git status --porcelain | paste -sd,)"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-${{ matrix.tz == 'UTC' && 'utc' || 'ist' }}
+          path: |
+            golden.patch
+            golden/*.txt
+          if-no-files-found: ignore
+  exe:
+    runs-on: ubuntu-latest
+    container: dart:3.10
+    needs: analyze
+    if: ${{ !cancelled() }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p build
+          dart compile exe -DVERSION=${{ needs.analyze.outputs.sdk }} -o build/ics bin/ics.dart
+      - run: build/ics 2026-03-29T00:30:00Z 90 > build/out.txt; cat build/out.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: exe, path: build }
+  run:
+    needs: [analyze, exe]
+    if: always() && needs.exe.result == 'success'
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      matrix: { image: ['', 'debian:12-slim'] }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: exe }
+      - run: |
+          echo "DIFF::mode=$(stat -c %a ics) v=${{ needs.analyze.outputs.sdk }}"
+          chmod +x ics && ./ics 2026-03-29T00:30:00Z 90 | cmp - out.txt
+      - run: ./ics nonsense
+  review:
+    needs: golden
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'golden-*', path: g }
+      - run: |
+          echo "DIFF::files=$(find g -type f | sort | paste -sd,)"
+          echo "DIFF::need=${{ needs.golden.result }}"
+          for p in g/*/golden.patch; do echo "== $p"; git apply --check $p && git apply $p; done
+          git diff --name-only
+          test -z "$(git diff --name-only)"
