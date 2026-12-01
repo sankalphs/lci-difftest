@@ -14,7 +14,7 @@ def fmt(x):
 
 
 def export(path, rows):
-    with open(path, 'a') as f:  # BUG: append keeps the rows of an earlier run
+    with open(path, 'w') as f:  # BUG: append keeps the rows of an earlier run
         for r in rows: f.write(','.join(map(str, r)) + '\n')
     return sum(1 for _ in open(path))
 
