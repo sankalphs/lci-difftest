@@ -11,6 +11,6 @@ module Ledger
   end
 
   def split(total : Int32, n : Int32) : Array(Int32)
-    Array.new(n) { total // n } # BUG: drops the remainder
+    Array.new(n) { |i| total // n + (i < total % n ? 1 : 0) }
   end
 end
