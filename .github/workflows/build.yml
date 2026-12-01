@@ -1,0 +1,54 @@
+name: build
+on:
+  workflow_call:
+    inputs:
+      name: { type: string, required: true }
+      flags: { type: string, default: '-O2' }
+      threads: { type: number, default: 1 }
+      image: { type: string, required: true }
+    outputs:
+      sum: { value: '${{ jobs.run.outputs.sum }}' }
+      status: { value: '${{ jobs.run.result }}' }
+jobs:
+  run:
+    name: run ${{ inputs.name }}
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ inputs.image }}
+      env: { OMP_NUM_THREADS: '${{ inputs.threads }}', OMP_STACKSIZE: 1M }
+    defaults: { run: { shell: 'bash --noprofile --norc -eo pipefail {0}' } }
+    outputs: { sum: '${{ steps.sum.outputs.sum }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "::add-matcher::.github/matchers/gfortran.json"
+      - uses: ./.github/actions/compile
+        with: { flags: '-Wall ${{ inputs.flags }}', out: build }
+      - name: heat
+        run: ./build/heat data/grid.txt > out.txt
+      - id: sum
+        run: |
+          echo "sum=$(awk '{ s += $1 } END { printf "%.1f", s }' out.txt)" >> $GITHUB_OUTPUT
+          echo "DIFF::threads=$(./build/heat --threads)"
+      - name: crlf input
+        run: ./build/heat data/crlf.txt | cmp - out.txt
+      - name: unit
+        if: '!cancelled()'
+        run: ./build/unit
+      - name: divide by zero
+        if: '!cancelled()'
+        continue-on-error: true
+        id: fpe
+        run: ./build/unit fpe
+      - name: segv
+        if: '!cancelled()'
+        continue-on-error: true
+        id: segv
+        run: ./build/unit segv
+      - if: '!cancelled()'
+        run: |
+          ./build/unit fpe > /dev/null 2>&1 || echo "DIFF::fpe=$? ${{ steps.fpe.outcome }}"
+          ./build/unit segv > /dev/null 2>&1 || echo "DIFF::segv=$? ${{ steps.segv.outcome }}"
+          echo "DIFF::core=$(ulimit -c) $(ls | grep -c '^core')"
+      - uses: actions/upload-artifact@v4
+        if: '!cancelled()'
+        with: { name: 'heat-${{ inputs.name }}', path: out.txt }

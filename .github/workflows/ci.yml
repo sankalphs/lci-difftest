@@ -1,0 +1,49 @@
+name: ci
+on: { push: { branches: ['fx/nb-*'] } }
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      builds: ${{ steps.b.outputs.builds }}
+      image: ${{ steps.b.outputs.image }}
+    steps:
+      - id: b
+        run: |
+          {
+            echo 'image=gcc:15'
+            echo 'builds=[{"n":"debug","flags":"-O0 -g -fcheck=all -ffpe-trap=zero,invalid","threads":1},{"n":"release","flags":"-O2 -fopenmp","threads":2}]'
+          } >> "$GITHUB_OUTPUT"
+  build:
+    needs: prep
+    strategy:
+      fail-fast: false
+      matrix: { b: '${{ fromJSON(needs.prep.outputs.builds) }}' }
+    uses: ./.github/workflows/build.yml
+    with:
+      name: ${{ matrix.b.n }}
+      flags: ${{ matrix.b.flags }}
+      threads: ${{ matrix.b.threads }}
+      image: ${{ needs.prep.outputs.image }}
+    secrets: inherit
+  compare:
+    needs: [prep, build]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    container: ${{ needs.prep.outputs.image }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'heat-*' }
+      - run: |
+          echo "DIFF::l=$(ls -d heat-*/* | sort | tr '\n' ' ')"
+          echo "DIFF::out=${{ needs.build.outputs.sum }} | ${{ needs.build.outputs.status }} | ${{ needs.build.result }}"
+          paste heat-debug/out.txt heat-release/out.txt | awk '{ d = $1 - $2; if (d < 0) d = -d; if (d > m) m = d } END { printf "DIFF::maxdiff=%.3f\n", m; exit m > 0.001 ? 12 : 0 }'
+  gate:
+    needs: [build, compare]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          case '${{ needs.build.result }}/${{ needs.compare.result }}' in
+            success/success) ;;
+            *) echo "::error title=gate::build ${{ needs.build.result }}, compare ${{ needs.compare.result }}"; exit 1;;
+          esac
