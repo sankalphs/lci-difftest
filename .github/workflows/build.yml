@@ -1,0 +1,75 @@
+name: build
+on: push
+env: { MVN: 'mvn -B -ntp -q' }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      procs: ${{ steps.t.outputs.procs }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-java@v4
+        id: java
+        with: { distribution: temurin, java-version: '21', cache: maven, cache-dependency-path: '**/pom.xml' }
+      - run: $MVN install -DskipTests
+      - id: t
+        name: tests in parallel
+        run: |
+          $MVN verify 2>&1 | grep -E '^\[ERROR\] +[A-Z]\w+Test' | sort -u
+          echo "procs=$(grep -ho 'procs=[0-9]*' app/target/surefire-reports/*-output.txt app/target/surefire-reports/TEST*.xml | head -1 | cut -d= -f2)" >> "$GITHUB_OUTPUT"
+      - if: always()
+        name: reports
+        run: |
+          python3 - <<'E'
+          import glob, xml.etree.ElementTree as X
+          for p in sorted(glob.glob('*/target/surefire-reports/TEST-*.xml')):
+              r = X.parse(p).getroot(); print('DIFF::%s=%s/%s' % (r.get('name'), r.get('failures'), r.get('tests')))
+          E
+      - name: API check against the first commit
+        if: always()
+        run: |
+          base=$(git rev-list --max-parents=0 HEAD | tail -1)
+          git worktree add -q ../nb-base "$base"
+          (cd ../nb-base && mvn -B -ntp -q package -DskipTests -pl api -am)
+          for j in ../nb-base/api/target/api-1.jar api/target/api-1.jar; do javap -public -cp $j nb.api.Shape nb.api.Codec | sort > $(dirname $(dirname $(dirname $j)))/api.sig; done
+          diff ../nb-base/api.sig api.sig > api.diff || { cat api.diff; grep -q '^<' api.diff && exit 5; true; }
+      - name: multi-release jar
+        if: always()
+        run: |
+          echo "DIFF::mr=$(unzip -l app/target/app-1.jar | grep -c versions/21) $(unzip -p app/target/app-1.jar META-INF/MANIFEST.MF | grep -c 'Multi-Release: true')"
+          echo "DIFF::run=$(java -p api/target/api-1.jar:app/target/app-1.jar -m nb.app/nb.app.Main)"
+      - name: jlink
+        if: '!cancelled()'
+        run: |
+          jlink -p api/target/api-1.jar:app/target/app-1.jar --add-modules nb.app --launcher shapes=nb.app/nb.app.Main --strip-debug --no-header-files --no-man-pages --output image
+          tar czf image.tgz image
+          echo "DIFF::ro=$(find image -type f ! -perm -200 | wc -l | awk '{print ($1>0)}') mods=$(image/bin/java --list-modules | sed 's/@.*//' | paste -sd,)"
+      - uses: actions/upload-artifact@v4
+        if: '!cancelled()'
+        with: { name: image-tar, path: image.tgz }
+      - uses: actions/upload-artifact@v4
+        if: '!cancelled()'
+        with: { name: image-dir, path: image }
+  run-image:
+    needs: build
+    if: '!cancelled()'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { kind: [tar, dir] }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: 'image-${{ matrix.kind }}', path: x }
+      - run: |
+          [ ${{ matrix.kind }} = tar ] && tar xzf x/image.tgz --strip-components 1 -C x
+          echo "DIFF::modes=$(stat -c '%a' x/bin/java x/bin/shapes x/lib/modules | paste -sd,)"
+          env -u JAVA_HOME x/bin/shapes
+  gate:
+    needs: [build, run-image]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::g=${{ needs.build.result }} ${{ needs.run-image.result }} procs=${{ needs.build.outputs.procs }}"
+          ${{ !contains(needs.*.result, 'failure') }}
