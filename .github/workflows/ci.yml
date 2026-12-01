@@ -1,0 +1,124 @@
+name: ci
+run-name: ci ${{ github.ref_name }} @ ${{ github.event.head_commit.message }}
+on:
+  push:
+    paths-ignore: ['**.md']
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+permissions: { contents: read }
+defaults:
+  run: { shell: bash }
+env:
+  PYTHONDONTWRITEBYTECODE: 1
+  PYTHONHASHSEED: random
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.split.outputs.matrix }}
+      shards: ${{ steps.split.outputs.shards }}
+      changed: ${{ steps.changed.outputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2 }
+      - id: changed
+        name: changed files
+        run: |
+          if git rev-parse -q --verify HEAD^ >/dev/null; then base=HEAD^; else base=$(git hash-object -t tree /dev/null); fi
+          {
+            echo 'files<<EOF'
+            git diff --name-only $base HEAD -- billing tests | sort
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+          echo "DIFF::before=$([ "${{ github.event.before }}" = "$(git rev-parse HEAD^ 2>/dev/null)" ] && echo parent || echo other) created=${{ github.event.created }} commits=${{ join(github.event.commits.*.message, '|') }}"
+      - id: t
+        uses: actions/cache/restore@v4
+        with:
+          path: ci/timings.json
+          key: timings-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            timings-${{ github.ref_name }}-
+            timings-main-
+      - run: echo "DIFF::hit=[${{ steps.t.outputs.cache-hit }}] primary=${{ startsWith(steps.t.outputs.cache-primary-key, 'timings-') }} matched=${{ startsWith(steps.t.outputs.cache-matched-key, format('timings-{0}-', github.ref_name)) }} file=$(ls ci)"
+      - id: split
+        run: |
+          python3 tools/split.py --shards 3 --timings ci/timings.json tests >> "$GITHUB_OUTPUT"
+          tail -2 "$GITHUB_OUTPUT" | sed 's/^/DIFF::split./'
+      - run: python3 tools/split.py --shards 3 --timings ci/timings.json --table tests >> "$GITHUB_STEP_SUMMARY"
+  test:
+    name: test ${{ matrix.shard }}/${{ needs.plan.outputs.shards }}${{ matrix.tz && format(' ({0})', matrix.tz) }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      TZ: ${{ matrix.tz || 'UTC' }}
+      SHARD: ${{ strategy.job-index }}
+    outputs:
+      s1: ${{ matrix.shard == 1 && steps.run.outputs.failed || '' }}
+      s2: ${{ matrix.shard == 2 && steps.run.outputs.failed || '' }}
+      s3: ${{ matrix.shard == 3 && steps.run.outputs.failed || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: run
+        uses: ./.github/actions/retry
+        with:
+          attempts: 3
+          files: ${{ join(matrix.files, ' ') }}
+          quarantine: ci/quarantine.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: timings-${{ matrix.shard }}
+          path: out/timings-*.json
+          if-no-files-found: error
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-${{ matrix.shard }}
+          path: |
+            out/junit/
+            !out/junit/*.tmp
+      - if: failure()
+        run: |
+          echo "DIFF::outcome=${{ steps.run.outcome }} ${{ steps.run.conclusion }} failed=${{ steps.run.outputs.failed }} attempts=${{ steps.run.outputs.attempts }} n=${{ steps.run.outputs.recovered }}"
+          echo "DIFF::idx=$SHARD ${{ strategy.job-total }} ${{ toJSON(matrix.files) == null }} $(tty)"
+  merge:
+    needs: [plan, test]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        id: dl
+        with: { pattern: 'timings-*', path: out/t, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'junit-[12]', path: out/j }
+      - run: |
+          python3 tools/merge.py out/t > ci/timings.json
+          echo "DIFF::t=$(cd out/t && find . -type f | sort | paste -sd,)"
+          echo "DIFF::j=$(cd out/j && find . | sort | paste -sd,)"
+          echo "DIFF::keys=$(python3 -c 'import json;print(",".join(json.load(open("ci/timings.json"))))')"
+          echo "DIFF::outs=${{ needs.test.outputs.s1 }}|${{ needs.test.outputs.s2 }}|${{ needs.test.outputs.s3 }}"
+          echo "DIFF::changed=$(echo '${{ needs.plan.outputs.changed }}' | paste -sd,)"
+          echo "DIFF::path=$([ "${{ steps.dl.outputs.download-path }}" = "$PWD/out/t" ] && echo same || echo other)"
+      - uses: actions/cache/save@v4
+        with:
+          path: ci/timings.json
+          key: timings-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: no failures in the reports
+        run: '! grep -rl "<failure" out/j'
+  gate:
+    needs: [plan, test, merge]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::needs=${{ join(needs.*.result, ',') }}"
+          jq -r 'to_entries[] | "DIFF::need.\(.key)=\(.value.result) \(.value.outputs|keys|join(","))"' <<< "$NEEDS"
+        env: { NEEDS: '${{ toJSON(needs) }}' }
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
