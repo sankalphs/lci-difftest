@@ -1,0 +1,26 @@
+name: mutate
+description: changes one operator at a time and counts the tests that notice it
+inputs:
+  file: { description: file, required: true }
+  seed: { description: seed, default: '1' }
+  min: { description: lowest score, default: '50' }
+outputs:
+  score: { description: score, value: '${{ steps.run.outputs.score }}' }
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env: { SEED: '${{ inputs.seed }}' }
+      run: |
+        echo "seed $SEED"; echo "::group::mutants"
+        killed=0; n=0; cp '${{ inputs.file }}' orig.lisp
+        while read -r from to; do
+          n=$((n + 1)); sed "s/$from/$to/" orig.lisp > '${{ inputs.file }}'
+          if timeout 20 sbcl --script <(cat ${{ inputs.file }} t/roman.lisp; echo '(sb-ext:exit :code (min 1 *failed*))') > /dev/null 2>&1; then echo "survived: $from -> $to"; else killed=$((killed + 1)); fi
+        done < <(shuf --random-source=<(yes "$SEED") "$GITHUB_ACTION_PATH/mutants.txt")
+        mv orig.lisp '${{ inputs.file }}'; echo "::endgroup::"
+        echo "score=$((100 * killed / n))" >> $GITHUB_OUTPUT
+        echo "DIFF::order=$(shuf --random-source=<(yes "$SEED") "$GITHUB_ACTION_PATH/mutants.txt" | head -1)"
+    - shell: bash
+      run: test ${{ steps.run.outputs.score }} -ge ${{ inputs.min }}

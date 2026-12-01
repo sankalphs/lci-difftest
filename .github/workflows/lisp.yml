@@ -1,0 +1,70 @@
+name: lisp
+on: push
+env:
+  SEED: 42
+jobs:
+  sbcl:
+    runs-on: ubuntu-latest
+    container: clfoundation/sbcl:2.2.4-slim
+    outputs:
+      golden: ${{ steps.g.outputs.golden }}
+      score: ${{ steps.m.outputs.score }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: tests
+        shell: sbcl --script {0}
+        run: |
+          (load "src/roman.lisp")
+          (load "t/roman.lisp")
+          (sb-ext:exit :code (min 1 *failed*))
+      - id: g
+        if: always()
+        shell: sbcl --script {0}
+        run: |
+          (load "src/roman.lisp")
+          (with-open-file (o (sb-ext:posix-getenv "GITHUB_OUTPUT") :direction :output :if-exists :append)
+            (format o "golden<<END~%~{~a~%~}END~%" (loop for i from 1 to 12 collect (roman i))))
+          (format t "DIFF::args=~a~%" (length sb-ext:*posix-argv*))
+          (format t "DIFF::stdin=~a~%" (read-line *standard-input* nil :eof))
+      - id: m
+        if: always()
+        uses: ./.github/actions/mutate
+        with: { file: src/roman.lisp, seed: '${{ env.SEED }}', min: 80 }
+      - name: undefined function
+        if: always()
+        continue-on-error: true
+        shell: sbcl --noinform --non-interactive --load {0}
+        run: (no-such-function 1)
+      - name: core
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p build
+          sbcl --noinform --non-interactive --load src/roman.lisp --eval '(sb-ext:save-lisp-and-die "build/roman" :toplevel (lambda () (write-line (roman (parse-integer (second sb-ext:*posix-argv*)))) (sb-ext:exit :code 0)) :executable t)'
+          echo "DIFF::mode=$(stat -c %a build/roman)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: roman, path: build/roman }
+  scheme:
+    runs-on: ubuntu-latest
+    needs: sbcl
+    if: always()
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - name: same output in both languages
+        env: { GOLDEN: '${{ needs.sbcl.outputs.golden }}' }
+        run: |
+          npx biwas src/roman.scm > scheme.txt
+          diff <(echo "$GOLDEN") scheme.txt
+      - uses: actions/download-artifact@v4
+        if: always()
+        with: { name: roman, path: ~/bin-nb }
+      - if: always()
+        run: |
+          chmod 755 ~/bin-nb/roman && ~/bin-nb/roman 14 | sed 's/^/DIFF::bin=/'
+          ~/bin-nb/roman x; echo "DIFF::rc=$?"
+      - if: always()
+        run: rm -rf ~/bin-nb; echo "DIFF::score=${{ needs.sbcl.outputs.score }} ${{ needs.sbcl.result }}"

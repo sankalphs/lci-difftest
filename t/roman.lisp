@@ -1,0 +1,7 @@
+(defvar *failed* 0)
+(defun check (n want)
+  (let ((got (roman n)))
+    (unless (string= got want)
+      (incf *failed*)
+      (format t "::error file=src/roman.lisp,line=1,title=roman ~a::got ~a, want ~a~%" n got want))))
+(check 9 "IX") (check 14 "XIV") (check 90 "XC") (check 40 "XL") (check 1984 "MCMLXXXIV")
