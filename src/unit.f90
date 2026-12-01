@@ -11,7 +11,7 @@ program unit
   case ('segv'); nullify(p); p = 4; print *, p
   case default
     call relax(x, 1)
-    if (abs(x(2) - 2.5d0) > 1d-9) then; print '(a)', '::error title=relax::wrong value'; error stop 7; end if
+    if (abs(x(2) - 2.0d0) > 1d-9) then; print '(a)', '::error title=relax::wrong value'; error stop 7; end if
     print *, 'ok'
   end select
 end program

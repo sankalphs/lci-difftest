@@ -4,7 +4,7 @@ contains
   subroutine load(file, a)
     character(*), intent(in) :: file
     real(8), allocatable, intent(out) :: a(:)
-    integer :: u, n, unused
+    integer :: u, n
     open(newunit=u, file=file, status='old', action='read')
     read(u, *) n
     allocate(a(n))
