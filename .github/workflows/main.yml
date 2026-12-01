@@ -1,0 +1,98 @@
+name: main
+on: { push: {}, workflow_dispatch: {} }
+env: { CRYSTAL_CACHE_DIR: .crystal-cache }
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs: { specs: '${{ steps.l.outputs.specs }}', seed: '${{ steps.l.outputs.seed }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - id: l
+        run: |
+          echo "specs=$(ls spec/*_spec.cr | xargs -n1 basename | sed 's/_spec.cr//' | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+          echo "seed=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+  spec:
+    needs: list
+    name: spec (${{ matrix.spec }}, ${{ matrix.flags || 'debug' }})
+    runs-on: ubuntu-latest
+    container:
+      image: crystallang/crystal:1.18-alpine
+      options: --cpus 1
+    strategy:
+      fail-fast: false
+      matrix:
+        spec: ${{ fromJSON(needs.list.outputs.specs) }}
+        flags: ['', '--release']
+        exclude: [{ spec: queue, flags: '--release' }]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: .crystal-cache
+          key: cr-${{ matrix.spec }}-${{ hashFiles('src/**/*.cr', 'spec/**') }}${{ matrix.flags }}
+      - name: spec
+        id: s
+        env: { SEED: '${{ needs.list.outputs.seed }}' }
+        run: |
+          crystal spec spec/${{ matrix.spec }}_spec.cr ${{ matrix.flags }} --order "$SEED" --junit_output=reports --no-color > spec.log 2>&1 || rc=$?
+          sed -n '/^Failures/,$p' spec.log
+          echo "examples=$(sed -n 's/^\([0-9]* examples.*\)/\1/p' spec.log)" >> $GITHUB_OUTPUT
+          exit ${rc:-0}
+      - if: always()
+        run: |
+          echo "DIFF::ex=${{ steps.s.outputs.examples }}"
+          echo "DIFF::seeded=$(grep -c "Randomized with seed: ${{ needs.list.outputs.seed }}" spec.log)"
+          echo "DIFF::junit=$(ls reports)"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'junit-${{ strategy.job-index }}', path: reports/output.xml }
+  static:
+    runs-on: ubuntu-latest
+    container: crystallang/crystal:1.18-alpine
+    defaults: { run: { shell: 'sh -e {0}' } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: format
+        continue-on-error: true
+        id: f
+        run: crystal tool format --check src spec
+      - run: 'echo "DIFF::f=${{ steps.f.outcome }} ${{ steps.f.conclusion }}"'
+      - run: crystal build --static -o ledger src/main.cr
+      - run: |
+          cp ledger "$RUNNER_TEMP/ledger"; echo "DIFF::tmp=$RUNNER_TEMP $(stat -c %a ledger)"
+          ./ledger add 5 -7 | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with: { name: ledger, path: ledger }
+      - name: overflow
+        run: ./ledger add 2147483647 1
+  smoke:
+    needs: static
+    if: '!cancelled()'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        id: d
+        with: { name: ledger, path: bin }
+      - run: |
+          chmod +x bin/ledger; echo "DIFF::add=$(bin/ledger add 1 2)"
+          TZ=Asia/Tokyo bin/ledger day 1767193200
+      - run: env -i bin/ledger home
+  report:
+    needs: [spec, static, smoke]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: junit-*, path: r }
+      - run: |
+          echo "DIFF::dirs=$(ls r | paste -sd,)"
+          python3 - <<'P' | tee -a "$GITHUB_STEP_SUMMARY" "$GITHUB_OUTPUT" | sed 's/^/DIFF::/'
+          import glob, xml.etree.ElementTree as E
+          n = f = 0
+          for p in glob.glob('r/*/output.xml'):
+              r = E.parse(p).getroot(); n += int(r.get('tests')); f += int(r.get('failures')) + int(r.get('errors'))
+          print(f'tests={n}'); print(f'failed={f}')
+          P
+        id: p
+      - run: exit ${{ steps.p.outputs.failed }}
