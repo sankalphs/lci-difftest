@@ -16,7 +16,6 @@ class Event {
 
 int unusedSum(List<int> xs) {
   int total = 0;
-  var unused = 1;
   for (final x in xs) total += x;
   return total;
 }
