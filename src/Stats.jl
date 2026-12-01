@@ -7,6 +7,6 @@ function psum(xs)  # BUG: rounding depends on the number of threads
     end
     foldl(+, parts)
 end
-med(xs) = (s = sort(xs); s[cld(length(s), 2)])  # BUG: even length
+med(xs) = (s = sort(xs); (s[cld(length(s), 2)] + s[fld(length(s), 2) + 1]) / 2)  # BUG: even length
 slug(s) = replace(lowercase(s), r"[^a-z]+" => "-")
 end
