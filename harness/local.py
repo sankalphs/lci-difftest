@@ -31,7 +31,10 @@ def main():
     os.makedirs(base, exist_ok=True)
     work = os.path.join(base, branch.replace('/', '_') + '-' + sha[:8])
     if os.path.exists(work):
-        shutil.rmtree(work, ignore_errors=True)
+        def _rw(func, path, _exc):  # git pack files are read-only on Windows
+            os.chmod(path, 0o700)
+            func(path)
+        shutil.rmtree(work, onexc=_rw) if sys.version_info >= (3, 12) else shutil.rmtree(work, onerror=_rw)
     subprocess.run(['git', 'clone', '-q', '--branch', branch, url, work], check=True)
     # Stay on the branch (as a developer does), so github.ref and branch filters apply.
     subprocess.run(['git', '-C', work, 'checkout', '-q', '-B', branch, sha], check=True)

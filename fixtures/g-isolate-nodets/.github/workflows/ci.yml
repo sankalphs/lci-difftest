@@ -1,0 +1,104 @@
+name: ci
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  lint:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run lint
+  typecheck:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: tsc
+        run: |
+          set +e
+          npx tsc -p tsconfig.json --noEmit > tsc.out 2>&1
+          rc=$?
+          cat tsc.out
+          echo "DIFF::tsc_rc=$rc"
+          echo "DIFF::tsc_errors=$(grep -c 'error TS' tsc.out)"
+          echo "DIFF::tsc_code=$(grep -o 'error TS[0-9]*' tsc.out | sort -u | tr '\n' ' ')"
+          exit $rc
+  build:
+    needs: lint
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      files: ${{ steps.ls.outputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - id: ls
+        run: |
+          f=$(cd dist && ls | sort | tr '\n' ' ')
+          echo "DIFF::dist=$f"
+          echo "files=$f" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: dist
+  test:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['20', '22']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-${{ matrix.os }}
+          path: dist
+      - name: node test
+        run: |
+          echo "DIFF::node_major=$(node -p 'process.versions.node.split(".")[0]')"
+          echo "DIFF::build_files=${{ needs.build.outputs.files }}"
+          node --test test/slug.test.mjs > t.out 2>&1; rc=$?
+          cat t.out
+          echo "DIFF::pass=$(grep -E '^(# |ℹ )pass' t.out | awk '{print $NF}')"
+          exit $rc
+  pack:
+    needs: [typecheck, test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm pack --dry-run
+  summary:
+    needs: [lint, typecheck, build, test, pack]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::results=${{ join(needs.*.result, ',') }}"
+          echo "DIFF::any_failed=${{ contains(needs.*.result, 'failure') }}"

@@ -1,0 +1,113 @@
+name: ci
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+defaults:
+  run:
+    shell: bash
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python tools/lint.py
+      - run: python -m compileall -q src tests
+  test:
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.11', '3.12', '3.13']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: ${{ matrix.python }}
+      - name: version
+        run: |
+          echo "DIFF::py=$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          echo "DIFF::out_version_mm=$(echo '${{ steps.py.outputs.python-version }}' | cut -d. -f1,2)"
+      - run: python -m pip install --disable-pip-version-check -q -e .
+      - name: unittest
+        run: |
+          set +e
+          python -m unittest discover -s tests -v > out.txt 2>&1
+          rc=$?
+          cat out.txt
+          echo "DIFF::ran=$(grep -c ' \.\.\. ' out.txt)"
+          echo "DIFF::import_error=$(grep -c "cannot import name 'batched'" out.txt)"
+          echo "py${{ matrix.python }} ${{ runner.os }} rc=$rc" > result-${{ matrix.os }}-${{ matrix.python }}.txt
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.os }}-${{ matrix.python }}
+          path: result-*.txt
+  build:
+    needs: lint
+    runs-on: ubuntu-latest
+    outputs:
+      wheel: ${{ steps.names.outputs.wheel }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --disable-pip-version-check -q build
+      - run: python -m build
+      - id: names
+        run: |
+          echo "DIFF::dist=$(ls dist | sort | tr '\n' ' ')"
+          echo "wheel=$(cd dist && ls *.whl)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+  check-dist:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist
+      - run: |
+          echo "DIFF::wheel_output=${{ needs.build.outputs.wheel }}"
+          echo "DIFF::downloaded=$(ls dist | sort | tr '\n' ' ')"
+          python -m pip install --disable-pip-version-check -q "dist/${{ needs.build.outputs.wheel }}"
+          echo "DIFF::installed_version=$(python -c 'import mylib; print(mylib.__version__)')"
+  report:
+    needs: [test, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-*
+          merge-multiple: true
+          path: results
+      - run: |
+          echo "DIFF::results=$(ls results | sort | tr '\n' ' ')"
+          echo "DIFF::failing=$(grep -L 'rc=0' results/* | wc -l | tr -d ' ')"
+          echo "DIFF::test_result=${{ needs.test.result }}"
+          echo "DIFF::build_result=${{ needs.build.result }}"
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "would publish ${{ needs.build.outputs.wheel }}"

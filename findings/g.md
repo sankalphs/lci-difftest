@@ -100,7 +100,7 @@ Run URLs: `https://github.com/sankalphs/lci-difftest/actions/runs/<id>`.
 - `--hosted` on Linux: `RUNNER_TOOL_CACHE` is lci's tool cache, not `/opt/hostedtoolcache`: WSL user cannot write `/opt` (ADR 0083 "when this user can write it"). All other layout keys matched: `$HOME/work/<repo>/<repo>`, `$HOME/work/_temp`, `RUNNER_WORKSPACE`, umask `0022`, 0644/0755 modes, env files, event file and step script in `RUNNER_TEMP`.
 - `--isolate` without `--hosted`: temp directories, `runner.environment=self-hosted`, no `AGENT_TOOLSDIRECTORY` (ADR 0082/0083; `internal/runner/env.go:271` sets it only for `--hosted`).
 - `core.symlinks` in the Windows clone's local config: `git init` writes it on a host without symlink rights (environment).
-- `g-pylib`/`g-hosted-pylib` Windows side: `lint` and `build` are `ubuntu-latest` only, so with `--os-policy strict` the Windows `test`/`check-dist` legs depend on a skipped job. Fixture shape, not lci. Linux side: the `report` job lists only the Linux result artifacts for the same reason.
+- `g-hosted-pylib` (first `g-pylib` shape): `lint` and `build` are `ubuntu-latest` only, so with `--os-policy strict` the Windows legs depend on a skipped job; Windows legs not compared. `g-pylib` was rerun with an OS matrix: Windows `build` hit a host `MemoryError` in pip (environment). Linux `report` lists only the Linux result artifacts, because each lci side runs only its own OS legs.
 - `g-mono` `pkg ${{ matrix.pkg.name }}` "only in lci" on the other OS: the job of the other OS's workflow is skipped and reported unexpanded (#39 / #38 family; harness does not drop it because GitHub names the legs `pkg api`, `pkg shared`).
 - `g-gosvc` Windows build failed in batch 1 with `fatal error: runtime: cannot allocate memory` in the Go compiler (8 fixtures in parallel). Host memory, not lci; rerun alone.
 - No leaks between jobs with `--isolate`/`--hosted` (workspace and `RUNNER_TEMP` files of an earlier job, and between two local runs with the stable slots of ADR 0122, checked on Windows by hand).
@@ -116,8 +116,8 @@ g-hosted-layout | --hosted | 5 diffs | 2 diffs | ImageOS (#3); Windows layout (A
 g-isolate-layout | --isolate | 8 diffs | 12 diffs | ImageOS (#3); temp dirs, self-hosted (design)
 g-hosted-checkout | --hosted | 12 diffs | 17 diffs | ref output (#2), gc.auto (#5), autocrlf/eol (#4)
 g-isolate-checkout | --isolate | 12 diffs | 17 diffs | ref output (#2), gc.auto (#5), autocrlf/eol (#4)
-g-pylib | - | 6 diffs | 2 diffs | fixture shape: ubuntu-only lint (ruled out)
-g-hosted-pylib | --hosted | 6 diffs | 2 diffs | fixture shape: ubuntu-only lint (ruled out)
+g-pylib | - | 7 diffs | 2 diffs | rerun with OS matrix on lint/build (run 47647674579): Windows lint and 6 test legs MATCH; Windows `build` failed in `pip install` with a host `MemoryError` (1.4 GB commit memory free), so `check-dist` skipped. Linux: `report` misses the Windows result artifacts (each lci side runs only its own OS legs)
+g-hosted-pylib | --hosted | 6 diffs | 2 diffs | old shape (ubuntu-only lint): Windows legs not compared; Linux as g-pylib
 g-nodets | - | MATCH | 1 diffs | needs.* order (#1)
 g-isolate-nodets | --isolate | MATCH | MATCH | the random `needs.*` order (#1) matched by chance
 g-gosvc | - | MATCH | MATCH | batch 1 Windows OOM; rerun alone MATCH
@@ -130,4 +130,4 @@ g-min-co-ref-sha-iso | --isolate | 5 diffs | 5 diffs | #2
 g-min-co-config | --isolate | 1 diffs | 4 diffs | #4, #5
 g-min-hosted-imageos | --hosted | 2 diffs | 2 diffs | #3
 
-17 fixtures, 7 of 34 sides MATCH. Every other diff is a finding above or listed under "Ruled out".
+17 fixtures, 7 of 34 sides MATCH (g-pylib run twice). Every other diff is a finding above or listed under "Ruled out".

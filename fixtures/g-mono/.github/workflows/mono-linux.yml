@@ -1,0 +1,109 @@
+name: mono-linux
+on: push
+env:
+  RUNS_ON: ubuntu-latest
+defaults:
+  run:
+    shell: bash
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.f.outputs.api }}
+      web: ${{ steps.f.outputs.web }}
+      infra: ${{ steps.f.outputs.infra }}
+      dirs: ${{ steps.f.outputs.dirs }}
+      pkgs: ${{ steps.f.outputs.pkgs }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        run: |
+          files=$(git diff-tree --root -r --name-only --no-commit-id HEAD)
+          has() { if printf '%s\n' "$files" | grep -q "^$1/"; then echo true; else echo false; fi; }
+          echo "api=$(has services/api)" >> "$GITHUB_OUTPUT"
+          echo "web=$(has web)" >> "$GITHUB_OUTPUT"
+          echo "infra=$(has infra)" >> "$GITHUB_OUTPUT"
+          dirs=$(printf '%s\n' "$files" | grep / | cut -d/ -f1 | sort -u | grep -v '^\.github$' | python3 -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))' 2>/dev/null || printf '%s\n' "$files" | grep / | cut -d/ -f1 | sort -u | grep -v '^\.github$' | python -c 'import json,sys; print(json.dumps([l.strip() for l in sys.stdin if l.strip()]))')
+          echo "dirs=$dirs" >> "$GITHUB_OUTPUT"
+          echo 'pkgs=[{"name":"api","dir":"services/api"},{"name":"shared","dir":"libs/shared"}]' >> "$GITHUB_OUTPUT"
+          echo "DIFF::files=$(printf '%s\n' "$files" | wc -l | tr -d ' ')"
+          echo "DIFF::dirs=$dirs"
+  api:
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - working-directory: services/api
+        run: python -m unittest -v
+  web:
+    needs: changes
+    if: ${{ needs.changes.outputs.web == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm test
+      - run: echo "DIFF::web_pwd_base=$(basename "$PWD")"
+  infra:
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo terraform plan
+  docs:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.dirs), 'docs')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: links
+        run: |
+          missing=0
+          for l in $(grep -o '([a-z]*\.md)' docs/*.md | sed -E 's/.*\((.*)\)/\1/'); do
+            [ -f "docs/$l" ] || { echo "missing $l"; missing=$((missing+1)); }
+          done
+          echo "DIFF::missing_links=$missing"
+  pkg:
+    needs: changes
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: ${{ fromJSON(needs.changes.outputs.pkgs) }}
+    name: pkg ${{ matrix.pkg.name }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m compileall -q "${{ matrix.pkg.dir }}" 2>/dev/null || python -m compileall -q "${{ matrix.pkg.dir }}"
+          echo "DIFF::pkg_${{ matrix.pkg.name }}=$(find '${{ matrix.pkg.dir }}' -name '*.py' -not -path '*__pycache__*' | wc -l | tr -d ' ')"
+  e2e:
+    needs: [api, web]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo e2e
+  deploy-infra:
+    needs: infra
+    if: always() && needs.infra.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo apply
+  gate:
+    needs: [changes, api, web, infra, docs, pkg, e2e, deploy-infra]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::api=${{ needs.api.result }} web=${{ needs.web.result }} infra=${{ needs.infra.result }} docs=${{ needs.docs.result }} pkg=${{ needs.pkg.result }} e2e=${{ needs.e2e.result }} deploy=${{ needs.deploy-infra.result }}"
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: |
+          echo "a required job failed"
+          exit 1

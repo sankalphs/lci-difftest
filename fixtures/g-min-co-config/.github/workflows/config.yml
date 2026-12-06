@@ -1,0 +1,24 @@
+name: co-config
+on: push
+jobs:
+  co:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          echo "DIFF::gc_auto=$(git config --local --get gc.auto || echo unset)"
+          echo "DIFF::local_autocrlf=$(git config --local --get core.autocrlf || echo unset)"
+          echo "DIFF::local_eol=$(git config --local --get core.eol || echo unset)"
+      - name: a global autocrlf=input does not apply to git add
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          export GIT_CONFIG_GLOBAL="$RUNNER_TEMP/gitconfig-test"
+          git config --global core.autocrlf input
+          printf 'a\r\nb\r\n' > new.txt
+          git add new.txt
+          echo "DIFF::index_eol=$(git ls-files --eol new.txt | awk '{print $1}')"
