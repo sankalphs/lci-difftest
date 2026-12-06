@@ -1,0 +1,215 @@
+name: ze-node
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: sn
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: echo "DIFF::ok_hit=[${{ steps.sn.outputs.cache-hit }}]"
+
+  again:
+    needs: ok
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: sn
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: echo "DIFF::again_hit_set=${{ steps.sn.outputs.cache-hit != '' }}"
+
+  red:
+    needs: ok
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: planted failing test
+        run: npm run bad
+
+  nonpm:
+    # cache: npm but no npm command: what does the post step do?
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: sn
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mono/a/package-lock.json
+      - run: echo "DIFF::nonpm_hit_set=${{ steps.sn.outputs.cache-hit != '' }}"
+
+  edges:
+    needs: [ok, again, red, nonpm]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: none
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - id: multi
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            mono/a/package-lock.json
+            nope/package-lock.json
+      - id: glob
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mono/*/package-lock.json
+      - id: nomatch
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: nope/**/package-lock.json
+      - id: neg
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: |
+            **/package-lock.json
+            !**/package-lock.json
+      - id: dirpath
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: mono/a
+      - name: make a lockfile outside the workspace
+        run: mkdir -p "$RUNNER_TEMP/zeout" && cp package-lock.json "$RUNNER_TEMP/zeout/"
+      - id: outside
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ${{ runner.temp }}/zeout/package-lock.json
+      - id: abs
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ${{ github.workspace }}/mono/b/package-lock.json
+      - id: cdpcase
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: MONO/A/PACKAGE-LOCK.JSON
+      - name: root lockfile with another case
+        run: mv package-lock.json zetmp.json && mv zetmp.json Package-lock.json
+      - id: rootcase
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: lockfile name is a directory with a file in it
+        run: mv Package-lock.json zetmp.json && mkdir package-lock.json && echo x > package-lock.json/x
+      - id: lockdir
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: empty lockfile directory
+        run: rm package-lock.json/x
+      - id: lockdirempty
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: no root lockfile
+        run: rmdir package-lock.json
+      - id: missing
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: shrinkwrap only
+        run: mv zetmp.json npm-shrinkwrap.json
+      - id: shrink
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: empty shrinkwrap
+        run: ': > npm-shrinkwrap.json'
+      - id: emptylock
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: results
+        if: always()
+        run: |
+          echo "DIFF::none=[${{ steps.none.outputs.cache-hit }}]/${{ steps.none.outcome }}"
+          echo "DIFF::multi=${{ steps.multi.outputs.cache-hit != '' }}/${{ steps.multi.outcome }}"
+          echo "DIFF::glob=${{ steps.glob.outputs.cache-hit != '' }}/${{ steps.glob.outcome }}"
+          echo "DIFF::nomatch=${{ steps.nomatch.outputs.cache-hit != '' }}/${{ steps.nomatch.outcome }}"
+          echo "DIFF::neg=${{ steps.neg.outputs.cache-hit != '' }}/${{ steps.neg.outcome }}"
+          echo "DIFF::dirpath=${{ steps.dirpath.outputs.cache-hit != '' }}/${{ steps.dirpath.outcome }}"
+          echo "DIFF::outside=${{ steps.outside.outputs.cache-hit != '' }}/${{ steps.outside.outcome }}"
+          echo "DIFF::abs=${{ steps.abs.outputs.cache-hit != '' }}/${{ steps.abs.outcome }}"
+          echo "DIFF::cdpcase=${{ steps.cdpcase.outputs.cache-hit != '' }}/${{ steps.cdpcase.outcome }}"
+          echo "DIFF::rootcase=${{ steps.rootcase.outputs.cache-hit != '' }}/${{ steps.rootcase.outcome }}"
+          echo "DIFF::lockdir=${{ steps.lockdir.outputs.cache-hit != '' }}/${{ steps.lockdir.outcome }}"
+          echo "DIFF::lockdirempty=${{ steps.lockdirempty.outputs.cache-hit != '' }}/${{ steps.lockdirempty.outcome }}"
+          echo "DIFF::missing=${{ steps.missing.outputs.cache-hit != '' }}/${{ steps.missing.outcome }}"
+          echo "DIFF::shrink=${{ steps.shrink.outputs.cache-hit != '' }}/${{ steps.shrink.outcome }}"
+          echo "DIFF::emptylock=${{ steps.emptylock.outputs.cache-hit != '' }}/${{ steps.emptylock.outcome }}"
