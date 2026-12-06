@@ -1,0 +1,39 @@
+name: c-min-failed-outputs
+on: push
+jobs:
+  produce:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      v: ${{ steps.s.outputs.v }}
+    steps:
+      - id: s
+        shell: bash
+        run: echo "v=set-before-failure" >> "$GITHUB_OUTPUT"
+      - shell: bash
+        run: exit 1
+  call:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    uses: ./.github/workflows/callee.yml
+    with:
+      os: ${{ matrix.os }}
+  use:
+    needs: [produce, call]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::produce_v=[${{ needs.produce.outputs.v }}]"
+          echo "DIFF::call_v=[${{ needs.call.outputs.v }}]"
+          echo "DIFF::results=${{ needs.produce.result }}/${{ needs.call.result }}"
