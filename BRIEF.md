@@ -117,7 +117,10 @@ snapshot.version, secrets: Inherit); #130 GITHUB_ACTION unset for local node act
 #131 secrets: inherit skips required-secret check; #132 no debug mode (enhancement);
 #133 nested format()/toJSON() exponential time; #134 GitHub size limits (expression length/depth, 500 KB file, run size);
 #135 matrix > 256 stops the whole run; #136 reusable depth off by one; #137 job outputs > 1 MiB pass;
-#138 artifact name of 256 chars fails. Multi-commit publish helpers: harness/u_pub.py, u_local.py. Dispatch helper: harness/q_dispatch.py.
+#138 artifact name of 256 chars fails; #141 setup-go pre-release forms (1.21.0-rc.2 / 1.22rc1);
+#142 setup-node rc versions + mirror without node-versions manifest.
+Tool cache note: ZA added go 1.19.4/1.20.13/1.21.4/1.22rc1, node 16.20.2/18.16.0/18.17.1, python 3.10.8 to both hosts' caches.
+Host note: a Sophos proxy re-signs TLS for some hosts (npmmirror.com): environment, not lci. Multi-commit publish helpers: harness/u_pub.py, u_local.py. Dispatch helper: harness/q_dispatch.py.
 Annotation compare helper: `python findings/o_annot_cmp.py <fixture>` (after `all`).
 Note: `toJSON(secrets)` in a fixture makes the GitHub run `action_required` (no jobs); do not use it.
 Harness: difftest.json may hold "exec": ["path"] (commit mode 100755) and "symlinks": {"link": "target"}.

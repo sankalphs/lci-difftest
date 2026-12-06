@@ -1,0 +1,96 @@
+name: za-art
+on: push
+env:
+  PYTHONIOENCODING: utf-8
+  PYTHONUTF8: '1'
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: python mk.py out
+      - run: python sum.py out | sed 's/^/DIFF::up_/'
+      - id: big
+        uses: actions/upload-artifact@v4
+        with:
+          name: za-big-${{ runner.os }}
+          path: out/big
+      - id: small
+        uses: actions/upload-artifact@v4
+        with:
+          name: za-données-ü-文件-${{ runner.os }}
+          path: |
+            out/small
+            !out/small/d3/**
+      - id: one
+        uses: actions/upload-artifact@v4
+        with:
+          name: za-one-${{ runner.os }}
+          path: out/one.txt
+          compression-level: 0
+      - id: none
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: za-none-${{ runner.os }}
+          path: out/nothing/**
+          if-no-files-found: error
+      - run: |
+          echo "DIFF::up_big_id_digits=${{ steps.big.outputs.artifact-id != '' && !contains(steps.big.outputs.artifact-id, '-') }}"
+          echo "DIFF::up_big_url=${{ startsWith(steps.big.outputs.artifact-url, 'https://github.com/') }}"
+          echo "DIFF::up_digest_len=$(printf %s '${{ steps.one.outputs.artifact-digest }}' | wc -c)"
+          echo "DIFF::up_none=${{ steps.none.outcome }}"
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: za-big-${{ runner.os }}
+          path: got/big
+      - uses: actions/download-artifact@v4
+        with:
+          name: za-données-ü-文件-${{ runner.os }}
+          path: got/small
+      - uses: actions/download-artifact@v4
+        with:
+          name: za-one-${{ runner.os }}
+          path: got
+      - run: python sum.py got | sed 's/^/DIFF::down_/'
+      - id: pat
+        uses: actions/download-artifact@v4
+        with:
+          pattern: za-*-${{ runner.os }}
+          path: all
+      - run: |
+          ls all | awk '{print "DIFF::down_dir" NR "=" $0}'
+          echo "DIFF::down_pat_count=$(find all -type f | wc -l)"
+      - id: merged
+        uses: actions/download-artifact@v4
+        with:
+          pattern: za-o*-${{ runner.os }}
+          path: merged
+          merge-multiple: true
+      - run: find merged -type f | sort | awk '{print "DIFF::down_merged" NR "=" $0}'
+      - id: missing
+        name: planted missing artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: za-does-not-exist
+          path: miss
+      - run: echo "DIFF::not_reached=1"

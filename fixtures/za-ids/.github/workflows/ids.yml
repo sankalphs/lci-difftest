@@ -1,0 +1,124 @@
+name: za-ids
+on: push
+jobs:
+  shapes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: id shapes
+        run: |
+          shape() { printf %s "$1" | sed -E 's/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/<UUID4>/g; s/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/<UUID>/g'; }
+          [[ $GITHUB_RUN_ID =~ ^[1-9][0-9]*$ ]] && echo "DIFF::run_id_num=yes" || echo "DIFF::run_id_num=no:$GITHUB_RUN_ID"
+          [[ ${#GITHUB_RUN_ID} -ge 10 && ${#GITHUB_RUN_ID} -le 19 ]] && echo "DIFF::run_id_len_ok=yes" || echo "DIFF::run_id_len_ok=no:${#GITHUB_RUN_ID}"
+          [[ $GITHUB_RUN_NUMBER =~ ^[1-9][0-9]*$ ]] && echo "DIFF::run_number_num=yes" || echo "DIFF::run_number_num=no:$GITHUB_RUN_NUMBER"
+          echo "DIFF::run_attempt=$GITHUB_RUN_ATTEMPT"
+          echo "DIFF::run_id_expr_eq=$([ "${{ github.run_id }}" = "$GITHUB_RUN_ID" ] && echo yes || echo no)"
+          echo "DIFF::run_id_expr_type=${{ startsWith(github.run_id, '0') }}"
+          echo "DIFF::script=$(shape "$(basename "$0")")"
+          echo "DIFF::script_dir_is_temp=$([[ "$(cd "$(dirname "$0")" && pwd -P)" == "$(cd "$RUNNER_TEMP" && pwd -P)" ]] && echo yes || echo no)"
+          echo "DIFF::f_output=$(shape "$(basename "$GITHUB_OUTPUT")")"
+          echo "DIFF::f_env=$(shape "$(basename "$GITHUB_ENV")")"
+          echo "DIFF::f_path=$(shape "$(basename "$GITHUB_PATH")")"
+          echo "DIFF::f_state=$(shape "$(basename "$GITHUB_STATE")")"
+          echo "DIFF::f_summary=$(shape "$(basename "$GITHUB_STEP_SUMMARY")")"
+          echo "DIFF::f_output_dir=$(basename "$(dirname "$GITHUB_OUTPUT")")"
+          echo "DIFF::action=$GITHUB_ACTION"
+      - name: second step shapes
+        run: |
+          echo "DIFF::action2=$GITHUB_ACTION"
+          echo "DIFF::summary_empty=$([ -s "$GITHUB_STEP_SUMMARY" ] && echo no || echo yes)"
+      - name: pwsh script shape
+        shell: pwsh
+        run: |
+          $n = Split-Path -Leaf $MyInvocation.MyCommand.Path
+          $n = $n -replace '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', '<UUID>'
+          Write-Output "DIFF::pwsh_script=$n"
+      - name: python script shape
+        shell: python
+        run: |
+          import os, re, sys
+          n = os.path.basename(sys.argv[0])
+          print('DIFF::py_script=' + re.sub(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', '<UUID>', n))
+  delims:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: w
+        name: multiline with ghadelimiter
+        run: |
+          d="ghadelimiter_$(python -c 'import uuid; print(uuid.uuid4())' | tr -d '\r')"
+          {
+            echo "ml<<$d"
+            printf 'line1\n\n  indented\nEOF\nghadelimiter_x\nlast'
+            echo
+            echo "$d"
+            echo "empty<<$d"
+            echo "$d"
+            echo "after=ok"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "MLENV<<$d"
+            printf 'e1\ne2=x\n'
+            echo "$d"
+          } >> "$GITHUB_ENV"
+          echo "## summary $d" >> "$GITHUB_STEP_SUMMARY"
+      - name: read
+        env:
+          ML: ${{ steps.w.outputs.ml }}
+          OUTJ: ${{ toJSON(steps.w.outputs) }}
+        run: |
+          printf %s "$ML" | od -An -c | tr -s ' \n' ' ' | sed 's/^/DIFF::ml_bytes=/'; echo
+          echo "DIFF::ml_lines=$(printf '%s\n' "$ML" | wc -l)"
+          echo "DIFF::empty=[${{ steps.w.outputs.empty }}]"
+          echo "DIFF::empty_is_set=${{ steps.w.outputs.empty == '' }}"
+          echo "DIFF::after=${{ steps.w.outputs.after }}"
+          printf %s "$MLENV" | od -An -c | tr -s ' \n' ' ' | sed 's/^/DIFF::mlenv_bytes=/'; echo
+          echo "DIFF::outputs_json=$(printf %s "$OUTJ" | tr -d '\n ')"
+      - id: pw
+        name: pwsh CRLF heredoc
+        shell: pwsh
+        run: |
+          $d = "ghadelimiter_" + [guid]::NewGuid().ToString()
+          "crl<<$d" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "a`r`nb" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "$d" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "single=v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - name: read pwsh
+        env:
+          CRL: ${{ steps.pw.outputs.crl }}
+        run: |
+          printf %s "$CRL" | od -An -c | tr -s ' \n' ' ' | sed 's/^/DIFF::crl_bytes=/'; echo
+          echo "DIFF::single=[${{ steps.pw.outputs.single }}]"
+      - id: bad
+        name: planted missing end delimiter
+        continue-on-error: true
+        run: |
+          printf 'nope<<ghadelimiter_abc\nv1\nv2\n' >> "$GITHUB_OUTPUT"
+      - id: bad2
+        name: planted delimiter only in value
+        continue-on-error: true
+        run: |
+          printf 'x<<\nv\n\n' >> "$GITHUB_OUTPUT"
+      - env:
+          B2J: ${{ toJSON(steps.bad2.outputs) }}
+        run: |
+          echo "DIFF::bad=${{ steps.bad.outcome }}"
+          echo "DIFF::bad_val=[${{ steps.bad.outputs.nope }}]"
+          echo "DIFF::bad2=${{ steps.bad2.outcome }}"
+          echo "DIFF::bad2_json=$(printf %s "$B2J" | tr -d '\n ')"
+      - name: planted failing env heredoc
+        run: |
+          printf 'BROKEN<<END\nno end here\n' >> "$GITHUB_ENV"
+      - run: echo "DIFF::not_reached=1"

@@ -1,0 +1,151 @@
+name: za-setup
+on: push
+jobs:
+  tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: n1
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+      - run: |
+          echo "DIFF::n1_out=${{ steps.n1.outputs.node-version }}"
+          echo "DIFF::n1_ver=$(node --version)"
+          echo "DIFF::n1_npm=$(npm --version)"
+          node index.js
+      - id: n2
+        uses: actions/setup-node@v4
+        with:
+          node-version: '16.x'
+      - run: |
+          echo "DIFF::n2_out=${{ steps.n2.outputs.node-version }}"
+          echo "DIFF::n2_ver=$(node --version)"
+      - id: g1
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.21.4
+          cache: false
+      - run: |
+          echo "DIFF::g1_out=${{ steps.g1.outputs.go-version }}"
+          echo "DIFF::g1_ver=$(go version | cut -d' ' -f3)"
+          go run ./hello
+      - id: g2
+        uses: actions/setup-go@v5
+        with:
+          go-version: '>=1.19.0 <1.19.5'
+          cache: false
+      - run: |
+          echo "DIFF::g2_out=${{ steps.g2.outputs.go-version }}"
+          echo "DIFF::g2_ver=$(go version | cut -d' ' -f3)"
+      - id: p1
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.10.8
+      - run: |
+          echo "DIFF::p1_out=${{ steps.p1.outputs.python-version }}"
+          echo "DIFF::p1_ver=$(python --version)"
+      - id: u1
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: 0.4.30
+          enable-cache: false
+      - run: |
+          echo "DIFF::u1_out=${{ steps.u1.outputs.uv-version }}"
+          echo "DIFF::u1_ver=$(uv --version | cut -d' ' -f1-2)"
+      - id: j1
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 11.0.20+8
+          java-package: jre
+      - run: |
+          echo "DIFF::j1_out=${{ steps.j1.outputs.version }}"
+          java -version 2>&1 | head -1 | sed 's/^/DIFF::j1_ver=/'
+  latest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: n
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          check-latest: true
+      - id: g
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.22'
+          check-latest: true
+          cache: false
+      - id: p
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          check-latest: true
+      - run: |
+          echo "DIFF::latest_node=${{ steps.n.outputs.node-version }} $(node --version)"
+          echo "DIFF::latest_go=${{ steps.g.outputs.go-version }} $(go version | cut -d' ' -f3)"
+          echo "DIFF::latest_py=${{ steps.p.outputs.python-version }} $(python --version)"
+  missing:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: n
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 99.1.0
+      - id: g
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.99.1
+          cache: false
+      - id: p
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: 3.99.1
+      - id: u
+        continue-on-error: true
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: 9.9.9
+          enable-cache: false
+      - id: j
+        continue-on-error: true
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 99.0.1
+      - run: |
+          echo "DIFF::miss_node=${{ steps.n.outcome }}/${{ steps.n.conclusion }}"
+          echo "DIFF::miss_go=${{ steps.g.outcome }}/${{ steps.g.conclusion }}"
+          echo "DIFF::miss_py=${{ steps.p.outcome }}/${{ steps.p.conclusion }}"
+          echo "DIFF::miss_uv=${{ steps.u.outcome }}/${{ steps.u.conclusion }}"
+          echo "DIFF::miss_java=${{ steps.j.outcome }}/${{ steps.j.conclusion }}"
+      - name: planted missing tool without continue-on-error
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.98.0
+          cache: false
+      - run: echo "DIFF::not_reached=1"
