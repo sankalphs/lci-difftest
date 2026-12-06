@@ -1,0 +1,50 @@
+name: reuse-callee
+on:
+  workflow_call:
+    inputs:
+      os:
+        type: string
+        required: true
+      num:
+        type: number
+        default: 3
+      flag:
+        type: boolean
+        default: false
+      label:
+        type: string
+        default: dflt
+      fail:
+        type: boolean
+        default: false
+    outputs:
+      result:
+        description: result
+        value: ${{ jobs.inner.outputs.res }}
+      literal:
+        description: literal
+        value: lit-${{ inputs.label }}
+jobs:
+  inner:
+    runs-on: ${{ inputs.os }}
+    outputs:
+      res: ${{ steps.s.outputs.res }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          echo "res=done-${{ inputs.label }}" >> "$GITHUB_OUTPUT"
+          echo "DIFF::in_num=${{ inputs.num }}"
+          echo "DIFF::in_num_plus=${{ inputs.num == 3 }}"
+          echo "DIFF::in_flag=${{ inputs.flag }}"
+          echo "DIFF::in_flag_type=${{ inputs.flag == true }}"
+          echo "DIFF::in_label=${{ inputs.label }}"
+          echo "DIFF::in_workflow=${{ github.workflow }}"
+          echo "DIFF::in_job=${{ github.job }}"
+          echo "DIFF::in_event=${{ github.event_name }}"
+          echo "DIFF::in_caller_env=[${CALLER_ENV-unset}]"
+          echo "DIFF::in_wf_ref_tail=$(echo '${{ github.workflow_ref }}' | sed 's/^[^/]*\/[^/]*\///; s/@.*//')"
+      - name: planted
+        if: inputs.fail
+        shell: bash
+        run: exit 7
