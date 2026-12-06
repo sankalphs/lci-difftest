@@ -1,0 +1,113 @@
+name: d-cache
+on: push
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: first lookup (miss)
+        id: c1
+        uses: actions/cache@v4
+        with:
+          path: cdir
+          key: dk-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-main
+          restore-keys: |
+            dk-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-
+      - run: |
+          echo "DIFF::c1_hit=[${{ steps.c1.outputs.cache-hit }}]"
+          echo "DIFF::c1_matched=[${{ steps.c1.outputs.cache-matched-key != '' }}]"
+          echo "DIFF::c1_primary_eq=${{ steps.c1.outputs.cache-primary-key == format('dk-{0}-{1}-main', runner.os, format('{0}-{1}', github.sha, github.run_id)) }}"
+          mkdir -p cdir && echo "payload-${{ runner.os }}" > cdir/f.txt
+      - name: explicit save
+        id: s1
+        uses: actions/cache/save@v4
+        with:
+          path: cdir
+          key: dk-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-explicit
+      - name: restore explicit same job
+        id: r1
+        uses: actions/cache/restore@v4
+        with:
+          path: cdir
+          key: dk-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-explicit
+      - run: |
+          echo "DIFF::r1_hit=[${{ steps.r1.outputs.cache-hit }}]"
+          echo "DIFF::r1_matched_eq=${{ steps.r1.outputs.cache-matched-key == format('dk-{0}-{1}-explicit', runner.os, format('{0}-{1}', github.sha, github.run_id)) }}"
+      - name: save duplicate key
+        id: s2
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: cdir
+          key: dk-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-explicit
+      - run: echo "DIFF::s2_outcome=${{ steps.s2.outcome }}"
+  load:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: exact hit from post-save
+        id: l1
+        uses: actions/cache/restore@v4
+        with:
+          path: cdir
+          key: dk-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-main
+      - run: |
+          echo "DIFF::l1_hit=[${{ steps.l1.outputs.cache-hit }}]"
+          echo "DIFF::l1_content=$(cat cdir/f.txt 2>/dev/null || echo none)"
+          rm -rf cdir
+      - name: prefix restore
+        id: l2
+        uses: actions/cache/restore@v4
+        with:
+          path: cdir
+          key: dk-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-nomatch
+          restore-keys: dk-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-ex
+      - run: |
+          echo "DIFF::l2_hit=[${{ steps.l2.outputs.cache-hit }}]"
+          echo "DIFF::l2_matched_tail=${{ endsWith(steps.l2.outputs.cache-matched-key, '-explicit') }}"
+          echo "DIFF::l2_content=$(cat cdir/f.txt 2>/dev/null || echo none)"
+      - name: lookup only
+        id: l3
+        uses: actions/cache/restore@v4
+        with:
+          path: lookdir
+          key: dk-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-main
+          lookup-only: true
+      - run: |
+          echo "DIFF::l3_hit=[${{ steps.l3.outputs.cache-hit }}]"
+          echo "DIFF::l3_restored=$([ -d lookdir ] && echo yes || echo no)"
+      - name: other os key
+        id: l4
+        uses: actions/cache/restore@v4
+        with:
+          path: cdir2
+          key: dk-${{ runner.os == 'Linux' && 'Windows' || 'Linux' }}-${{ github.sha }}-${{ github.run_id }}-main
+      - run: echo "DIFF::l4_cross_os_hit=[${{ steps.l4.outputs.cache-hit }}]"
+      - name: different path same key
+        id: l5
+        uses: actions/cache/restore@v4
+        with:
+          path: otherdir
+          key: dk-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-main
+      - run: echo "DIFF::l5_otherpath_hit=[${{ steps.l5.outputs.cache-hit }}]"
+      - name: planted fail on miss
+        uses: actions/cache/restore@v4
+        with:
+          path: cdir
+          key: dk-${{ runner.os }}-${{ github.sha }}-${{ github.run_id }}-never
+          fail-on-cache-miss: true
+      - if: always()
+        run: echo "DIFF::load_status=${{ job.status }}"

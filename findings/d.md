@@ -104,9 +104,45 @@ Actual (lci): `a=-0`, `b=-0`, `c=-0,1`, `d=-0`, and the planted step passes (job
 
 Likely cause: `internal/expr/rewrite.go:544-551` (`orderedNumbers`) and the fromJSON decode with `UseNumber` turn every `json.Number` into a float64 through `Float64()`, so the integer token `-0` becomes negative zero. Then `internal/expr/template.go:141-144` (`FormatNumber`) prints `-0`. An integer token (no `.`, `e` or `E`) needs +0.
 
-Second trigger, same output: a plain YAML scalar `-0` (fixture `d-yamlenv`, run 47645232196). With `env: { Y_NEGZERO: -0 }`, GitHub gives `$Y_NEGZERO` = `0`; lci gives `-0` (all 6 legs). Cause: `internal/workflow/scalar.go:59-68` (`literalText`) reads the YAML integer `-0` as a float64 and calls `expr.FormatNumber`.
+A plain YAML scalar `-0` has the same output but a separate code path: see finding 4.
 
 Duplicate check: searches "negative zero", "-0 fromJSON" in sankalphs/lci and Sathvikar01/lci: no match (Sathvikar01/lci #921 is about trailing commas in fromJSON, not related).
+
+## 4. A plain YAML scalar `-0` or `-0.0` gives `-0` in `env:` and in the matrix job name; GitHub gives `0`
+
+- OS: both
+- Fixture: `d-min-yaml-negzero` (first seen in `d-yamlenv`, marker `Y_NEGZERO_*`, run 47645232196)
+
+Minimal workflow:
+
+```yaml
+on: push
+env:
+  Z: -0
+  Z2: -0.0
+  Z3: +0
+jobs:
+  y:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        m: [-0]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "z=[$Z] z2=[$Z2] z3=[$Z3] m=[${{ matrix.m }}]"
+      - name: planted failure
+        shell: bash
+        run: test "$Z" = "-0"
+```
+
+Expected (GitHub, run 47645717298): `z=[0] z2=[0] z3=[0] m=[0]`. The job is named `y (ubuntu-latest, 0)`. The planted step fails.
+
+Actual (lci): `z=[-0] z2=[-0] z3=[0] m=[0]`. The job is named `y (ubuntu-latest, -0)`, although `${{ matrix.m }}` prints `0` in the same leg. The planted step passes (lci exit 0 against GitHub `failure`).
+
+Likely cause: `internal/workflow/scalar.go:59-68` (`literalText`) reads the YAML scalars `-0` and `-0.0` as float64 negative zero and prints them with `expr.FormatNumber`, which keeps the sign (`internal/expr/template.go:141-144`). GitHub's YAML typing gives `0` for both. The matrix leg name takes another path from the one `matrix.m` takes, so the two disagree in lci.
+
+Duplicate check: searches "negative zero", "-0" in sankalphs/lci and Sathvikar01/lci: no match. ADR 0087 (typed scalars) does not mention `-0`.
 
 ## Ruled out (not reported)
 
@@ -140,6 +176,7 @@ Duplicate check: searches "negative zero", "-0 fromJSON" in sankalphs/lci and Sa
 | d-oldcmds | 1 diff (exit codes of command errors, harness noise) | 1 diff (same) | 47644211793 |
 | d-stdio | 1 diff (stdin, ruled out: ADR 0030) | MATCH | 47645228455 |
 | d-yamlenv | 3 diffs (finding 4) | 3 diffs (same) | 47645232196 |
+| d-min-yaml-negzero | 2 diffs (finding 4: leg name and conclusion) | 2 diffs (same) | 47645717298 |
 | d-min-headref-unset | 7 diffs (finding 1) | 7 diffs | 47643997336 |
 | d-min-envctx | 5 diffs (finding 2) | 5 diffs | 47643993489 |
 | d-min-negzero | 8 diffs (finding 3) | 8 diffs | 47644206736 |

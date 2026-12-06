@@ -73,7 +73,7 @@ def main():
             for st in leg.get('steps') or []:
                 steps.append([st.get('name'), norm_status(st.get('conclusion') or st.get('status')),
                               st.get('reason', '')])
-                if st.get('outcome') == 'failure' and st.get('exit_code'):
+                if st.get('outcome') == 'failure' and st.get('exit_code') not in (None, 0, -1):  # -1: no process
                     codes.append(st['exit_code'])
                 lp = os.path.join(log_dir, st.get('log') or '')
                 if st.get('log') and os.path.isfile(lp):

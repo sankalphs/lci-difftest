@@ -1,0 +1,144 @@
+name: d-artifacts
+on: push
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: make files
+        run: |
+          mkdir -p out/sub out/.hidden empty
+          echo "a-${{ runner.os }}" > out/a.txt
+          echo "b" > out/sub/b.txt
+          echo "h" > out/.hidden/h.txt
+          echo "dot" > out/.dotfile
+          echo "log" > out/skip.log
+      - name: upload dir with exclude
+        id: up1
+        uses: actions/upload-artifact@v4
+        with:
+          name: data-${{ runner.os }}
+          path: |
+            out/
+            !out/**/*.log
+      - name: upload hidden
+        uses: actions/upload-artifact@v4
+        with:
+          name: hidden-${{ runner.os }}
+          path: out
+          include-hidden-files: true
+      - name: upload two roots
+        uses: actions/upload-artifact@v4
+        with:
+          name: roots-${{ runner.os }}
+          path: |
+            out/a.txt
+            out/sub/b.txt
+      - name: upload none warn
+        id: none_warn
+        uses: actions/upload-artifact@v4
+        with:
+          name: none-warn-${{ runner.os }}
+          path: nothing-here/*
+      - name: upload none ignore
+        id: none_ignore
+        uses: actions/upload-artifact@v4
+        with:
+          name: none-ignore-${{ runner.os }}
+          path: nothing-here/*
+          if-no-files-found: ignore
+      - name: upload same name again
+        id: dup
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: data-${{ runner.os }}
+          path: out/a.txt
+      - name: upload same name overwrite
+        id: dup_ow
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: roots-${{ runner.os }}
+          path: out/a.txt
+          overwrite: true
+      - name: planted upload none error
+        id: none_err
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: none-err-${{ runner.os }}
+          path: nothing-here/*
+          if-no-files-found: error
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::up1=${{ steps.up1.outcome }}"
+          echo "DIFF::up1_id_set=${{ steps.up1.outputs.artifact-id != '' }}"
+          echo "DIFF::up1_url_set=${{ steps.up1.outputs.artifact-url != '' }}"
+          echo "DIFF::none_warn=${{ steps.none_warn.outcome }}"
+          echo "DIFF::none_warn_id=[${{ steps.none_warn.outputs.artifact-id }}]"
+          echo "DIFF::none_ignore=${{ steps.none_ignore.outcome }}"
+          echo "DIFF::dup=${{ steps.dup.outcome }}"
+          echo "DIFF::dup_ow=${{ steps.dup_ow.outcome }}"
+          echo "DIFF::none_err=${{ steps.none_err.outcome }}"
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: download one by name
+        uses: actions/download-artifact@v4
+        with:
+          name: data-${{ runner.os }}
+          path: d1
+      - name: download hidden
+        uses: actions/download-artifact@v4
+        with:
+          name: hidden-${{ runner.os }}
+          path: d2
+      - name: download pattern merge
+        uses: actions/download-artifact@v4
+        with:
+          pattern: roots-${{ runner.os }}*
+          path: d3
+          merge-multiple: true
+      - name: download pattern no merge
+        id: dl4
+        uses: actions/download-artifact@v4
+        with:
+          pattern: data-${{ runner.os }}*
+          path: d4
+      - name: download all of this os
+        uses: actions/download-artifact@v4
+        with:
+          pattern: "*-${{ runner.os }}"
+          path: d5
+      - name: list
+        run: |
+          for d in d1 d2 d3 d4 d5; do
+            echo "DIFF::tree_$d=$(cd $d && find . -type f | LC_ALL=C sort | tr '\n' ' ')"
+          done
+          echo "DIFF::d1_a=$(cat d1/a.txt)"
+          echo "DIFF::d3_a=$(cat d3/a.txt 2>/dev/null || echo missing)"
+          echo "DIFF::dl4_path_set=${{ steps.dl4.outputs.download-path != '' }}"
+      - name: planted missing artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: does-not-exist
+          path: d6
+      - name: after
+        if: always()
+        run: echo "DIFF::down_status=${{ job.status }}"

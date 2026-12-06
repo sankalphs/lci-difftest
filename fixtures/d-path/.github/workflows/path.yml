@@ -1,0 +1,85 @@
+name: d-path
+on: push
+jobs:
+  path:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: make tools
+        run: |
+          for d in p1 p2 p3 p4 p5; do
+            mkdir -p "$RUNNER_TEMP/$d"
+            printf '#!/bin/sh\necho %s\n' "$d" > "$RUNNER_TEMP/$d/whichtool"
+            chmod +x "$RUNNER_TEMP/$d/whichtool"
+          done
+          echo "$RUNNER_TEMP/p1" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/p2" >> "$GITHUB_PATH"
+      - name: after two in one step
+        run: |
+          echo "DIFF::two_one_step=$(whichtool)"
+          echo "$RUNNER_TEMP/p3" >> "$GITHUB_PATH"
+      - name: after second step
+        run: |
+          echo "DIFF::second_step=$(whichtool)"
+          echo "$RUNNER_TEMP/p1" >> "$GITHUB_PATH"
+      - name: re-add p1
+        run: |
+          echo "DIFF::readd=$(whichtool)"
+          n=$(echo "$PATH" | tr ':' '\n' | grep -c '/p1$' || true)
+          echo "DIFF::p1_count=$n"
+      - name: step env PATH override
+        env:
+          PATH: /usr/bin:/bin
+        run: |
+          echo "DIFF::override_tool=$(whichtool 2>/dev/null || echo none)"
+      - name: blank and spaces in GITHUB_PATH
+        run: |
+          mkdir -p "$RUNNER_TEMP/with space"
+          printf '#!/bin/sh\necho spaced\n' > "$RUNNER_TEMP/with space/spacetool"
+          chmod +x "$RUNNER_TEMP/with space/spacetool"
+          printf '\n%s\n\n' "$RUNNER_TEMP/with space" >> "$GITHUB_PATH"
+      - name: read spaced
+        run: |
+          echo "DIFF::spaced=$(spacetool 2>/dev/null || echo none)"
+      - name: pwsh sees path
+        shell: pwsh
+        run: |
+          $n = (Get-Command whichtool -ErrorAction SilentlyContinue)
+          Write-Output "DIFF::pwsh_found=$([bool]$n)"
+      - name: planted failure
+        run: whichtool && exit 9
+  envpath:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: make tools
+        run: |
+          for d in p4 p5; do
+            mkdir -p "$RUNNER_TEMP/$d"
+            printf '#!/bin/sh\necho %s\n' "$d" > "$RUNNER_TEMP/$d/whichtool"
+            chmod +x "$RUNNER_TEMP/$d/whichtool"
+          done
+      - name: env file PATH then GITHUB_PATH
+        run: |
+          echo "PATH=$RUNNER_TEMP/p4:$PATH" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/p5" >> "$GITHUB_PATH"
+      - name: after env PATH
+        run: |
+          echo "DIFF::env_path_and_path=$(whichtool)"
+          echo "DIFF::env_ctx_path_has_p5=${{ contains(env.PATH, 'p5') }}"
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"

@@ -1,0 +1,40 @@
+name: d-min-envctx
+on: push
+jobs:
+  ctx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          C_ENV: ${{ github.env }}
+          C_PATH: ${{ github.path }}
+          C_OUT: ${{ github.output }}
+        run: |
+          echo "DIFF::ctx_env_empty=$([ -z "$C_ENV" ] && echo empty || echo set)"
+          echo "DIFF::ctx_path_empty=$([ -z "$C_PATH" ] && echo empty || echo set)"
+          echo "DIFF::ctx_out_empty=$([ -z "$C_OUT" ] && echo empty || echo set)"
+          echo "DIFF::ctx_env_eq=$([ "$C_ENV" = "$GITHUB_ENV" ] && echo same || echo differ)"
+          echo "DIFF::ctx_path_eq=$([ "$C_PATH" = "$GITHUB_PATH" ] && echo same || echo differ)"
+          echo "DIFF::ctx_out_eq=$([ "$C_OUT" = "$GITHUB_OUTPUT" ] && echo same || echo differ)"
+          echo "DIFF::ctx_env_dir_eq=$([ "$(dirname "$C_ENV")" = "$(dirname "$GITHUB_ENV")" ] && echo same || echo differ)"
+          echo "C_ENV=$C_ENV"
+          echo "GITHUB_ENV=$GITHUB_ENV"
+          echo "C_PATH=$C_PATH"
+          echo "GITHUB_PATH=$GITHUB_PATH"
+      - name: write through the context path
+        shell: bash
+        run: echo "VIA_CTX=yes" >> "${{ github.env }}"
+      - name: read
+        shell: bash
+        run: echo "DIFF::via_ctx=[${VIA_CTX-unset}]"
+      - name: planted failure
+        shell: bash
+        run: exit 1
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=green"

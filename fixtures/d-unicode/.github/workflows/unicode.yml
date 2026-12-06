@@ -1,0 +1,97 @@
+name: d-unicode
+on: push
+env:
+  U_VAL: "héllo ✓ 🚀 日本"
+jobs:
+  uni:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: bash
+        shell: bash
+        run: |
+          echo "DIFF::bash_val=$U_VAL"
+          echo "DIFF::bash_bytes=$(printf %s "$U_VAL" | wc -c | tr -d ' ')"
+          echo "DIFF::bash_lit=ü€🚀"
+          echo "DIFF::expr_val=${{ env.U_VAL }}"
+          echo "DIFF::expr_len=${{ format('{0}', env.U_VAL) == 'héllo ✓ 🚀 日本' }}"
+      - name: pwsh
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::pwsh_val=$env:U_VAL"
+          Write-Output "DIFF::pwsh_len=$($env:U_VAL.Length)"
+          Write-Output "DIFF::pwsh_lit=ü€🚀"
+          Write-Output "DIFF::pwsh_outenc=$([Console]::OutputEncoding.WebName)"
+      - name: python
+        shell: python
+        run: |
+          import os, sys
+          v = os.environ["U_VAL"]
+          print("DIFF::py_len=%d" % len(v))
+          print("DIFF::py_ord=%s" % ",".join(str(ord(c)) for c in v[:3]))
+          sys.stdout.flush()
+          try:
+              print("DIFF::py_val=" + v)
+              sys.stdout.flush()
+          except Exception as e:
+              print("DIFF::py_val_err=" + type(e).__name__)
+          print("DIFF::py_lit=ü€")
+      - name: python enc
+        shell: python
+        run: |
+          import sys, os
+          print("DIFF::py_enc=" + sys.stdout.encoding.lower())
+          print("DIFF::py_utf8_mode=%d" % sys.flags.utf8_mode)
+          print("DIFF::py_ioenc=[%s]" % os.environ.get("PYTHONIOENCODING", ""))
+      - name: long line
+        shell: bash
+        run: |
+          head -c 70000 /dev/zero | tr '\0' 'x'; echo
+          echo "DIFF::after_long=ok"
+          printf 'DIFF::no_newline_end=yes'
+      - name: stderr only
+        shell: bash
+        run: |
+          echo "DIFF::to_stderr=err" >&2
+      - name: mixed cr
+        shell: bash
+        run: |
+          printf 'progress 1\rprogress 2\rDIFF::cr_line=final\n'
+          printf 'DIFF::crlf_line=crlf\r\n'
+      - name: env unicode in GITHUB_ENV
+        shell: bash
+        run: echo "U_ENV=ñ✓🙂" >> "$GITHUB_ENV"
+      - name: read unicode env
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::uenv_pwsh=$env:U_ENV"
+          Write-Output "DIFF::uenv_pwsh_len=$($env:U_ENV.Length)"
+      - name: cmd unicode
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          echo DIFF::cmd_val=%U_VAL%
+          echo DIFF::cmd_lit=ü
+      - name: powershell51 unicode
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          Write-Output "DIFF::ps51_len=$($env:U_VAL.Length)"
+          Write-Output "DIFF::ps51_val=$env:U_VAL"
+          Write-Output "DIFF::ps51_lit=ü€"
+      - name: planted failure
+        shell: bash
+        run: |
+          echo "DIFF::fail_msg=✗ broken" >&2
+          exit 2
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"

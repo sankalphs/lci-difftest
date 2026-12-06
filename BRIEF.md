@@ -73,7 +73,10 @@ Final message: the number of fixtures run, matches, and the finding titles. Shor
 #48 on: create not run; #49 one invalid workflow file stops the whole run; #50 newer-major rules on older
 majors (node devEngines v4/v5, python plain files v5, uv python-version output v5/v6); #51 package.json non-object;
 #52 Windows pythonLocation\python.exe; #53 go.mod without go line; #54 two setup-python share one venv;
-#55 unreadable version passes; #56 setup-java version without build; #57 pip cache post-step failure.
+#55 unreadable version passes; #56 setup-java version without build; #57 pip cache post-step failure;
+#58 GITHUB_HEAD_REF/BASE_REF unset on push; #59 github.env/path in step env:; #60 negative zero (fromJSON, YAML);
+#61 stdin is NUL (isatty true on Windows).
+Harness: lci exit code -1 (no process: shim/expression/timeout failures) is no longer listed as an exit-code diff.
 Known design, not bugs: setup-python venv (in_venv), setup-go exports GOROOT (ADR 0073), toJSON key order
 (ADR 0117), checkout path: unsupported, remote actions skipped unless remote_actions: true, setup-node
 registry-url ignored, node aliases lts/* use the host node. See also findings/*.md "Ruled out".

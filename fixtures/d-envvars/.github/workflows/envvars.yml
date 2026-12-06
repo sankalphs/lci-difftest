@@ -1,0 +1,129 @@
+name: d-envvars
+on: push
+jobs:
+  vars:
+    name: Vars ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          for v in CI GITHUB_ACTION GITHUB_ACTION_PATH GITHUB_ACTION_REPOSITORY GITHUB_ACTIONS GITHUB_ACTOR GITHUB_ACTOR_ID \
+                   GITHUB_API_URL GITHUB_BASE_REF GITHUB_ENV GITHUB_EVENT_NAME GITHUB_EVENT_PATH GITHUB_GRAPHQL_URL \
+                   GITHUB_HEAD_REF GITHUB_JOB GITHUB_OUTPUT GITHUB_PATH GITHUB_REPOSITORY GITHUB_REPOSITORY_ID \
+                   GITHUB_REPOSITORY_OWNER GITHUB_REPOSITORY_OWNER_ID GITHUB_RUN_ATTEMPT GITHUB_RUN_ID GITHUB_RUN_NUMBER \
+                   GITHUB_SERVER_URL GITHUB_SHA GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_TRIGGERING_ACTOR GITHUB_WORKFLOW \
+                   GITHUB_WORKFLOW_REF GITHUB_WORKFLOW_SHA GITHUB_WORKSPACE RUNNER_ARCH RUNNER_DEBUG RUNNER_NAME RUNNER_OS \
+                   RUNNER_TEMP RUNNER_TOOL_CACHE HOME ACTIONS_RUNNER_DEBUG ACTIONS_STEP_DEBUG GITHUB_TOKEN; do
+            if [ -z "${!v+x}" ]; then s=unset; elif [ -z "${!v}" ]; then s=empty; else s=set; fi
+            echo "DIFF::has_$v=$s"
+          done
+      - shell: bash
+        run: |
+          echo "DIFF::v_CI=$CI"
+          echo "DIFF::v_GITHUB_ACTIONS=$GITHUB_ACTIONS"
+          echo "DIFF::v_EVENT_NAME=$GITHUB_EVENT_NAME"
+          echo "DIFF::v_WORKFLOW=$GITHUB_WORKFLOW"
+          echo "DIFF::v_JOB=$GITHUB_JOB"
+          echo "DIFF::v_RUNNER_OS=$RUNNER_OS"
+          echo "DIFF::v_RUNNER_ARCH=$RUNNER_ARCH"
+          echo "DIFF::v_REPOSITORY=$GITHUB_REPOSITORY"
+          echo "DIFF::v_OWNER=$GITHUB_REPOSITORY_OWNER"
+          echo "DIFF::v_SERVER=$GITHUB_SERVER_URL"
+          echo "DIFF::v_API=$GITHUB_API_URL"
+          echo "DIFF::v_GRAPHQL=$GITHUB_GRAPHQL_URL"
+          echo "DIFF::v_RUN_ATTEMPT=$GITHUB_RUN_ATTEMPT"
+          echo "DIFF::v_ACTION2=$GITHUB_ACTION"
+      - shell: bash
+        env:
+          C_SHA: ${{ github.sha }}
+          C_RUN_ID: ${{ github.run_id }}
+          C_RUN_NUMBER: ${{ github.run_number }}
+          C_WS: ${{ github.workspace }}
+          C_TEMP: ${{ runner.temp }}
+          C_TOOLCACHE: ${{ runner.tool_cache }}
+          C_ACTOR: ${{ github.actor }}
+          C_ACTOR_ID: ${{ github.actor_id }}
+          C_EVENT_PATH: ${{ github.event_path }}
+          C_ENV: ${{ github.env }}
+          C_PATH: ${{ github.path }}
+          C_WF_REF: ${{ github.workflow_ref }}
+          C_WF_SHA: ${{ github.workflow_sha }}
+          C_REPO_ID: ${{ github.repository_id }}
+          C_OWNER_ID: ${{ github.repository_owner_id }}
+          C_RUNNER_NAME: ${{ runner.name }}
+          C_JOB: ${{ github.job }}
+          C_ACTION: ${{ github.action }}
+          C_TRIG: ${{ github.triggering_actor }}
+          C_OUTPUT_EXPR: ${{ github.output }}
+          C_STATE_EXPR: ${{ github.state }}
+          C_SUMMARY_EXPR: ${{ github.step_summary }}
+        run: |
+          eq() { if [ "$1" = "$2" ]; then echo same; else echo "differ"; fi; }
+          echo "DIFF::eq_sha=$(eq "$GITHUB_SHA" "$C_SHA")"
+          echo "DIFF::eq_wf_sha=$(eq "$GITHUB_WORKFLOW_SHA" "$C_WF_SHA")"
+          echo "DIFF::eq_wf_sha_sha=$(eq "$GITHUB_WORKFLOW_SHA" "$GITHUB_SHA")"
+          echo "DIFF::eq_run_id=$(eq "$GITHUB_RUN_ID" "$C_RUN_ID")"
+          echo "DIFF::eq_run_number=$(eq "$GITHUB_RUN_NUMBER" "$C_RUN_NUMBER")"
+          echo "DIFF::eq_ws=$(eq "$GITHUB_WORKSPACE" "$C_WS")"
+          echo "DIFF::eq_pwd_ws=$(eq "$(pwd -W 2>/dev/null || pwd)" "$(cd "$GITHUB_WORKSPACE" && (pwd -W 2>/dev/null || pwd))")"
+          echo "DIFF::eq_temp=$(eq "$RUNNER_TEMP" "$C_TEMP")"
+          echo "DIFF::eq_toolcache=$(eq "$RUNNER_TOOL_CACHE" "$C_TOOLCACHE")"
+          echo "DIFF::eq_actor=$(eq "$GITHUB_ACTOR" "$C_ACTOR")"
+          echo "DIFF::eq_actor_id=$(eq "$GITHUB_ACTOR_ID" "$C_ACTOR_ID")"
+          echo "DIFF::eq_trig=$(eq "$GITHUB_TRIGGERING_ACTOR" "$C_TRIG")"
+          echo "DIFF::eq_trig_actor=$(eq "$GITHUB_TRIGGERING_ACTOR" "$GITHUB_ACTOR")"
+          echo "DIFF::eq_event_path=$(eq "$GITHUB_EVENT_PATH" "$C_EVENT_PATH")"
+          echo "DIFF::eq_env=$(eq "$GITHUB_ENV" "$C_ENV")"
+          echo "DIFF::eq_path=$(eq "$GITHUB_PATH" "$C_PATH")"
+          echo "DIFF::eq_output=$(eq "$GITHUB_OUTPUT" "$C_OUTPUT_EXPR")"
+          echo "DIFF::eq_state=$(eq "$GITHUB_STATE" "$C_STATE_EXPR")"
+          echo "DIFF::eq_summary=$(eq "$GITHUB_STEP_SUMMARY" "$C_SUMMARY_EXPR")"
+          echo "DIFF::eq_wf_ref=$(eq "$GITHUB_WORKFLOW_REF" "$C_WF_REF")"
+          echo "DIFF::eq_repo_id=$(eq "$GITHUB_REPOSITORY_ID" "$C_REPO_ID")"
+          echo "DIFF::eq_owner_id=$(eq "$GITHUB_REPOSITORY_OWNER_ID" "$C_OWNER_ID")"
+          echo "DIFF::eq_runner_name=$(eq "$RUNNER_NAME" "$C_RUNNER_NAME")"
+          echo "DIFF::eq_job=$(eq "$GITHUB_JOB" "$C_JOB")"
+          echo "DIFF::eq_action=$(eq "$GITHUB_ACTION" "$C_ACTION")"
+          echo "DIFF::v_ACTION3=$GITHUB_ACTION"
+          echo "DIFF::v_c_action=$C_ACTION"
+          echo "DIFF::run_number_num=$( [[ "$GITHUB_RUN_NUMBER" =~ ^[0-9]+$ ]] && echo yes || echo no)"
+          echo "DIFF::ev_file=$( [ -s "$GITHUB_EVENT_PATH" ] && echo nonempty || echo missing)"
+          for f in GITHUB_ENV GITHUB_OUTPUT GITHUB_PATH GITHUB_STATE GITHUB_STEP_SUMMARY; do
+            p="${!f}"; if [ -f "$p" ]; then s="file:$(wc -c < "$p" | tr -d ' ')"; else s=nofile; fi
+            echo "DIFF::file_$f=$s"
+          done
+          echo "$GITHUB_ENV" > "$RUNNER_TEMP/envpath.txt"
+      - id: myid
+        shell: bash
+        run: |
+          echo "DIFF::v_ACTION_id=$GITHUB_ACTION"
+          if [ "$(cat "$RUNNER_TEMP/envpath.txt")" = "$GITHUB_ENV" ]; then echo "DIFF::env_file_per_step=shared"; else echo "DIFF::env_file_per_step=fresh"; fi
+      - name: Named step
+        shell: bash
+        run: echo "DIFF::v_ACTION_named=$GITHUB_ACTION"
+      - shell: pwsh
+        run: |
+          Write-Output "DIFF::ps_ACTION=$env:GITHUB_ACTION"
+          Write-Output "DIFF::ps_CI=$env:CI"
+          Write-Output "DIFF::ps_RUNNER_OS=$env:RUNNER_OS"
+      - name: planted failure
+        shell: bash
+        run: |
+          echo "DIFF::fail_action=$GITHUB_ACTION"
+          exit 3
+      - if: always()
+        shell: bash
+        run: echo "DIFF::after_fail_action=$GITHUB_ACTION"
+  other-id:
+    name: Display name
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::o_job=$GITHUB_JOB"
+          echo "DIFF::o_ctx_job=${{ github.job }}"
+          echo "DIFF::o_action=$GITHUB_ACTION"

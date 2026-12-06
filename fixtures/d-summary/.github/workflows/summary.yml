@@ -1,0 +1,72 @@
+name: d-summary
+on: push
+jobs:
+  sum:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: small summary
+        id: small
+        run: echo "## hello" >> "$GITHUB_STEP_SUMMARY"
+      - name: summary at limit (1 MiB)
+        id: atlimit
+        continue-on-error: true
+        run: head -c 1048576 /dev/zero | tr '\0' 'a' >> "$GITHUB_STEP_SUMMARY"
+      - name: summary over limit
+        id: over
+        continue-on-error: true
+        run: head -c 1048577 /dev/zero | tr '\0' 'a' >> "$GITHUB_STEP_SUMMARY"
+      - name: summary file is fresh
+        run: echo "DIFF::fresh_size=$(wc -c < "$GITHUB_STEP_SUMMARY" | tr -d ' ')"
+      - name: summary deleted
+        id: deleted
+        continue-on-error: true
+        run: rm -f "$GITHUB_STEP_SUMMARY"
+      - name: output deleted
+        id: outdel
+        continue-on-error: true
+        run: rm -f "$GITHUB_OUTPUT"
+      - name: env file deleted
+        id: envdel
+        continue-on-error: true
+        run: rm -f "$GITHUB_ENV"
+      - name: env file replaced by dir
+        id: envdir
+        continue-on-error: true
+        run: rm -f "$GITHUB_ENV" && mkdir "$GITHUB_ENV"
+      - name: output with no value line
+        id: badout
+        continue-on-error: true
+        run: echo "justaname" >> "$GITHUB_OUTPUT"
+      - name: output with empty name
+        id: emptyname
+        continue-on-error: true
+        run: echo "=v" >> "$GITHUB_OUTPUT"
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::small=${{ steps.small.outcome }}"
+          echo "DIFF::atlimit=${{ steps.atlimit.outcome }}"
+          echo "DIFF::over=${{ steps.over.outcome }}"
+          echo "DIFF::deleted=${{ steps.deleted.outcome }}"
+          echo "DIFF::outdel=${{ steps.outdel.outcome }}"
+          echo "DIFF::envdel=${{ steps.envdel.outcome }}"
+          echo "DIFF::envdir=${{ steps.envdir.outcome }}"
+          echo "DIFF::badout=${{ steps.badout.outcome }}"
+          echo "DIFF::emptyname=${{ steps.emptyname.outcome }}"
+      - name: planted failure
+        run: exit 1
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"

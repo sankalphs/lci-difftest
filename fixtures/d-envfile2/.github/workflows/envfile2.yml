@@ -1,0 +1,142 @@
+name: d-envfile2
+on: push
+jobs:
+  ps51:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: utf16 via redirect
+        continue-on-error: true
+        run: '"E_UTF16=one" >> $env:GITHUB_ENV'
+      - name: utf8 bom
+        continue-on-error: true
+        run: '"E_UTF8BOM=two" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append'
+      - name: ansi add-content
+        continue-on-error: true
+        run: Add-Content -Path $env:GITHUB_ENV -Value "E_ANSI=thr$([char]0xE9)e"
+      - name: utf8 bom two lines
+        continue-on-error: true
+        run: |
+          "E_TWO_A=a" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "E_TWO_B=b" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: utf16 heredoc
+        continue-on-error: true
+        run: |
+          "E_ML<<EOF" >> $env:GITHUB_ENV
+          "l1" >> $env:GITHUB_ENV
+          "l2" >> $env:GITHUB_ENV
+          "EOF" >> $env:GITHUB_ENV
+      - name: utf16 output
+        id: o16
+        continue-on-error: true
+        run: '"o1=x16" >> $env:GITHUB_OUTPUT'
+      - name: ascii set-content output
+        id: oascii
+        continue-on-error: true
+        run: Set-Content -Path $env:GITHUB_OUTPUT -Value "o2=xascii" -Encoding ASCII
+      - name: pwsh7 umlaut
+        shell: pwsh
+        run: '"E_PWSH=$([char]0xFC)" >> $env:GITHUB_ENV'
+      - name: show
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::ps_utf16=[$env:E_UTF16]"
+          Write-Output "DIFF::ps_utf8bom=[$env:E_UTF8BOM]"
+          Write-Output "DIFF::ps_ansi_len=[$(if ($env:E_ANSI) { $env:E_ANSI.Length } else { 'unset' })]"
+          Write-Output "DIFF::ps_ansi_last=[$(if ($env:E_ANSI) { [int][char]$env:E_ANSI[$env:E_ANSI.Length-2] } else { 'unset' })]"
+          Write-Output "DIFF::ps_two=[$env:E_TWO_A|$env:E_TWO_B]"
+          Write-Output "DIFF::ps_ml=[$($env:E_ML -replace "`r",'\r' -replace "`n",'\n')]"
+          Write-Output "DIFF::ps_o16=[${{ steps.o16.outputs.o1 }}]"
+          Write-Output "DIFF::ps_oascii=[${{ steps.oascii.outputs.o2 }}]"
+          Write-Output "DIFF::ps_pwsh=[$(if ($env:E_PWSH) { [int][char]$env:E_PWSH[0] } else { 'unset' })]"
+          Write-Output "DIFF::ps_outcomes=${{ steps.o16.outcome }},${{ steps.oascii.outcome }}"
+      - name: planted failure
+        run: exit 4
+  edge:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: write edges
+        continue-on-error: true
+        run: |
+          printf 'E_CRLF=val\r\n' >> "$GITHUB_ENV"
+          printf 'E_HCR<<EOF\r\nline1\r\nline2\r\nEOF\r\n' >> "$GITHUB_ENV"
+          echo "lower_name=lo" >> "$GITHUB_ENV"
+          echo "my-var=dash" >> "$GITHUB_ENV"
+          echo "a.b=dot" >> "$GITHUB_ENV"
+          echo "E_SP=  padded  " >> "$GITHUB_ENV"
+          echo "E_EQ==lead=eq=" >> "$GITHUB_ENV"
+          echo "E_EMPTY=" >> "$GITHUB_ENV"
+          echo "CI=overridden" >> "$GITHUB_ENV"
+          echo "GITHUB_SHA=fakesha" >> "$GITHUB_ENV"
+          echo "GITHUB_ACTIONS=nope" >> "$GITHUB_ENV"
+          echo "RUNNER_OS=FakeOS" >> "$GITHUB_ENV"
+          echo "GITHUB_JOB=fakejob" >> "$GITHUB_ENV"
+          {
+            echo "E_DELIM<<ghadelimiter_abc"
+            echo "x=1"
+            echo "EOF"
+            echo "ghadelimiter_abc"
+          } >> "$GITHUB_ENV"
+          {
+            echo "E_EMPTYML<<EOF"
+            echo "EOF"
+          } >> "$GITHUB_ENV"
+          printf 'E_NOEOL=last' >> "$GITHUB_ENV"
+      - name: read edges
+        run: |
+          echo "DIFF::crlf=[$E_CRLF] len=${#E_CRLF}"
+          echo "DIFF::hcr=$(printf %s "$E_HCR" | od -An -c | tr -s ' \n' ' ')"
+          echo "DIFF::lower=[$lower_name]"
+          echo "DIFF::dash=[$(printenv my-var || echo unset)]"
+          echo "DIFF::dot=[$(printenv a.b || echo unset)]"
+          echo "DIFF::sp=[$E_SP]"
+          echo "DIFF::eqv=[$E_EQ]"
+          echo "DIFF::empty=[${E_EMPTY-unset}]"
+          echo "DIFF::ci=[$CI]"
+          echo "DIFF::sha_fake=$([ "$GITHUB_SHA" = fakesha ] && echo fake || echo real)"
+          echo "DIFF::gha=[$GITHUB_ACTIONS]"
+          echo "DIFF::runner_os=[$RUNNER_OS]"
+          echo "DIFF::job=[$GITHUB_JOB]"
+          echo "DIFF::ctx_runner_os=[${{ runner.os }}]"
+          echo "DIFF::env_ctx_ci=[${{ env.CI }}]"
+          echo "DIFF::env_ctx_sha_fake=[${{ env.GITHUB_SHA == 'fakesha' }}]"
+          echo "DIFF::delim=$(printf %s "$E_DELIM" | od -An -c | tr -s ' \n' ' ')"
+          echo "DIFF::emptyml=[${E_EMPTYML-unset}]"
+          echo "DIFF::noeol=[${E_NOEOL-unset}]"
+      - name: bad empty name
+        id: badname
+        continue-on-error: true
+        run: echo "=novalue" >> "$GITHUB_ENV"
+      - name: leading space name
+        id: leadsp
+        continue-on-error: true
+        run: echo " E_LEAD=1" >> "$GITHUB_ENV"
+      - name: node options
+        id: nodeopt
+        continue-on-error: true
+        run: echo "NODE_OPTIONS=--max-old-space-size=64" >> "$GITHUB_ENV"
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::badname=${{ steps.badname.outcome }}"
+          echo "DIFF::leadsp=${{ steps.leadsp.outcome }} [${E_LEAD-unset}]"
+          echo "DIFF::nodeopt=${{ steps.nodeopt.outcome }} [${NODE_OPTIONS-unset}]"
+      - name: planted failure
+        run: exit 5
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"
