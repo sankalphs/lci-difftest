@@ -1,0 +1,63 @@
+name: signals
+on: push
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        run: |
+          gcc -std=gnu11 -O0 -o sig sig.c
+          gcc -std=c11 -O0 -g -fsanitize=address -o leak_asan leak.c
+          gcc -std=c11 -O0 -g -fsanitize=undefined -fno-sanitize-recover=undefined -o leak_ubsan leak.c
+      - name: green
+        run: ./sig ok
+      - name: report
+        run: |
+          set +e
+          for m in abort assert fpe stack term kill pipe exit255 exit256; do
+            ./sig $m >/dev/null 2>&1; echo "DIFF::rc_$m=$?"
+          done
+          echo "DIFF::sigpipe_disp=$(./sig sigpipe-disp)"
+          echo "DIFF::blocked=$(./sig blocked)"
+          echo "DIFF::pgrp=$(./sig pgrp)"
+          echo "DIFF::trap_pipe=$(trap -p PIPE)"
+          yes | head -1 >/dev/null; echo "DIFF::yes_head=${PIPESTATUS[*]}"
+          ./leak_asan >/dev/null 2>l.err; echo "DIFF::lsan_rc=$?"
+          echo "DIFF::lsan_found=$(grep -c 'LeakSanitizer: detected memory leaks' l.err)"
+          ./leak_ubsan x >/dev/null 2>u.err; echo "DIFF::ubsan_rc=$?"
+          echo "DIFF::ubsan_found=$(grep -c 'runtime error: signed integer overflow' u.err)"
+          exit 0
+      - name: pipefail SIGPIPE ends the step
+        id: pipe
+        continue-on-error: true
+        run: yes | head -1
+      - name: abort ends the step (planted)
+        id: abort
+        continue-on-error: true
+        run: ./sig abort
+      - name: outcomes
+        run: |
+          echo "DIFF::pipe_step=${{ steps.pipe.outcome }}"
+          echo "DIFF::abort_step=${{ steps.abort.outcome }}"
+      - name: leak ends the job (planted)
+        run: ./leak_asan
+  bash:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: sigpipe in a pipeline
+        run: |
+          set +e
+          yes | head -1 >/dev/null; echo "DIFF::yes_head=${PIPESTATUS[*]}"
+          echo "DIFF::trap_pipe=$(trap -p PIPE)"
+          exit 0
+      - name: pipefail step (planted)
+        run: yes | head -1

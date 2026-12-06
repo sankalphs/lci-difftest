@@ -1,0 +1,51 @@
+name: cmake-ctest
+on: push
+jobs:
+  green:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+      - name: build
+        run: cmake --build build --parallel 2
+      - name: fast tests only
+        working-directory: build
+        run: ctest -L fast --output-on-failure
+  red:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+      - name: build
+        run: cmake --build build --parallel 2
+      - name: werror target (planted)
+        id: werror
+        continue-on-error: true
+        run: |
+          cmake -S . -B build-w -DPLANT_WARNING=ON
+          cmake --build build-w --target warned
+      - name: report
+        if: always()
+        run: |
+          set +e
+          echo "DIFF::werror=${{ steps.werror.outcome }}"
+          cmake --build build-w --target warned > w.out 2>&1; echo "DIFF::werror_rc=$?"
+          echo "DIFF::werror_unused=$(grep -c 'Werror=unused-variable' w.out)"
+          (cd build && ctest --output-on-failure > ../c.out 2>&1); echo "DIFF::ctest_rc=$?"
+          echo "DIFF::ctest_summary=$(grep -Eo '[0-9]+% tests passed, [0-9]+ tests? failed out of [0-9]+' c.out)"
+          echo "DIFF::ctest_failed=$(grep -E '^\s+[0-9]+ - ' c.out | sed -E 's/^ +[0-9]+ - //' | tr -s ' ' | tr '\n' ';')"
+          echo "DIFF::ctest_segfault=$(grep -c 'SEGFAULT\|Exception: SegFault' c.out)"
+          (cd build && ctest -j2 -R 'area|cli' > ../f.out 2>&1); echo "DIFF::ctest_subset_rc=$?"
+          (cd build && ctest --rerun-failed > ../r.out 2>&1); echo "DIFF::ctest_rerun_rc=$?"
+          echo "DIFF::ctest_rerun=$(grep -Eo '[0-9]+ tests? failed out of [0-9]+' r.out)"
+          ./build/test_crash > s.out 2>&1; echo "DIFF::crash_rc=$?"
+          exit 0
+      - name: ctest step (planted failures)
+        working-directory: build
+        run: ctest --output-on-failure
+      - name: after
+        if: always()
+        run: echo "DIFF::job_status=${{ job.status }}"

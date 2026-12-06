@@ -1,0 +1,109 @@
+name: scripting
+on: push
+jobs:
+  ruby-green:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ruby
+    steps:
+      - uses: actions/checkout@v4
+      - run: rake ok
+  ruby:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ruby
+    steps:
+      - uses: actions/checkout@v4
+      - name: report
+        run: |
+          set +e
+          rake test > r.out 2>&1; echo "DIFF::rake_rc=$?"
+          echo "DIFF::mt_summary=$(grep -Eo '[0-9]+ runs, [0-9]+ assertions, [0-9]+ failures, [0-9]+ errors, [0-9]+ skips' r.out | tr '\n' ';')"
+          echo "DIFF::rake_aborted=$(grep -c 'rake aborted' r.out)"
+          ruby -Ilib test/test_stack.rb > s.out 2>&1; echo "DIFF::ruby_rc=$?"
+          ruby -e 'exit 3'; echo "DIFF::ruby_exit3=$?"
+          ruby -e 'raise "boom"' 2>/dev/null; echo "DIFF::ruby_raise=$?"
+          ruby -e 'Process.kill("TERM", Process.pid)'; echo "DIFF::ruby_term=$?"
+          ruby -e 'abort "bye"' 2>/dev/null; echo "DIFF::ruby_abort=$?"
+          ruby -e 'puts $stdout.tty?; puts $stdin.tty?' | tr '\n' ' ' | sed 's/^/DIFF::ruby_tty=/'; echo
+          ruby -e 'puts Encoding.default_external' | sed 's/^/DIFF::ruby_enc=/'
+          exit 0
+      - name: rake test (planted)
+        run: rake test
+  php:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: php
+    steps:
+      - uses: actions/checkout@v4
+      - name: lint good file
+        run: php -l src/Slug.php
+      - name: report
+        run: |
+          set +e
+          php -l src/broken.php > l.out 2>&1; echo "DIFF::lint_broken_rc=$?"
+          echo "DIFF::lint_parse_error=$(grep -c 'Parse error\|PHP Parse error' l.out)"
+          for f in src/*.php; do php -l "$f" >/dev/null 2>&1 || echo "bad $f"; done > all.out; echo "DIFF::lint_bad=$(tr '\n' ' ' < all.out)"
+          php tests/run.php > t.out 2> t.err; echo "DIFF::php_test_rc=$?"
+          echo "DIFF::php_line=$(cat t.out)"
+          echo "DIFF::php_fail_lines=$(grep -c '^FAIL' t.err)"
+          php -r 'exit(5);'; echo "DIFF::php_exit5=$?"
+          php -r 'throw new Exception("x");' >/dev/null 2>&1; echo "DIFF::php_throw=$?"
+          php -r 'trigger_error("fatal", E_USER_ERROR);' >/dev/null 2>&1; echo "DIFF::php_fatal=$?"
+          php -r 'echo posix_isatty(STDOUT) ? "y" : "n";' 2>/dev/null | sed 's/^/DIFF::php_tty=/'; echo
+          exit 0
+      - name: lint broken (planted)
+        run: php -l src/broken.php
+  perl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: perl
+    steps:
+      - uses: actions/checkout@v4
+      - name: green test file
+        run: prove -l t/01-c2f.t
+      - name: report
+        run: |
+          set +e
+          prove -l t > p.out 2>&1; echo "DIFF::prove_rc=$?"
+          echo "DIFF::prove_result=$(grep -Eo '^Result: [A-Z]+' p.out)"
+          echo "DIFF::prove_files=$(grep -Eo 'Files=[0-9]+, Tests=[0-9]+' p.out)"
+          echo "DIFF::prove_dubious=$(grep -c 'Dubious' p.out)"
+          echo "DIFF::prove_failed_tests=$(grep -Eo 'Failed tests?: +[0-9, -]+' p.out | tr -s ' ' | tr '\n' ';')"
+          perl -Ilib t/02-f2c.t > o.out 2>&1; echo "DIFF::perl_t2_rc=$?"
+          perl -Ilib t/03-die.t > d.out 2>&1; echo "DIFF::perl_t3_rc=$?"
+          perl -e 'exit 4'; echo "DIFF::perl_exit4=$?"
+          perl -e 'die "x\n"' 2>/dev/null; echo "DIFF::perl_die=$?"
+          exit 0
+      - name: prove (planted)
+        run: prove -l t
+  lua:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: lua
+    steps:
+      - uses: actions/checkout@v4
+      - name: lua if missing
+        run: command -v lua5.4 >/dev/null || sudo apt-get install -y lua5.4 >/dev/null 2>&1
+      - name: report
+        run: |
+          set +e
+          lua5.4 test.lua > o.out 2> e.out; echo "DIFF::lua_rc=$?"
+          echo "DIFF::lua_line=$(cat o.out)"
+          echo "DIFF::lua_fail=$(cat e.out | tr '\n' ' ')"
+          lua5.4 test.lua error > /dev/null 2>&1; echo "DIFF::lua_error_rc=$?"
+          lua5.4 -e 'os.exit(false)'; echo "DIFF::lua_false=$?"
+          lua5.4 -e 'os.exit(true)'; echo "DIFF::lua_true=$?"
+          exit 0
+      - name: lua test (planted)
+        run: lua5.4 test.lua

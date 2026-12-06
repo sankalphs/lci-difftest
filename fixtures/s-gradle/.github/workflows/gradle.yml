@@ -1,0 +1,68 @@
+name: gradle
+on: push
+jobs:
+  green:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, java: '21'}
+          - {os: windows-latest, java: '25'}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        id: sj
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: gradle
+      - name: env
+        run: |
+          echo "DIFF::cache_hit_output=${{ steps.sj.outputs.cache-hit }}"
+          echo "DIFF::guh=${GRADLE_USER_HOME:+set}"
+          echo "DIFF::gradlew_exec=$(test -x gradlew && echo yes || echo no)"
+      - name: tools build
+        run: ./gradlew --no-daemon :tools:build :tools:printProps
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, java: '21'}
+          - {os: windows-latest, java: '25'}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: gradle
+      - name: report
+        run: |
+          set +e
+          ./gradlew --no-daemon :lib:test > t.out 2>&1; echo "DIFF::lib_test_rc=$?"
+          echo "DIFF::lib_fail_line=$(grep -Eo '[0-9]+ tests completed, [0-9]+ failed' t.out)"
+          echo "DIFF::lib_failed_test=$(grep -Eo 'StockTest > [a-zA-Z]+ FAILED' t.out | tr '\n' ';')"
+          ./gradlew --no-daemon :app:compileJava > c.out 2>&1; echo "DIFF::app_compile_rc=$?"
+          echo "DIFF::werror=$(grep -c 'warnings found and -Werror specified' c.out)"
+          ./gradlew --no-daemon --continue build > b.out 2>&1; echo "DIFF::continue_rc=$?"
+          echo "DIFF::continue_failures=$(grep -Eo 'Execution failed for task .:[a-z]+:[a-zA-Z]+.' b.out | sort | tr '\n' ';')"
+          echo "DIFF::build_failed=$(grep -c 'BUILD FAILED' b.out)"
+          echo "DIFF::tools_jar=$(ls tools/build/libs/*.jar 2>/dev/null | wc -l)"
+          ./gradlew --no-daemon build > x.out 2>&1; echo "DIFF::nocontinue_rc=$?"
+          echo "DIFF::test_xml=$(ls lib/build/test-results/test/*.xml 2>/dev/null | wc -l)"
+          ./gradlew --no-daemon nosuchtask > n.out 2>&1; echo "DIFF::notask_rc=$?"
+          exit 0
+      - name: gradle build --continue (planted)
+        run: ./gradlew --no-daemon --continue build
+      - name: after
+        if: always()
+        run: echo "DIFF::job_status=${{ job.status }}"

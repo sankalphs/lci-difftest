@@ -1,0 +1,69 @@
+name: c-make
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build app
+        run: make all
+      - name: run app
+        run: ./build/app
+  red:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: unit tests (planted failure)
+        id: test
+        continue-on-error: true
+        run: make test
+      - name: werror (planted warning)
+        id: werror
+        continue-on-error: true
+        run: make werror
+      - name: make -k keeps going
+        id: keep
+        continue-on-error: true
+        run: make -k werror test all
+      - name: build crash and asan
+        run: make crash asan
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::test=${{ steps.test.outcome }}"
+          echo "DIFF::werror=${{ steps.werror.outcome }}"
+          echo "DIFF::keep=${{ steps.keep.outcome }}"
+          set +e
+          make test > t.out 2>&1; echo "DIFF::make_test_rc=$?"
+          echo "DIFF::test_line=$(grep -o 'tests run=[0-9]* failed=[0-9]*' t.out)"
+          echo "DIFF::fail_lines=$(grep -c '^FAIL ' t.out)"
+          ./build/test_calc >/dev/null 2>&1; echo "DIFF::test_bin_rc=$?"
+          make werror > w.out 2>&1; echo "DIFF::werror_rc=$?"
+          echo "DIFF::werror_unused=$(grep -c 'Werror=unused-variable' w.out)"
+          make -k werror test all > k.out 2>&1; echo "DIFF::keep_rc=$?"
+          echo "DIFF::keep_app_built=$(test -x build/app && echo yes || echo no)"
+          ./build/segv > s.out 2>&1; echo "DIFF::segv_rc=$?"
+          echo "DIFF::segv_stdout=$(head -1 s.out)"
+          ( ./build/segv ); echo "DIFF::segv_subshell_rc=$?"
+          bash -c './build/segv >/dev/null 2>&1; echo "DIFF::segv_inner_rc=$?"'
+          ./build/overflow > a.out 2>&1; echo "DIFF::asan_rc=$?"
+          echo "DIFF::asan_heap=$(grep -c 'AddressSanitizer: heap-buffer-overflow' a.out)"
+          ASAN_OPTIONS=exitcode=7 ./build/overflow >/dev/null 2>&1; echo "DIFF::asan_rc7=$?"
+          ulimit -c 0; ./build/segv >/dev/null 2>&1; echo "DIFF::segv_nocore_rc=$?"
+          exit 0
+      - name: asan step fails
+        id: asanstep
+        continue-on-error: true
+        run: ./build/overflow
+      - name: asan step outcome
+        if: always()
+        run: echo "DIFF::asanstep=${{ steps.asanstep.outcome }}"
+      - name: segfault ends the step (planted)
+        run: |
+          echo "about to crash"
+          ./build/segv
+          echo "DIFF::after_segv=unreached"
+      - name: after
+        if: always()
+        run: echo "DIFF::job_status=${{ job.status }}"

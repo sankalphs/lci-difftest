@@ -1,0 +1,21 @@
+name: min-sigpipe
+on: push
+jobs:
+  pipe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe
+        run: |
+          set +e
+          echo "DIFF::trap_pipe=$(trap -p PIPE)"
+          echo "DIFF::sigign=$(grep -E '^SigIgn' /proc/self/status | awk '{print $2}')"
+          yes | head -1 >/dev/null; echo "DIFF::pipestatus=${PIPESTATUS[*]}"
+          seq 1 100000 | head -1 >/dev/null 2>e.out; echo "DIFF::seq_status=${PIPESTATUS[*]}"
+          exit 0
+      - name: tolerate SIGPIPE (common idiom)
+        shell: bash
+        run: yes | head -1 || test $? -eq 141
+  green:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::green=ok"

@@ -1,0 +1,120 @@
+name: javaenv
+on: push
+jobs:
+  settings:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, java: '21', ver: v4}
+          - {os: windows-latest, java: '25', ver: v4}
+          - {os: ubuntu-latest, java: '21', ver: v5}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: before
+        run: |
+          echo "DIFF::before_github_server=$(grep -c '<id>github</id>' ~/.m2/settings.xml 2>/dev/null || echo 0)"
+      - if: matrix.ver == 'v4'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - if: matrix.ver == 'v5'
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: after
+        run: |
+          s=~/.m2/settings.xml
+          echo "DIFF::settings_github_server=$(grep -c '<id>github</id>' $s 2>/dev/null || echo 0)"
+          echo "DIFF::settings_actor=$(grep -c 'env.GITHUB_ACTOR' $s 2>/dev/null || echo 0)"
+          echo "DIFF::settings_token=$(grep -c 'env.GITHUB_TOKEN' $s 2>/dev/null || echo 0)"
+          t=~/.m2/toolchains.xml
+          echo "DIFF::toolchains_jdk=$(grep -c '<type>jdk</type>' $t 2>/dev/null || echo 0)"
+          echo "DIFF::toolchains_id=$(grep -Eo "<id>temurin_${{ matrix.java }}[^<]*</id>" $t 2>/dev/null | head -1)"
+          major=${{ matrix.java }}
+          v="JAVA_HOME_${major}_X64"
+          echo "DIFF::java_home_major_eq=$([ -n "${!v}" ] && [ "${!v}" = "$JAVA_HOME" ] && echo yes || echo no)"
+  custom:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, java: '21'}
+          - {os: windows-latest, java: '25'}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: prepare an existing settings file
+        run: |
+          mkdir -p "$RUNNER_TEMP/keep"
+          echo '<settings><!-- mine --></settings>' > "$RUNNER_TEMP/keep/settings.xml"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          server-id: myrepo
+          server-username: MY_USER
+          server-password: MY_PASS
+          settings-path: ${{ runner.temp }}/m2
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          overwrite-settings: false
+          settings-path: ${{ runner.temp }}/keep
+      - name: check
+        run: |
+          f="$RUNNER_TEMP/m2/settings.xml"
+          echo "DIFF::custom_exists=$(test -f "$f" && echo yes || echo no)"
+          echo "DIFF::custom_id=$(grep -c '<id>myrepo</id>' "$f" 2>/dev/null || echo 0)"
+          echo "DIFF::custom_user=$(grep -c 'env.MY_USER' "$f" 2>/dev/null || echo 0)"
+          echo "DIFF::custom_pass=$(grep -c 'env.MY_PASS' "$f" 2>/dev/null || echo 0)"
+          echo "DIFF::keep=$(grep -c 'mine' "$RUNNER_TEMP/keep/settings.xml")"
+  cachepost:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, java: '21', pm: maven, file: pom.xml}
+          - {os: ubuntu-latest, java: '21', pm: gradle, file: build.gradle}
+          - {os: windows-latest, java: '25', pm: gradle, file: build.gradle}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: dependency file only
+        run: echo '<!-- x -->' > ${{ matrix.file }}
+      - uses: actions/setup-java@v4
+        id: sj
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: ${{ matrix.pm }}
+      - run: echo "DIFF::cache_hit=${{ steps.sj.outputs.cache-hit }}"
+  green:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::green=ok"
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        pm: [gradle, Maven, ' maven ']
+    runs-on: ubuntu-latest
+    steps:
+      - name: only a pom
+        run: echo '<project/>' > pom.xml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: ${{ matrix.pm }}
+      - run: echo "DIFF::reached=yes"
