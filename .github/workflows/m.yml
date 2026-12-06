@@ -1,0 +1,33 @@
+name: ze-min-node-lockroot
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  lock:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      # The root has Package-lock.json (capital P), no package-lock.json.
+      - id: case
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: package-lock.json is a directory with one file
+        run: rm Package-lock.json && mkdir package-lock.json && echo x > package-lock.json/x
+      - id: dir
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - if: always()
+        run: |
+          echo "DIFF::case=[${{ steps.case.outputs.cache-hit }}]/${{ steps.case.outcome }}"
+          echo "DIFF::dir=[${{ steps.dir.outputs.cache-hit }}]/${{ steps.dir.outcome }}"
