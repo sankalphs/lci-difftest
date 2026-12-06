@@ -1,0 +1,87 @@
+name: a-py-env
+on: push
+jobs:
+  pyenv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        experimental: [true]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: editable install exposes a console script
+        run: python -m pip install --quiet -e .
+      - name: console script on PATH
+        shell: bash
+        run: echo "DIFF::cli=$(afx-hello)"
+      - name: PYTHONPATH via GITHUB_ENV
+        shell: bash
+        run: echo "PYTHONPATH=${{ github.workspace }}/extra" >> "$GITHUB_ENV"
+      - name: import from PYTHONPATH
+        run: python -c "import extramod; print('DIFF::extramod=' + extramod.VALUE)"
+      - name: GITHUB_PATH with a script dir
+        shell: bash
+        run: |
+          chmod +x tools/afx-tool
+          echo "${{ github.workspace }}/tools" >> "$GITHUB_PATH"
+      - name: tool from GITHUB_PATH (linux)
+        if: runner.os == 'Linux'
+        run: echo "DIFF::tool=$(afx-tool)"
+      - name: hashFiles patterns
+        shell: bash
+        run: |
+          echo "DIFF::h_py=${{ hashFiles('**/*.py') }}"
+          echo "DIFF::h_neg=${{ hashFiles('**/*.py', '!tests/**') }}"
+          echo "DIFF::h_multi=${{ hashFiles('pyproject.toml', 'extra/*.py') }}"
+          echo "DIFF::h_none=${{ hashFiles('no/such/*.txt') }}"
+      - name: missing working-directory (continue)
+        id: nowd
+        continue-on-error: true
+        working-directory: does-not-exist
+        run: echo hi
+      - name: continue-on-error from matrix
+        id: coematrix
+        continue-on-error: ${{ matrix.experimental }}
+        run: python -c "import sys; sys.exit(1)"
+      - name: unicode without PYTHONUTF8 (continue)
+        id: uni
+        continue-on-error: true
+        run: python -c "print('DIFF::uni=' + chr(0x2713))"
+      - name: pytest in subdir with ini
+        id: sub
+        continue-on-error: true
+        working-directory: tests
+        run: python -m pip install --quiet pytest==8.3.4 && python -m pytest -p no:cacheprovider
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::nowd=${{ steps.nowd.outcome }}"
+          echo "DIFF::coematrix=${{ steps.coematrix.outcome }}/${{ steps.coematrix.conclusion }}"
+          echo "DIFF::uni_outcome=${{ steps.uni.outcome }}"
+          echo "DIFF::sub=${{ steps.sub.outcome }}"
+          echo "DIFF::status=${{ job.status }}"
+  pydefaults:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: python
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          import os
+          print("DIFF::defaults_py=" + os.environ.get("GITHUB_JOB", ""))
+      - run: |
+          import sys
+          print("DIFF::exiting=1")
+          sys.exit(1)
