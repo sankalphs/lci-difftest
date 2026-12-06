@@ -1,0 +1,108 @@
+name: i-reuse-types-callee
+on:
+  workflow_call:
+    inputs:
+      flag:
+        type: boolean
+        required: true
+      num:
+        type: number
+        default: 0
+      str:
+        type: string
+        default: dflt
+      numexpr:
+        type: number
+        required: false
+      strnum:
+        type: string
+        required: false
+      bdef:
+        type: boolean
+        required: false
+      ndef:
+        type: number
+        required: false
+      sdef:
+        type: string
+        required: false
+      bdeftrue:
+        type: boolean
+        default: true
+      tag:
+        type: string
+        required: true
+    secrets:
+      MISSING:
+        required: false
+    outputs:
+      o_show:
+        description: from a matrix job
+        value: ${{ jobs.show.outputs.x }}
+      o_second:
+        description: from a second job
+        value: ${{ jobs.second.outputs.y }}-${{ jobs.second.result }}
+      o_num:
+        description: a number input
+        value: ${{ inputs.num }}
+env:
+  CALLEE_ENV: callee
+jobs:
+  show:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    outputs:
+      x: ${{ steps.s.outputs.x }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          t=${{ inputs.tag }}
+          echo "DIFF::${t}_flag=${{ inputs.flag }}"
+          echo "DIFF::${t}_flag_eq_true=${{ inputs.flag == true }}"
+          echo "DIFF::${t}_flag_eq_str=${{ inputs.flag == 'true' }}"
+          echo "DIFF::${t}_flag_not=${{ !inputs.flag }}"
+          echo "DIFF::${t}_num=${{ inputs.num }}"
+          echo "DIFF::${t}_num_fmt=${{ format('<{0}>', inputs.num) }}"
+          echo "DIFF::${t}_num_json=${{ toJSON(inputs.num) }}"
+          echo "DIFF::${t}_num_eq=${{ inputs.num == 1.5 }}"
+          echo "DIFF::${t}_num_plus=${{ inputs.num > 1 }}"
+          echo "DIFF::${t}_str=${{ inputs.str }}"
+          echo "DIFF::${t}_str_json=${{ toJSON(inputs.str) }}"
+          echo "DIFF::${t}_numexpr=${{ toJSON(inputs.numexpr) }}"
+          echo "DIFF::${t}_strnum=${{ toJSON(inputs.strnum) }}"
+          echo "DIFF::${t}_bdef=${{ toJSON(inputs.bdef) }}"
+          echo "DIFF::${t}_ndef=${{ toJSON(inputs.ndef) }}"
+          echo "DIFF::${t}_sdef=${{ toJSON(inputs.sdef) }}"
+          echo "DIFF::${t}_bdeftrue=${{ toJSON(inputs.bdeftrue) }}"
+          echo "DIFF::${t}_caller_env=${CALLER_ENV:-unset}"
+          echo "DIFF::${t}_callee_env=${CALLEE_ENV:-unset}"
+          echo "DIFF::${t}_workflow=${{ github.workflow }}|$GITHUB_WORKFLOW"
+          echo "DIFF::${t}_job=${{ github.job }}|$GITHUB_JOB"
+          echo "DIFF::${t}_wf_ref=${GITHUB_WORKFLOW_REF#*/.github/workflows/}"
+          echo "DIFF::${t}_wf_ref_expr=${{ endsWith(github.workflow_ref, format('caller.yml@{0}', github.ref)) }}"
+          echo "DIFF::${t}_job_wf_sha=${{ github.job_workflow_sha == github.sha }}"
+          echo "DIFF::${t}_event=${{ github.event_name }}"
+          echo "DIFF::${t}_missing_secret=${{ secrets.MISSING == '' }}"
+          echo "DIFF::${t}_ref=${{ github.ref }}"
+          echo "x=show-${t}" >> "$GITHUB_OUTPUT"
+  second:
+    needs: show
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: second-${{ inputs.tag }}-${{ matrix.os }}-${{ github.sha }}
+    outputs:
+      y: ${{ steps.s.outputs.y }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          echo "DIFF::${{ inputs.tag }}_second_needs=${{ needs.show.outputs.x }}|${{ needs.show.result }}"
+          echo "y=sec-${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
