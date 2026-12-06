@@ -1,0 +1,67 @@
+name: content
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  content:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: exec bit
+        run: |
+          echo "DIFF::run_sh=$(./run.sh)"
+          echo "DIFF::run_sh_mode=$(git ls-files -s run.sh | cut -c1-6)"
+          echo "DIFF::noexec_mode=$(git ls-files -s noexec.sh | cut -c1-6)"
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo "DIFF::run_sh_perm=$(stat -c %a run.sh)"
+            echo "DIFF::noexec_perm=$(stat -c %a noexec.sh)"
+            echo "DIFF::txt_perm=$(stat -c %a lf.txt)"
+          fi
+      - name: symlinks
+        run: |
+          echo "DIFF::link_file_is_link=$(test -L link-file && echo y || echo n)"
+          echo "DIFF::link_file_content=$(cat link-file)"
+          echo "DIFF::link_dir_is_link=$(test -L link-dir && echo y || echo n)"
+          echo "DIFF::link_dir_is_dir=$(test -d link-dir && echo y || echo n)"
+          echo "DIFF::link_dir_list=$(ls link-dir 2>/dev/null | tr '\n' ',')"
+          echo "DIFF::link_mode=$(git ls-files -s link-file | cut -c1-6)"
+          echo "DIFF::core_symlinks=[$(git config --get core.symlinks)]"
+      - name: line endings
+        run: |
+          for f in crlf.txt lf.txt auto.txt bin.dat raw.txt run.sh; do
+            echo "DIFF::bytes_$f=$(wc -c < $f | tr -d ' ')"
+            echo "DIFF::cr_$f=$(tr -cd '\r' < $f | wc -c | tr -d ' ')"
+            echo "DIFF::eol_$f=$(git ls-files --eol $f | sed 's/[[:space:]]\+/ /g' | cut -d' ' -f1-3)"
+          done
+          echo "DIFF::bin_sum=$(sha256sum bin.dat | cut -c1-16)"
+          echo "DIFF::raw_sum=$(sha256sum raw.txt | cut -c1-16)"
+      - name: names and misc
+        run: |
+          echo "DIFF::ign_exists=$(test -f ign.txt && echo y || echo n)"
+          echo "DIFF::space_exists=$(test -f 'with space.txt' && echo y || echo n)"
+          echo "DIFF::space_content=$(cat 'with space.txt')"
+          echo "DIFF::unicode_count=$(ls | grep -c 'c.*d.*\.txt$')"
+          echo "DIFF::unicode_content=$(cat uni*)"
+          echo "DIFF::lfs_line1=$(head -n1 lfs.bin)"
+          echo "DIFF::lfs_bytes=$(wc -c < lfs.bin | tr -d ' ')"
+          echo "DIFF::file_count=$(git ls-files | wc -l | tr -d ' ')"
+          echo "DIFF::status_lines=$(git status --porcelain | grep -v lci-fetched | wc -l | tr -d ' ')"
+          echo "DIFF::extraheader_nopersist=$(git config --local --get-regexp '^http\..*extraheader' | wc -l | tr -d ' ')"
+          echo "DIFF::ls_tree_sum=$(git ls-tree -r HEAD | sha256sum | cut -c1-16)"
+  noexec:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: planted run of a 644 script
+        run: ./noexec.sh
