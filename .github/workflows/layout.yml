@@ -1,0 +1,78 @@
+name: layout
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: layout before checkout
+        run: |
+          u() { if command -v cygpath >/dev/null 2>&1; then cygpath -u "$1"; else printf '%s\n' "$1"; fi; }
+          yn() { if "$@"; then echo y; else echo n; fi; }
+          WS=$(u "$GITHUB_WORKSPACE"); TMPD=$(u "$RUNNER_TEMP"); RWS=$(u "$RUNNER_WORKSPACE")
+          REPO=${GITHUB_REPOSITORY#*/}
+          echo "DIFF::ws_entries_before=$(ls -A "$WS" | wc -l | tr -d ' ')"
+          echo "DIFF::pwd_is_ws=$(yn [ "$(pwd -P)" = "$(cd "$WS" && pwd -P)" ])"
+          echo "DIFF::ws_base_is_repo=$(yn [ "$(basename "$WS")" = "$REPO" ])"
+          echo "DIFF::ws_parent_base_is_repo=$(yn [ "$(basename "$(dirname "$WS")")" = "$REPO" ])"
+          echo "DIFF::runner_ws_is_parent=$(yn [ "$RWS" = "$(dirname "$WS")" ])"
+          echo "DIFF::temp_base=$(basename "$TMPD")"
+          echo "DIFF::temp_beside_repo_dir=$(yn [ "$(dirname "$TMPD")" = "$(dirname "$(dirname "$WS")")" ])"
+          echo "DIFF::temp_exists=$(yn [ -d "$TMPD" ])"
+          echo "DIFF::toolcache_set=$(yn [ -n "$RUNNER_TOOL_CACHE" ])"
+          echo "DIFF::toolcache_exists=$(yn [ -d "$(u "$RUNNER_TOOL_CACHE")" ])"
+          echo "DIFF::agent_tools_eq_toolcache=$(yn [ "$AGENT_TOOLSDIRECTORY" = "$RUNNER_TOOL_CACHE" ])"
+          echo "DIFF::umask=$(umask)"
+          echo "DIFF::runner_env_var=$RUNNER_ENVIRONMENT"
+          echo "DIFF::runner_env_ctx=${{ runner.environment }}"
+          echo "DIFF::runner_os=$RUNNER_OS"
+          echo "DIFF::runner_arch=$RUNNER_ARCH"
+          echo "DIFF::has_ImageOS=$(yn [ -n "$ImageOS" ])"
+          echo "DIFF::has_RUNNER_NAME=$(yn [ -n "$RUNNER_NAME" ])"
+          echo "DIFF::env_file_in_temp=$(case "$(u "$GITHUB_ENV")" in "$TMPD"/*) echo y;; *) echo n;; esac)"
+          echo "DIFF::output_file_in_temp=$(case "$(u "$GITHUB_OUTPUT")" in "$TMPD"/*) echo y;; *) echo n;; esac)"
+          echo "DIFF::event_in_temp=$(case "$(u "$GITHUB_EVENT_PATH")" in "$TMPD"/*) echo y;; *) echo n;; esac)"
+          echo "DIFF::event_base=$(basename "$(u "$GITHUB_EVENT_PATH")")"
+          echo "DIFF::script_in_temp=$(case "$(u "$0")" in "$TMPD"/*) echo y;; *) echo n;; esac)"
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo "DIFF::ws_under_home_work=$(case "$WS" in "$HOME"/work/*) echo y;; *) echo n;; esac)"
+            echo "DIFF::ws_shape=$(yn [ "$WS" = "$HOME/work/$REPO/$REPO" ])"
+            echo "DIFF::temp_shape=$(yn [ "$TMPD" = "$HOME/work/_temp" ])"
+            echo "DIFF::toolcache_value=$RUNNER_TOOL_CACHE"
+            echo "DIFF::ws_mode=$(stat -c %a "$WS")"
+          fi
+      - name: file modes of new files
+        run: |
+          echo hi > made.txt; mkdir made.d
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo "DIFF::new_file_mode=$(stat -c %a made.txt)"
+            echo "DIFF::new_dir_mode=$(stat -c %a made.d)"
+          fi
+      - name: write leak files
+        run: |
+          echo leak > "$GITHUB_WORKSPACE/leak-ws.txt"
+          echo leak > "$RUNNER_TEMP/leak-temp.txt"
+  reader:
+    needs: probe
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: look for files of the earlier job
+        run: |
+          echo "DIFF::ws_entries=$(ls -A "$GITHUB_WORKSPACE" | wc -l | tr -d ' ')"
+          echo "DIFF::leak_ws=$([ -e "$GITHUB_WORKSPACE/leak-ws.txt" ] && echo y || echo n)"
+          echo "DIFF::leak_made=$([ -e "$GITHUB_WORKSPACE/made.txt" ] && echo y || echo n)"
+          echo "DIFF::leak_temp=$([ -e "$RUNNER_TEMP/leak-temp.txt" ] && echo y || echo n)"
+      - name: a failing step keeps red
+        run: |
+          echo "planted failure"
+          exit 3
