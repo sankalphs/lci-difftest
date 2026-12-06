@@ -1,0 +1,34 @@
+name: ze-min-shim-annot
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  green:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::green=yes"
+  annot:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      # No lockfile in the root: setup-node fails with an error.
+      - id: node
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      # No go.sum in the root: setup-go warns and passes.
+      - id: go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - if: always()
+        run: |
+          echo "DIFF::node=${{ steps.node.outcome }}"
+          echo "DIFF::go=[${{ steps.go.outputs.cache-hit }}]/${{ steps.go.outcome }}"
