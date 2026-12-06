@@ -1,0 +1,93 @@
+name: j-mx-ff
+on: push
+jobs:
+  exp:
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        experimental: [false]
+        include:
+          - os: ubuntu-latest
+            experimental: true
+          - os: windows-latest
+            experimental: true
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          if [ "${{ matrix.experimental }}" = true ]; then echo "DIFF::exp_failed=1"; exit 1; fi
+          sleep 20
+          echo "DIFF::stable_done=1"
+  exp_report:
+    needs: exp
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::exp_result=${{ needs.exp.result }}"
+  writers:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        leg: [first, second, third]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      same: ${{ steps.w.outputs.same }}
+      onlyfirst: ${{ steps.w.outputs.onlyfirst }}
+      leg: ${{ matrix.leg }}
+    steps:
+      - id: w
+        shell: bash
+        run: |
+          case "${{ matrix.leg }}" in
+            first) echo "same=first" >> "$GITHUB_OUTPUT"; echo "onlyfirst=yes" >> "$GITHUB_OUTPUT";;
+            second) echo "same=second" >> "$GITHUB_OUTPUT";;
+            third) echo "nothing";;
+          esac
+  writers_report:
+    needs: writers
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::same=${{ needs.writers.outputs.same }}"
+          echo "DIFF::onlyfirst=${{ needs.writers.outputs.onlyfirst }}"
+          echo "DIFF::leg=${{ needs.writers.outputs.leg }}"
+          echo "DIFF::wresult=${{ needs.writers.result }}"
+  failwriter:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        leg: [a, b]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      o: ${{ steps.w.outputs.o }}
+    steps:
+      - id: w
+        shell: bash
+        run: echo "o=${{ matrix.leg }}" >> "$GITHUB_OUTPUT"
+      - if: matrix.leg == 'b'
+        shell: bash
+        run: exit 1
+  failwriter_report:
+    needs: failwriter
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::fw=${{ needs.failwriter.outputs.o }}|${{ needs.failwriter.result }}"

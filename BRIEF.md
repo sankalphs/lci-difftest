@@ -119,7 +119,10 @@ snapshot.version, secrets: Inherit); #130 GITHUB_ACTION unset for local node act
 #135 matrix > 256 stops the whole run; #136 reusable depth off by one; #137 job outputs > 1 MiB pass;
 #138 artifact name of 256 chars fails; #141 setup-go pre-release forms (1.21.0-rc.2 / 1.22rc1);
 #142 setup-node rc versions + mirror without node-versions manifest; #143 Git bash no-launcher MINGW64 on a
-ucrt64+mingw64 root; #144 Windows steps inherit host console code page (437, GitHub 65001).
+ucrt64+mingw64 root; #144 Windows steps inherit host console code page (437, GitHub 65001);
+#145 --isolate slot keeps git state (assume-unchanged, index v4, bisect, rr-cache, worktrees); #146 --isolate
+checkout ref: <branch> only as origin/<branch> fails; #147 --isolate checkout filter: ignored.
+Isolate helpers: harness/zc_pub.py, zc_local.py.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
 Tool cache note: ZA added go 1.19.4/1.20.13/1.21.4/1.22rc1, node 16.20.2/18.16.0/18.17.1, python 3.10.8 to both hosts' caches.

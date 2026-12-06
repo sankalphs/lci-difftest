@@ -1,0 +1,28 @@
+name: slot
+on: push
+jobs:
+  leg:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: git state at start
+        run: |
+          echo "DIFF::assume=$(git ls-files -v | grep '^[a-z]' | tr '\n' ' ')"
+          echo "DIFF::index_version=$(git update-index --show-index-version)"
+          echo "DIFF::bisecting=$(git status | grep -c 'bisect')"
+          echo "DIFF::worktrees=$(git worktree list | wc -l | tr -d ' ')"
+          echo "DIFF::rr_cache=$(test -d .git/rr-cache && echo yes || echo no)"
+      - name: a step uses git
+        run: |
+          git update-index --assume-unchanged au.txt
+          git update-index --index-version 4
+          git bisect start
+          git worktree add -q --detach "$RUNNER_TEMP/wt"
+          git config rerere.enabled true && mkdir -p .git/rr-cache

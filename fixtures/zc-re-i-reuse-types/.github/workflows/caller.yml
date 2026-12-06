@@ -1,0 +1,64 @@
+name: i-reuse-types
+on: push
+env:
+  CALLER_ENV: leak
+jobs:
+  pre:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      n: ${{ steps.s.outputs.n }}
+    steps:
+      - id: s
+        shell: bash
+        run: echo "n=7" >> "$GITHUB_OUTPUT"
+  call:
+    needs: pre
+    permissions:
+      contents: read
+    uses: ./.github/workflows/types.yml
+    with:
+      tag: a
+      flag: true
+      num: 1.50
+      str: 007
+      numexpr: ${{ fromJSON(needs.pre.outputs.n) }}
+      strnum: ${{ 3 }}
+    secrets: inherit
+  calldef:
+    uses: ./.github/workflows/types.yml
+    with:
+      tag: b
+      flag: false
+  callnum:
+    uses: ./.github/workflows/types.yml
+    with:
+      tag: c
+      flag: ${{ github.event_name == 'push' }}
+      num: 1e3
+      str: true
+      bdeftrue: false
+      numexpr: -0.25
+  skipcall:
+    if: false
+    uses: ./.github/workflows/types.yml
+    with:
+      tag: d
+      flag: true
+  use:
+    needs: [call, calldef, callnum, skipcall]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::call=${{ needs.call.result }}|${{ needs.call.outputs.o_show }}|${{ needs.call.outputs.o_second }}|${{ needs.call.outputs.o_num }}"
+          echo "DIFF::calldef=${{ needs.calldef.result }}|${{ needs.calldef.outputs.o_show }}|${{ needs.calldef.outputs.o_second }}|${{ needs.calldef.outputs.o_num }}"
+          echo "DIFF::callnum=${{ needs.callnum.result }}|${{ needs.callnum.outputs.o_show }}|${{ needs.callnum.outputs.o_num }}"
+          echo "DIFF::skipcall=${{ needs.skipcall.result }}|${{ needs.skipcall.outputs.o_show }}"
+          echo "DIFF::caller_env=${CALLER_ENV:-unset}|${CALLEE_ENV:-unset}"

@@ -1,0 +1,41 @@
+name: c-reusable
+on: push
+env:
+  CALLER_ENV: should-not-pass
+jobs:
+  call:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    uses: ./.github/workflows/reuse.yml
+    with:
+      os: ${{ matrix.os }}
+      num: 3
+      flag: true
+      label: L1
+  callfail:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    uses: ./.github/workflows/reuse.yml
+    with:
+      os: ${{ matrix.os }}
+      fail: true
+  use:
+    needs: [call, callfail]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::u_result=${{ needs.call.outputs.result }}"
+          echo "DIFF::u_literal=${{ needs.call.outputs.literal }}"
+          echo "DIFF::u_call=${{ needs.call.result }}"
+          echo "DIFF::u_callfail=${{ needs.callfail.result }}"
+          echo "DIFF::u_callfail_out=${{ needs.callfail.outputs.result }}"
