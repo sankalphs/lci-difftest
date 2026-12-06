@@ -1,0 +1,80 @@
+name: d-envcase
+on: push
+env:
+  Foo_Var: wf
+  DUP: wf-dup
+jobs:
+  ec:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      FOO_VAR: job
+      dup: job-dup-lower
+    steps:
+      - name: bash view
+        shell: bash
+        env:
+          foo_var: step
+        run: |
+          echo "DIFF::b_Foo_Var=[${Foo_Var-unset}]"
+          echo "DIFF::b_FOO_VAR=[${FOO_VAR-unset}]"
+          echo "DIFF::b_foo_var=[${foo_var-unset}]"
+          echo "DIFF::b_DUP=[${DUP-unset}]"
+          echo "DIFF::b_dup=[${dup-unset}]"
+          echo "DIFF::ctx_foo=[${{ env.foo_var }}]"
+          echo "DIFF::ctx_FOO=[${{ env.FOO_VAR }}]"
+          echo "DIFF::ctx_dup=[${{ env.dup }}]"
+          echo "DIFF::ctx_DUP=[${{ env.DUP }}]"
+      - name: pwsh view
+        shell: pwsh
+        env:
+          foo_var: step
+        run: |
+          Write-Output "DIFF::p_FOO_VAR=[$env:FOO_VAR]"
+          Write-Output "DIFF::p_dup=[$env:DUP]"
+      - name: set via env file mixed case
+        shell: bash
+        run: |
+          echo "MixKey=first" >> "$GITHUB_ENV"
+          echo "MIXKEY=second" >> "$GITHUB_ENV"
+          echo "PaTh_Extra=pe" >> "$GITHUB_ENV"
+      - name: read mixed case
+        shell: bash
+        run: |
+          echo "DIFF::mk_Mix=[${MixKey-unset}]"
+          echo "DIFF::mk_MIX=[${MIXKEY-unset}]"
+          echo "DIFF::mk_ctx=[${{ env.mixkey }}]"
+      - name: env file overrides job env other case
+        shell: bash
+        run: echo "foo_var=fromfile" >> "$GITHUB_ENV"
+      - name: read override
+        shell: bash
+        run: |
+          echo "DIFF::ov_FOO_VAR=[${FOO_VAR-unset}]"
+          echo "DIFF::ov_foo_var=[${foo_var-unset}]"
+          echo "DIFF::ov_ctx=[${{ env.FOO_VAR }}]"
+      - name: step env beats env file
+        shell: bash
+        env:
+          MixKey: stepwins
+        run: echo "DIFF::stepwins=[${MixKey-unset}]|[${MIXKEY-unset}]"
+      - name: path case on windows
+        shell: pwsh
+        env:
+          Path_Probe: x
+        run: |
+          Write-Output "DIFF::path_var_names=$((Get-ChildItem env: | Where-Object { $_.Name -ieq 'path' } | Measure-Object).Count)"
+      - name: planted failure
+        shell: bash
+        run: test "$FOO_VAR" = "nope"
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"
