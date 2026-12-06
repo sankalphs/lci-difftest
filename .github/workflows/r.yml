@@ -1,0 +1,47 @@
+name: r
+on: push
+# install-r: false and rtools-version: none: the action must not run the R/Rtools installers
+# (sudo apt-get on Linux, an Inno installer into C:\R on Windows) on the lci host.
+jobs:
+  r:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: before
+        run: |
+          if command -v Rscript >/dev/null 2>&1; then echo "DIFF::before.Rscript=present"; else echo "DIFF::before.Rscript=absent"; fi
+          echo "DIFF::before.R_LIBS_USER=${R_LIBS_USER:+set}"
+      - id: s1
+        uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          install-r: false
+          rtools-version: none
+      - name: after s1
+        if: always()
+        run: |
+          echo "DIFF::s1.outcome=${{ steps.s1.outcome }}"
+          echo "DIFF::s1.has_version=${{ steps.s1.outputs.installed-r-version != '' }}"
+          echo "DIFF::s1.R_LIBS_USER_rel=${R_LIBS_USER#"$RUNNER_TEMP"}"
+          echo "DIFF::s1.env=TZ:${TZ:-unset} NOT_CRAN:${NOT_CRAN:-unset} CHECK_CLOCK:${_R_CHECK_SYSTEM_CLOCK_:-unset}"
+          if [ "$RUNNER_OS" = Windows ]; then p="$USERPROFILE/Documents/.Rprofile"; else p="$HOME/.Rprofile"; fi
+          if [ -f "$p" ]; then echo "DIFF::s1.rprofile=yes"; else echo "DIFF::s1.rprofile=no"; fi
+      - name: checks
+        if: always()
+        run: |
+          set +e
+          Rscript checks.R >/dev/null 2>&1; echo "DIFF::check_ok.rc=$?"
+          Rscript bad.R >/dev/null 2>&1; echo "DIFF::check_bad.rc=$?"
+          exit 0
+      - name: passing check
+        run: Rscript checks.R
+      - name: planted failing check
+        run: Rscript bad.R
