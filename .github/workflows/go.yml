@@ -1,0 +1,164 @@
+# GOTOOLCHAIN: a toolchain/go line newer than the installed go (auto download), local, +auto,
+# +path, setup-go v5 vs v6 (v6 exports GOTOOLCHAIN=local), job env vs the action's export.
+name: zj-go-tc
+on: push
+jobs:
+  v5:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        id: go
+        with:
+          go-version: '1.24.6'
+          cache: false
+      - shell: bash
+        run: echo "DIFF::out=${{ steps.go.outputs.go-version }}"
+      - name: probes
+        shell: bash
+        run: |
+          set +e
+          echo "DIFF::gotoolchain_env=${GOTOOLCHAIN-unset}"
+          echo "DIFF::root_goversion=$(go env GOVERSION)"
+          echo "DIFF::newer_goversion=$(cd newer && go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::goline_goversion=$(cd goline && go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          (cd newer && go build ./... >/dev/null 2>&1); echo "DIFF::rc_newer_build=$?"
+          echo "DIFF::newer_err=$(cd newer && go build ./... 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::step_tc=$(GOTOOLCHAIN=go1.25.5 go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::plus_auto=$(cd goline && GOTOOLCHAIN=go1.24.6+auto go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::plus_path=$(cd goline && GOTOOLCHAIN=go1.24.6+path go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::path_only=$(cd newer && GOTOOLCHAIN=path go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::old_tc=$(GOTOOLCHAIN=go1.21.4 go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::goenv_tc=$(go env GOTOOLCHAIN)"
+
+  v6:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        id: go
+        with:
+          go-version: '1.24.6'
+          cache: false
+      - shell: bash
+        run: echo "DIFF::out=${{ steps.go.outputs.go-version }}"
+      - name: probes
+        shell: bash
+        run: |
+          set +e
+          echo "DIFF::gotoolchain_env=${GOTOOLCHAIN-unset}"
+          echo "DIFF::root_goversion=$(go env GOVERSION)"
+          echo "DIFF::newer_goversion=$(cd newer && go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::goline_goversion=$(cd goline && go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          (cd newer && go build ./... >/dev/null 2>&1); echo "DIFF::rc_newer_build=$?"
+          echo "DIFF::newer_err=$(cd newer && go build ./... 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::step_tc=$(GOTOOLCHAIN=go1.25.5 go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::plus_auto=$(cd goline && GOTOOLCHAIN=go1.24.6+auto go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::plus_path=$(cd goline && GOTOOLCHAIN=go1.24.6+path go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::path_only=$(cd newer && GOTOOLCHAIN=path go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::old_tc=$(GOTOOLCHAIN=go1.21.4 go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::goenv_tc=$(go env GOTOOLCHAIN)"
+      - name: newer module build (planted, GOTOOLCHAIN=local)
+        id: newer
+        continue-on-error: true
+        working-directory: newer
+        run: go build ./...
+      - name: outcome
+        if: always()
+        shell: bash
+        run: echo "DIFF::newer=${{ steps.newer.outcome }}"
+
+  v6-jobenv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      GOTOOLCHAIN: auto
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        id: go
+        with:
+          go-version: '1.24.6'
+          cache: false
+      - shell: bash
+        run: echo "DIFF::out=${{ steps.go.outputs.go-version }}"
+      - name: probes
+        shell: bash
+        run: |
+          set +e
+          echo "DIFF::gotoolchain_env=${GOTOOLCHAIN-unset}"
+          echo "DIFF::root_goversion=$(go env GOVERSION)"
+          echo "DIFF::newer_goversion=$(cd newer && go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::goline_goversion=$(cd goline && go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          (cd newer && go build ./... >/dev/null 2>&1); echo "DIFF::rc_newer_build=$?"
+          echo "DIFF::newer_err=$(cd newer && go build ./... 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::step_tc=$(GOTOOLCHAIN=go1.25.5 go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::plus_auto=$(cd goline && GOTOOLCHAIN=go1.24.6+auto go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::plus_path=$(cd goline && GOTOOLCHAIN=go1.24.6+path go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::path_only=$(cd newer && GOTOOLCHAIN=path go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::old_tc=$(GOTOOLCHAIN=go1.21.4 go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::goenv_tc=$(go env GOTOOLCHAIN)"
+      - name: step env wins
+        shell: bash
+        env:
+          GOTOOLCHAIN: go1.25.5
+        run: echo "DIFF::stepenv=$GOTOOLCHAIN $(go env GOVERSION)"
+
+  v5-wfplus:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      GOTOOLCHAIN: go1.24.6+auto
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        id: go
+        with:
+          go-version: '1.24.6'
+          cache: false
+      - name: probes
+        shell: bash
+        run: |
+          set +e
+          echo "DIFF::gotoolchain_env=${GOTOOLCHAIN-unset}"
+          echo "DIFF::root_goversion=$(go env GOVERSION)"
+          echo "DIFF::newer_goversion=$(cd newer && go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::goline_goversion=$(cd goline && go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          (cd newer && go build ./... >/dev/null 2>&1); echo "DIFF::rc_newer_build=$?"
+          echo "DIFF::newer_err=$(cd newer && go build ./... 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::step_tc=$(GOTOOLCHAIN=go1.25.5 go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::plus_auto=$(cd goline && GOTOOLCHAIN=go1.24.6+auto go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::plus_path=$(cd goline && GOTOOLCHAIN=go1.24.6+path go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::path_only=$(cd newer && GOTOOLCHAIN=path go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::old_tc=$(GOTOOLCHAIN=go1.21.4 go env GOVERSION 2>&1 | grep -v '^go: downloading' | head -1)"
+          echo "DIFF::goenv_tc=$(go env GOTOOLCHAIN)"
+
+  v6-noinput:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-go@v6
+        id: go
+        with:
+          cache: false
+      - shell: bash
+        run: |
+          echo "DIFF::gotoolchain_env=${GOTOOLCHAIN-unset}"
+          echo "DIFF::out_set=${{ steps.go.outputs.go-version != '' }}"
