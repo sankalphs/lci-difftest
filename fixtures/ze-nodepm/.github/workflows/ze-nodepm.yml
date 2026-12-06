@@ -1,0 +1,115 @@
+name: ze-nodepm
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  pm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: preinstalled package managers (info only)
+        run: |
+          echo "yarn: $(command -v yarn || echo none)"
+          echo "pnpm: $(command -v pnpm || echo none)"
+      - name: local yarn and pnpm (no global install)
+        run: |
+          npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/zepm" yarn@1.22.22 pnpm@9.15.0
+          echo "$RUNNER_TEMP/zepm/node_modules/.bin" >> "$GITHUB_PATH"
+      - run: |
+          echo "DIFF::yarn=$(yarn --version)"
+          echo "DIFF::pnpm=$(pnpm --version)"
+      - id: yarn_ok
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: yarn
+      - id: pnpm_ok
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - id: yarn_sub
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: yarn
+          cache-dependency-path: sub/yarn.lock
+      - id: pnpm_glob
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: '**/pnpm-lock.yaml'
+      - id: npm_viayarn
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: yarn install --frozen-lockfile
+      - run: pnpm install --frozen-lockfile
+      - run: yarn test
+      - name: no root yarn.lock
+        run: mv yarn.lock zeyarn.bak
+      - id: yarn_missing
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: yarn
+      - id: npm_missing
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: no root pnpm-lock.yaml
+        run: mv pnpm-lock.yaml zepnpm.bak
+      - id: pnpm_missing
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: pnpm lockfile with another case
+        run: mv zepnpm.bak PNPM-LOCK.yaml
+      - id: pnpm_case
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - id: pnpm_cdpnone
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+          cache-dependency-path: nope/pnpm-lock.yaml
+      - name: results
+        if: always()
+        run: |
+          echo "DIFF::yarn_ok=${{ steps.yarn_ok.outputs.cache-hit != '' }}/${{ steps.yarn_ok.outcome }}"
+          echo "DIFF::pnpm_ok=${{ steps.pnpm_ok.outputs.cache-hit != '' }}/${{ steps.pnpm_ok.outcome }}"
+          echo "DIFF::yarn_sub=${{ steps.yarn_sub.outputs.cache-hit != '' }}/${{ steps.yarn_sub.outcome }}"
+          echo "DIFF::pnpm_glob=${{ steps.pnpm_glob.outputs.cache-hit != '' }}/${{ steps.pnpm_glob.outcome }}"
+          echo "DIFF::npm_viayarn=${{ steps.npm_viayarn.outputs.cache-hit != '' }}/${{ steps.npm_viayarn.outcome }}"
+          echo "DIFF::yarn_missing=${{ steps.yarn_missing.outputs.cache-hit != '' }}/${{ steps.yarn_missing.outcome }}"
+          echo "DIFF::npm_missing=${{ steps.npm_missing.outputs.cache-hit != '' }}/${{ steps.npm_missing.outcome }}"
+          echo "DIFF::pnpm_missing=${{ steps.pnpm_missing.outputs.cache-hit != '' }}/${{ steps.pnpm_missing.outcome }}"
+          echo "DIFF::pnpm_case=${{ steps.pnpm_case.outputs.cache-hit != '' }}/${{ steps.pnpm_case.outcome }}"
+          echo "DIFF::pnpm_cdpnone=${{ steps.pnpm_cdpnone.outputs.cache-hit != '' }}/${{ steps.pnpm_cdpnone.outcome }}"
+      - name: planted failing test
+        run: pnpm run bad

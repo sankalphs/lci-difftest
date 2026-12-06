@@ -1,0 +1,78 @@
+name: ze-dotnet
+on: push
+defaults:
+  run:
+    shell: bash
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+jobs:
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/zedotnet" >> "$GITHUB_ENV"
+      - id: sd
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+          cache: true
+      - run: dotnet run --project app
+      - run: echo "DIFF::ok_hit=[${{ steps.sd.outputs.cache-hit }}]"
+
+  red:
+    needs: ok
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/zedotnet" >> "$GITHUB_ENV"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: planted failing test
+        run: dotnet run --project app -- bad
+
+  edges:
+    needs: [ok, red]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/zedotnet" >> "$GITHUB_ENV"
+      - id: none
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - id: nomatch
+        continue-on-error: true
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+          cache: true
+          cache-dependency-path: nope/packages.lock.json
+      - name: no lock file
+        run: rm packages.lock.json app/packages.lock.json
+      - id: missing
+        continue-on-error: true
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+          cache: true
+      - name: results
+        if: always()
+        run: |
+          echo "DIFF::none=[${{ steps.none.outputs.cache-hit }}]/${{ steps.none.outcome }}"
+          echo "DIFF::nomatch=[${{ steps.nomatch.outputs.cache-hit }}]/${{ steps.nomatch.outcome }}"
+          echo "DIFF::missing=[${{ steps.missing.outputs.cache-hit }}]/${{ steps.missing.outcome }}"

@@ -1,0 +1,140 @@
+name: ze-java
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: sj
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: java src/Calc.java
+      - run: echo "DIFF::ok_hit=[${{ steps.sj.outputs.cache-hit }}]"
+
+  red:
+    needs: ok
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: planted failing test
+        run: java src/Calc.java bad
+
+  gradle:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: sj
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - run: echo "DIFF::gradle_hit=[${{ steps.sj.outputs.cache-hit }}]"
+
+  edges:
+    needs: [ok, red, gradle]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: none
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - id: multi
+        continue-on-error: true
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: |
+            mvnproj/pom.xml
+            nope/pom.xml
+      - id: nomatch
+        continue-on-error: true
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: nope/pom.xml
+      - id: cdpcase
+        continue-on-error: true
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: MVNPROJ/POM.XML
+      - id: gradle_cdp
+        continue-on-error: true
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: gproj/*.gradle
+      - id: sbt
+        continue-on-error: true
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: sbt
+      - name: pom.xml with another case
+        run: mv mvnproj/pom.xml mvnproj/zetmp && mv mvnproj/zetmp mvnproj/POM.xml
+      - id: pomcase
+        continue-on-error: true
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: no pom.xml
+        run: rm mvnproj/POM.xml
+      - id: missing
+        continue-on-error: true
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: results
+        if: always()
+        run: |
+          echo "DIFF::none=[${{ steps.none.outputs.cache-hit }}]/${{ steps.none.outcome }}"
+          echo "DIFF::multi=[${{ steps.multi.outputs.cache-hit != '' }}]/${{ steps.multi.outcome }}"
+          echo "DIFF::nomatch=[${{ steps.nomatch.outputs.cache-hit }}]/${{ steps.nomatch.outcome }}"
+          echo "DIFF::cdpcase=[${{ steps.cdpcase.outputs.cache-hit != '' }}]/${{ steps.cdpcase.outcome }}"
+          echo "DIFF::gradle_cdp=[${{ steps.gradle_cdp.outputs.cache-hit != '' }}]/${{ steps.gradle_cdp.outcome }}"
+          echo "DIFF::sbt=[${{ steps.sbt.outputs.cache-hit }}]/${{ steps.sbt.outcome }}"
+          echo "DIFF::pomcase=[${{ steps.pomcase.outputs.cache-hit != '' }}]/${{ steps.pomcase.outcome }}"
+          echo "DIFF::missing=[${{ steps.missing.outputs.cache-hit }}]/${{ steps.missing.outcome }}"
