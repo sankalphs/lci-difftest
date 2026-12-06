@@ -1,0 +1,244 @@
+name: cache
+on: push
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: zh-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: make files
+        run: |
+          rm -rf zc ~/zh-home
+          mkdir -p zc/sub zc/skip ~/zh-home
+          echo a > zc/a.txt; echo b > zc/sub/b.txt; echo l > zc/sub/b.log; echo c > zc/skip/c.txt
+          echo h > ~/zh-home/h.txt
+      - id: s1
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-glob
+          path: |
+            zc/**/*.txt
+            !zc/skip/**
+            ~/zh-home
+      - id: s2
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-glob
+          path: |
+            zc/**/*.txt
+            !zc/skip/**
+            ~/zh-home
+      - id: s3
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-missing
+          path: does-not-exist
+      - id: s4
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-com,ma
+          path: zc/a.txt
+      - id: s5
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-ver
+          path: zc/a.txt
+      - id: s6
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-ver
+          path: zc/sub/b.log
+      - id: s7
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-pre-1
+          path: zc/a.txt
+      - id: s8
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-pre-2
+          path: zc/a.txt
+      - name: report
+        run: |
+          for s in s1:${{ steps.s1.outcome }} s2:${{ steps.s2.outcome }} s3:${{ steps.s3.outcome }} s4:${{ steps.s4.outcome }} s5:${{ steps.s5.outcome }} s6:${{ steps.s6.outcome }}; do echo "DIFF::${s%%:*}=${s#*:}"; done
+
+  restore:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: zh-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: clean
+        run: rm -rf zc ~/zh-home
+      - id: r1
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-glob
+          path: |
+            zc/**/*.txt
+            !zc/skip/**
+            ~/zh-home
+      - name: r1 files
+        run: |
+          echo "DIFF::r1_files=$(find zc ~/zh-home -type f 2>/dev/null | sed "s|^$HOME|~|" | sort | tr '\n' ,)"
+          rm -rf zc ~/zh-home
+      - id: r2
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-nope
+          restore-keys: |
+            ${{ env.K }}-pre-
+            ${{ env.K }}-gl
+          path: zc/a.txt
+      - id: r3
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-nope
+          restore-keys: |
+            ${{ env.K }}-glob,x
+          path: zc/a.txt
+      - id: r4
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          key: ${{ env.K }}-a,b
+          path: zc/a.txt
+      - id: r5
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-ver
+          path: zc/sub/b.log
+      - id: r6
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-ver
+          path: zc/a.txt
+      - id: r7
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-ver
+          path: ./zc/a.txt
+      - name: r5-7 files
+        run: |
+          echo "DIFF::r57_files=$(find zc -type f 2>/dev/null | sort | tr '\n' ,)"
+          rm -rf zc
+      - id: r8
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-pre-1
+          lookup-only: TRUE
+          path: zc/a.txt
+      - id: r8b
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-pre-2
+          lookup-only: yes
+          path: zc/a.txt
+      - name: r8 files
+        run: |
+          echo "DIFF::r8_files=$(find zc -type f 2>/dev/null | sort | tr '\n' ,)"
+          rm -rf zc
+      - id: r9
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-none
+          fail-on-cache-miss: TRUE
+          path: zc/a.txt
+      - id: r10
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-missing
+          path: does-not-exist
+      - id: r11
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-com,ma
+          path: zc/a.txt
+      - name: report
+        run: |
+          strip() { echo "${1#"$K"}"; }
+          echo "DIFF::r1=${{ steps.r1.outcome }}/${{ steps.r1.outputs.cache-hit }}/$(strip '${{ steps.r1.outputs.cache-matched-key }}')/$(strip '${{ steps.r1.outputs.cache-primary-key }}')"
+          echo "DIFF::r2=${{ steps.r2.outcome }}/${{ steps.r2.outputs.cache-hit }}/$(strip '${{ steps.r2.outputs.cache-matched-key }}')/$(strip '${{ steps.r2.outputs.cache-primary-key }}')"
+          echo "DIFF::r3=${{ steps.r3.outcome }}/${{ steps.r3.outputs.cache-hit }}/$(strip '${{ steps.r3.outputs.cache-matched-key }}')/$(strip '${{ steps.r3.outputs.cache-primary-key }}')"
+          echo "DIFF::r4=${{ steps.r4.outcome }}/${{ steps.r4.outputs.cache-hit }}"
+          echo "DIFF::r5=${{ steps.r5.outcome }}/${{ steps.r5.outputs.cache-hit }}"
+          echo "DIFF::r6=${{ steps.r6.outcome }}/${{ steps.r6.outputs.cache-hit }}"
+          echo "DIFF::r7=${{ steps.r7.outcome }}/${{ steps.r7.outputs.cache-hit }}/$(strip '${{ steps.r7.outputs.cache-matched-key }}')"
+          echo "DIFF::r8=${{ steps.r8.outcome }}/${{ steps.r8.outputs.cache-hit }}/$(strip '${{ steps.r8.outputs.cache-matched-key }}')"
+          echo "DIFF::r8b=${{ steps.r8b.outcome }}/${{ steps.r8b.outputs.cache-hit }}"
+          echo "DIFF::r9=${{ steps.r9.outcome }}/${{ steps.r9.outputs.cache-hit }}/$(strip '${{ steps.r9.outputs.cache-primary-key }}')"
+          echo "DIFF::r10=${{ steps.r10.outcome }}/${{ steps.r10.outputs.cache-hit }}"
+          echo "DIFF::r11=${{ steps.r11.outcome }}/${{ steps.r11.outputs.cache-hit }}"
+
+  always:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: zh-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/cache@v4
+        with:
+          key: ${{ env.K }}-always
+          path: zal
+          save-always: true
+      - name: planted failure
+        run: |
+          mkdir -p zal; echo x > zal/x.txt
+          exit 3
+
+  after:
+    needs: always
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: zh-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+    steps:
+      - id: r
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-always
+          path: zal
+          lookup-only: true
+      - run: echo "DIFF::always_saved=${{ steps.r.outputs.cache-hit }}"
+        shell: bash
