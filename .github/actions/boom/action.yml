@@ -1,0 +1,41 @@
+name: boom
+description: composite with a failing inner step
+outputs:
+  o:
+    description: written after the failure
+    value: ${{ steps.late.outputs.o }}
+  early:
+    description: written before the failure
+    value: ${{ steps.early.outputs.e }}
+runs:
+  using: composite
+  steps:
+    - id: early
+      shell: bash
+      run: echo "e=early" >> "$GITHUB_OUTPUT"
+    - id: coe
+      shell: bash
+      continue-on-error: true
+      run: exit 5
+    - shell: bash
+      run: echo "DIFF::boom_after_coe=${{ steps.coe.outcome }}/${{ steps.coe.conclusion }}"
+    - id: bad
+      shell: bash
+      run: exit 3
+    - shell: bash
+      run: echo "DIFF::boom_default_if=ran"
+    - if: failure()
+      shell: bash
+      run: echo "DIFF::boom_failure=ran ${{ steps.bad.outcome }}"
+    - if: success()
+      shell: bash
+      run: echo "DIFF::boom_success=ran"
+    - id: late
+      if: always()
+      shell: bash
+      run: |
+        echo "o=late" >> "$GITHUB_OUTPUT"
+        echo "DIFF::boom_always=ran"
+    - if: cancelled()
+      shell: bash
+      run: echo "DIFF::boom_cancelled=ran"
