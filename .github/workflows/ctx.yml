@@ -1,0 +1,158 @@
+name: Ctx Flow
+on: push
+env:
+  WF_A: wf
+  WF_NUM: 007
+jobs:
+  ctx_Dump-1:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      JOB_B: job
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        run: echo "v=1" >> "$GITHUB_OUTPUT"
+      - id: b
+        continue-on-error: true
+        run: |
+          echo "w=2" >> "$GITHUB_OUTPUT"
+          exit 3
+      - id: c
+        if: false
+        run: echo never
+      - name: dump contexts
+        env:
+          CTX_GITHUB: ${{ toJSON(github) }}
+          CTX_RUNNER: ${{ toJSON(runner) }}
+          CTX_JOB: ${{ toJSON(job) }}
+          CTX_STRATEGY: ${{ toJSON(strategy) }}
+          CTX_STEPS: ${{ toJSON(steps) }}
+          CTX_ENV: ${{ toJSON(env) }}
+          CTX_VARS: ${{ toJSON(vars) }}
+          CTX_INPUTS: ${{ toJSON(inputs) }}
+          CTX_EVENT: ${{ toJSON(github.event) }}
+          CTX_HEAD_COMMIT: ${{ toJSON(github.event.head_commit) }}
+          CTX_REPO: ${{ toJSON(github.event.repository) }}
+          CTX_PUSHER: ${{ toJSON(github.event.pusher) }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY tools/ctxdump.py
+      - name: values
+        env:
+          X_B_OUTCOME: "<${{ steps.b.outcome }}>"
+          X_B_CONCLUSION: "<${{ steps.b.conclusion }}>"
+          X_B_OUT: "<${{ steps.b.outputs.w }}>"
+          X_C_OUTCOME: "<${{ steps.c.outcome }}>"
+          X_C_CONCLUSION: "<${{ steps.c.conclusion }}>"
+          X_NOSTEP: "<${{ steps.nope.outcome }}>"
+          X_NOSTEP_JSON: "<${{ toJSON(steps.nope) }}>"
+          X_JOB_STATUS: "<${{ job.status }}>"
+          X_VAR_NOPE: "<${{ vars.NOPE }}>"
+          X_VAR_EQ: "<${{ vars.NOPE == '' }}>"
+          X_VAR_NULL: "<${{ vars.NOPE == null }}>"
+          X_SECRET_NOPE: "<${{ secrets.NOPE }}>"
+          X_SECRET_TOKEN_SET: "<${{ secrets.GITHUB_TOKEN != '' }}>"
+          X_SECRET_JSON: "<${{ toJSON(secrets.NOPE) }}>"
+          X_INPUT_X: "<${{ inputs.x }}>"
+          X_INPUT_JSON: "<${{ toJSON(inputs.x) }}>"
+          X_INPUTS_JSON: "<${{ toJSON(inputs) }}>"
+          X_WORKFLOW: "<${{ github.workflow }}>"
+          X_JOB: "<${{ github.job }}>"
+          X_ACTION_REPO: "<${{ github.action_repository }}>"
+          X_ACTION_REF: "<${{ github.action_ref }}>"
+          X_RUN_ATTEMPT: "<${{ github.run_attempt }}>"
+          X_RUN_ATTEMPT_JSON: "<${{ toJSON(github.run_attempt) }}>"
+          X_RUN_ATTEMPT_EQ: "<${{ github.run_attempt == 1 }}>"
+          X_RUN_NUMBER_STR: "<${{ startsWith(toJSON(github.run_number), '\"') }}>"
+          X_RUN_ID_STR: "<${{ startsWith(toJSON(github.run_id), '\"') }}>"
+          X_RETENTION_JSON: "<${{ toJSON(github.retention_days) }}>"
+          X_REF_PROTECTED_JSON: "<${{ toJSON(github.ref_protected) }}>"
+          X_WF_NUM: "<${{ env.WF_NUM }}>"
+          X_STRATEGY_INDEX_JSON: "<${{ toJSON(strategy.job-index) }}>"
+          X_STRATEGY_FF_JSON: "<${{ toJSON(strategy.fail-fast) }}>"
+          X_RUNNER_DEBUG: "<${{ runner.debug }}>"
+          X_GH_ENV_JOB: "<${{ github.job == env.GITHUB_JOB }}>"
+          X_ENV_GITHUB_JOB: "<${{ env.GITHUB_JOB }}>"
+          X_ENV_CI: "<${{ env.CI }}>"
+          X_ENV_RUNNER_OS: "<${{ env.RUNNER_OS }}>"
+          X_STEPS_A_JSON: "<${{ toJSON(steps.a) }}>"
+        run: |
+          for k in $(compgen -e | grep '^X_' | sort); do printf 'DIFF::%s=%s\n' "${k#X_}" "$(printenv "$k" | tr '\r\n' '~|')"; done
+          echo "DIFF::env_GITHUB_JOB=$GITHUB_JOB"
+          echo "DIFF::env_GITHUB_WORKFLOW=$GITHUB_WORKFLOW"
+          echo "DIFF::env_GITHUB_ACTION_REPOSITORY=[$GITHUB_ACTION_REPOSITORY]"
+          echo "DIFF::env_GITHUB_RUN_ATTEMPT=$GITHUB_RUN_ATTEMPT"
+          echo "DIFF::env_GITHUB_ACTION=$GITHUB_ACTION"
+  outs:
+    runs-on: ubuntu-latest
+    env:
+      OE: oe
+    outputs:
+      status: ${{ job.status }}
+      outcome: ${{ steps.f.outcome }}
+      conclusion: ${{ steps.f.conclusion }}
+      ros: ${{ runner.os }}
+      env: ${{ env.OE }}
+      idx: ${{ strategy.job-index }}
+      mx: ${{ toJSON(matrix) }}
+      h: ${{ github.job }}
+    steps:
+      - id: f
+        continue-on-error: true
+        run: exit 1
+  outs_fail:
+    runs-on: ubuntu-latest
+    outputs:
+      status: ${{ job.status }}
+      outcome: ${{ steps.g.outcome }}
+      early: ${{ steps.g.outputs.early }}
+    steps:
+      - id: g
+        run: |
+          echo "early=yes" >> "$GITHUB_OUTPUT"
+          exit 1
+  read:
+    needs: [outs, outs_fail]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          X_O: ${{ toJSON(needs.outs.outputs) }}
+          X_F: ${{ toJSON(needs.outs_fail.outputs) }}
+          X_R: ${{ needs.outs.result }}-${{ needs.outs_fail.result }}
+        run: for k in $(compgen -e | grep '^X_' | sort); do printf 'DIFF::%s=%s\n' "${k#X_}" "$(printenv "$k" | tr '\r\n' '~|')"; done
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: t
+        name: go test (planted failure)
+        run: go test ./...
+      - if: always()
+        env:
+          X_T_OUTCOME: "<${{ steps.t.outcome }}>"
+          X_T_CONCLUSION: "<${{ steps.t.conclusion }}>"
+          X_JOB_STATUS_AFTER: "<${{ job.status }}>"
+        run: for k in $(compgen -e | grep '^X_' | sort); do printf 'DIFF::%s=%s\n' "${k#X_}" "$(printenv "$k" | tr '\r\n' '~|')"; done
+      - if: failure()
+        run: echo "DIFF::failure_step=ran"
+      - if: success()
+        run: echo "DIFF::success_step=ran"
+      - run: echo "DIFF::plain_step=ran"
