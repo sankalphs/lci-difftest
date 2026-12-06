@@ -108,7 +108,10 @@ timeout-minutes .inf rejected / ~ accepted; #105 expressions in shell/needs/env+
 #125 workflow_run workflows: run-name / case; #126 workflow_run chain head_branch; #127 workflow_run event fields;
 #128 case() refused at load; #129 validation gaps (cancel-in-progress, models: write, environment deployment/name,
 snapshot.version, secrets: Inherit); #130 GITHUB_ACTION unset for local node action without id;
-#131 secrets: inherit skips required-secret check; #132 no debug mode (enhancement). Multi-commit publish helpers: harness/u_pub.py, u_local.py. Dispatch helper: harness/q_dispatch.py.
+#131 secrets: inherit skips required-secret check; #132 no debug mode (enhancement);
+#133 nested format()/toJSON() exponential time; #134 GitHub size limits (expression length/depth, 500 KB file, run size);
+#135 matrix > 256 stops the whole run; #136 reusable depth off by one; #137 job outputs > 1 MiB pass;
+#138 artifact name of 256 chars fails. Multi-commit publish helpers: harness/u_pub.py, u_local.py. Dispatch helper: harness/q_dispatch.py.
 Annotation compare helper: `python findings/o_annot_cmp.py <fixture>` (after `all`).
 Note: `toJSON(secrets)` in a fixture makes the GitHub run `action_required` (no jobs); do not use it.
 Harness: difftest.json may hold "exec": ["path"] (commit mode 100755) and "symlinks": {"link": "target"}.
