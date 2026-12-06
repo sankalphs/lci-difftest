@@ -1,0 +1,66 @@
+name: kotlin
+on: push
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain=ok"
+
+  gradle:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: paths
+        shell: bash
+        run: |
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null 2>&1 && t=$(cygpath -m "$t")
+          echo "GRADLE_USER_HOME=$t/zm-gradle-home" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: before
+        run: |
+          bash tc.sh before gradle gradle 8.11.1
+      - id: s1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+      - name: after s1
+        env:
+          S1OUT: ${{ toJSON(steps.s1.outputs) }}
+        run: |
+          echo "DIFF::s1.gradle-version=${{ steps.s1.outputs.gradle-version }}"
+          echo "DIFF::s1.output_keys=$(printf '%s' "$S1OUT" | grep -o '"[a-z-]*":' | tr -d '":' | sort | tr '\n' ',')"
+          bash tc.sh s1 gradle gradle 8.11.1
+          norm() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+          h=$(norm "${USERPROFILE:-$HOME}"); g=$(norm "$(command -v gradle)")
+          g=${g#"$h"/}; echo "DIFF::s1.gradle_dir_in_home=${g%%/*}"
+          echo "DIFF::s1.version=$(gradle --version 2>&1 | grep '^Gradle ')"
+          echo "DIFF::s1.GRADLE_env=$(env | grep -o '^GRADLE[A-Z_]*' | sort | tr '\n' ',')"
+          ls "$GRADLE_USER_HOME/init.d" 2>/dev/null | sort | tr '\n' ',' | sed 's/^/DIFF::s1.init.d=/'; echo
+      - id: test_ok
+        run: gradle test --console=plain
+      - id: compile_bad
+        continue-on-error: true
+        run: gradle :bad:compileKotlin --console=plain
+      - if: always()
+        run: echo "DIFF::outcomes=ok:${{ steps.test_ok.outcome }} compile_bad:${{ steps.compile_bad.outcome }}/${{ steps.compile_bad.conclusion }}"
+      - name: planted failing test
+        env:
+          PLANT: '1'
+        run: gradle test --console=plain --rerun-tasks
