@@ -2,7 +2,7 @@
 
 lci versions:
 - Windows: `lci 0.0.0-dev+1bd0c06 (1bd0c06512a03d9ca4c49d5c8c7456fe50a05297, 2026-12-06T09:55:32Z, go1.27.4, windows/amd64, ldflags)`
-- WSL: `lci` bfbcbe4 (same tree).
+- WSL: `lci 0.0.0-20261206102113-bfbcbe4062fd (bfbcbe4062fdff3576ab3e6109373301aee273fb, 2026-12-06T10:21:13Z, go1.27.4, linux/amd64, buildinfo)`
 
 Host tools: Windows python 3.11.9 on PATH (+ 3.14 by `py`), go 1.27.4, node 24.16.0, Oracle java 25.0.2, uv 0.8.13, no .NET SDK. WSL python 3.14.4, uv 0.13.13, Temurin 21 (`21.0.13.1`), dotnet SDK 8.0.428, no node/go. GitHub `ubuntu-latest` is now Ubuntu 26.04.
 
@@ -47,10 +47,10 @@ Run URLs: `https://github.com/sankalphs/lci-difftest/actions/runs/<id>`.
     with:
       python-version-file: comment/.python-version   # also empty/.python-version, pipfile/Pipfile
   ```
-- Expected (GitHub v5): all three fail. `Resolved comment/.python-version as # pinned` then `The version '# pinned ...' with architecture 'x64' was not found`; empty file: `versionSpec parameter is required`; Pipfile: `The version '[requires]...` not found. With `setup-python@v6` the comment file and the Pipfile pass (v6 splits lines, skips `#` lines, and has `getVersionInputFromPipfileFile`).
-- Actual (lci): all three pass with v5, python 3.12 (empty file: no request).
+- Expected (GitHub v5): all three fail. Comment file: `##[error]The version '# pinned` (the message goes on over lines); empty file: `##[error]versionSpec parameter is required`; Pipfile: `##[error]The version '[requires]`. With `setup-python@v6` the comment file and the Pipfile pass (v6 splits lines, skips `#` lines, and has `getVersionInputFromPipfileFile`). The empty file did not run with v6 here (unverified).
+- Actual (lci): all three pass with v5: python 3.12 for the comment file and the Pipfile; the empty file is read as no request.
 - Source: setup-python v5 `src/utils.ts` `getVersionInputFromPlainFile` = `[readFileSync(f).trim()]`; no Pipfile branch. v6 `getVersionsInputFromPlainFile` splits lines.
-- Likely cause: `internal/shims/versionfile.go:74` (Pipfile), `:106` and `:145` `plainPythonVersions`, `:124` (empty = no request) apply the v6 behaviour for every major. Gate on `actionMajor(c.Uses)`.
+- Likely cause: `internal/shims/versionfile.go:74` (Pipfile), `:106` and `:145` `plainPythonVersions`, `:124` (empty = no request) give the same result for every major. Gate on `actionMajor(c.Uses)`.
 - Duplicates: Sathvikar01/lci #232 (comment-only `.python-version`) and #778 (multiline `.python-version`) added this v6 behaviour; neither gates it by major. No issue for v5.
 
 ## 4. Windows: `$env:pythonLocation\python.exe` does not exist after setup-python (pythonLocation is the venv root)
@@ -66,7 +66,7 @@ Run URLs: `https://github.com/sankalphs/lci-difftest/actions/runs/<id>`.
   ```
 - Expected (GitHub): pass. On Windows the action's `pythonLocation` is the install root, which holds `python.exe` (and `Scripts\pip.exe`). `python3` is also on PATH (`f-chain`, `f-min-py-location`: `python3=found`).
 - Actual (lci): step fails: `The term 'C:\Users\...\Temp\lci-...\_lci\python\venv\python.exe' is not recognized`. The venv python is in `venv\Scripts\python.exe`. `python3` is not found.
-- Likely cause: `internal/shims/setup.go:1056` sets `pythonLocation` to the venv dir. The comment says `$pythonLocation/bin/python` is the python, which holds only for the Unix layout. On Windows the venv root has no `python.exe`. Fix idea: on Windows put a `python.exe` (and `python3.exe`) launcher in the venv root, or point pythonLocation to a root that has one. The venv itself is ADR 0076 design; this layout break is not in the ADR.
+- Likely cause: `internal/shims/setup.go:1056` sets `pythonLocation` to the venv dir. The comment says `$pythonLocation/bin/python` is the python, which holds only for the Unix layout. On Windows the venv root has no `python.exe`. Fix idea: on Windows put a `python.exe` (and `python3.exe`) launcher in the venv root, or point pythonLocation to a root that has one. ADR 0086 says: "`pythonLocation` is the venv when lci makes one (ADR 0076), so `$pythonLocation/bin/python` and `python-path` are the python on PATH". That is true only for the Unix layout; no ADR covers `$pythonLocation\python.exe` on Windows.
 - Duplicates: none (Sathvikar01 #195, #673, #567 are about other pythonLocation cases).
 
 ## 5. setup-go: `go-version-file` with no `go` line fails; setup-go warns and uses the go on PATH
@@ -121,7 +121,7 @@ Run URLs: `https://github.com/sankalphs/lci-difftest/actions/runs/<id>`.
   ```
 - Expected (GitHub): Python 3.12. Each setup step has its own tool-cache python, so a job can test several pythons (tox/nox style) by `python-path`.
 - Actual (lci): Python 3.13. Both steps use the same venv `RUNNER_TEMP/_lci/python/venv`. The second step runs `-m venv --clear` (or fastVenv) on it, so the first `python-path` now runs 3.13.
-- Likely cause: `internal/shims/setup.go:1034` uses one fixed venv dir for every setup-python step; `:1046` clears it. Fix idea: one venv per python version (for example `venv-3.12.11`), or keep the dir when the version is the same (#230).
+- Likely cause: `internal/shims/setup.go:1034` uses one fixed venv dir for every setup-python step; `:1046` clears it. ADR 0076 names the one dir (`-m venv --clear <RUNNER_TEMP>/_lci/python/venv`), but no ADR says what happens to an earlier step's `python-path`. Fix idea: one venv per python version (for example `venv-3.12.11`), or keep the dir when the version is the same (#230).
 - Duplicates: Sathvikar01/lci #230 (closed) is about the same version twice (broken venv); this case (two versions) is not covered.
 
 ## 8. An unreadable version request (`not-a-version`, `3.12.x.1`) passes with only a note: no warning, no `version-mismatch` gap
@@ -133,8 +133,8 @@ Run URLs: `https://github.com/sankalphs/lci-difftest/actions/runs/<id>`.
     with:
       python-version: 'not-a-version'   # also '3.12.x.1'; setup-java/setup-go/setup-node with 'not-a-version'
   ```
-- Expected (GitHub): each step fails (for example `The version 'not-a-version' with architecture 'x64' was not found`).
-- Actual (lci): each step passes. `result.shimmed[].warning` is empty and `notes` is `cannot read the version request "not-a-version"; found python 3.11.9`; `result.gaps` is empty, so `--strict` does not catch it. `3.12.x.1` gives no note at all and selects python 3.12.11 (it is read as 3.12.x).
+- Expected (GitHub): each step fails: `##[error]The version 'not-a-version' with architecture 'x64' was not found for Ubuntu 26.04.` (and `for Windows 2025.`), `##[error]The version '3.12.x.1' with architecture 'x64' was not found for ...`, setup-java `##[error]The string 'not-a-version' is not valid SemVer notation for a Java version.`
+- Actual (lci): each step passes. `result.shimmed[].warning` is empty and `notes` is `cannot read the version request "not-a-version"; found python 3.11.9`; `result.gaps` is empty. Verified: `lci run --no-cache --strict` passes the job (`1/1 jobs passed`). `3.12.x.1` gives no note at all and selects python 3.12.11 (it is read as 3.12.x).
 - Note: a valid request that does not match (`3.12.99`) gives a warning plus a `failure:version-mismatch` gap (ADR 0041). An unreadable request is weaker than that, but GitHub always fails it, whatever tools the host has. It must be at least a mismatch (warning + gap), or a failure.
 - Likely cause: `internal/shims/setup.go:622-623` (`MatchUnknown` adds only a note) and `internal/shims/version.go:321-322`. The four-part case: `matchOne` reads `3.12.x.1` as a valid range.
 - Duplicates: related closed issues fixed single cases: Sathvikar01/lci #734 (java `1.8.0_391` was MatchUnknown), #161 (tabs in node ranges). No issue for the general case.
@@ -185,7 +185,7 @@ Declared gaps, no fixture needed:
 From the runs:
 - A valid version that does not exist (`3.12.99`, `20.99.0`, `1.24.99`, java `99`), `architecture: sparc`: lci keeps the host tool with a warning and a `failure:version-mismatch` gap (ADR 0041/0073). It fails where no host tool exists (WSL node/go). Same as `findings/a.md`.
 - Lists where the action takes one version (setup-node `node-version: "20\n22"`) and setup-java `java-version: "17\n21"` (GitHub installs both and sets `JAVA_HOME_17_X64`): lci gives a mismatch warning + gap (#566 rule). Design.
-- setup-go `oldstable` on Windows: lci uses the host go 1.27 (stable); GitHub 1.26. Aliases use the host tool with a note (ADR 0041), as node `lts/*` in `findings/b.md`. WSL (download) matches.
+- setup-go `oldstable` on Windows: lci uses the host go 1.27 (stable); GitHub 1.26. ADR 0041: aliases cannot be checked, a note names the found version; ADR 0086: "`go-version: stable` or `oldstable` without a local go takes that release from go.dev". So with a host go, the host wins by design. WSL (no host go) matches.
 - setup-node `20.18`: lci takes the cached `20.18.0` (an earlier leg downloaded it); GitHub `20.18.3`. ADR 0073: the tool cache wins before a download.
 - `tv/.tool-versions` `python 3.12.4` on Linux: GitHub fails (`3.12.4 ... not found for Ubuntu 26.04`), lci downloads it with uv. Availability, not semantics.
 - `cache-hit` `true` on GitHub for setup-go legs: legs of one run share the Actions cache. lci has no action cache (ADR 0042).
@@ -193,8 +193,9 @@ From the runs:
 - setup-uv@v7 `python-version` output differs (GitHub Linux 3.14.4 with `UV_PYTHON=3.12` from an earlier step; lci 3.12.16): different managed pythons on the hosts; not reduced.
 - setup-java on WSL: version shape `N.N.N.N` (host JDK `21.0.13.1`): environment.
 - Exit code `-1` for failed `uses:` steps: harness noise.
+- ADR 0042 (cache shims) has nothing about setup-python post steps (checked for finding 10).
 
-Checked and matching: setup-python specs `3.x`, `>=3.11 <3.13`, `3.12`, `~3.12.0`, `3.12.x`, v4/v6, `check-latest`, outputs, `Python*_ROOT_DIR`, `PKG_CONFIG_PATH` (Linux), pip-cache dependency failures; pyproject PEP 621 (`>=3.11,<3.14`), poetry `^3.12`, `~=3.12`, `==3.12.*`, CRLF `.python-version`, malformed TOML, missing file; setup-node `.nvmrc` (`v20`, comment line, `node v20.18.0`), `.node-version`, `.tool-versions`, `volta.node` over `engines.node`, ranges `^20`, `20.x`, `>=18 <21`, `v20.18.0`, `20 || 22`, npm cache with dependency paths; setup-go `1.24.x`, `^1.23`, `>=1.22 <1.24`, `stable`, `1.24`, `GOTOOLCHAIN`, GOPATH/bin on PATH, missing version file; setup-java v3/v4/v5 `path`, `JAVA_HOME_<N>_X64`, maven/gradle/sbt cache checks, unknown distribution; setup-uv paths and `UV_PYTHON`.
+Checked and matching: setup-python specs `3.x`, `>=3.11 <3.13`, `3.12`, `~3.12.0`, `3.12.x`, v4/v6, `check-latest`, outputs, `Python*_ROOT_DIR`, `PKG_CONFIG_PATH` (Linux), pip-cache dependency failures; pyproject PEP 621 (`>=3.11,<3.14`), poetry `^3.12`, `~=3.12`, `==3.12.*`, CRLF `.python-version`, malformed TOML, missing file; setup-node `.nvmrc` (`v20`, comment line, `node v20.18.0`), `.node-version`, `.tool-versions`, `volta.node` over `engines.node`, ranges `^20`, `20.x`, `>=18 <21`, `v20.18.0`, `20 || 22`, npm cache with dependency paths; setup-go `1.24.x`, `^1.23`, `>=1.22 <1.24`, `stable`, `1.24`, `GOTOOLCHAIN`, GOPATH/bin on PATH, missing version file; setup-java v3/v4/v5 `path`, `JAVA_HOME_<N>_X64`, maven/gradle/sbt cache checks, unknown distribution; setup-uv paths and `UV_PYTHON`; setup-python `update-environment: false` after an earlier setup (`f-chain`).
 
 ## Fixtures run
 

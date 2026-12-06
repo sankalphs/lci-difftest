@@ -1,0 +1,110 @@
+name: f-go-spec
+on: push
+jobs:
+  v6:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        spec: ['1.24.x', '^1.23', '>=1.22 <1.24', 'stable', 'oldstable', '1.24']
+        include:
+          - {spec: '1.24.x', lo: '1.24', hi: '1.25'}
+          - {spec: '^1.23', lo: '1.23', hi: '2.0'}
+          - {spec: '>=1.22 <1.24', lo: '1.22', hi: '1.24'}
+          - {spec: 'stable', lo: '1.0', hi: '2.0', mm: true}
+          - {spec: 'oldstable', lo: '1.0', hi: '2.0', mm: true}
+          - {spec: '1.24', lo: '1.24', hi: '1.25'}
+    name: v6 ${{ matrix.os }} ${{ matrix.spec }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        id: g
+        continue-on-error: true
+        with:
+          go-version: ${{ matrix.spec }}
+      - shell: bash
+        run: bash probe.sh '${{ steps.g.outcome }}' '${{ steps.g.outputs.go-version }}' '${{ steps.g.outputs.cache-hit }}' '${{ matrix.lo }}' '${{ matrix.hi }}'
+      - if: matrix.mm
+        shell: bash
+        run: |
+          v='${{ steps.g.outputs.go-version }}'
+          echo "DIFF::alias_mm=${v%.*}"
+
+  majors:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: majors ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v4
+        id: g4
+        with:
+          go-version: '1.24.x'
+      - shell: bash
+        run: bash probe.sh '${{ steps.g4.outcome }}' '${{ steps.g4.outputs.go-version }}' '${{ steps.g4.outputs.cache-hit }}' 1.24 1.25 | sed 's/^DIFF::/DIFF::v4_/'
+      - uses: actions/setup-go@v5
+        id: g5
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: go.mod
+      - shell: bash
+        run: bash probe.sh '${{ steps.g5.outcome }}' '${{ steps.g5.outputs.go-version }}' '${{ steps.g5.outputs.cache-hit }}' 1.24 1.25 | sed 's/^DIFF::/DIFF::v5_/'
+      - name: passing test
+        run: go test -run TestAdd ./calc
+      - name: planted failing test
+        id: t
+        continue-on-error: true
+        run: go test ./calc
+      - shell: bash
+        run: echo "DIFF::t=${{ steps.t.outcome }}"
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: planted ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        id: junk
+        continue-on-error: true
+        with:
+          go-version: 'not-a-version'
+          cache: false
+      - uses: actions/setup-go@v6
+        id: patch
+        continue-on-error: true
+        with:
+          go-version: '1.24.99'
+          cache: false
+      - uses: actions/setup-go@v6
+        id: nofile
+        continue-on-error: true
+        with:
+          go-version-file: nope/go.mod
+          cache: false
+      - uses: actions/setup-go@v6
+        id: nogo
+        continue-on-error: true
+        with:
+          go-version-file: nogo/go.mod
+          cache: false
+      - uses: actions/setup-go@v6
+        id: nocache
+        continue-on-error: true
+        with:
+          go-version: '1.24.x'
+          cache-dependency-path: nope/go.sum
+      - shell: bash
+        run: |
+          echo "DIFF::junk=${{ steps.junk.outcome }}"
+          echo "DIFF::patch=${{ steps.patch.outcome }}"
+          echo "DIFF::nofile=${{ steps.nofile.outcome }}"
+          echo "DIFF::nogo=${{ steps.nogo.outcome }} out=${{ steps.nogo.outputs.go-version != '' }}"
+          echo "DIFF::nocache=${{ steps.nocache.outcome }} hit=${{ steps.nocache.outputs.cache-hit }}"

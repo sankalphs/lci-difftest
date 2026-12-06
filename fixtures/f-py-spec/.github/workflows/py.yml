@@ -1,0 +1,115 @@
+name: f-py-spec
+on: push
+jobs:
+  v5:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        spec: ['3.x', '>=3.11 <3.13', '3.12', '~3.12.0', '3.12.x']
+        include:
+          - {spec: '3.x', lo: '3.0', hi: '4.0'}
+          - {spec: '>=3.11 <3.13', lo: '3.11', hi: '3.13'}
+          - {spec: '3.12', lo: '3.12', hi: '3.13'}
+          - {spec: '~3.12.0', lo: '3.12', hi: '3.13'}
+          - {spec: '3.12.x', lo: '3.12', hi: '3.13'}
+    name: v5 ${{ matrix.os }} ${{ matrix.spec }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: py
+        continue-on-error: true
+        with:
+          python-version: ${{ matrix.spec }}
+      - shell: bash
+        run: bash probe.sh '${{ steps.py.outcome }}' '${{ steps.py.outputs.python-version }}' '${{ steps.py.outputs.python-path }}' '${{ matrix.lo }}' '${{ matrix.hi }}'
+
+  majors:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: majors ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        id: p4
+        with:
+          python-version: '3.12'
+      - shell: bash
+        run: bash probe.sh '${{ steps.p4.outcome }}' '${{ steps.p4.outputs.python-version }}' '${{ steps.p4.outputs.python-path }}' 3.12 3.13 | sed 's/^DIFF::/DIFF::v4_/'
+      - uses: actions/setup-python@v6
+        id: p6
+        with:
+          python-version: '3.13'
+          check-latest: true
+      - shell: bash
+        run: bash probe.sh '${{ steps.p6.outcome }}' '${{ steps.p6.outputs.python-version }}' '${{ steps.p6.outputs.python-path }}' 3.13 3.14 | sed 's/^DIFF::/DIFF::v6_/'
+
+  pipcache:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: pipcache ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: ok
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            reqs/*.txt
+      - shell: bash
+        run: echo "DIFF::cache_hit=${{ steps.ok.outputs.cache-hit }}"
+      - uses: actions/setup-python@v5
+        id: nodeps
+        continue-on-error: true
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: nope/*.txt
+      - uses: actions/setup-python@v5
+        id: badpm
+        continue-on-error: true
+        with:
+          python-version: '3.12'
+          cache: conda
+      - shell: bash
+        run: |
+          echo "DIFF::nodeps=${{ steps.nodeps.outcome }} hit=${{ steps.nodeps.outputs.cache-hit }}"
+          echo "DIFF::badpm=${{ steps.badpm.outcome }}"
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: planted ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v5
+        id: junk
+        continue-on-error: true
+        with:
+          python-version: 'not-a-version'
+      - uses: actions/setup-python@v5
+        id: patch
+        continue-on-error: true
+        with:
+          python-version: '3.12.99'
+      - uses: actions/setup-python@v5
+        id: arch
+        continue-on-error: true
+        with:
+          python-version: '3.12'
+          architecture: sparc
+      - shell: bash
+        run: |
+          echo "DIFF::junk=${{ steps.junk.outcome }}"
+          echo "DIFF::patch=${{ steps.patch.outcome }}"
+          echo "DIFF::arch=${{ steps.arch.outcome }}"

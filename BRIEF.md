@@ -70,7 +70,10 @@ Final message: the number of fixtures run, matches, and the finding titles. Shor
 #40 setup-go@v5 go-version-file toolchain line; #41 setup-uv cache-hit/UV_CACHE_DIR;
 #42 setup-java distribution output; #43 setup-java@v4 version files; #44 empty .lci-fetched marker;
 #45 corepack/npm -g leak into the tool cache; #46 ! in branches-ignore/paths-ignore; #47 branches with only ! patterns;
-#48 on: create not run; #49 one invalid workflow file stops the whole run.
+#48 on: create not run; #49 one invalid workflow file stops the whole run; #50 newer-major rules on older
+majors (node devEngines v4/v5, python plain files v5, uv python-version output v5/v6); #51 package.json non-object;
+#52 Windows pythonLocation\python.exe; #53 go.mod without go line; #54 two setup-python share one venv;
+#55 unreadable version passes; #56 setup-java version without build; #57 pip cache post-step failure.
 Known design, not bugs: setup-python venv (in_venv), setup-go exports GOROOT (ADR 0073), toJSON key order
 (ADR 0117), checkout path: unsupported, remote actions skipped unless remote_actions: true, setup-node
 registry-url ignored, node aliases lts/* use the host node. See also findings/*.md "Ruled out".

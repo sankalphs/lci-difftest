@@ -1,0 +1,68 @@
+name: f-uv-io
+on: push
+jobs:
+  majors:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: majors ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        id: u5
+        with:
+          enable-cache: false
+      - shell: bash
+        run: bash probe.sh '${{ steps.u5.outcome }}' '${{ steps.u5.outputs.uv-version }}' '${{ steps.u5.outputs.uv-path }}' '${{ steps.u5.outputs.uvx-path }}' '${{ steps.u5.outputs.python-version }}' | sed 's/^DIFF::/DIFF::v5_/'
+      - uses: astral-sh/setup-uv@v6
+        id: u6
+        with:
+          enable-cache: false
+          python-version: '3.12'
+      - shell: bash
+        run: bash probe.sh '${{ steps.u6.outcome }}' '${{ steps.u6.outputs.uv-version }}' '${{ steps.u6.outputs.uv-path }}' '${{ steps.u6.outputs.uvx-path }}' '${{ steps.u6.outputs.python-version }}' | sed 's/^DIFF::/DIFF::v6_/'
+      - uses: astral-sh/setup-uv@v7
+        id: u7
+        with:
+          enable-cache: false
+          version-file: req/pyproject.toml
+      - shell: bash
+        run: bash probe.sh '${{ steps.u7.outcome }}' '${{ steps.u7.outputs.uv-version }}' '${{ steps.u7.outputs.uv-path }}' '${{ steps.u7.outputs.uvx-path }}' '${{ steps.u7.outputs.python-version }}' | sed 's/^DIFF::/DIFF::v7_/'
+      - name: uv run with the requested python
+        shell: bash
+        run: echo "DIFF::uvrun_mm=$(uv run --no-project python -c 'import sys;print("%d.%d" % sys.version_info[:2])')"
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: planted ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        id: nofile
+        continue-on-error: true
+        with:
+          enable-cache: false
+          version-file: nope/uv.toml
+      - uses: astral-sh/setup-uv@v6
+        id: badpin
+        continue-on-error: true
+        with:
+          enable-cache: false
+          version-file: badpin/uv.toml
+      - uses: astral-sh/setup-uv@v6
+        id: badpy
+        continue-on-error: true
+        with:
+          enable-cache: false
+          python-version: '3.99'
+      - shell: bash
+        run: |
+          echo "DIFF::nofile=${{ steps.nofile.outcome }}"
+          echo "DIFF::badpin=${{ steps.badpin.outcome }}"
+          echo "DIFF::badpy=${{ steps.badpy.outcome }} env=${UV_PYTHON-unset}"
