@@ -61,7 +61,13 @@ Final message: the number of fixtures run, matches, and the finding titles. Shor
 ## Environment notes (after wave 1)
 - WSL now also has pwsh 7.7, `python` (= python3), bun. Windows has no MSVC linker: Rust Windows legs
   cannot build (not an lci bug). The Windows `dotnet` has no SDK.
-- lci builds: Windows `lci` = 1bd0c06, WSL = bfbcbe4 (same tree).
+- lci builds: Windows and WSL `lci` = 5b2d0a9 (main after PR #139 perf/lean, ADR 0124).
+- PR #139 changed (good places to hunt): Windows downloads run System32 curl.exe (internal/fetch; redirect/header/proxy
+  rules in Go); internal/sha256 + internal/osrand replace crypto/* (hashFiles, cache keys, ids); act's model,
+  exprparser and schema copied into internal/act (go-git, logrus gone); Git for Windows bash starts WITHOUT its
+  launcher (internal/executor/gitbash_windows.go; LCI_GIT_BASH_LAUNCHER=1 restores it); setup-python fast venv pip
+  launchers written in Go on Windows; shared checkout reads HEAD from ref files (git.HeadSHA), ignored files read in
+  the background; --isolate legs use fastFetch instead of git fetch --depth=1, slot scrub without reset --hard.
 
 ## Already filed on sankalphs/lci (do not report again)
 #32 add-mask encoded forms; #33 github.action for local/composite actions; #34 strategy.max-parallel default;
