@@ -1,0 +1,62 @@
+name: a-py-uv
+on: push
+jobs:
+  uvlint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        id: uv
+        with:
+          version: '0.9.5'
+          python-version: '3.12'
+          enable-cache: false
+      - name: env
+        shell: bash
+        run: |
+          echo "DIFF::uv_version_out=${{ steps.uv.outputs.uv-version }}"
+          echo "DIFF::uv_version=$(uv --version | cut -d' ' -f2)"
+          echo "DIFF::uv_python_env=${UV_PYTHON:-unset}"
+          echo "DIFF::virtual_env=${VIRTUAL_ENV:+set}"
+          echo "DIFF::uv_cache_dir_env=${UV_CACHE_DIR:+set}"
+          echo "DIFF::cache_hit_out=${{ steps.uv.outputs.cache-hit }}"
+      - name: uv run python version
+        shell: bash
+        run: echo "DIFF::uvpy=$(uv run --no-project python -c 'import sys;print("%d.%d" % sys.version_info[:2])')"
+      - name: ruff (planted unused import, continue)
+        id: ruff
+        continue-on-error: true
+        run: uvx ruff@0.8.4 check --no-cache src
+      - name: ruff format check (continue)
+        id: fmt
+        continue-on-error: true
+        run: uvx ruff@0.8.4 format --check --no-cache src
+      - name: mypy (planted type error, continue)
+        id: mypy
+        continue-on-error: true
+        run: uvx mypy@1.13.0 --no-incremental src
+      - name: uv sync + pytest
+        run: |
+          uv sync --locked
+          uv run pytest -p no:cacheprovider -q tests/test_ok.py
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::ruff=${{ steps.ruff.outcome }}/${{ steps.ruff.conclusion }}"
+          echo "DIFF::fmt=${{ steps.fmt.outcome }}/${{ steps.fmt.conclusion }}"
+          echo "DIFF::mypy=${{ steps.mypy.outcome }}/${{ steps.mypy.conclusion }}"
+      - name: rc probes
+        shell: bash
+        run: |
+          set +e
+          uvx ruff@0.8.4 check --no-cache src > /dev/null 2>&1; echo "DIFF::rc_ruff=$?"
+          uvx mypy@1.13.0 --no-incremental src > /dev/null 2>&1; echo "DIFF::rc_mypy=$?"
+          uv run --no-project python -c 'import sys; sys.exit(5)'; echo "DIFF::rc_uvrun=$?"
+          uv run pytest -p no:cacheprovider -q tests/test_fail.py > /dev/null 2>&1; echo "DIFF::rc_pytest=$?"
+      - name: failing pytest (final)
+        run: uv run pytest -p no:cacheprovider tests/test_fail.py
