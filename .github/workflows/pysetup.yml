@@ -1,0 +1,98 @@
+name: a-py-setup
+on: push
+jobs:
+  pyfile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version-file: pyproject.toml
+          cache: pip
+          cache-dependency-path: reqs/*.txt
+      - name: probe
+        shell: bash
+        run: |
+          echo "DIFF::py=$(python -c 'import sys;print("%d.%d" % sys.version_info[:2])')"
+          echo "DIFF::setup_out=$(echo '${{ steps.py.outputs.python-version }}' | cut -d. -f1-2)"
+          echo "DIFF::cache_hit=${{ steps.py.outputs.cache-hit }}"
+          echo "DIFF::python_path_set=${{ steps.py.outputs.python-path != '' }}"
+          echo "DIFF::pythonLocation=${pythonLocation:+set}"
+          echo "DIFF::pkg_config=${PKG_CONFIG_PATH:+set}"
+          echo "DIFF::python3_root=${Python3_ROOT_DIR:+set}"
+          echo "DIFF::python_root=${Python_ROOT_DIR:+set}"
+          echo "DIFF::python2_root=${Python2_ROOT_DIR:+set}"
+      - run: python -m pip install --quiet -r reqs/test.txt
+      - name: pytest with xfail, skip and a failure (continue)
+        id: t
+        continue-on-error: true
+        run: python -m pytest -p no:cacheprovider -rA tests
+      - name: rc probes
+        shell: bash
+        run: |
+          set +e
+          python -m pytest -p no:cacheprovider -q -x tests > /dev/null 2>&1; echo "DIFF::rc_x=$?"
+          python -m pytest -p no:cacheprovider -q --strict-markers -m nomark tests > /dev/null 2>&1; echo "DIFF::rc_badmark=$?"
+          python -m pytest -p no:cacheprovider -q --no-such-flag > /dev/null 2>&1; echo "DIFF::rc_usage=$?"
+          python -m pytest -p no:cacheprovider -q tests/test_x.py::test_skip > /dev/null 2>&1; echo "DIFF::rc_skip_only=$?"
+          python -m pytest -p no:cacheprovider -q --junitxml=junit.xml tests > /dev/null 2>&1
+          echo "DIFF::junit_failures=$(python -c "import xml.etree.ElementTree as E;r=E.parse('junit.xml').getroot();s=r if r.tag=='testsuite' else r[0];print(s.get('failures'),s.get('skipped'),s.get('tests'))")"
+      - name: outcome
+        if: always()
+        shell: bash
+        run: echo "DIFF::t=${{ steps.t.outcome }}"
+  noupdate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: '3.13'
+          update-environment: false
+      - name: probe
+        shell: bash
+        run: |
+          echo "DIFF::pythonLocation=${pythonLocation:-unset}"
+          echo "DIFF::path_py=$("${{ steps.py.outputs.python-path }}" -c 'import sys;print("%d.%d" % sys.version_info[:2])')"
+  multi:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: |
+            3.11
+            3.12
+      - name: probe
+        shell: bash
+        run: |
+          echo "DIFF::py=$(python -c 'import sys;print("%d.%d" % sys.version_info[:2])')"
+          echo "DIFF::setup_out=$(echo '${{ steps.py.outputs.python-version }}' | cut -d. -f1-2)"
+          echo "DIFF::py311=$(python3.11 -c 'print(1)' 2>/dev/null || py -3.11 -c 'print(1)' 2>/dev/null || echo none)"
+  badversion:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v5
+        id: py
+        continue-on-error: true
+        with:
+          python-version: '3.99'
+      - shell: bash
+        run: echo "DIFF::bad=${{ steps.py.outcome }}"
