@@ -1,0 +1,95 @@
+name: zig
+on: push
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain=ok"
+
+  zig:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: before
+        run: |
+          if command -v zig >/dev/null 2>&1; then echo "DIFF::before.zig=present"; else echo "DIFF::before.zig=absent"; fi
+          bash tc.sh before zig zig 0.13.0
+      - id: s1
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.13.0
+          use-tool-cache: true
+      - name: after s1
+        run: |
+          norm() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+          echo "DIFF::s1.outcome=${{ steps.s1.outcome }}"
+          bash tc.sh s1 zig zig 0.13.0
+          echo "DIFF::s1.version=$(zig version)"
+          ws=$(norm "$GITHUB_WORKSPACE")
+          g=$(norm "$ZIG_GLOBAL_CACHE_DIR"); l=$(norm "$ZIG_LOCAL_CACHE_DIR")
+          echo "DIFF::s1.ZIG_GLOBAL_CACHE_DIR_rel=${g#"$ws"/}"
+          echo "DIFF::s1.ZIG_LOCAL_CACHE_DIR_rel=${l#"$ws"/}"
+      - id: s2
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.13.0
+          use-tool-cache: true
+      - name: after s2
+        run: |
+          echo "DIFF::s2.outcome=${{ steps.s2.outcome }}"
+          bash tc.sh s2 zig zig 0.13.0
+      - name: checks
+        run: |
+          set +e
+          zig build test >/dev/null 2>&1; echo "DIFF::test_ok.rc=$?"
+          zig build test-bad >/dev/null 2>&1; echo "DIFF::test_bad.rc=$?"
+          zig fmt --check src build.zig >/dev/null 2>&1; echo "DIFF::fmt_ok.rc=$?"
+          zig fmt --check bad/fmt.zig >/dev/null 2>&1; echo "DIFF::fmt_bad.rc=$?"
+          exit 0
+      - id: fmt_bad
+        continue-on-error: true
+        run: zig fmt --check bad/fmt.zig
+      - id: test_ok
+        run: zig build test
+      - if: always()
+        run: echo "DIFF::outcomes=${{ steps.fmt_bad.outcome }}/${{ steps.fmt_bad.conclusion }} ${{ steps.test_ok.outcome }}"
+      - name: planted failing test
+        run: zig build test-bad
+
+  zig-default:
+    needs: zig
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        uses: mlugg/setup-zig@v2
+        with:
+          version: 0.13.0
+      - if: always()
+        run: |
+          echo "DIFF::default.outcome=${{ steps.s.outcome }}"
+          bash tc.sh default zig zig 0.13.0
+          zig build test >/dev/null 2>&1; echo "DIFF::default.test_rc=$?"
