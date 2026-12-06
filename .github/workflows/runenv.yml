@@ -1,0 +1,110 @@
+name: y-runenv
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  green:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest test_calc.CalcTest.test_arch
+      - run: echo "DIFF::green=ok"
+
+  envnames:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: temp at job start
+        shell: python
+        run: |
+          import os, re
+          t = os.environ["RUNNER_TEMP"]
+          g = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+          ents = sorted(g.sub("G", n) for n in os.listdir(t))
+          print("DIFF::start_temp_entries=" + ",".join(ents))
+          ws = os.environ["GITHUB_WORKSPACE"]
+          print("DIFF::start_workspace_exists=" + str(os.path.isdir(ws)))
+          print("DIFF::start_workspace_entries=" + str(len(os.listdir(ws)) if os.path.isdir(ws) else -1))
+      - uses: actions/checkout@v4
+      - run: python names.py run
+      - env:
+          RC: ${{ toJSON(runner) }}
+        run: python probe.py run
+      - uses: ./.github/actions/jsnames
+        with:
+          tag: js
+      - uses: ./.github/actions/compnames
+        with:
+          tag: comp
+
+  dbg:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      ACTIONS_STEP_DEBUG: 'true'
+      ACTIONS_RUNNER_DEBUG: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          RC: ${{ toJSON(runner) }}
+        run: python probe.py dbg
+      - run: |
+          echo "::debug::y-debug-line"
+          echo "DIFF::dbg_runner_debug_expr=[${{ runner.debug }}]"
+          echo "DIFF::dbg_env_ctx_step_debug=[${{ env.ACTIONS_STEP_DEBUG }}]"
+      - uses: ./.github/actions/jsnames
+        with:
+          tag: dbgjs
+
+  idtok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - run: python names.py idrun
+      - uses: ./.github/actions/jsnames
+        with:
+          tag: idjs
+
+  temp_a:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          echo leak > "$RUNNER_TEMP/y-leak.txt"
+          mkdir -p "$RUNNER_TOOL_CACHE" 2>/dev/null || true
+          echo "DIFF::temp_a_wrote=yes"
+
+  temp_b:
+    needs: temp_a
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          if [ -e "$RUNNER_TEMP/y-leak.txt" ]; then echo "DIFF::temp_leak=present"; else echo "DIFF::temp_leak=absent"; fi
+
+  tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest -v test_calc
