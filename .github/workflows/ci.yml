@@ -1,0 +1,148 @@
+name: App CI
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+    paths-ignore: ["**/*.md"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  NODE_VERSION: 20
+  RUN_E2E: "false"
+  CI_STRICT: "true"
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  meta:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: app
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      notes: ${{ steps.notes.outputs.notes }}
+      is-release: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "version=$(node -p 'require("./package.json").version')" >> "$GITHUB_OUTPUT"
+      - id: notes
+        run: |
+          {
+            echo 'notes<<EOF_NOTES'
+            echo "## v${{ steps.v.outputs.version }}"
+            echo "- cart: discounts"
+            echo "- tax: 20%"
+            echo 'EOF_NOTES'
+          } >> "$GITHUB_OUTPUT"
+      - run: |
+          echo "DIFF::version=${{ steps.v.outputs.version }}"
+          echo "DIFF::is_release=${{ startsWith(github.ref, 'refs/tags/v') }}"
+          echo "DIFF::wd=$(basename "$PWD")"
+
+  check:
+    needs: meta
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: tsc incremental cache
+        uses: actions/cache@v4
+        id: tscache
+        with:
+          path: |
+            app/.tsbuildinfo
+            app/dist
+          key: tsc-${{ runner.os }}-${{ hashFiles('app/**/*.ts', '!app/node_modules/**', 'app/tsconfig*.json') }}
+          restore-keys: |
+            tsc-${{ runner.os }}-
+      - name: cache info
+        shell: bash
+        run: |
+          echo "DIFF::npm_cache_hit=${{ steps.node.outputs.cache-hit }}"
+          echo "DIFF::tsc_cache_hit=${{ steps.tscache.outputs.cache-hit }}"
+          echo "DIFF::hash_ts=${{ hashFiles('app/**/*.ts', '!app/node_modules/**') != '' }}"
+          echo "DIFF::hash_same=${{ hashFiles('app/src/*.ts', 'app/test/*.ts') == hashFiles('app/**/*.ts', '!app/node_modules/**') }}"
+      - run: npm ci --no-audit --no-fund
+      - name: hash after install
+        shell: bash
+        run: |
+          echo "DIFF::hash_excl_eq=${{ hashFiles('app/**/*.ts', '!app/node_modules/**') == hashFiles('app/src/*.ts', 'app/test/*.ts') }}"
+      - name: Type check
+        id: tc
+        continue-on-error: ${{ !fromJSON(env.CI_STRICT) }}
+        run: npm run typecheck
+      - name: Build
+        if: success() || failure()
+        run: npm run build
+      - name: Test
+        id: test
+        run: npm run test:ci
+      - name: junit
+        if: always() && steps.test.outcome != 'skipped'
+        shell: bash
+        run: |
+          echo "DIFF::junit_tests=$(grep -o '<testcase ' junit.xml | wc -l | tr -d ' ')"
+          echo "DIFF::junit_fail=$(grep -o '<failure ' junit.xml | wc -l | tr -d ' ')"
+      - name: E2E
+        if: fromJSON(env.RUN_E2E)
+        run: echo never
+      - name: release notes visible
+        shell: bash
+        env:
+          NOTES: ${{ needs.meta.outputs.notes }}
+        run: |
+          echo "DIFF::notes_lines=$(printf '%s\n' "$NOTES" | wc -l | tr -d ' ')"
+          echo "DIFF::notes_first=$(printf '%s\n' "$NOTES" | head -1)"
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: echo "DIFF::outcomes=tc:${{ steps.tc.outcome }}/${{ steps.tc.conclusion }} test:${{ steps.test.outcome }}"
+
+  release:
+    needs: [meta, check]
+    if: needs.meta.outputs.is-release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::release=${{ needs.meta.outputs.version }}"
+
+  report:
+    needs: [meta, check, release]
+    if: always()
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    steps:
+      - run: |
+          echo "DIFF::check=${{ needs.check.result }}"
+          echo "DIFF::release=${{ needs.release.result }}"
+          echo "DIFF::meta_version=${{ needs.meta.outputs.version }}"
+          echo "DIFF::failed=${{ contains(needs.*.result, 'failure') }}"
+          echo "DIFF::skipped=${{ contains(needs.*.result, 'skipped') }}"
+          echo "DIFF::wd=$(basename "$PWD" | grep -c app)"
