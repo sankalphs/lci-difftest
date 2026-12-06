@@ -1,0 +1,107 @@
+name: p-outputs-legs
+on: push
+jobs:
+  legs_lin:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [slow, fast, none, bad]
+    outputs:
+      x: ${{ steps.s.outputs.x }}
+      y: ${{ steps.s.outputs.y }}
+      only_bad: ${{ steps.s.outputs.only_bad }}
+      part: ${{ matrix.part }}
+      status: ${{ job.status }}
+      crlf: ${{ steps.pw.outputs.crlf }}
+      crlf_plain: ${{ steps.pw.outputs.plain }}
+    steps:
+      - id: pw
+        shell: pwsh
+        run: |
+          Add-Content -Path $env:GITHUB_OUTPUT -Value 'crlf<<EOF','l1','l2','EOF'
+          "plain=v1" >> $env:GITHUB_OUTPUT
+      - id: s
+        shell: bash
+        run: |
+          case "${{ matrix.part }}" in
+            slow) sleep 45; echo "x=slow" >> "$GITHUB_OUTPUT"; echo "y=" >> "$GITHUB_OUTPUT" ;;
+            fast) echo "x=fast" >> "$GITHUB_OUTPUT"; echo "y=fast" >> "$GITHUB_OUTPUT" ;;
+            none) sleep 10 ;;
+            bad) sleep 25; echo "only_bad=bad" >> "$GITHUB_OUTPUT"; echo "x=bad" >> "$GITHUB_OUTPUT"; exit 3 ;;
+          esac
+  use_legs_lin:
+    needs: legs_lin
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          X: ${{ needs.legs_lin.outputs.x }}
+          Y: ${{ needs.legs_lin.outputs.y }}
+          OB: ${{ needs.legs_lin.outputs.only_bad }}
+          PART: ${{ needs.legs_lin.outputs.part }}
+          ST: ${{ needs.legs_lin.outputs.status }}
+          CRLF: ${{ needs.legs_lin.outputs.crlf }}
+          PLAIN: ${{ needs.legs_lin.outputs.crlf_plain }}
+        run: |
+          echo "DIFF::legs_result=${{ needs.legs_lin.result }}"
+          echo "DIFF::legs_x=[$X]"
+          echo "DIFF::legs_y=[$Y]"
+          echo "DIFF::legs_only_bad=[$OB]"
+          echo "DIFF::legs_part=[$PART]"
+          echo "DIFF::legs_status=[$ST]"
+          echo "DIFF::legs_crlf=[$(printf '%s' "$CRLF" | od -An -c | tr -s ' \n' ' ')]"
+          echo "DIFF::legs_plain=[$(printf '%s' "$PLAIN" | od -An -c | tr -s ' \n' ' ')]"
+  legs_win:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [slow, fast, none, bad]
+    outputs:
+      x: ${{ steps.s.outputs.x }}
+      y: ${{ steps.s.outputs.y }}
+      only_bad: ${{ steps.s.outputs.only_bad }}
+      part: ${{ matrix.part }}
+      status: ${{ job.status }}
+      crlf: ${{ steps.pw.outputs.crlf }}
+      crlf_plain: ${{ steps.pw.outputs.plain }}
+    steps:
+      - id: pw
+        shell: pwsh
+        run: |
+          Add-Content -Path $env:GITHUB_OUTPUT -Value 'crlf<<EOF','l1','l2','EOF'
+          "plain=v1" >> $env:GITHUB_OUTPUT
+      - id: s
+        shell: bash
+        run: |
+          case "${{ matrix.part }}" in
+            slow) sleep 45; echo "x=slow" >> "$GITHUB_OUTPUT"; echo "y=" >> "$GITHUB_OUTPUT" ;;
+            fast) echo "x=fast" >> "$GITHUB_OUTPUT"; echo "y=fast" >> "$GITHUB_OUTPUT" ;;
+            none) sleep 10 ;;
+            bad) sleep 25; echo "only_bad=bad" >> "$GITHUB_OUTPUT"; echo "x=bad" >> "$GITHUB_OUTPUT"; exit 3 ;;
+          esac
+  use_legs_win:
+    needs: legs_win
+    if: always()
+    runs-on: windows-latest
+    steps:
+      - shell: bash
+        env:
+          X: ${{ needs.legs_win.outputs.x }}
+          Y: ${{ needs.legs_win.outputs.y }}
+          OB: ${{ needs.legs_win.outputs.only_bad }}
+          PART: ${{ needs.legs_win.outputs.part }}
+          ST: ${{ needs.legs_win.outputs.status }}
+          CRLF: ${{ needs.legs_win.outputs.crlf }}
+          PLAIN: ${{ needs.legs_win.outputs.crlf_plain }}
+        run: |
+          echo "DIFF::legs_result=${{ needs.legs_win.result }}"
+          echo "DIFF::legs_x=[$X]"
+          echo "DIFF::legs_y=[$Y]"
+          echo "DIFF::legs_only_bad=[$OB]"
+          echo "DIFF::legs_part=[$PART]"
+          echo "DIFF::legs_status=[$ST]"
+          echo "DIFF::legs_crlf=[$(printf '%s' "$CRLF" | od -An -c | tr -s ' \n' ' ')]"
+          echo "DIFF::legs_plain=[$(printf '%s' "$PLAIN" | od -An -c | tr -s ' \n' ' ')]"
