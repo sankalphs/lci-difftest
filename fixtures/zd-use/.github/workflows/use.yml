@@ -1,0 +1,120 @@
+name: zd-use
+on: push
+jobs:
+  use:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: br
+        uses: sankalphs/lci-difftest/js24@fx/zd-actlib
+        with:
+          who-to-greet: zd
+          prefix: br
+      - id: sha
+        uses: sankalphs/lci-difftest/js24@85776bf552fd78daa9ce8cdc160aec03192a74dc
+        with:
+          prefix: sha
+      - id: mixedown
+        uses: Sankalphs/LCI-Difftest/js24@fx/zd-actlib
+        with:
+          prefix: mixedown
+      - id: js16
+        uses: sankalphs/lci-difftest/js16@fx/zd-actlib
+      - id: js20
+        uses: sankalphs/lci-difftest/js20@fx/zd-actlib
+      - id: yaml
+        uses: sankalphs/lci-difftest/yaml@fx/zd-actlib
+      - id: comp
+        uses: sankalphs/lci-difftest/comp@fx/zd-actlib
+        with:
+          word: w1
+      - id: req
+        uses: sankalphs/lci-difftest/req@fx/zd-actlib
+        with:
+          opt: given
+          bogus: b
+      - id: jf
+        continue-on-error: true
+        uses: sankalphs/lci-difftest/jsfail@fx/zd-actlib
+      - name: facts
+        shell: bash
+        run: |
+          echo "DIFF::br.greeting=${{ steps.br.outputs.greeting }}"
+          echo "DIFF::br.dflt=${{ steps.br.outputs.dflt }}"
+          echo "DIFF::sha.greeting=${{ steps.sha.outputs.greeting }}"
+          echo "DIFF::comp.out_word=${{ steps.comp.outputs.word }}"
+          echo "DIFF::comp.out_inner=${{ steps.comp.outputs.inner }}"
+          echo "DIFF::req.outcome=${{ steps.req.outcome }}"
+          echo "DIFF::jf.outcome=${{ steps.jf.outcome }}"
+          echo "DIFF::jf.conclusion=${{ steps.jf.conclusion }}"
+          echo "DIFF::yaml.outcome=${{ steps.yaml.outcome }}"
+
+  public:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: tag
+        uses: actions/hello-world-javascript-action@v1.1
+        with:
+          who-to-greet: tag
+      - id: branch
+        uses: actions/hello-world-javascript-action@main
+        with:
+          who-to-greet: branch
+      - id: full
+        uses: actions/hello-world-javascript-action@ad41a6c27317e688719c813b0d6a25685a9bce54
+        with:
+          who-to-greet: full
+      - id: upper
+        uses: actions/hello-world-javascript-action@AD41A6C27317E688719C813B0D6A25685A9BCE54
+        with:
+          who-to-greet: upper
+      - id: mixed
+        uses: Actions/Hello-World-JavaScript-Action@v1.1
+        with:
+          who-to-greet: mixed
+      - id: gs
+        uses: actions/github-script@v7
+        with:
+          result-encoding: string
+          script: return String(6 * 7)
+      - id: retry
+        uses: nick-invision/retry@v3
+        with:
+          timeout_seconds: 60
+          max_attempts: 1
+          command: echo retried-ok
+      - name: facts
+        shell: bash
+        run: |
+          for s in tag branch full upper mixed gs retry; do :; done
+          echo "DIFF::tag=${{ steps.tag.outcome }}/${{ steps.tag.outputs.time != '' }}"
+          echo "DIFF::branch=${{ steps.branch.outcome }}/${{ steps.branch.outputs.time != '' }}"
+          echo "DIFF::full=${{ steps.full.outcome }}/${{ steps.full.outputs.time != '' }}"
+          echo "DIFF::upper=${{ steps.upper.outcome }}/${{ steps.upper.outputs.time != '' }}"
+          echo "DIFF::mixed=${{ steps.mixed.outcome }}/${{ steps.mixed.outputs.time != '' }}"
+          echo "DIFF::gs=${{ steps.gs.outcome }}/${{ steps.gs.outputs.result }}"
+          echo "DIFF::retry=${{ steps.retry.outcome }}/${{ steps.retry.outputs.total_attempts }}"
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: bad
+        uses: sankalphs/lci-difftest/js24@fx/zd-actlib
+        with:
+          prefix: planted
+          fail: 'true'
+      - if: always()
+        shell: bash
+        run: echo "DIFF::planted.outcome=${{ steps.bad.outcome }}"

@@ -1,0 +1,38 @@
+name: zd-pub2
+on: push
+jobs:
+  public:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: gs
+        uses: actions/github-script@v7
+        with:
+          github-token: not-used
+          result-encoding: string
+          script: |
+            core.setOutput('repo_from_ctx', context.repo.repo)
+            return String(6 * 7)
+      - id: retry
+        uses: nick-invision/retry@v3
+        with:
+          timeout_seconds: 60
+          max_attempts: 1
+          command: echo retried-ok
+      - id: retryfail
+        continue-on-error: true
+        uses: nick-invision/retry@v3
+        with:
+          timeout_seconds: 60
+          max_attempts: 2
+          retry_wait_seconds: 1
+          command: exit 7
+      - name: facts
+        shell: bash
+        run: |
+          echo "DIFF::gs=${{ steps.gs.outcome }}/${{ steps.gs.outputs.result }}/${{ steps.gs.outputs.repo_from_ctx }}"
+          echo "DIFF::retry=${{ steps.retry.outcome }}/${{ steps.retry.outputs.total_attempts }}/${{ steps.retry.outputs.exit_code }}"
+          echo "DIFF::retryfail=${{ steps.retryfail.outcome }}/${{ steps.retryfail.outputs.total_attempts }}/${{ steps.retryfail.outputs.exit_code }}"

@@ -123,6 +123,10 @@ ucrt64+mingw64 root; #144 Windows steps inherit host console code page (437, Git
 #145 --isolate slot keeps git state (assume-unchanged, index v4, bisect, rr-cache, worktrees); #146 --isolate
 checkout ref: <branch> only as origin/<branch> fails; #147 --isolate checkout filter: ignored.
 Isolate helpers: harness/zc_pub.py, zc_local.py.
+#148 remote action copy: CRLF on Windows + .lci-fetched marker; #149 uses @refs/tags/ @refs/heads/ tags/ heads/ skipped;
+#150 unresolvable action ref under if: false: no gap (GitHub fails Set up job); #62 now also covers node12/node16.
+Correction: remote actions are fetched with git (internal/remote), NOT curl.exe; only tool downloads use internal/fetch.
+Tool cache: ZD added node 12.22.12 on both hosts.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
 Tool cache note: ZA added go 1.19.4/1.20.13/1.21.4/1.22rc1, node 16.20.2/18.16.0/18.17.1, python 3.10.8 to both hosts' caches.

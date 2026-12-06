@@ -1,0 +1,44 @@
+name: zd comp
+description: composite action
+inputs:
+  prefix:
+    description: marker prefix
+    default: comp
+  word:
+    description: a word
+    required: true
+outputs:
+  word:
+    description: the word back
+    value: ${{ steps.w.outputs.word }}
+  inner:
+    description: inner output
+    value: ${{ steps.i.outputs.from }}
+runs:
+  using: composite
+  steps:
+    - id: w
+      shell: bash
+      run: |
+        p="${{ inputs.prefix }}"
+        echo "word=${{ inputs.word }}" >> "$GITHUB_OUTPUT"
+        echo "DIFF::$p.word=${{ inputs.word }}"
+        echo "DIFF::$p.ap_eq=${{ github.action_path == env.GITHUB_ACTION_PATH }}"
+        echo "DIFF::$p.ap_base=$(basename "$GITHUB_ACTION_PATH")"
+        echo "DIFF::$p.ap_has_yml=$(test -f "$GITHUB_ACTION_PATH/action.yml" && echo yes || echo no)"
+        echo "DIFF::$p.repo=${{ github.action_repository }}"
+        echo "DIFF::$p.ref=${{ github.action_ref }}"
+        echo "DIFF::$p.env_repo=${GITHUB_ACTION_REPOSITORY:-}"
+        echo "DIFF::$p.env_ref=${GITHUB_ACTION_REF:-}"
+        echo "DIFF::$p.cwd_is_ws=$([ "$(pwd -P)" = "$(cd "$GITHUB_WORKSPACE" && pwd -P)" ] && echo yes || echo no)"
+        echo "DIFF::$p.data_bytes=$(wc -c < "$GITHUB_ACTION_PATH/data.txt" | tr -d ' ')"
+        echo "DIFF::$p.root=$(ls -A "$GITHUB_ACTION_PATH/.." | grep -v '^.github$' | sort | tr '\n' ',')"
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/run.sh" "${{ inputs.prefix }}.bash"
+    - shell: bash
+      run: '"$GITHUB_ACTION_PATH/run.sh" "${{ inputs.prefix }}.direct"'
+    - id: i
+      uses: ./.github/actions/inner
+    - uses: sankalphs/lci-difftest/js20@fx/zd-actlib
+      with:
+        prefix: ${{ inputs.prefix }}.nested
