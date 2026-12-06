@@ -13,6 +13,13 @@ Markers: a log line that is exactly DIFF::<key>=<value>.
 """
 import json, os, re, shutil, subprocess, sys, tempfile, time, concurrent.futures as cf
 
+# A cp1252 console cannot print every report line (non-ASCII values).
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding='utf-8', errors='replace')
+    except (AttributeError, ValueError):
+        pass
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REPO = 'sankalphs/lci-difftest'
 URL = 'https://github.com/' + REPO + '.git'
