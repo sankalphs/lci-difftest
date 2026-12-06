@@ -1,0 +1,65 @@
+name: dotdot
+on: push
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: zh-dd-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          mkdir -p data
+          echo a > data/a.txt
+      - id: mid
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-dd-mid-${{ runner.os }}
+          path: data/../data/a.txt
+      - id: dot
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-dd-dot-${{ runner.os }}
+          path: data/./a.txt
+      - id: lead
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-dd-lead-${{ runner.os }}
+          path: ./data/a.txt
+      - id: csave
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}
+          path: data/../data/a.txt
+      - run: |
+          echo "DIFF::mid=${{ steps.mid.outcome }}/${{ steps.mid.outputs.artifact-id != '' }}"
+          echo "DIFF::dot=${{ steps.dot.outcome }}/${{ steps.dot.outputs.artifact-id != '' }}"
+          echo "DIFF::lead=${{ steps.lead.outcome }}/${{ steps.lead.outputs.artifact-id != '' }}"
+          echo "DIFF::csave=${{ steps.csave.outcome }}"
+  later:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: zh-dd-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+    steps:
+      - id: r
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}
+          path: data/../data/a.txt
+          lookup-only: true
+      - run: echo "DIFF::cache_saved=${{ steps.r.outputs.cache-hit }}"
+        shell: bash
