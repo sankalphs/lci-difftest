@@ -1,0 +1,163 @@
+name: ze-py
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: sp
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r app/requirements.txt
+      - run: python -m unittest discover -s app -p "test_ok.py" -v
+      - run: echo "DIFF::ok_hit=[${{ steps.sp.outputs.cache-hit }}]"
+
+  red:
+    needs: ok
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: planted failing test
+        run: python -m unittest discover -s app -p "test_bad.py" -v
+
+  pipenv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: pipenv on PATH (info only)
+        run: 'echo "pipenv=$(command -v pipenv || echo none)"'
+      - id: sp
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pipenv
+      - run: echo "DIFF::pipenv=[${{ steps.sp.outputs.cache-hit }}]/${{ steps.sp.outcome }}"
+
+  poetry:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: poetry on PATH (info only)
+        run: 'echo "poetry=$(command -v poetry || echo none)"'
+      - id: sp
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: poetry
+      - run: echo "DIFF::poetry=[${{ steps.sp.outputs.cache-hit }}]/${{ steps.sp.outcome }}"
+
+  edges:
+    needs: [ok, red, pipenv, poetry]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: none
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: multi
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            app/requirements.txt
+            nope/requirements.txt
+      - id: cdpcase
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: APP/REQUIREMENTS.TXT
+      - id: pipenv_cdp
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pipenv
+          cache-dependency-path: nope/Pipfile.lock
+      - id: poetry_cdp
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: poetry
+          cache-dependency-path: nope/poetry.lock
+      - id: outside_prep
+        run: mkdir -p "$RUNNER_TEMP/zeout" && cp app/requirements.txt "$RUNNER_TEMP/zeout/"
+      - id: outside
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: ${{ runner.temp }}/zeout/requirements.txt
+      - name: requirements file with another case
+        run: mv app/requirements.txt app/zetmp && mv app/zetmp app/Requirements.txt
+      - id: reqcase
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: no requirements file
+        run: rm app/Requirements.txt
+      - id: missing
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: empty requirements file
+        run: ': > app/requirements.txt'
+      - id: emptyreq
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - name: results
+        if: always()
+        run: |
+          echo "DIFF::none=[${{ steps.none.outputs.cache-hit }}]/${{ steps.none.outcome }}"
+          echo "DIFF::multi=${{ steps.multi.outputs.cache-hit != '' }}/${{ steps.multi.outcome }}"
+          echo "DIFF::cdpcase=${{ steps.cdpcase.outputs.cache-hit != '' }}/${{ steps.cdpcase.outcome }}"
+          echo "DIFF::pipenv_cdp=${{ steps.pipenv_cdp.outputs.cache-hit != '' }}/${{ steps.pipenv_cdp.outcome }}"
+          echo "DIFF::poetry_cdp=${{ steps.poetry_cdp.outputs.cache-hit != '' }}/${{ steps.poetry_cdp.outcome }}"
+          echo "DIFF::outside=${{ steps.outside.outputs.cache-hit != '' }}/${{ steps.outside.outcome }}"
+          echo "DIFF::reqcase=${{ steps.reqcase.outputs.cache-hit != '' }}/${{ steps.reqcase.outcome }}"
+          echo "DIFF::missing=${{ steps.missing.outputs.cache-hit != '' }}/${{ steps.missing.outcome }}"
+          echo "DIFF::emptyreq=${{ steps.emptyreq.outputs.cache-hit != '' }}/${{ steps.emptyreq.outcome }}"
