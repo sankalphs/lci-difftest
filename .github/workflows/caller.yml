@@ -1,0 +1,36 @@
+name: i-reuse-badexprnum
+on: push
+jobs:
+  pre:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      s: ${{ steps.s.outputs.s }}
+    steps:
+      - id: s
+        shell: bash
+        run: echo "s=abc" >> "$GITHUB_OUTPUT"
+  call:
+    needs: pre
+    uses: ./.github/workflows/callee.yml
+    with:
+      need: x
+      num: ${{ needs.pre.outputs.s }}
+  numstr:
+    needs: pre
+    uses: ./.github/workflows/callee.yml
+    with:
+      need: numstr
+      num: ${{ '12' }}
+  after:
+    needs: [call, numstr]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::results=${{ needs.call.result }}|${{ needs.numstr.result }}"
