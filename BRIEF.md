@@ -89,7 +89,10 @@ number/boolean call input passes; #71 called job under caller matrix gets caller
 #85 upload-artifact same name from another job fails; #86 cache key case-insensitive (GitHub sensitive);
 #87 cache enableCrossOsArchive ignored on Windows; #88 shell name case (PWSH/CMD/Bash);
 #89 empty working-directory expression uses the default; #90 Windows rooted working-directory \ or /;
-#91 custom `bash -c ". {0}"` forward-slash path on Windows.
+#91 custom `bash -c ". {0}"` forward-slash path on Windows; #92 index wildcard [*] invalid;
+#93 toJSON U+0085 raw; #94 job.workflow_* / check_run_id missing, job.container {} , github.repositoryUrl etc.;
+#95 matrix {} (not null) in a job without a matrix.
+Note: `toJSON(secrets)` in a fixture makes the GitHub run `action_required` (no jobs); do not use it.
 Harness: difftest.json may hold "exec": ["path"] (commit mode 100755) and "symlinks": {"link": "target"}.
 Pushes use http.postBuffer=1 MiB and retry 3 times.
 Harness: lci exit code -1 (no process: shim/expression/timeout failures) is no longer listed as an exit-code diff.

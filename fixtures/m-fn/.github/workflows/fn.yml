@@ -1,0 +1,259 @@
+name: fn
+on: push
+jobs:
+  fn:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: filters
+        env:
+          X_F02: "<${{ toJSON(fromJSON('[{\"a\":[1,2]},{\"a\":[3]}]').*.a) }}>"
+          X_F03: "<${{ toJSON(fromJSON('[{\"a\":[1,2]},{\"a\":[3]}]').*.a.*) }}>"
+          X_F04: "<${{ toJSON(fromJSON('[{\"a\":[1,2]},{\"a\":[3]}]').*.a[0]) }}>"
+          X_F05: "<${{ toJSON(fromJSON('{\"x\":1}').*) }}>"
+          X_F06: "<${{ toJSON(fromJSON('\"str\"').*) }}>"
+          X_F07: "<${{ toJSON(fromJSON('null').*) }}>"
+          X_F08: "<${{ toJSON(fromJSON('1')[0]) }}>"
+          X_F09: "<${{ toJSON(fromJSON('\"abc\"')[0]) }}>"
+          X_F10: "<${{ toJSON(fromJSON('null').a.b) }}>"
+          X_F11: "<${{ toJSON(fromJSON('[1,2]').a) }}>"
+          X_F12: "<${{ toJSON(fromJSON('{\"a\":{\"b\":[{\"c\":1},{\"c\":2}]}}').a.b.*.c) }}>"
+          X_F13: "<${{ toJSON(fromJSON('{\"a\":{\"b\":1},\"c\":2}').*.b) }}>"
+          X_F14: "<${{ toJSON(fromJSON('[[{\"a\":1}],[{\"a\":2}]]').*.*.a) }}>"
+          X_F18: "<${{ toJSON(fromJSON('[{\"a\":null},{\"b\":1}]').*.a) }}>"
+          X_F19: "<${{ toJSON(fromJSON('[{\"a\":1}]').*['a']) }}>"
+          X_F20: "<${{ toJSON(fromJSON('{\"k\":{\"v\":5}}')[format('{0}', 'k')].v) }}>"
+          X_F24: "<${{ fromJSON('[{\"a\":1}]').*.a == 1 }}>"
+          X_F25: "<${{ contains(fromJSON('[{\"a\":\"x\"},{\"a\":\"Y\"}]').*.a, 'y') }}>"
+        run: for k in $(compgen -e | grep '^X_' | sort); do printf 'DIFF::%s=%s\n' "${k#X_}" "$(printenv "$k" | tr '\r\n' '~|')"; done
+      - name: join and format
+        env:
+          X_J01: "<${{ join(fromJSON('{\"a\":1,\"b\":2}'), ',') }}>"
+          X_J02: "<${{ join(null, ',') }}>"
+          X_J03: "<${{ join(123) }}>"
+          X_J04: "<${{ join(fromJSON('[[1,2],3]'), ',') }}>"
+          X_J05: "<${{ join(fromJSON('[{\"a\":1}]')) }}>"
+          X_J07: "<${{ join(fromJSON('[1,2]'), null) }}>"
+          X_J08: "<${{ join(fromJSON('[1,2]'), 5) }}>"
+          X_J09: "<${{ join(fromJSON('[]'), ',') }}>"
+          X_J10: "<${{ join(fromJSON('[\"a\",\"b\"]'), true) }}>"
+          X_J11: "<${{ join(true) }}>"
+          X_J12: "<${{ join(fromJSON('[\"a\"]'), '') }}>"
+          X_J13: "<${{ join(fromJSON('[1,2]'), 1.50) }}>"
+          X_J14: "<${{ join(fromJSON('[{\"a\":[1]},{\"a\":[2,3]}]').*.a, '+') }}>"
+          X_J15: "<${{ join(fromJSON('[\"\",\"\"]'), '-') }}>"
+          X_J16: "<${{ join(fromJSON('[null,null]'), '-') }}>"
+          X_M01: "<${{ format('{0}{0}{1}', 'a', 'b') }}>"
+          X_M02: "<${{ format('{{}}') }}>"
+          X_M03: "<${{ format('{{{0}}}', 'x') }}>"
+          X_M04: "<${{ format('a}}b{{c') }}>"
+          X_M05: "<${{ format('{0}', fromJSON('[1]')) }}>"
+          X_M06: "<${{ format('{0}', fromJSON('{\"a\":1}')) }}>"
+          X_M07: "<${{ format('{0}', null) }}>"
+          X_M08: "<${{ format('{0} {1}', 'only', 'two', 'extra') }}>"
+          X_M10: "<${{ format('{1}{0}', 'a', 'b') }}>"
+          X_M11: "<${{ format('plain') }}>"
+          X_M12: "<${{ format('{0}', true) }}>"
+          X_M13: "<${{ format(123, 'x') }}>"
+          X_M14: "<${{ format(null) }}>"
+          X_M17: "<${{ format('{{0}}{0}', 'v') }}>"
+        run: for k in $(compgen -e | grep '^X_' | sort); do printf 'DIFF::%s=%s\n' "${k#X_}" "$(printenv "$k" | tr '\r\n' '~|')"; done
+      - name: strings and json
+        env:
+          X_S01: "<${{ startsWith(fromJSON('[1]'), 'Arr') }}>"
+          X_S02: "<${{ endsWith(fromJSON('{\"a\":1}'), 'ject') }}>"
+          X_S03: "<${{ contains(fromJSON('[[1]]'), fromJSON('[1]')) }}>"
+          X_S04: "<${{ contains(fromJSON('[\" 1 \"]'), 1) }}>"
+          X_S05: "<${{ contains(fromJSON('[\"0x10\"]'), 16) }}>"
+          X_S06: "<${{ contains(null, '') }}>"
+          X_S07: "<${{ contains('', '') }}>"
+          X_S08: "<${{ startsWith(null, null) }}>"
+          X_S09: "<${{ endsWith(-1.25, '25') }}>"
+          X_S10: "<${{ contains(fromJSON('[1,2]'), fromJSON('[1,2]')) }}>"
+          X_S11: "<${{ contains(fromJSON('{\"a\":\"b\"}'), fromJSON('{\"a\":\"b\"}')) }}>"
+          X_S12: "<${{ contains(github.event_name, fromJSON('null')) }}>"
+          X_S13: "<${{ contains(fromJSON('[\"x\",null]'), null) }}>"
+          X_T01: "<${{ toJSON(format('a{0}b', fromJSON('\"<>&''\\u2028\\u0001\\t/\\\\\"'))) }}>"
+          X_T02: "<${{ toJSON(fromJSON('[[]]')) }}>"
+          X_T03: "<${{ toJSON(fromJSON('{\"a\":[1,{\"b\":null}],\"c\":{}}')) }}>"
+          X_T04: "<${{ toJSON('') }}>"
+          X_T05: "<${{ toJSON(null) }}>"
+          X_T06: "<${{ toJSON(fromJSON('\"\\u00e9\\ud83d\\ude00\"')) }}>"
+          X_T07: "<${{ toJSON(fromJSON('\"\\u007f\\u0085\\u00a0\"')) }}>"
+          X_T08: "<${{ toJSON(true) }}>"
+          X_T09: "<${{ toJSON(fromJSON('[1,2]').*) }}>"
+          X_T10: "<${{ toJSON(fromJSON('{\"a b\":1,\"\":2,\"\\\"q\":3}')) }}>"
+        run: for k in $(compgen -e | grep '^X_' | sort); do printf 'DIFF::%s=%s\n' "${k#X_}" "$(printenv "$k" | tr '\r\n' '~|')"; done
+      - name: logic and coercion
+        env:
+          X_L01: "<${{ !'false' }}>"
+          X_L02: "<${{ !' ' }}>"
+          X_L03: "<${{ !fromJSON('[]') }}>"
+          X_L04: "<${{ !fromJSON('-0.0') }}>"
+          X_L05: "<${{ !fromJSON('null') }}>"
+          X_L06: "<${{ fromJSON('[]') || 'x' }}>"
+          X_L07: "<${{ '' || null }}>"
+          X_L08: "<${{ toJSON(null || fromJSON('{\"a\":1}')) }}>"
+          X_L09: "<${{ toJSON(1 && fromJSON('[1]')) }}>"
+          X_L10: "<${{ toJSON('' && fromJSON('[1]')) }}>"
+          X_L11: "<${{ toJSON(0 || false) }}>"
+          X_L12: "<${{ toJSON(false || 0) }}>"
+          X_L13: "<${{ toJSON(fromJSON('null') || '') }}>"
+          X_L14: "<${{ fromJSON('{\"a\":1}') == fromJSON('{\"a\":1}') }}>"
+          X_L15: "<${{ fromJSON('[1]') != 'Array' }}>"
+          X_L16: "<${{ true == 'TRUE' }}>"
+          X_L17: "<${{ false == '' }}>"
+          X_L18: "<${{ true < 2 }}>"
+          X_L19: "<${{ 'b' > 'A' }}>"
+          X_L20: "<${{ null >= 0 }}>"
+          X_L21: "<${{ '1' < '10' }}>"
+          X_L22: "<${{ '9' > '10' }}>"
+          X_L23: "<${{ ' 2 ' > 10 }}>"
+          X_L24: "<${{ '1e1' == 10 }}>"
+          X_L25: "<${{ '0b11' == 3 }}>"
+          X_L26: "<${{ '0o17' == 15 }}>"
+          X_L27: "<${{ '+5' == 5 }}>"
+          X_L28: "<${{ '.5' == 0.5 }}>"
+          X_L29: "<${{ '5.' == 5 }}>"
+          X_L30: "<${{ '1_000' == 1000 }}>"
+          X_L31: "<${{ '-0x10' == -16 }}>"
+          X_L32: "<${{ '00012' == 12 }}>"
+          X_L33: "<${{ '1E3' == 1000 }}>"
+          X_L35: "<${{ !!fromJSON('\"false\"') }}>"
+          X_L36: "<${{ (1 < 2) < 3 }}>"
+          X_L37: "<${{ fromJSON('true') == 'true' }}>"
+          X_L38: "<${{ 'true' == true }}>"
+        run: for k in $(compgen -e | grep '^X_' | sort); do printf 'DIFF::%s=%s\n' "${k#X_}" "$(printenv "$k" | tr '\r\n' '~|')"; done
+  risky:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: F22
+        if: always()
+        env:
+          V: "<${{ toJSON(fromJSON('[\"a\",\"b\"]')[fromJSON('[1]')]) }}>"
+        run: printf 'DIFF::F22=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: F23
+        if: always()
+        env:
+          V: "<${{ toJSON(fromJSON('{\"a\":1}')[fromJSON('{\"x\":1}')]) }}>"
+        run: printf 'DIFF::F23=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: F27
+        if: always()
+        env:
+          V: "<${{ toJSON(fromJSON('[1,2]')[2147483648]) }}>"
+        run: printf 'DIFF::F27=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: F28
+        if: always()
+        env:
+          V: "<${{ toJSON(fromJSON('[1,2]')[1e300]) }}>"
+        run: printf 'DIFF::F28=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: F29
+        if: always()
+        env:
+          V: "<${{ toJSON(fromJSON('[1,2]')[-0.5]) }}>"
+        run: printf 'DIFF::F29=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: J06
+        if: always()
+        env:
+          V: "<${{ join(fromJSON('[1,2]'), fromJSON('[0]')) }}>"
+        run: printf 'DIFF::J06=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: M09
+        if: always()
+        env:
+          V: "<${{ format('{00}', 'x') }}>"
+        run: printf 'DIFF::M09=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: M15
+        if: always()
+        env:
+          V: "<${{ format('{0}', '{1}', 'z') }}>"
+        run: printf 'DIFF::M15=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: M16
+        if: always()
+        env:
+          V: "<${{ format('{0}-{10}', 'a','b','c','d','e','f','g','h','i','j','k') }}>"
+        run: printf 'DIFF::M16=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: S14
+        if: always()
+        env:
+          V: "<${{ startsWith('abc', fromJSON('[1]')) }}>"
+        run: printf 'DIFF::S14=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: S15
+        if: always()
+        env:
+          V: "<${{ contains('Array', fromJSON('[1]')) }}>"
+        run: printf 'DIFF::S15=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: L34
+        if: always()
+        env:
+          V: "<${{ '\t3\n' == 3 }}>"
+        run: printf 'DIFF::L34=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: E01
+        if: always()
+        env:
+          V: "<${{ format('{0}') }}>"
+        run: printf 'DIFF::E01=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: E02
+        if: always()
+        env:
+          V: "<${{ format('{') }}>"
+        run: printf 'DIFF::E02=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: E03
+        if: always()
+        env:
+          V: "<${{ format('}') }}>"
+        run: printf 'DIFF::E03=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: E04
+        if: always()
+        env:
+          V: "<${{ format('{a}', 'x') }}>"
+        run: printf 'DIFF::E04=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: E05
+        if: always()
+        env:
+          V: "<${{ format('{ 0}', 'x') }}>"
+        run: printf 'DIFF::E05=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: E06
+        if: always()
+        env:
+          V: "<${{ fromJSON('') }}>"
+        run: printf 'DIFF::E06=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: E07
+        if: always()
+        env:
+          V: "<${{ format('{0', 'x') }}>"
+        run: printf 'DIFF::E07=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: E08
+        if: always()
+        env:
+          V: "<${{ format('{-1}', 'x') }}>"
+        run: printf 'DIFF::E08=%s\n' "$(printenv V | tr '\r\n' '~|')"
+      - name: E09
+        if: always()
+        env:
+          V: "<${{ toJSON(fromJSON(' ')) }}>"
+        run: printf 'DIFF::E09=%s\n' "$(printenv V | tr '\r\n' '~|')"
+  pytest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: planted test failure
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY app/test_calc.py

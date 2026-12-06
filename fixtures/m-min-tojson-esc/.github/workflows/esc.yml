@@ -1,0 +1,29 @@
+name: esc
+on: push
+jobs:
+  esc:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: toJSON escapes, printed as hex
+        env:
+          X_NEL: ${{ toJSON(fromJSON('"\u0085"')) }}
+          X_LS: ${{ toJSON(fromJSON('"\u2028"')) }}
+          X_PS: ${{ toJSON(fromJSON('"\u2029"')) }}
+          X_DEL: ${{ toJSON(fromJSON('"\u007f"')) }}
+          X_SHY: ${{ toJSON(fromJSON('"\u00ad"')) }}
+          X_BOM: ${{ toJSON(fromJSON('"\ufeff"')) }}
+          X_CTL: ${{ toJSON(fromJSON('"\u0001\u001f\b\f"')) }}
+          X_SLASH: ${{ toJSON(fromJSON('"a\/b"')) }}
+          X_LT: ${{ toJSON('<a href=x>&</a>') }}
+          X_NEL_KEY: ${{ toJSON(fromJSON('{"k\u0085":1}')) }}
+        run: for k in $(compgen -e | grep '^X_' | sort); do printf 'DIFF::%s=%s\n' "${k#X_}" "$(printenv "$k" | od -An -tx1 | tr -d ' \n')"; done
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 5

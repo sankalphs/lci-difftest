@@ -1,0 +1,28 @@
+name: wild
+on: push
+jobs:
+  wild:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: index wildcard
+        env:
+          X_W1: "<${{ toJSON(fromJSON('[1,2]')[*]) }}>"
+          X_W2: "<${{ toJSON(fromJSON('[[1,2],[3]]')[*][*]) }}>"
+          X_W3: "<${{ toJSON(fromJSON('[{\"a\":1},{\"a\":2}]')[*].a) }}>"
+          X_W4: "<${{ toJSON(fromJSON('{\"x\":{\"a\":1},\"y\":{\"a\":2}}')[*].a) }}>"
+          X_W5: "<${{ toJSON(fromJSON('[[1,2],[3,4]]')[1][*]) }}>"
+          X_W6: "<${{ join(fromJSON('{\"a\":[\"p\",\"q\"]}').a[*], '+') }}>"
+        run: for k in $(compgen -e | grep '^X_' | sort); do printf 'DIFF::%s=%s\n' "${k#X_}" "$(printenv "$k" | tr '\r\n' '~|')"; done
+      - name: if with index wildcard
+        if: contains(fromJSON('[{"n":"x"},{"n":"y"}]')[*].n, 'y')
+        run: echo "DIFF::wild_if=ran"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 4
