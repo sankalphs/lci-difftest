@@ -1,0 +1,77 @@
+name: r-anchors
+on: push
+env:
+  BASE: &base anchor-value
+  COPY: *base
+  NUM: &n 42
+  NUMCOPY: *n
+  QUOTED: &q "  spaced  "
+  QCOPY: *q
+jobs:
+  a:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: &oses [ubuntu-latest, windows-latest]
+        v: &vals [x1, x2]
+    runs-on: ${{ matrix.os }}
+    env: &jobenv
+      J1: one
+      J2: "two"
+    steps:
+      - &checkout
+        uses: actions/checkout@v4
+      - &print
+        name: print env
+        shell: bash
+        run: |
+          echo "DIFF::copy_${{ matrix.v }}=$COPY|$NUMCOPY|[$QCOPY]"
+          echo "DIFF::j_${{ matrix.v }}=$J1-$J2"
+          echo "DIFF::expr_${{ matrix.v }}=${{ env.COPY }}|${{ env.NUMCOPY }}"
+      - name: cond step
+        if: &cond ${{ matrix.v == 'x1' }}
+        shell: bash
+        run: echo "DIFF::cond_${{ matrix.v }}=ran"
+      - name: cond step alias
+        if: *cond
+        shell: bash
+        run: echo "DIFF::cond2_${{ matrix.v }}=ran"
+      - name: python test (planted failure)
+        id: &sid pytest
+        continue-on-error: &coe ${{ matrix.v == 'x1' }}
+        shell: bash
+        run: python test_calc.py
+      - name: after
+        if: always()
+        shell: bash
+        run: echo "DIFF::after_${{ matrix.v }}=${{ steps.pytest.outcome }}/${{ steps.pytest.conclusion }}"
+  b:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: *oses
+    runs-on: ${{ matrix.os }}
+    env: *jobenv
+    steps:
+      - *checkout
+      - *print
+      - name: step env alias
+        env: *jobenv
+        shell: bash
+        run: echo "DIFF::b_env=$J1"
+  c: &jobc
+    strategy:
+      fail-fast: false
+      matrix:
+        os: *oses
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::c_${{ github.job }}=${{ github.job }}"
+  d: *jobc
+  e:
+    needs: &needs [a, b]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::e_needs=${{ needs.a.result }},${{ needs.b.result }}"
