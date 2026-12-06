@@ -1,0 +1,49 @@
+name: i-reuse-graph
+on: push
+env:
+  CALLER_ENV: caller
+jobs:
+  prep:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      t: ${{ steps.s.outputs.t }}
+    steps:
+      - id: s
+        shell: bash
+        run: echo "t=fromprep" >> "$GITHUB_OUTPUT"
+  nest:
+    needs: prep
+    uses: ./.github/workflows/mid.yml
+    with:
+      tag: ${{ needs.prep.outputs.t }}
+  failcall:
+    uses: ./.github/workflows/fail.yml
+  gated:
+    needs: failcall
+    uses: ./.github/workflows/mid.yml
+    with:
+      tag: gated
+  gated2:
+    needs: failcall
+    if: failure()
+    uses: ./.github/workflows/mid.yml
+    with:
+      tag: gated2
+  after:
+    needs: [nest, failcall, gated, gated2]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::nest=${{ needs.nest.result }}|${{ needs.nest.outputs.mo }}|${{ needs.nest.outputs.mpost }}"
+          echo "DIFF::failcall=${{ needs.failcall.result }}"
+          echo "DIFF::gated=${{ needs.gated.result }}|${{ needs.gated.outputs.mo }}"
+          echo "DIFF::gated2=${{ needs.gated2.result }}|${{ needs.gated2.outputs.mo }}"
+          echo "DIFF::needs_keys=${{ join(needs.*.result, ',') }}"
