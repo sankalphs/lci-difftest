@@ -1,0 +1,133 @@
+name: ze-go
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: sg
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - run: go test ./calc/...
+      - run: echo "DIFF::ok_hit=[${{ steps.sg.outputs.cache-hit }}]"
+
+  red:
+    needs: ok
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: planted failing test
+        run: go test ./bad/...
+
+  nogo:
+    # cache on, but no go command runs: what does the post step do?
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: sg
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: sub/go.sum
+      - run: echo "DIFF::nogo_hit_set=${{ steps.sg.outputs.cache-hit != '' }}"
+
+  edges:
+    needs: [ok, red, nogo]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: off
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - id: glob
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: '**/go.sum'
+      - id: multi
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: |
+            sub/go.sum
+            nope/go.sum
+      - id: nomatch
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: nope/go.sum
+      - id: cdpcase
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: SUB/GO.SUM
+      - id: cdpdir
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache-dependency-path: sub
+      - name: root go.sum with another case
+        run: mv go.sum zetmp && mv zetmp Go.sum
+      - id: rootcase
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - name: go.sum is a directory with a file in it
+        run: rm Go.sum && mkdir go.sum && echo x > go.sum/x
+      - id: sumdir
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - name: no go.sum
+        run: rm -r go.sum
+      - id: missing
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - name: results
+        if: always()
+        run: |
+          echo "DIFF::off=[${{ steps.off.outputs.cache-hit }}]/${{ steps.off.outcome }}"
+          echo "DIFF::glob=[${{ steps.glob.outputs.cache-hit != '' }}]/${{ steps.glob.outcome }}"
+          echo "DIFF::multi=[${{ steps.multi.outputs.cache-hit != '' }}]/${{ steps.multi.outcome }}"
+          echo "DIFF::nomatch=[${{ steps.nomatch.outputs.cache-hit }}]/${{ steps.nomatch.outcome }}"
+          echo "DIFF::cdpcase=[${{ steps.cdpcase.outputs.cache-hit != '' }}]/${{ steps.cdpcase.outcome }}"
+          echo "DIFF::cdpdir=[${{ steps.cdpdir.outputs.cache-hit != '' }}]/${{ steps.cdpdir.outcome }}"
+          echo "DIFF::rootcase=[${{ steps.rootcase.outputs.cache-hit }}]/${{ steps.rootcase.outcome }}"
+          echo "DIFF::sumdir=[${{ steps.sumdir.outputs.cache-hit != '' }}]/${{ steps.sumdir.outcome }}"
+          echo "DIFF::missing=[${{ steps.missing.outputs.cache-hit }}]/${{ steps.missing.outcome }}"
