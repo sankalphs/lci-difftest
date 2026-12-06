@@ -1,0 +1,44 @@
+name: toolkit-cache
+on: push
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DENO_DIR=$RUNNER_TEMP/denodir" >> "$GITHUB_ENV"
+      - id: s
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.1.4
+          cache: true
+          cache-hash: ${{ github.sha }}
+      - shell: bash
+        run: |
+          echo "DIFF::save.cache_hit=${{ steps.s.outputs.cache-hit }}"
+          mkdir -p "$DENO_DIR" && echo "${{ github.sha }}" > "$DENO_DIR/zi-marker.txt"
+  restore:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DENO_DIR=$RUNNER_TEMP/denodir" >> "$GITHUB_ENV"
+      - id: s
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.1.4
+          cache: true
+          cache-hash: ${{ github.sha }}
+      - shell: bash
+        run: |
+          echo "DIFF::restore.cache_hit=${{ steps.s.outputs.cache-hit }}"
+          if [ "$(cat "$DENO_DIR/zi-marker.txt" 2>/dev/null)" = "${{ github.sha }}" ]; then echo "DIFF::restore.marker=this-run"; else echo "DIFF::restore.marker=missing"; fi
