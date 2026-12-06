@@ -1,0 +1,68 @@
+name: a-rust-test
+on: push
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  rusttest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        shell: bash
+        run: |
+          echo "DIFF::cargo_home=${CARGO_HOME:+set}"
+          echo "DIFF::rustup_home=${RUSTUP_HOME:+set}"
+          echo "DIFF::cargo_term_color=${CARGO_TERM_COLOR}"
+          echo "DIFF::cargo_incremental=${CARGO_INCREMENTAL:-unset}"
+          echo "DIFF::rust_backtrace=${RUST_BACKTRACE:-unset}"
+          echo "DIFF::has_cargo=$(command -v cargo > /dev/null && echo yes || echo no)"
+          echo "DIFF::lock_hash=${{ hashFiles('**/Cargo.lock') }}"
+      - name: check
+        run: cargo check --workspace
+      - name: build
+        if: runner.os == 'Linux'
+        run: cargo build --workspace
+      - name: ok crate tests
+        if: runner.os == 'Linux'
+        run: cargo test -p okcrate
+      - name: failing crate tests (continue)
+        if: runner.os == 'Linux'
+        id: t
+        continue-on-error: true
+        run: cargo test -p corelib
+      - name: rc probes
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set +e
+          cargo test -q -p corelib > /dev/null 2>&1; echo "DIFF::rc_test=$?"
+          cargo run -q -p app > /dev/null 2>&1; echo "DIFF::rc_run_panic=$?"
+          cargo run -q -p app -- exit42 > /dev/null 2>&1; echo "DIFF::rc_run_exit42=$?"
+          cargo run -q -p app -- ok > /dev/null 2>&1; echo "DIFF::rc_run_ok=$?"
+          cargo build -q -p nosuchcrate > /dev/null 2>&1; echo "DIFF::rc_badpkg=$?"
+          cargo test -q -p corelib -- --list 2>/dev/null | grep -c ': test' | sed 's/^/DIFF::listed=/'
+      - name: outcome
+        if: always()
+        shell: bash
+        run: echo "DIFF::t=${{ steps.t.outcome }}/${{ steps.t.conclusion }}"
+      - name: in subdir via working-directory
+        if: runner.os == 'Linux'
+        working-directory: crates/okcrate
+        shell: bash
+        run: |
+          echo "DIFF::wd_base=$(basename "$PWD")"
+          cargo test -q
+      - name: panic as last step (final failure)
+        if: runner.os == 'Linux'
+        run: cargo run -q -p app
+      - name: windows final failure (bad feature)
+        if: runner.os == 'Windows'
+        run: cargo check -p app --features nothing
+      - name: on failure
+        if: failure()
+        shell: bash
+        run: echo "DIFF::job_status=${{ job.status }}"
