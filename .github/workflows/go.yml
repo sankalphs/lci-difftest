@@ -1,0 +1,180 @@
+name: Go
+
+on:
+  push:
+    branches: ["main", "fx/**"]
+    paths-ignore: ["**.md", "docs/**"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+jobs:
+  golangci:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - name: golangci-lint
+        id: gl
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.1.6
+          args: --timeout=5m
+      - name: lint result
+        if: always()
+        run: |
+          echo "DIFF::gl=${{ steps.gl.outcome }}"
+          echo "DIFF::gl_bin=$(command -v golangci-lint >/dev/null && echo on-path || echo not-on-path)"
+
+  vet:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        id: go
+        with:
+          go-version-file: go.mod
+      - name: go info
+        shell: bash
+        run: |
+          echo "DIFF::go_minor=$(go env GOVERSION | cut -d. -f1-2)"
+          echo "DIFF::cache_hit=${{ steps.go.outputs.cache-hit }}"
+          echo "DIFF::gotoolchain=$(go env GOTOOLCHAIN)"
+      - run: go mod download
+      - run: go mod verify
+      - name: go vet
+        run: go vet ./...
+      - name: gofmt
+        if: always()
+        shell: bash
+        run: |
+          out=$(gofmt -l .)
+          echo "DIFF::gofmt=[$out]"
+          test -z "$out"
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Test (race, Linux only)
+        if: runner.os == 'Linux'
+        run: go test -race -count=1 ./...
+      - name: Test with coverage
+        if: success() || failure()
+        shell: bash
+        run: |
+          go test -count=1 -covermode=atomic -coverprofile=coverage.out ./...
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ {print $3}')
+          echo "DIFF::coverage=$total"
+          echo "coverage $total" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-${{ matrix.os }}
+          path: coverage.out
+
+  integration:
+    needs: test
+    if: ${{ !cancelled() }}
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: integration tests
+        id: it
+        run: go test -tags integration -run Integration -count=1 ./...
+      - if: always()
+        shell: bash
+        run: echo "DIFF::it=${{ steps.it.outcome }} needs_test=${{ needs.test.result }}"
+
+  build:
+    name: build ${{ matrix.goos }}/${{ matrix.goarch }}
+    needs: vet
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        goos: [linux, windows, darwin]
+        goarch: [amd64, arm64]
+        exclude:
+          - goos: windows
+            goarch: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          go build -trimpath -ldflags "-s -w -X main.version=${GITHUB_SHA::7}" -o dist/znsvc-${GOOS}-${GOARCH} ./cmd/znsvc
+          echo "DIFF::built_${GOOS}_${GOARCH}=$(ls dist | wc -l)"
+
+  build-host:
+    name: build+run on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: build and run
+        shell: bash
+        run: |
+          go build -o bin/ ./cmd/...
+          ls bin
+          out=$(./bin/znsvc | tail -1)
+          echo "DIFF::run=${out#znsvc }"
+
+  ci-ok:
+    name: CI OK
+    if: always()
+    needs: [golangci, vet, test, integration, build, build-host]
+    runs-on: ubuntu-latest
+    steps:
+      - name: verdict
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | python3 -c '
+          import json, sys
+          n = json.load(sys.stdin)
+          for k in sorted(n):
+              print(f"DIFF::need_{k}={n[k][\"result\"]}")
+          bad = sorted(k for k, v in n.items() if v["result"] not in ("success", "skipped"))
+          print("DIFF::bad=" + ",".join(bad))
+          sys.exit(1 if bad else 0)
+          '
