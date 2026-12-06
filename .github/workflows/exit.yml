@@ -1,0 +1,79 @@
+name: i-js-exit
+on: push
+jobs:
+  exits:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ok
+        uses: ./.github/actions/exiter
+        with: {mode: ok}
+      - id: exitcode
+        continue-on-error: true
+        uses: ./.github/actions/exiter
+        with: {mode: exitcode}
+      - id: throw
+        continue-on-error: true
+        uses: ./.github/actions/exiter
+        with: {mode: throw}
+      - id: exit2
+        continue-on-error: true
+        uses: ./.github/actions/exiter
+        with: {mode: exit2}
+      - id: errorcmd
+        continue-on-error: true
+        uses: ./.github/actions/exiter
+        with: {mode: errorcmd}
+      - id: reject
+        continue-on-error: true
+        uses: ./.github/actions/exiter
+        with: {mode: reject}
+      - id: async
+        continue-on-error: true
+        uses: ./.github/actions/exiter
+        with: {mode: async}
+      - id: exit0late
+        continue-on-error: true
+        uses: ./.github/actions/exiter
+        with: {mode: exit0late}
+      - id: exit256
+        continue-on-error: true
+        uses: ./.github/actions/exiter
+        with: {mode: exit256}
+      - id: syntax
+        continue-on-error: true
+        uses: ./.github/actions/exiter
+        with: {mode: syntax}
+      - shell: bash
+        run: |
+          for s in ok:${{ steps.ok.outcome }}/${{ steps.ok.outputs.before }} \
+                   exitcode:${{ steps.exitcode.outcome }}/${{ steps.exitcode.conclusion }}/${{ steps.exitcode.outputs.before }} \
+                   throw:${{ steps.throw.outcome }}/${{ steps.throw.outputs.before }} \
+                   exit2:${{ steps.exit2.outcome }}/${{ steps.exit2.outputs.before }} \
+                   errorcmd:${{ steps.errorcmd.outcome }} \
+                   reject:${{ steps.reject.outcome }} \
+                   async:${{ steps.async.outcome }} \
+                   exit0late:${{ steps.exit0late.outcome }} \
+                   exit256:${{ steps.exit256.outcome }} \
+                   syntax:${{ steps.syntax.outcome }}; do
+            echo "DIFF::res_${s%%:*}=${s#*:}"
+          done
+          echo "DIFF::job_status=${{ job.status }}"
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: k
+        uses: ./.github/actions/exiter
+        with: {mode: exitcode}
+      - if: failure()
+        shell: bash
+        run: echo "DIFF::planted=${{ steps.k.outcome }}/${{ steps.k.outputs.before }}"
