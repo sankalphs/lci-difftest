@@ -1,0 +1,62 @@
+name: nim
+on: push
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain=ok"
+
+  nim:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: before
+        run: |
+          if command -v nim >/dev/null 2>&1; then echo "DIFF::before.nim=present"; else echo "DIFF::before.nim=absent"; fi
+      - id: s1
+        uses: jiro4989/setup-nim-action@v2
+        with:
+          nim-version: '2.2.0'
+      - name: after s1
+        run: |
+          norm() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+          ws=$(norm "$GITHUB_WORKSPACE"); p=$(norm "$(command -v nim)")
+          echo "DIFF::s1.nim_rel=${p#"$ws"/}"
+          echo "DIFF::s1.version=$(nim -v | head -n1 | sed 's/ \[.*//')"
+          n=$(printf '%s\n' "$PATH" | tr ':;' '\n\n' | grep -c 'nim' || true)
+          echo "DIFF::s1.path_entries=$n"
+          echo "DIFF::s1.nimble_bin_on_path=$(printf '%s\n' "$PATH" | tr ':;' '\n\n' | grep -c '\.nimble/bin' || true)"
+      - name: checks
+        run: |
+          set +e
+          nim c -r --hints:off tests/test_calc.nim >/dev/null 2>&1; echo "DIFF::test_ok.rc=$?"
+          PLANT=1 nim c -r --hints:off tests/test_calc.nim >/dev/null 2>&1; echo "DIFF::test_bad.rc=$?"
+          nim c --hints:off bad/bad.nim >/dev/null 2>&1; echo "DIFF::compile_bad.rc=$?"
+          nim check --hints:off src/calc.nim >/dev/null 2>&1; echo "DIFF::check_ok.rc=$?"
+          nim check --hints:off bad/bad.nim >/dev/null 2>&1; echo "DIFF::check_bad.rc=$?"
+          exit 0
+      - id: compile_bad
+        continue-on-error: true
+        run: nim c --hints:off bad/bad.nim
+      - id: test_ok
+        run: nim c -r --hints:off tests/test_calc.nim
+      - if: always()
+        run: echo "DIFF::outcomes=compile_bad:${{ steps.compile_bad.outcome }}/${{ steps.compile_bad.conclusion }} ok:${{ steps.test_ok.outcome }}"
+      - name: planted failing test
+        env:
+          PLANT: '1'
+        run: nim c -r --hints:off tests/test_calc.nim
