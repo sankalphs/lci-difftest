@@ -1,0 +1,57 @@
+name: p-jobs-tmo
+on: push
+jobs:
+  src:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      tmo: ${{ steps.s.outputs.tmo }}
+    steps:
+      - id: s
+        shell: bash
+        run: echo "tmo=1" >> "$GITHUB_OUTPUT"
+  tmo_str:
+    needs: src
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ needs.src.outputs.tmo }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::tmo_str_started=1"
+          sleep 80
+          echo "DIFF::tmo_str_done=1"
+  step_tmo:
+    needs: src
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: s
+        timeout-minutes: ${{ fromJSON(needs.src.outputs.tmo) }}
+        continue-on-error: true
+        shell: bash
+        run: |
+          sleep 80
+          echo "DIFF::step_tmo_done=1"
+      - shell: bash
+        run: echo "DIFF::step_tmo_outcome=${{ steps.s.outcome }}"
+  report:
+    needs: [tmo_str, step_tmo]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::tmo_str_result=${{ needs.tmo_str.result }}"
+          echo "DIFF::step_tmo_result=${{ needs.step_tmo.result }}"

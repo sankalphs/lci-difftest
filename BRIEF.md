@@ -93,6 +93,8 @@ number/boolean call input passes; #71 called job under caller matrix gets caller
 #93 toJSON U+0085 raw; #94 job.workflow_* / check_run_id missing, job.container {} , github.repositoryUrl etc.;
 #95 matrix {} (not null) in a job without a matrix; #96 problem matchers ignored; #97 refused stop-commands token;
 #98 empty-message annotations; #99 runner-made annotations missing (deprecations, set-env, summary limit, fail-fast).
+#100 failed job output keeps other outputs; #101 concurrency group case (job groups, one run);
+#102 job timeout-minutes: 0 fails.
 Annotation compare helper: `python findings/o_annot_cmp.py <fixture>` (after `all`).
 Note: `toJSON(secrets)` in a fixture makes the GitHub run `action_required` (no jobs); do not use it.
 Harness: difftest.json may hold "exec": ["path"] (commit mode 100755) and "symlinks": {"link": "target"}.

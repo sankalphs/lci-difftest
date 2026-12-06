@@ -1,0 +1,51 @@
+name: p-jobs-conc
+on: push
+jobs:
+  cc_long:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: P-CC-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: false
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::cc_long_started=1"
+          sleep 90
+          echo "DIFF::cc_long_done=1"
+  cc_start:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: sleep 20
+  cc_kick:
+    needs: cc_start
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: p-cc-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: ${{ matrix.os != '' }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::cc_kick_ran=1"
+  cc_report:
+    needs: [cc_long, cc_kick]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::cc_long_result=${{ needs.cc_long.result }}"
+          echo "DIFF::cc_kick_result=${{ needs.cc_kick.result }}"

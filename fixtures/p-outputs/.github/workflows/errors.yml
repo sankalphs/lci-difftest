@@ -1,0 +1,40 @@
+name: p-outputs-errors
+on: push
+jobs:
+  badout:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      good: ok
+      bad: ${{ fromJSON(steps.s.outputs.raw) }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          echo "raw={" >> "$GITHUB_OUTPUT"
+          echo "DIFF::badout_ran=1"
+  use_badout:
+    needs: badout
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::badout_result=${{ needs.badout.result }}"
+          echo "DIFF::badout_good=[${{ needs.badout.outputs.good }}]"
+          echo "DIFF::badout_bad=[${{ needs.badout.outputs.bad }}]"
+  green:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::green=1"

@@ -1,0 +1,71 @@
+name: p-min-conc-case
+on: push
+jobs:
+  long_same:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: same-${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: sleep 60
+  long_case:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: CASE-${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: sleep 60
+  start:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: sleep 15
+  kick_same:
+    needs: start
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: same-${{ matrix.os }}
+      cancel-in-progress: true
+    steps:
+      - shell: bash
+        run: echo "DIFF::kick_same=ran"
+  kick_case:
+    needs: start
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: case-${{ matrix.os }}
+      cancel-in-progress: true
+    steps:
+      - shell: bash
+        run: echo "DIFF::kick_case=ran"
+  report:
+    needs: [long_same, long_case, kick_same, kick_case]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::long_same=${{ needs.long_same.result }}"
+          echo "DIFF::long_case=${{ needs.long_case.result }}"
