@@ -1,0 +1,72 @@
+name: dart
+on: push
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain=ok"
+
+  dart:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: before
+        run: |
+          if command -v dart >/dev/null 2>&1; then echo "DIFF::before.dart=present"; else echo "DIFF::before.dart=absent"; fi
+          bash tc.sh before dart dart 3.5.4
+      - id: s1
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.5.4
+      - name: after s1
+        run: |
+          norm() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+          echo "DIFF::s1.outputs=${{ steps.s1.outputs.dart-version }}"
+          bash tc.sh s1 dart dart 3.5.4
+          tc=$(norm "$RUNNER_TOOL_CACHE"); dh=$(norm "$DART_HOME")
+          echo "DIFF::s1.DART_HOME_rel=${dh#"$tc"/}"
+          h=$(norm "${USERPROFILE:-$HOME}"); pc=$(norm "$PUB_CACHE")
+          echo "DIFF::s1.PUB_CACHE_rel=${pc#"$h"/}"
+          case ":$PATH:" in *"/.pub-cache/bin:"*) echo "DIFF::s1.pub_bin_on_path=yes";; *) echo "DIFF::s1.pub_bin_on_path=no";; esac
+          echo "DIFF::s1.version=$(dart --version 2>&1 | sed 's/ (.*//')"
+      - id: s2
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.5.4
+      - name: after s2
+        run: |
+          echo "DIFF::s2.outputs=${{ steps.s2.outputs.dart-version }}"
+          bash tc.sh s2 dart dart 3.5.4
+      - run: dart pub get
+      - name: checks
+        run: |
+          set +e
+          dart test test/ >/dev/null 2>&1; echo "DIFF::test_ok.rc=$?"
+          dart test bad/fail_test.dart >/dev/null 2>&1; echo "DIFF::test_bad.rc=$?"
+          dart analyze lib test >/dev/null 2>&1; echo "DIFF::analyze_ok.rc=$?"
+          dart analyze bad >/dev/null 2>&1; echo "DIFF::analyze_bad.rc=$?"
+          dart format --output=none --set-exit-if-changed lib >/dev/null 2>&1; echo "DIFF::format_ok.rc=$?"
+          exit 0
+      - id: analyze_bad
+        continue-on-error: true
+        run: dart analyze bad
+      - id: test_ok
+        run: dart test test/
+      - if: always()
+        run: echo "DIFF::outcomes=${{ steps.analyze_bad.outcome }}/${{ steps.analyze_bad.conclusion }} ${{ steps.test_ok.outcome }}"
+      - name: planted failing test
+        run: dart test bad/fail_test.dart
