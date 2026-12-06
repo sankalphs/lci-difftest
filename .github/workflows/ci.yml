@@ -1,0 +1,53 @@
+name: t-py-matrix
+on: push
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.9', '3.10', '3.11', '3.12', '3.13', 'pypy3.10']
+    name: test ${{ matrix.os }} ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: ${{ matrix.python }}
+      - name: probe
+        shell: bash
+        run: python probe.py '${{ steps.py.outputs.python-version }}'
+      - name: env
+        shell: bash
+        run: |
+          for v in pythonLocation PKG_CONFIG_PATH Python_ROOT_DIR Python2_ROOT_DIR Python3_ROOT_DIR; do
+            if [ -n "${!v}" ]; then echo "DIFF::env_$v=set"; else echo "DIFF::env_$v=unset"; fi
+          done
+          [ "$Python_ROOT_DIR" = "$pythonLocation" ] && echo "DIFF::root_eq_location=yes" || echo "DIFF::root_eq_location=no"
+      - name: deps
+        run: |
+          python -m pip install --disable-pip-version-check -q -r requirements.txt
+          python deps.py
+      - name: test match (3.10+)
+        if: ${{ !cancelled() }}
+        run: python -m unittest discover -s tests -p test_parse.py
+      - name: test ExceptionGroup (3.11+)
+        if: ${{ !cancelled() }}
+        run: python -m unittest discover -s tests -p test_errors.py
+      - name: test batched (3.12+)
+        if: ${{ !cancelled() }}
+        run: python -m unittest discover -s tests -p test_batched.py
+
+  lint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m compileall -q src
