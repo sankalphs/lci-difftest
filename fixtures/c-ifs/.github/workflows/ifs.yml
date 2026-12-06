@@ -1,0 +1,96 @@
+name: c-ifs
+on: push
+env:
+  FLAG: 'yes'
+jobs:
+  steps_if:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: env cond true
+        if: env.FLAG == 'YES'
+        run: echo "DIFF::env_case_insensitive=ran"
+      - name: literal string false
+        if: 'false'
+        run: echo "DIFF::literal_false=ran"
+      - name: wrapped false
+        if: ${{ false }}
+        run: echo "DIFF::wrapped_false=ran"
+      - name: number zero
+        if: 0
+        run: echo "DIFF::zero=ran"
+      - name: empty string compare
+        if: github.head_ref == ''
+        run: echo "DIFF::head_ref_empty=ran"
+      - name: planted failure
+        id: boom
+        run: |
+          echo "DIFF::boom_ran=1"
+          exit 4
+      - name: no status fn after failure
+        if: steps.boom.outcome == 'failure'
+        run: echo "DIFF::nostatus_after_fail=ran"
+      - name: failure fn
+        if: failure()
+        run: echo "DIFF::failure_fn=ran"
+      - name: success fn
+        if: success()
+        run: echo "DIFF::success_fn=ran"
+      - name: always and conclusion
+        if: always() && steps.boom.conclusion == 'failure'
+        run: echo "DIFF::always_and=ran"
+      - name: not cancelled
+        if: ${{ !cancelled() }}
+        run: echo "DIFF::not_cancelled=ran"
+      - name: cancelled fn
+        if: cancelled()
+        run: echo "DIFF::cancelled_fn=ran"
+      - name: failure or true
+        if: failure() || true
+        run: echo "DIFF::failure_or_true=ran"
+      - name: true without status
+        if: true
+        run: echo "DIFF::bare_true=ran"
+      - name: job status
+        if: always()
+        run: |
+          echo "DIFF::job_status=${{ job.status }}"
+          echo "DIFF::boom_outcome=${{ steps.boom.outcome }}"
+      - name: failure of specific step
+        if: failure() && steps.boom.outcome == 'failure'
+        run: echo "DIFF::failure_and_step=ran"
+  recover:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: soft
+        continue-on-error: true
+        run: exit 1
+      - name: after soft success
+        if: success()
+        run: |
+          echo "DIFF::soft_outcome=${{ steps.soft.outcome }}"
+          echo "DIFF::soft_conclusion=${{ steps.soft.conclusion }}"
+          echo "DIFF::job_status_after_soft=${{ job.status }}"
+      - name: failure after soft
+        if: failure()
+        run: echo "DIFF::failure_after_soft=ran"
+      - name: hard fail
+        run: exit 2
+      - name: always cleanup
+        if: always()
+        run: echo "DIFF::cleanup=ran"
+      - name: success after cleanup
+        run: echo "DIFF::after_cleanup=ran"

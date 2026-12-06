@@ -1,0 +1,94 @@
+name: c-coe
+on: push
+jobs:
+  flaky:
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      early: ${{ steps.e.outputs.early }}
+    steps:
+      - id: e
+        shell: bash
+        run: echo "early=set" >> "$GITHUB_OUTPUT"
+      - shell: bash
+        run: |
+          echo "DIFF::flaky_ran=1"
+          exit 5
+  flaky_expr:
+    continue-on-error: ${{ matrix.allow }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        allow: [true, false]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: exit 6
+  dependent:
+    needs: flaky
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::dep_flaky_result=${{ needs.flaky.result }}"
+          echo "DIFF::dep_flaky_early=${{ needs.flaky.outputs.early }}"
+  dependent_expr:
+    needs: flaky_expr
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::dep_expr_result=${{ needs.flaky_expr.result }}"
+  steps_coe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: a
+        continue-on-error: ${{ true }}
+        run: exit 1
+      - id: b
+        continue-on-error: ${{ matrix.os == 'nope' }}
+        run: echo "DIFF::b_ran=1"
+      - id: c
+        continue-on-error: true
+        run: |
+          echo "DIFF::c_ran=1"
+          exit 2
+      - name: report
+        run: |
+          echo "DIFF::a=${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
+          echo "DIFF::c=${{ steps.c.outcome }}/${{ steps.c.conclusion }}"
+          echo "DIFF::js=${{ job.status }}"
+      - id: d
+        continue-on-error: false
+        run: exit 3
+      - name: after d
+        if: always()
+        run: echo "DIFF::d=${{ steps.d.outcome }}/${{ steps.d.conclusion }}/${{ job.status }}"
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=1"

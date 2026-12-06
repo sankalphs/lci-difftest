@@ -1,0 +1,55 @@
+# Brief for difftest children
+
+Goal: find NEW lci bugs by differential testing. Build small fixture codebases with planted
+bugs, run each on real GitHub Actions and with lci (Windows host + WSL Ubuntu), and report
+every behavior where lci differs from GitHub. You do NOT fix lci and you do NOT file issues:
+the orchestrator dedupes and files. You write findings.
+
+## Setup (already done, do not redo)
+- Harness: `D:\Coding\lci-difftest\harness\difftest.py` (read its docstring). Run from
+  `D:\Coding\lci-difftest`: `python harness/difftest.py all <fixture> [<fixture>...]`.
+  It pushes `fixtures/<name>` to branch `fx/<name>` of the PUBLIC repo sankalphs/lci-difftest,
+  runs lci on Windows (`lci` on PATH) and in WSL (`Ubuntu-26.04`, `~/.local/bin/lci`, clean PATH),
+  waits for GitHub, and writes `out/<name>/report.md` (+ gh.json, windows.json, linux.json, gh-*.log).
+- Run `all` with several fixtures at once, in the background (run_in_background), it takes 3-15 min.
+- WSL has: python3 3.14, uv, gcc, cargo/rustc, Temurin 21, dotnet 8, git. No node/go: lci downloads
+  them for setup-node/setup-go (ADR 0073). Windows has python, go, node, java, dotnet, bun, cargo (msvc,
+  added to PATH by the harness).
+- lci source: `D:\Coding\lci` (read only; do not switch branches there). ADR index: `docs/DECISIONS.md`.
+
+## Fixture rules
+- Directory `fixtures/<prefix>-<name>/` with `.github/workflows/*.yml` and a small real codebase.
+  Use only your prefix (given in your task). Never edit the harness or other children's fixtures.
+- Plant bugs on purpose: failing tests, compile errors, lint errors, panics, wrong exit codes, etc.
+  Also keep a passing job, so a fixture shows both green and red.
+- Matrix `os: [ubuntu-latest, windows-latest]` so both sides compare. Workflows on `push`.
+- Print values to compare as a log line that is exactly `DIFF::<key>=<value>` (bash: `echo "DIFF::k=$v"`,
+  pwsh: `Write-Output "DIFF::k=$v"`). Only print values that should be equal on GitHub and lci
+  (not paths, run ids, timestamps). Per-fixture ignores: `difftest.json` `{"ignore_markers": [...]}`.
+- Keep each fixture fast (< 3 min on GitHub). No secrets. No marketplace actions except common
+  ones (checkout, setup-*, cache, upload/download-artifact, dtolnay/rust-toolchain, etc.).
+
+## Triage each mismatch
+1. Read `out/<name>/report.md`, the GitHub log (`gh-<jobid>.log`) and the lci step log.
+2. Rule out: environment gaps (tool missing or a different preinstalled version), and documented
+   design: ADRs in `D:\Coding\lci\docs\DECISIONS.md` (e.g. 0002 no Docker, 0040 checkout fetches
+   nothing, 0042 cache, 0076 setup-python venv, 0008 os-policy). Known non-bugs: in_venv marker.
+3. Reduce it to a minimal workflow in a new fixture `<prefix>-min-<topic>` and confirm it with the harness
+   (GitHub and lci). A finding needs a GitHub run URL as evidence.
+4. Check duplicates: `gh issue list -R sankalphs/lci --state all --search "<words>"` and the same with
+   `-R Sathvikar01/lci`. Note any close match.
+5. Look at the lci source to name the likely file/function (short).
+
+## Output
+Append findings to `D:\Coding\lci-difftest\findings\<prefix>.md`, one section per finding:
+title (short, like an issue title), OS (windows/linux/both), lci version (`lci version`), minimal
+workflow (yaml), steps to reproduce (commands), expected (GitHub, with run URL), actual (lci output),
+likely cause (file:line), duplicate check result. Also add a table of every fixture you ran:
+fixture | windows MATCH/diffs | linux MATCH/diffs.
+Final message: the number of fixtures run, matches, and the finding titles. Short.
+
+## Limits
+- No git push to D:\Coding\lci or to sankalphs/lci. No issues, no PRs. The harness push to the
+  lci-difftest repo is the only push.
+- Do not run `go test` on the lci repo. Keep at most 2 harness `all` commands running at once.
+- Never `sleep` in the shell; use run_in_background and wait for the notification.

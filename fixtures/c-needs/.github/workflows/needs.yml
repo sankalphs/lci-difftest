@@ -1,0 +1,150 @@
+name: c-needs
+on: push
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      art: ${{ steps.s.outputs.art }}
+      multi: ${{ steps.s.outputs.multi }}
+      missing: ${{ steps.s.outputs.nope }}
+      literal: fixed-${{ steps.s.outputs.art }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          echo "art=pkg-1" >> "$GITHUB_OUTPUT"
+          printf 'multi<<X\na\nb\nX\n' >> "$GITHUB_OUTPUT"
+          echo "DIFF::build_ran=1"
+  broken:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::broken_ran=1"
+          exit 3
+  after_broken:
+    needs: broken
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::after_broken_ran=1"
+  after_broken_always:
+    needs: broken
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::aba_broken=${{ needs.broken.result }}"
+  on_failure:
+    needs: broken
+    if: failure()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::on_failure_ran=1"
+  chain:
+    needs: after_broken
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::chain_ran=1"
+  chain_always:
+    needs: after_broken
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ca_after_broken=${{ needs.after_broken.result }}"
+  never:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo never
+  after_never:
+    needs: never
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::an_never=${{ needs.never.result }}"
+  consume:
+    needs: build
+    if: needs.build.outputs.art == 'pkg-1'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          MULTI: ${{ needs.build.outputs.multi }}
+        run: |
+          echo "DIFF::c_art=${{ needs.build.outputs.art }}"
+          echo "DIFF::c_multi=$(printf '%s' "$MULTI" | tr '\n' '|')"
+          echo "DIFF::c_missing=[${{ needs.build.outputs.missing }}]"
+          echo "DIFF::c_literal=${{ needs.build.outputs.literal }}"
+          echo "DIFF::c_result=${{ needs.build.result }}"
+          echo "DIFF::c_needs_keys=${{ join(fromJSON(toJSON(needs)).*.result, ',') }}"
+  mixed:
+    needs: [build, broken]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::m_build=${{ needs.build.result }}"
+          echo "DIFF::m_broken=${{ needs.broken.result }}"
+          echo "DIFF::m_contains_fail=${{ contains(needs.*.result, 'failure') }}"
+  report:
+    needs: [build, broken, after_broken, chain, on_failure, never]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::r_build=${{ needs.build.result }}"
+          echo "DIFF::r_broken=${{ needs.broken.result }}"
+          echo "DIFF::r_after_broken=${{ needs.after_broken.result }}"
+          echo "DIFF::r_chain=${{ needs.chain.result }}"
+          echo "DIFF::r_on_failure=${{ needs.on_failure.result }}"
+          echo "DIFF::r_never=${{ needs.never.result }}"
+          echo "DIFF::r_after_broken_outputs=${{ toJSON(needs.after_broken.outputs) }}"

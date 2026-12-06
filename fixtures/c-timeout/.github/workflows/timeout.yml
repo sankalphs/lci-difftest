@@ -1,0 +1,67 @@
+name: c-timeout
+on: push
+jobs:
+  step_to:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: slow
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          echo "DIFF::slow_started=1"
+          sleep 80
+          echo "DIFF::slow_finished=1"
+      - name: report
+        if: always()
+        run: echo "DIFF::slow=${{ steps.slow.outcome }}/${{ steps.slow.conclusion }}"
+      - id: slow_hard
+        timeout-minutes: ${{ fromJSON('1') }}
+        run: sleep 80
+      - name: after hard
+        if: always()
+        run: echo "DIFF::slow_hard=${{ steps.slow_hard.outcome }}/${{ job.status }}"
+  job_to:
+    timeout-minutes: 1
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::job_to_started=1"
+          sleep 90
+      - name: always after job timeout
+        if: always()
+        shell: bash
+        run: echo "DIFF::job_to_always=ran"
+  fast_ok:
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        timeout-minutes: 1
+        run: echo "DIFF::fast_ok=1"
+  report:
+    needs: [job_to, step_to]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::r_job_to=${{ needs.job_to.result }}"
+          echo "DIFF::r_step_to=${{ needs.step_to.result }}"
