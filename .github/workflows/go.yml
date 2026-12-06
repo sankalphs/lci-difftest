@@ -1,0 +1,103 @@
+name: go
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      binary: ${{ steps.b.outputs.binary }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+      - id: b
+        run: |
+          echo "DIFF::go=$(go env GOVERSION | sed -E 's/^go([0-9]+\.[0-9]+).*/\1/')"
+          go build -o bin/ ./cmd/...
+          echo "DIFF::bins=$(ls bin | sort | tr '\n' ' ')"
+          echo "binary=svc" >> "$GITHUB_OUTPUT"
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: v${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "version=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+  vet:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      checked: ${{ steps.pre.outputs.checked }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+      - id: pre
+        run: echo "checked=$(go list ./... | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
+      - name: go vet
+        run: |
+          set +e
+          go vet ./... > vet.out 2>&1; rc=$?
+          cat vet.out
+          echo "DIFF::vet_rc=$rc"
+          echo "DIFF::vet_printf=$(grep -c 'format %d has arg m of wrong type float64' vet.out)"
+          exit $rc
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+      - name: go test
+        run: |
+          go test -count=1 -v ./internal/... ./cmd/svc > test.out 2>&1; rc=$?
+          cat test.out
+          echo "DIFF::passed=$(grep -c '^--- PASS' test.out)"
+          echo "DIFF::ok_pkgs=$(grep -c '^ok' test.out)"
+          exit $rc
+  package:
+    needs: [build, version]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::pkg_name=${{ needs.build.outputs.binary }}-${{ needs.version.outputs.version }}"
+          echo "DIFF::tag=${{ needs.version.outputs.tag }}"
+  deploy:
+    needs: [vet, test, package]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo deploying
+  summary:
+    needs: [build, version, vet, test, package, deploy]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::vet_result=${{ needs.vet.result }}"
+          echo "DIFF::vet_checked=${{ needs.vet.outputs.checked }}"
+          echo "DIFF::deploy_result=${{ needs.deploy.result }}"
+          echo "DIFF::package_result=${{ needs.package.result }}"
+          echo "DIFF::test_result=${{ needs.test.result }}"
+      - name: fail when vet failed
+        if: needs.vet.result == 'failure'
+        run: exit 1
