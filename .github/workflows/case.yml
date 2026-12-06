@@ -1,0 +1,171 @@
+name: y-case
+run-name: ${{ case(true, 'y-case run', 'x') }}
+on: push
+env:
+  WFCASE: ${{ case(github.event_name == 'push', 'wf-push', 'wf-other') }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  green:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -c "import app; assert app.mode_factor('lenient') == 1"
+      - run: echo "DIFF::green=ok"
+
+  vals:
+    name: vals ${{ case(matrix.os == 'ubuntu-latest', 'U', 'W') }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            case: mx-case-u
+          - os: windows-latest
+            case: mx-case-w
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ case(true, 10, 5) }}
+    continue-on-error: ${{ case(false, true, false) }}
+    env:
+      JOBCASE: ${{ case(true, 'jc', 'x') }}
+      FLAG: 'on'
+      case: env-case-value
+    outputs:
+      out: ${{ case(true, steps.s1.outputs.v, 'x') }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s1
+        run: echo "v=yes" >> "$GITHUB_OUTPUT"
+      - name: ${{ case(true, 'named-by-case', 'x') }}
+        env:
+          C01: ${{ case(true, 'a', 'b') }}
+          C02: ${{ case(false, 'a', 'b') }}
+          C03: ${{ case(false, 'a', false, 'b', 'c') }}
+          C04: ${{ case(false, 'a', true, 'b', 'c') }}
+          C05: ${{ toJSON(case(true, fromJSON('[1,2]'), 'x')) }}
+          C06: ${{ toJSON(case(false, 'x', fromJSON('{"k":1}'))) }}
+          C07: ${{ case(true, 1, 'x') == 1 }}
+          C07b: ${{ case(true, '1', 'x') == 1 }}
+          C08: ${{ toJSON(case(false, 'x', null)) }}
+          C09: ${{ case(true, 'a,b', 'c)') }}
+          C10: ${{ case(false, 'a,b', 'c)') }}
+          C11: ${{ case(false, 'x', case(true, 'n', 'm')) }}
+          C11b: ${{ case(case(true, true, false), 'p', 'q') }}
+          C12: ${{ CASE(true, 'U', 'L') }}
+          C12b: ${{ Case (false, 'U', 'L') }}
+          C13: ${{ case(runner.os == 'Linux', 'lin', 'other') }}
+          C14: ${{ case(matrix.os == 'windows-latest', 'w', 'u') }}
+          C15: ${{ format('{0}-{1}', case(true, 'a', 'b'), case(false, 'a', 'b')) }}
+          C17: ${{ case(1 == 1, 'eq', 'ne') }}
+          C17b: ${{ case('A' == 'a', 'ci', 'cs') }}
+          C18: ${{ case(!false, 'not', 'x') }}
+          C19: ${{ case(env.FLAG == 'on', 'flag', 'noflag') }}
+          C20: ${{ matrix.case }}
+          C20b: ${{ env.case }}
+          C20c: ${{ matrix['case'] }}
+          C21: ${{ case(contains('abc', 'b'), 'has', 'no') }}
+          C22: ${{ case(steps.s1.outputs.v == 'yes', 'S', 'N') }}
+          C24: ${{ case(true, hashFiles('app.py') != '', false) }}
+          C25: ${{ toJSON(case(true, 1.50, 2)) }}
+          C26: ${{ format('[{0}]', case(true, '', 'x')) }}
+          C27: ${{ case(false, 'x', false) }}
+          C29: ${{ case(true && false, 'and', 'nand') }}
+          C30: ${{ case(true, 'a', false, 'b', 'c') }}
+          C31: ${{ toJSON(case(false, 'x', github.event_name == 'push')) }}
+          C32: ${{ join(case(true, fromJSON('["x","y"]'), 'z'), '+') }}
+          C33: ${{ case(true, 'first', fromJSON('true'), 'second', 'd') }}
+          C34: ${{ startsWith(case(true, 'prefix-1', 'x'), 'prefix') }}
+          C35: ${{ case(true, 'a', 'b') == 'A' }}
+          C36: ${{ case(fromJSON('true'), 'fj', 'nofj') }}
+          C37: ${{ case(true, env.JOBCASE, 'x') }}
+          C38: ${{ case(false, 'x', env.WFCASE) }}
+        run: |
+          for k in C01 C02 C03 C04 C05 C06 C07 C07b C08 C09 C10 C11 C11b C12 C12b C13 C14 C15 C17 C17b C18 C19 C20 C20b C20c C21 C22 C24 C25 C26 C27 C29 C30 C31 C32 C33 C34 C35 C36 C37 C38; do
+            v="${!k}"; v="${v//$'\r'/}"; v="${v//$'\n'/\\n}"
+            echo "DIFF::$k=$v"
+          done
+      - uses: ./.github/actions/echo
+        with:
+          v: ${{ case(runner.os == 'Windows', 'win', 'nix') }}
+      - if: case(runner.os == 'Linux', true, false)
+        run: echo "DIFF::if_linux=ran"
+      - if: ${{ case(true, 'false', 'x') }}
+        run: echo "DIFF::if_str_false=ran"
+      - if: ${{ case(false, true, 0) }}
+        run: echo "DIFF::if_zero=ran"
+      - working-directory: ${{ case(true, '.', 'nowhere') }}
+        timeout-minutes: ${{ case(true, 5, 1) }}
+        run: echo "DIFF::wd=$(basename "$PWD" | tr -d '\r' | wc -c | tr -d ' ')"
+      - name: coe step
+        continue-on-error: ${{ case(true, true, false) }}
+        run: exit 3
+      - run: echo "DIFF::after_coe=ran"
+
+  consume:
+    needs: vals
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::needs_out=${{ needs.vals.outputs.out }}"
+
+  jif_true:
+    if: ${{ case(github.event_name == 'push', true, false) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::jif_true=ran"
+
+  jif_false:
+    if: case(github.event_name == 'push', false, true)
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::jif_false=ran"
+
+  ro:
+    strategy:
+      matrix:
+        k: [a, b]
+    runs-on: ${{ case(matrix.k == 'a', 'ubuntu-latest', 'windows-latest') }}
+    steps:
+      - run: echo "DIFF::ro_${{ matrix.k }}=${{ runner.os }}"
+
+  mx:
+    strategy:
+      matrix: ${{ fromJSON(case(true, '{"os":["ubuntu-latest","windows-latest"],"v":["p","q"]}', '{"os":["ubuntu-latest"]}')) }}
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: ${{ case(true, format('y-case-{0}-{1}-{2}', github.sha, matrix.os, matrix.v), 'x') }}
+    steps:
+      - run: echo "DIFF::mx_${{ matrix.v }}_${{ runner.os }}=ran"
+
+  tests:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      MODE: ${{ case(matrix.os == 'windows-latest', 'strict', 'lenient') }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::tests_mode=$MODE"
+      - run: python -m unittest -v test_app
+
+  st:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: exit 1
+      - if: case(failure(), true, false)
+        run: echo "DIFF::st_failure=ran"
+      - if: case(success(), true, false)
+        run: echo "DIFF::st_success=ran"
+      - if: case(always(), true, false)
+        run: echo "DIFF::st_always=ran"
+      - if: case(true, failure(), false)
+        run: echo "DIFF::st_value_failure=ran"
+      - if: case(false, true, cancelled())
+        run: echo "DIFF::st_cancelled=ran"
