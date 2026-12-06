@@ -1,0 +1,52 @@
+name: b-node-tsc
+on: push
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: install facts
+        shell: bash
+        run: |
+          echo "DIFF::postinstall=$(cat postinstall.flag 2>/dev/null || echo missing)"
+          echo "DIFF::tsc=$(npx tsc --version)"
+          echo "DIFF::eslint=$(npx eslint --version)"
+      - name: typecheck lib (passes)
+        run: npm run typecheck:lib
+      - name: lint lib (passes)
+        run: npm run lint:lib
+      - name: typecheck app (planted type error)
+        id: tc
+        continue-on-error: true
+        run: npm run typecheck:app
+      - name: tsc in working-directory (planted)
+        id: tcwd
+        continue-on-error: true
+        working-directory: app
+        run: npx tsc --noEmit -p .
+      - name: lint all (planted)
+        id: lint
+        run: npm run lint
+      - name: report
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::tc=${{ steps.tc.outcome }}/${{ steps.tc.conclusion }}"
+          echo "DIFF::tcwd=${{ steps.tcwd.outcome }}"
+          echo "DIFF::lint=${{ steps.lint.outcome }}"
+          echo "DIFF::status=${{ job.status }}"
+          set +e
+          npx tsc -p app --noEmit > tsc.out 2>&1; echo "DIFF::tsc_rc=$?"
+          echo "DIFF::tsc_errs=$(grep -c 'error TS' tsc.out)"
+          npx eslint app > eslint.out 2>&1; echo "DIFF::eslint_rc=$?"
+          echo "DIFF::eslint_problems=$(grep -o '[0-9]* problems' eslint.out)"
+          exit 0
