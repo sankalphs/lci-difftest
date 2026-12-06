@@ -1,0 +1,65 @@
+name: i-js-io
+on: push
+env:
+  WF_ENV: wf
+jobs:
+  js:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      JOB_ENV: job
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: ./.github/actions/io
+        env:
+          STEP_ENV: step
+        with:
+          tag: a
+          req: given
+          dash-name: d1
+          space name: s1
+          numlike: 1.50
+          extra: undeclared-input
+      - id: b
+        uses: ./.github/actions/io
+        with:
+          tag: b
+          req: ''
+          numlike: 0x1F
+          plain: ${{ 1.50 }}
+          MIXED_CASE: upper
+      - id: c
+        uses: ./.github/actions/io24/
+        with:
+          tag: c
+          req: r
+          numlike: yes
+          plain: ~
+          dash-name: '007'
+      - shell: bash
+        run: |
+          echo "LATER_ENV=later" >> "$GITHUB_ENV"
+          echo "DIFF::a_out1=${{ steps.a.outputs.out1 }}"
+          echo "DIFF::a_multi=${{ toJSON(steps.a.outputs.multi) }}"
+          echo "DIFF::a_undeclared=${{ steps.a.outputs.undeclared }}"
+          echo "DIFF::b_out1=${{ steps.b.outputs.out1 }}"
+          echo "DIFF::c_out1=${{ steps.c.outputs.out1 }}"
+          echo "DIFF::a_outcome=${{ steps.a.outcome }}"
+          echo "DIFF::state_leak=${STATE_s1:-unset}"
+          echo "DIFF::from_main_a=${FROM_MAIN_a:-unset}"
+          echo "DIFF::input_leak=${INPUT_TAG:-unset}"
+      - name: planted failure
+        shell: bash
+        run: exit 4
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=1"
