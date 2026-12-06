@@ -96,7 +96,10 @@ number/boolean call input passes; #71 called job under caller matrix gets caller
 #100 failed job output keeps other outputs; #101 concurrency group case (job groups, one run);
 #102 job timeout-minutes: 0 fails; #103 second YAML document rejected; #104 if: ~/'' rejected,
 timeout-minutes .inf rejected / ~ accepted; #105 expressions in shell/needs/env+with+matrix keys/step id;
-#106 continue-on-error yes/on accepted; #107 YAML tags; #108 run: "" skipped as invalid.
+#106 continue-on-error yes/on accepted; #107 YAML tags; #108 run: "" skipped as invalid;
+#109 dispatch number inputs typed/refused; #110 dispatch empty/missing inputs, event.inputs {} vs null;
+#111 dispatch boolean True/FALSE, string default yes/off; #112 repository_dispatch types: ~ rejected;
+#113 repository_dispatch cannot run (enhancement). Dispatch helper: harness/q_dispatch.py.
 Annotation compare helper: `python findings/o_annot_cmp.py <fixture>` (after `all`).
 Note: `toJSON(secrets)` in a fixture makes the GitHub run `action_required` (no jobs); do not use it.
 Harness: difftest.json may hold "exec": ["path"] (commit mode 100755) and "symlinks": {"link": "target"}.

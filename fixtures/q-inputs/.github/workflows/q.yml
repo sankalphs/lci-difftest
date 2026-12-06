@@ -1,0 +1,116 @@
+name: q-inputs
+run-name: q ${{ inputs.case || 'push' }}
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      case: {type: string, default: defaults}
+      s: {type: string, default: hello}
+      es: {type: string, default: ''}
+      flag: {type: boolean, default: false}
+      b2: {type: boolean}
+      n: {type: number, default: 1.50}
+      n2: {type: number}
+      pick: {type: choice, options: [alpha, beta, gamma], default: beta}
+      pick2: {type: choice, options: [one, two]}
+      lang: {type: choice, options: [none, python, go, node], default: none}
+
+jobs:
+  show:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      EV: ${{ github.event_name }}|${{ github.ref }}|${{ github.event.ref }}|${{ github.event.workflow }}
+      S: ${{ inputs.s }}|${{ github.event.inputs.s }}|${{ toJSON(inputs.s) }}|${{ toJSON(github.event.inputs.s) }}
+      ES: ${{ toJSON(inputs.es) }}|${{ toJSON(github.event.inputs.es) }}|${{ inputs.es == '' }}
+      FLAG: ${{ toJSON(inputs.flag) }}|${{ toJSON(github.event.inputs.flag) }}|${{ inputs.flag && 'Y' || 'N' }}|${{ github.event.inputs.flag && 'Y' || 'N' }}|${{ inputs.flag == true }}|${{ github.event.inputs.flag == 'true' }}|${{ inputs.flag == 'true' }}
+      B2: ${{ toJSON(inputs.b2) }}|${{ toJSON(github.event.inputs.b2) }}|${{ inputs.b2 == false }}
+      N: ${{ toJSON(inputs.n) }}|${{ toJSON(github.event.inputs.n) }}|${{ inputs.n == 1.5 }}|${{ inputs.n > 1 }}|${{ format('{0}', inputs.n) }}|${{ inputs.n }}
+      N2: ${{ toJSON(inputs.n2) }}|${{ toJSON(github.event.inputs.n2) }}|${{ inputs.n2 == 0 }}|${{ inputs.n2 }}
+      PICK: ${{ toJSON(inputs.pick) }}|${{ toJSON(github.event.inputs.pick) }}
+      PICK2: ${{ toJSON(inputs.pick2) }}|${{ toJSON(github.event.inputs.pick2) }}
+      LANG: ${{ toJSON(inputs.lang) }}|${{ toJSON(github.event.inputs.lang) }}
+      UNDECL: ${{ toJSON(inputs.nope) }}|${{ toJSON(github.event.inputs.nope) }}
+      NULLS: ${{ inputs == null }}|${{ github.event.inputs == null }}|${{ toJSON(inputs) == '{}' }}|${{ toJSON(github.event.inputs) == 'null' }}
+      E_FLAG: ${{ inputs.flag }}
+      E_N: ${{ inputs.n }}
+      E_GN: ${{ github.event.inputs.n }}
+    steps:
+      - name: markers
+        shell: bash
+        run: |
+          for k in EV S ES FLAG B2 N N2 PICK PICK2 LANG UNDECL NULLS E_FLAG E_N E_GN; do
+            echo "DIFF::$k=${!k}"
+          done
+      - name: green
+        shell: bash
+        run: echo "DIFF::green=ok"
+
+  gated:
+    if: inputs.flag
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::gated=${{ inputs.flag }}"
+
+  gated-str:
+    if: github.event.inputs.flag
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::gated_str=${{ github.event.inputs.flag }}"
+
+  gated-num:
+    if: inputs.n > 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::gated_num=${{ inputs.n }}"
+
+  bad:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: python test
+        if: inputs.lang == 'python'
+        shell: bash
+        run: python tests/test_calc.py
+      - uses: actions/setup-go@v5
+        if: inputs.lang == 'go'
+        with:
+          go-version: '1.22'
+          cache: false
+      - name: go test
+        if: inputs.lang == 'go'
+        shell: bash
+        run: go test ./...
+      - uses: actions/setup-node@v4
+        if: inputs.lang == 'node'
+        with:
+          node-version: '20'
+      - name: node test
+        if: inputs.lang == 'node'
+        shell: bash
+        run: node test.js
+      - name: done
+        shell: bash
+        run: echo "DIFF::bad_end=${{ inputs.lang }}"

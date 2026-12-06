@@ -1,0 +1,68 @@
+name: q-shape
+run-name: q ${{ inputs.case || 'push' }}
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      case: {type: string, default: defaults}
+      oses: {type: string, default: '["ubuntu-latest","windows-latest"]'}
+      runner: {type: choice, options: [ubuntu-latest, windows-latest], default: ubuntu-latest}
+      envin: {type: environment}
+      cnt: {type: number, default: 2}
+      strict: {type: boolean, default: true}
+
+env:
+  W: ${{ inputs.cnt }}-${{ inputs.strict }}-${{ github.event.inputs.strict }}
+
+jobs:
+  mat:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.oses || '["ubuntu-latest","windows-latest"]') }}
+        cnt: ${{ fromJSON(format('[{0}]', inputs.cnt || 2)) }}
+    runs-on: ${{ matrix.os }}
+    env:
+      ENVIN: ${{ toJSON(inputs.envin) }}|${{ toJSON(github.event.inputs.envin) }}
+      CNT: ${{ toJSON(matrix.cnt) }}|${{ toJSON(inputs.cnt) }}|${{ toJSON(github.event.inputs.cnt) }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::w=$W"
+          echo "DIFF::envin=$ENVIN"
+          echo "DIFF::cnt=$CNT"
+          echo "DIFF::mat_job=${{ strategy.job-total }}"
+
+  strictjob:
+    continue-on-error: ${{ !inputs.strict }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: planted python failure
+        shell: bash
+        run: python tests/test_calc.py
+      - name: after
+        if: always()
+        shell: bash
+        run: echo "DIFF::strict=${{ inputs.strict }}|${{ !inputs.strict }}"
+
+  count-gate:
+    if: inputs.cnt > 1 && inputs.strict
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::count_gate=${{ inputs.cnt }}"
+
+  runner:
+    runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::runner=${{ runner.os }}|${{ inputs.runner }}"
