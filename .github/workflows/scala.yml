@@ -1,0 +1,70 @@
+name: scala
+on: push
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain=ok"
+
+  sbt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: paths
+        shell: bash
+        run: |
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null 2>&1 && t=$(cygpath -m "$t")
+          echo "COURSIER_CACHE=$t/zm-cs" >> "$GITHUB_ENV"
+          echo "SBT_OPTS=-Xmx768m -Dsbt.global.base=$t/zm-sbt -Dsbt.boot.directory=$t/zm-sbt/boot -Dsbt.ivy.home=$t/zm-ivy" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: before
+        run: |
+          if command -v sbt >/dev/null 2>&1; then echo "DIFF::before.sbt=present"; else echo "DIFF::before.sbt=absent"; fi
+          bash tc.sh before sbt sbt 1.10.7
+      - id: s1
+        uses: sbt/setup-sbt@v1
+        with:
+          sbt-runner-version: 1.10.7
+      - name: after s1
+        env:
+          S1OUT: ${{ toJSON(steps.s1.outputs) }}
+        run: |
+          bash tc.sh s1 sbt sbt 1.10.7
+          echo "DIFF::s1.outputs=$(printf '%s' "$S1OUT" | tr -d ' \n')"
+          echo "DIFF::s1.script=$(sbt --script-version 2>&1 | tail -n1)"
+          ls "$RUNNER_TEMP/_sbt" >/dev/null 2>&1 && echo "DIFF::s1.downloadpath=yes" || echo "DIFF::s1.downloadpath=no"
+      - id: s2
+        uses: sbt/setup-sbt@v1
+        with:
+          sbt-runner-version: 1.10.7
+          disk-cache: false
+      - name: after s2
+        run: bash tc.sh s2 sbt sbt 1.10.7
+      - id: test_ok
+        run: sbt -batch test
+      - id: compile_bad
+        continue-on-error: true
+        run: sbt -batch bad/compile
+      - if: always()
+        run: echo "DIFF::outcomes=ok:${{ steps.test_ok.outcome }} compile_bad:${{ steps.compile_bad.outcome }}/${{ steps.compile_bad.conclusion }}"
+      - name: planted failing test
+        env:
+          PLANT: '1'
+        run: sbt -batch "testOnly calc.CalcSuite"
