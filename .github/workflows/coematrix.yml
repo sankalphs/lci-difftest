@@ -1,0 +1,57 @@
+name: d-coematrix
+on: push
+jobs:
+  build:
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        experimental: [false]
+        include:
+          - os: ubuntu-latest
+            experimental: true
+            tag: exp
+          - os: windows-latest
+            experimental: true
+            tag: exp
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::coe_${{ matrix.tag || 'stable' }}=${{ matrix.experimental }}"
+      - name: planted failure in experimental
+        if: matrix.experimental
+        run: exit 1
+      - name: stable sleeps
+        if: ${{ !matrix.experimental }}
+        run: |
+          sleep 20
+          echo "DIFF::stable_done_${{ runner.os }}=yes"
+  strcoe:
+    continue-on-error: ${{ matrix.coe }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        coe: ['true', 'false']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::strcoe_${{ matrix.coe }}=ran"
+          exit 1
+  report:
+    needs: [build, strcoe]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::build_result=${{ needs.build.result }}"
+          echo "DIFF::strcoe_result=${{ needs.strcoe.result }}"
+  dependent:
+    needs: [build]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::dependent=ran"
