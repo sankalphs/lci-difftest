@@ -1,0 +1,129 @@
+name: zp-mask-cmds
+on: push
+jobs:
+  forms:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: add masks
+        run: |
+          echo "::add-mask::zp mask with spaces"
+          echo "::add-mask::zp-trail  "
+          echo "   ::add-mask::zp-lead-ws"
+          echo "::ADD-MASK::zp-upper-cmd"
+          echo "::add-mask::zp-ml-a%0Azp-ml-b"
+          echo "::add-mask::zp-ml-c%0A  zp-ml-d  "
+          echo "::add-mask key=v::zp-prop"
+          echo '::add-mask::{"zpm":"zp-json-mask"}'
+          echo "::add-mask::zq"
+          echo "::add-mask::Q"
+          echo "::add-mask:: "
+          echo "::add-mask::"
+          echo "::add-mask::zp-escaped%3Aval%2Cx%25"
+      - name: print
+        run: |
+          echo "DIFF::spaces=[zp mask with spaces]"
+          echo "DIFF::spaces_part=[zp mask]"
+          echo "DIFF::trail_exact=[zp-trail  ]"
+          echo "DIFF::trail_bare=[zp-trail]"
+          echo "DIFF::lead=[zp-lead-ws]"
+          echo "DIFF::upper=[zp-upper-cmd]"
+          echo "DIFF::ml_a=[zp-ml-a]"
+          echo "DIFF::ml_b=[zp-ml-b]"
+          echo "DIFF::ml_d_bare=[zp-ml-d]"
+          echo "DIFF::ml_d_raw=[  zp-ml-d  ]"
+          echo "DIFF::prop=[zp-prop]"
+          echo 'DIFF::json=[{"zpm":"zp-json-mask"}]'
+          echo "DIFF::json_inner=[zp-json-mask]"
+          echo "DIFF::short2=[azqa]"
+          echo "DIFF::short1=[aQa]"
+          echo "DIFF::short1_lower=[aqa]"
+          echo "DIFF::escaped=[zp-escaped:val,x%]"
+          echo "DIFF::escaped_raw=[zp-escaped%3Aval%2Cx%25]"
+      - name: pwsh step
+        shell: pwsh
+        run: |
+          Write-Output "::add-mask::zp-pwsh-mask"
+          Write-Output "DIFF::pwsh_same=[zp-pwsh-mask]"
+      - name: after pwsh
+        run: echo "DIFF::pwsh_after=[zp-pwsh-mask]"
+  stop:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          echo "::stop-commands::zpstoptok1"
+          echo "::add-mask::zp-stopped-mask"
+          echo "DIFF::stopped=[zp-stopped-mask]"
+          echo "::zpstoptok1::"
+          echo "DIFF::resumed=[zp-stopped-mask]"
+          echo "DIFF::tok=[zpstoptok1]"
+          echo "::stop-commands::short1"
+          echo "::short1::"
+          echo "DIFF::tok_short=[short1]"
+  marker:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          echo "DIFF::before=ok"
+          echo "::add-mask::IFF::mk"
+          echo "DIFF::mk=1"
+          echo "DIFF::visible=ok"
+          echo "::add-mask::=zpeqval"
+          echo "DIFF::eq=zpeqval"
+          echo "DIFF::eq2=x=zpeqval"
+  outmask:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      whole: ${{ steps.s.outputs.whole }}
+      part: ${{ steps.s.outputs.part }}
+      line: ${{ steps.s.outputs.line }}
+      short: ${{ steps.s.outputs.short }}
+      lead: ${{ steps.s.outputs.lead }}
+      clean: ${{ steps.s.outputs.clean }}
+    steps:
+      - id: s
+        run: |
+          echo "::add-mask::zp-out-mask"
+          echo "::add-mask::zp-out-l1%0Azp-out-l2"
+          echo "::add-mask::zr"
+          echo "   ::add-mask::zp-out-lead"
+          echo "whole=zp-out-mask" >> "$GITHUB_OUTPUT"
+          echo "part=pre zp-out-mask post" >> "$GITHUB_OUTPUT"
+          echo "line=zp-out-l2" >> "$GITHUB_OUTPUT"
+          echo "short=azra" >> "$GITHUB_OUTPUT"
+          echo "lead=zp-out-lead" >> "$GITHUB_OUTPUT"
+          echo "clean=zp-clean" >> "$GITHUB_OUTPUT"
+  outread:
+    needs: outmask
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::whole=[${{ needs.outmask.outputs.whole }}]"
+          echo "DIFF::part=[${{ needs.outmask.outputs.part }}]"
+          echo "DIFF::line=[${{ needs.outmask.outputs.line }}]"
+          echo "DIFF::short=[${{ needs.outmask.outputs.short }}]"
+          echo "DIFF::lead=[${{ needs.outmask.outputs.lead }}]"
+          echo "DIFF::clean=[${{ needs.outmask.outputs.clean }}]"
