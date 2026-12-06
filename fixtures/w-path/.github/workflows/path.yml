@@ -1,0 +1,164 @@
+name: path
+on: push
+jobs:
+  prepend:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: make tool dirs
+        run: |
+          $sep = [IO.Path]::PathSeparator
+          foreach ($d in 'wpa','wpb','wpc','wpd','wpe','wpf') {
+            $p = Join-Path $env:RUNNER_TEMP $d
+            New-Item -ItemType Directory -Force $p | Out-Null
+            Set-Content (Join-Path $p 'wptool.cmd') "@echo $d"
+            Set-Content (Join-Path $p 'wptool') "#!/bin/sh`necho $d"
+            if (-not $IsWindows) { chmod +x (Join-Path $p 'wptool') }
+          }
+          Join-Path $env:RUNNER_TEMP 'wpa' >> $env:GITHUB_PATH
+      - name: persist PATH through GITHUB_ENV
+        run: |
+          "PATH=$env:PATH" >> $env:GITHUB_ENV
+      - name: count after persist
+        run: |
+          $e = $env:PATH -split [IO.Path]::PathSeparator
+          Write-Output "DIFF::wpa_count=$(@($e | Where-Object { $_ -like '*wpa' }).Count)"
+          Write-Output "DIFF::wpa_first=$($e[0] -like '*wpa')"
+      - name: add wpb, then persist again, add wpc
+        run: |
+          Join-Path $env:RUNNER_TEMP 'wpb' >> $env:GITHUB_PATH
+      - run: |
+          "PATH=$env:PATH" >> $env:GITHUB_ENV
+          Join-Path $env:RUNNER_TEMP 'wpc' >> $env:GITHUB_PATH
+      - name: order
+        run: |
+          $e = $env:PATH -split [IO.Path]::PathSeparator
+          $names = $e | ForEach-Object { if ($_ -match 'wp[a-f]$') { $Matches[0] } }
+          Write-Output "DIFF::order1=$($names -join ',')"
+      - name: lower-case path= in GITHUB_ENV, then GITHUB_PATH
+        run: |
+          "path=$(Join-Path $env:RUNNER_TEMP 'wpd')$([IO.Path]::PathSeparator)$env:PATH" >> $env:GITHUB_ENV
+          Join-Path $env:RUNNER_TEMP 'wpe' >> $env:GITHUB_PATH
+      - name: order2
+        run: |
+          $e = $env:PATH -split [IO.Path]::PathSeparator
+          $names = $e | ForEach-Object { if ($_ -match 'wp[a-f]$') { $Matches[0] } }
+          Write-Output "DIFF::order2=$($names -join ',')"
+          Write-Output "DIFF::env_ctx_path_wpe=${{ contains(env.PATH, 'wpe') }}"
+          Write-Output "DIFF::env_ctx_lpath_wpd=${{ contains(env.path, 'wpd') }}"
+      - name: tool from bash
+        shell: bash
+        run: echo "DIFF::bash_tool=$(wptool)"
+      - name: tool from cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f %%i in ('wptool') do echo DIFF::cmd_tool=%%i
+      - name: step env PATH that already starts with the entries
+        env:
+          PATH: ${{ env.PATH }}
+        run: |
+          $e = $env:PATH -split [IO.Path]::PathSeparator
+          Write-Output "DIFF::stepenv_wpe_count=$(@($e | Where-Object { $_ -like '*wpe' }).Count)"
+  forms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: posix path from bash (pwd) and a relative entry
+        run: |
+          mkdir -p wbin "$RUNNER_TEMP/wq dir"
+          printf '@echo wbin\r\n' > wbin/wfmt.cmd
+          printf '#!/bin/sh\necho wbin\n' > wbin/wfmt; chmod +x wbin/wfmt
+          printf '@echo q\r\n' > "$RUNNER_TEMP/wq dir/wq.cmd"
+          printf '#!/bin/sh\necho q\n' > "$RUNNER_TEMP/wq dir/wq"; chmod +x "$RUNNER_TEMP/wq dir/wq"
+          echo "$(pwd)/wbin" >> "$GITHUB_PATH"
+      - name: pwsh finds posix entry
+        shell: pwsh
+        run: Write-Output "DIFF::pwsh_wfmt=$([bool](Get-Command wfmt -ErrorAction SilentlyContinue))"
+      - name: bash finds posix entry
+        run: echo "DIFF::bash_wfmt=$(wfmt 2>/dev/null || echo none)"
+      - name: quoted entry with a trailing separator
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'wq dir'
+          if ($IsWindows) { "`"$d\`"" >> $env:GITHUB_PATH } else { "$d/" >> $env:GITHUB_PATH }
+      - name: quoted entry used
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::pwsh_wq=$([bool](Get-Command wq -ErrorAction SilentlyContinue))"
+      - name: bash wq
+        run: echo "DIFF::bash_wq=$(wq 2>/dev/null || echo none)"
+      - name: cmd wq
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          wq
+          echo DIFF::cmd_wq_rc=%ERRORLEVEL%
+      - name: forms of runner paths
+        shell: pwsh
+        run: |
+          $w = $IsWindows
+          foreach ($kv in @(
+              @('rtemp', '${{ runner.temp }}'), @('rtool', '${{ runner.tool_cache }}'),
+              @('gws', '${{ github.workspace }}'), @('genv', '${{ github.env }}'),
+              @('e_rtemp', $env:RUNNER_TEMP), @('e_rtool', $env:RUNNER_TOOL_CACHE), @('e_gws', $env:GITHUB_WORKSPACE),
+              @('e_genv', $env:GITHUB_ENV), @('e_gout', $env:GITHUB_OUTPUT), @('e_home', $HOME))) {
+            $v = $kv[1]
+            Write-Output "DIFF::form_$($kv[0])=fwd:$($v.Contains('/')) back:$($v.Contains('\')) end:$($v.EndsWith('\') -or $v.EndsWith('/'))"
+          }
+          Write-Output "DIFF::gws_eq=$('${{ github.workspace }}' -ceq $env:GITHUB_WORKSPACE)"
+          Write-Output "DIFF::rtemp_eq=$('${{ runner.temp }}' -ceq $env:RUNNER_TEMP)"
+      - name: tilde working-directory
+        id: wdt
+        continue-on-error: true
+        working-directory: ~
+        run: echo "DIFF::wdt_ran=1"
+      - name: HOME text working-directory
+        id: wdh
+        continue-on-error: true
+        working-directory: $HOME
+        run: echo "DIFF::wdh_ran=1"
+      - name: USERPROFILE text working-directory
+        id: wdu
+        continue-on-error: true
+        working-directory: '%USERPROFILE%'
+        run: echo "DIFF::wdu_ran=1"
+      - name: dot-dot working-directory
+        id: wdd
+        continue-on-error: true
+        working-directory: wbin/../wbin/.
+        run: echo "DIFF::wdd_base=$(basename "$PWD")"
+      - run: echo "DIFF::wd_outcomes=${{ steps.wdt.outcome }},${{ steps.wdh.outcome }},${{ steps.wdu.outcome }},${{ steps.wdd.outcome }}"
+  planted:
+    # Planted: node expects the newest GITHUB_PATH entry first (wpz), but the env file rewrote PATH.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: node scripts/mk.js
+      - shell: bash
+        run: node scripts/check.js
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"

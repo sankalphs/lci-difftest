@@ -1,0 +1,208 @@
+name: enc-win
+on: push
+jobs:
+  ps51:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: codepages (log only)
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          chcp
+          reg query HKLM\SYSTEM\CurrentControlSet\Control\Nls\CodePage /v ACP
+      - name: ">> twice"
+        id: two
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          "a=1" >> $env:GITHUB_OUTPUT
+          "b=2" >> $env:GITHUB_OUTPUT
+      - name: ">> non-ascii"
+        id: non
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          "a=caf$([char]0xe9)" >> $env:GITHUB_OUTPUT
+          "b=x$([char]0x20ac)y" >> $env:GITHUB_OUTPUT
+      - name: Out-File BigEndianUnicode twice
+        id: be
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          "a=be1" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding BigEndianUnicode -Append
+          "b=be2" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding BigEndianUnicode -Append
+      - name: Out-File UTF32 twice
+        id: u32
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          "a=u1" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding UTF32 -Append
+          "b=u2" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding UTF32 -Append
+      - name: Add-Content Unicode twice
+        id: acu
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "a=ac1" -Encoding Unicode
+          Add-Content -Path $env:GITHUB_OUTPUT -Value "b=ac2" -Encoding Unicode
+      - name: UTF-8 then >>
+        id: mix
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "a=m1`n")
+          "b=m2" >> $env:GITHUB_OUTPUT
+      - name: ">> then UTF-8"
+        id: mixr
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          "a=r1" >> $env:GITHUB_OUTPUT
+          [IO.File]::AppendAllText($env:GITHUB_OUTPUT, "b=r2`r`n")
+      - name: heredoc with >>
+        id: hd
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          "a<<EOF" >> $env:GITHUB_OUTPUT
+          "l1" >> $env:GITHUB_OUTPUT
+          "l2" >> $env:GITHUB_OUTPUT
+          "EOF" >> $env:GITHUB_OUTPUT
+      - name: GITHUB_ENV and GITHUB_PATH with >>
+        id: envpath
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP\w51a","$env:RUNNER_TEMP\w51b" | Out-Null
+          Set-Content "$env:RUNNER_TEMP\w51a\w51tool.cmd" "@echo a"
+          Set-Content "$env:RUNNER_TEMP\w51b\w51tool.cmd" "@echo b"
+          "W51_E=caf$([char]0xe9)" >> $env:GITHUB_ENV
+          "$env:RUNNER_TEMP\w51a" >> $env:GITHUB_PATH
+          "$env:RUNNER_TEMP\w51b" >> $env:GITHUB_PATH
+      - name: cmd forms
+        id: cmd
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: |
+          echo a=1 >>%GITHUB_OUTPUT%
+          (echo b=2)>>%GITHUB_OUTPUT%
+          echo c^<^<EOF>>%GITHUB_OUTPUT%
+          echo l1>>%GITHUB_OUTPUT%
+          echo EOF>>%GITHUB_OUTPUT%
+      - name: pwsh >> non-ascii (utf-8)
+        id: pw
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          "a=caf$([char]0xe9)" >> $env:GITHUB_OUTPUT
+      - name: report
+        if: always()
+        shell: python
+        env:
+          V_TWO_A: ${{ steps.two.outputs.a }}
+          V_TWO_B: ${{ steps.two.outputs.b }}
+          V_NON_A: ${{ steps.non.outputs.a }}
+          V_NON_B: ${{ steps.non.outputs.b }}
+          V_BE_A: ${{ steps.be.outputs.a }}
+          V_BE_B: ${{ steps.be.outputs.b }}
+          V_U32_A: ${{ steps.u32.outputs.a }}
+          V_U32_B: ${{ steps.u32.outputs.b }}
+          V_ACU_A: ${{ steps.acu.outputs.a }}
+          V_ACU_B: ${{ steps.acu.outputs.b }}
+          V_MIX_A: ${{ steps.mix.outputs.a }}
+          V_MIX_B: ${{ steps.mix.outputs.b }}
+          V_MIXR_A: ${{ steps.mixr.outputs.a }}
+          V_MIXR_B: ${{ steps.mixr.outputs.b }}
+          V_HD_A: ${{ steps.hd.outputs.a }}
+          V_CMD_A: ${{ steps.cmd.outputs.a }}
+          V_CMD_B: ${{ steps.cmd.outputs.b }}
+          V_CMD_C: ${{ steps.cmd.outputs.c }}
+          V_PW_A: ${{ steps.pw.outputs.a }}
+          V_KEYS_TWO: ${{ join(steps.two.outputs.*, ',') }}
+          V_KEYS_BE: ${{ join(steps.be.outputs.*, ',') }}
+          V_KEYS_U32: ${{ join(steps.u32.outputs.*, ',') }}
+          V_KEYS_ACU: ${{ join(steps.acu.outputs.*, ',') }}
+          OUTCOMES: ${{ steps.two.outcome }} ${{ steps.non.outcome }} ${{ steps.be.outcome }} ${{ steps.u32.outcome }} ${{ steps.acu.outcome }} ${{ steps.mix.outcome }} ${{ steps.mixr.outcome }} ${{ steps.hd.outcome }} ${{ steps.envpath.outcome }} ${{ steps.cmd.outcome }} ${{ steps.pw.outcome }}
+        run: |
+          import os, shutil
+          def show(v):
+              return '[' + ' '.join('%x' % ord(c) for c in v) + ']'
+          print('DIFF::outcomes=' + os.environ.get('OUTCOMES', ''))
+          for k in sorted(os.environ):
+              if k.upper().startswith('V_'):
+                  print('DIFF::%s=%s' % (k.lower(), show(os.environ[k])))
+          v = os.environ.get('W51_E')
+          print('DIFF::w51_e=' + ('unset' if v is None else show(v)))
+          ents = os.environ.get('PATH', '').split(os.pathsep)
+          print('DIFF::w51_path_idx=%s' % [i for i, e in enumerate(ents) if 'w51' in e][:4])
+      - name: path tool
+        if: always() && runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f %%i in ('w51tool') do echo DIFF::w51tool=%%i
+  state:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./stateact
+        continue-on-error: true
+        with:
+          mode: bom16
+      - uses: ./stateact
+        continue-on-error: true
+        with:
+          mode: nobom16
+      - uses: ./stateact
+        continue-on-error: true
+        with:
+          mode: lat
+      - shell: bash
+        run: echo "DIFF::state_main=done"
+  planted:
+    # Planted: a Windows PowerShell 5.1 step reports a count; node checks it is 3.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: count
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          "files=$((Get-ChildItem -File .\stateact).Count)" >> $env:GITHUB_OUTPUT
+          "first=x" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding UTF32 -Append
+      - id: countl
+        if: runner.os != 'Windows'
+        shell: bash
+        run: echo "files=$(ls stateact | wc -l)" >> "$GITHUB_OUTPUT"
+      - env:
+          N: ${{ steps.count.outputs.files || steps.countl.outputs.files }}
+        run: node -e "console.log('DIFF::files=' + process.env.N); if (process.env.N !== '3') process.exit(1)"
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"

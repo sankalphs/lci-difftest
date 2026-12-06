@@ -1,0 +1,43 @@
+name: min-nul-env
+on: push
+jobs:
+  nul:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: write a NUL in an output value
+        id: w
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write(b'a=x\x00y\n')
+      - name: the value in a step env
+        id: use
+        continue-on-error: true
+        shell: bash
+        env:
+          V: ${{ steps.w.outputs.a }}
+        run: echo "DIFF::v_bytes=$(printf '%s' "$V" | od -An -tx1 | tr -s ' \n' ' ')"
+      - name: write a NUL in GITHUB_ENV
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_ENV'], 'ab').write(b'W_NUL=x\x00y\n')
+      - name: next step
+        id: next
+        continue-on-error: true
+        shell: bash
+        run: echo "DIFF::w_bytes=$(printf '%s' "$W_NUL" | od -An -tx1 | tr -s ' \n' ' ')"
+      - shell: bash
+        run: echo "DIFF::outcomes=${{ steps.use.outcome }},${{ steps.next.outcome }}"
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"

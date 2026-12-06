@@ -1,0 +1,33 @@
+name: min-prepend
+on: push
+jobs:
+  prepend:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: add a dir with GITHUB_PATH and save PATH with it first in GITHUB_ENV
+        shell: python
+        run: |
+          import os
+          d = os.path.join(os.environ['RUNNER_TEMP'], 'wpz')
+          os.makedirs(d, exist_ok=True)
+          open(os.environ['GITHUB_PATH'], 'a').write(d + '\n')
+          open(os.environ['GITHUB_ENV'], 'a').write('PATH=' + d + os.pathsep + os.environ['PATH'] + '\n')
+      - name: count
+        shell: python
+        run: |
+          import os
+          parts = os.environ['PATH'].split(os.pathsep)
+          print('DIFF::wpz_count=%d' % sum(p.endswith('wpz') for p in parts))
+          print('DIFF::wpz_first=%s' % parts[0].endswith('wpz'))
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"
