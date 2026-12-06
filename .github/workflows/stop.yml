@@ -1,0 +1,33 @@
+name: stop
+on: push
+jobs:
+  stop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        tok: [none, pause-logging]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: s1
+        continue-on-error: true
+        run: |
+          echo "::stop-commands::${{ matrix.tok != 'none' && matrix.tok || '' }}"
+          echo "plain line after"
+          echo "x=1" >> "$GITHUB_OUTPUT"
+          echo "::set-output name=y::1"
+          touch "$RUNNER_TEMP/after-mark"
+      - if: always()
+        run: |
+          test -f "$RUNNER_TEMP/after-mark" && m=yes || m=no
+          echo "DIFF::r=${{ steps.s1.outcome }}/x=${{ steps.s1.outputs.x }}/y=${{ steps.s1.outputs.y }}/ran_after=$m"
+  green:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::green=ok"
