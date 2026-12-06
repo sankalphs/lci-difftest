@@ -1,0 +1,52 @@
+name: i-comp-misc
+on: push
+jobs:
+  noshell:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: n
+        uses: ./.github/actions/noshell
+      - if: failure()
+        shell: bash
+        run: echo "DIFF::noshell=${{ steps.n.outcome }}"
+  misc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        uses: ./.github/actions/req
+        with:
+          extra: given
+      - id: nr
+        uses: ./.github/actions/nodereq
+        with:
+          extra: given
+      - id: c1
+        uses: ./.github/actions/coeexpr
+      - shell: bash
+        run: echo "DIFF::misc=${{ steps.r.outcome }}|${{ steps.nr.outcome }}|${{ steps.c1.outcome }}|${{ steps.c1.outputs.r }}"
+      - id: c2
+        continue-on-error: true
+        uses: ./.github/actions/coeexpr
+        with:
+          soft: 'false'
+      - shell: bash
+        run: echo "DIFF::c2=${{ steps.c2.outcome }}/${{ steps.c2.conclusion }}/${{ steps.c2.outputs.r }}"
+      - name: planted failure
+        shell: bash
+        run: exit 1
+      - id: af
+        if: always()
+        uses: ./.github/actions/afterfail
+      - if: always()
+        shell: bash
+        run: echo "DIFF::af=${{ steps.af.outcome }}"
