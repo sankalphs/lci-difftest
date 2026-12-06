@@ -1,0 +1,76 @@
+name: b-node-io
+on: push
+env:
+  NODE_ENV: production
+jobs:
+  io:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: out
+        run: node scripts/out.js
+      - name: read outputs
+        env:
+          ML: ${{ steps.out.outputs.ml }}
+          CRLFML: ${{ steps.out.outputs.crlfml }}
+          SP: ${{ steps.out.outputs.spaces }}
+          CR: ${{ steps.out.outputs.crlf }}
+        run: |
+          echo "DIFF::single=${{ steps.out.outputs.single }}"
+          echo "DIFF::ml=$(printf '%s' "$ML" | od -An -c | tr -s ' ' | tr -d '\n')"
+          echo "DIFF::crlfml=$(printf '%s' "$CRLFML" | od -An -c | tr -s ' ' | tr -d '\n')"
+          echo "DIFF::crlf_len=${#CR}"
+          echo "DIFF::spaces=[$SP]"
+          echo "DIFF::json_b1=${{ fromJSON(steps.out.outputs.json).b[1] }}"
+          echo "DIFF::legacy=${{ steps.out.outputs.legacy }}"
+          echo "DIFF::from_node=$FROM_NODE"
+          echo "DIFF::from_node_crlf_len=${#FROM_NODE_CRLF}"
+          echo "DIFF::node_options=$NODE_OPTIONS"
+          echo "DIFF::node_env=$NODE_ENV"
+          echo "DIFF::path_tools=$(echo "$PATH" | tr ':' '\n' | grep -c '/tools$')"
+      - name: node sees env
+        run: node -e "console.log('DIFF::node_sees=' + process.env.FROM_NODE + '/' + process.env.NODE_ENV)"
+      - name: pwsh
+        id: pw
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::pwsh_from_node=$env:FROM_NODE"
+          Write-Output "DIFF::pwsh_crlf_len=$($env:FROM_NODE_CRLF.Length)"
+          node -e "process.exit(4)"
+          Write-Output "DIFF::pwsh_after_fail=reached"
+      - run: echo "DIFF::pw_outcome=${{ steps.pw.outcome }}"
+      - name: cmd on windows
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          echo DIFF::cmd_from_node=%FROM_NODE%
+          mytool.cmd
+      - name: working dir
+        working-directory: sub/deep
+        run: |
+          echo "DIFF::wd=$(node -p "require('path').basename(process.cwd())")"
+          echo "DIFF::wd_marker=$(cat marker.txt)"
+      - name: python shell
+        shell: python
+        run: |
+          import os
+          print("DIFF::py_from_node=" + os.environ.get("FROM_NODE", "unset"))
+      - name: node shell via custom shell
+        shell: node {0}
+        run: |
+          console.log('DIFF::custom_node=' + process.env.FROM_NODE);
+          process.exit(9);
+      - name: after custom
+        if: failure()
+        run: echo "DIFF::after_custom=${{ job.status }}"
