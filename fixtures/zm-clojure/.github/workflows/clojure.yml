@@ -1,0 +1,79 @@
+name: clojure
+on: push
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain=ok"
+
+  clojure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: paths
+        shell: bash
+        run: |
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null 2>&1 && t=$(cygpath -m "$t")
+          echo "LEIN_HOME=$t/zm-lein" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: before
+        shell: bash
+        run: |
+          for t in lein clj-kondo; do if command -v $t >/dev/null 2>&1; then echo "DIFF::before.$t=present"; else echo "DIFF::before.$t=absent"; fi; done
+      - id: s1
+        uses: DeLaGuardo/setup-clojure@13.7.0
+        with:
+          lein: 2.11.2
+          clj-kondo: 2024.11.14
+      - name: after s1
+        shell: bash
+        env:
+          S1OUT: ${{ toJSON(steps.s1.outputs) }}
+        run: |
+          echo "DIFF::s1.outputs=$(printf '%s' "$S1OUT" | tr -d ' \n')"
+          bash tc.sh s1.lein Leiningen lein 2.11.2
+          bash tc.sh s1.kondo clj-kondo clj-kondo 2024.11.14
+          echo "DIFF::s1.LEIN_env=$(env | grep -o '^LEIN[A-Z_]*' | sort | tr '\n' ',')"
+      - name: versions
+        run: |
+          Write-Output "DIFF::kondo.version=$(clj-kondo --version)"
+          $v = (lein version 2>&1 | Select-String 'Leiningen' | Select-Object -First 1).Line -replace ' on Java.*',''
+          Write-Output "DIFF::lein.version=$v"
+      - name: checks
+        run: |
+          clj-kondo --lint src test *> $null; Write-Output "DIFF::kondo_ok.rc=$LASTEXITCODE"
+          clj-kondo --lint bad *> $null; Write-Output "DIFF::kondo_bad.rc=$LASTEXITCODE"
+          exit 0
+      - id: kondo_bad
+        continue-on-error: true
+        run: clj-kondo --lint bad
+      - id: test_ok
+        run: lein test
+      - id: test_bad
+        continue-on-error: true
+        env:
+          PLANT: '1'
+        run: lein test
+      - if: always()
+        run: Write-Output "DIFF::outcomes=kondo_bad:${{ steps.kondo_bad.outcome }}/${{ steps.kondo_bad.conclusion }} ok:${{ steps.test_ok.outcome }} test_bad:${{ steps.test_bad.outcome }}/${{ steps.test_bad.conclusion }}"
+      - name: planted failing test
+        env:
+          PLANT: '1'
+        run: lein test
