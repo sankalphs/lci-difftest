@@ -1,0 +1,94 @@
+name: Rust
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+
+env:
+  CARGO_TERM_COLOR: never
+  RUSTFLAGS: -Dwarnings
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "RUSTUP_HOME=$RUNNER_TEMP/rustup" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - id: fmt
+        run: cargo fmt --all -- --check
+      - if: always()
+        run: echo "DIFF::fmt=${{ steps.fmt.outcome }}"
+
+  clippy:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: echo "RUSTUP_HOME=$RUNNER_TEMP/rustup" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: clippy
+        id: clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: clippy (lib only, no default features)
+        if: always()
+        id: lib
+        run: cargo clippy --lib --no-default-features
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::clippy=${{ steps.clippy.outcome }}"
+          echo "DIFF::lib=${{ steps.lib.outcome }}"
+
+  test:
+    name: test ${{ matrix.features || 'default' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        features: ["", "--no-default-features", "--features fancy", "--all-features"]
+        include:
+          - features: "--features unstable"
+            experimental: true
+    continue-on-error: ${{ matrix.experimental == true }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "RUSTUP_HOME=$RUNNER_TEMP/rustup" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: cargo test
+        id: t
+        env:
+          RUSTFLAGS: ""
+        run: cargo test ${{ matrix.features }}
+      - if: always()
+        run: echo "DIFF::t=${{ steps.t.outcome }} exp=${{ matrix.experimental }}"
+
+  msrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "RUSTUP_HOME=$RUNNER_TEMP/rustup" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.70"
+      - run: cargo check --lib
+      - run: echo "DIFF::msrv=$(rustc --version | cut -d' ' -f2)"
+
+  done:
+    needs: [fmt, clippy, test, msrv]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::fmt=${{ needs.fmt.result }} clippy=${{ needs.clippy.result }} test=${{ needs.test.result }} msrv=${{ needs.msrv.result }}"
+      - if: contains(needs.*.result, 'failure')
+        run: exit 1
