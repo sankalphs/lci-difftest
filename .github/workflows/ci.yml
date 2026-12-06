@@ -1,0 +1,76 @@
+name: b-node-test
+on: push
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version-file: .nvmrc
+      - name: versions
+        shell: bash
+        run: |
+          echo "DIFF::node_major=$(node -p 'process.versions.node.split(".")[0]')"
+          v='${{ steps.node.outputs.node-version }}'
+          echo "DIFF::out_major=${v%%.*}"
+          echo "DIFF::cache_hit=${{ steps.node.outputs.cache-hit }}"
+      - run: npm run build
+      - run: npm run env
+      - name: npm test (planted failure)
+        id: t
+        run: npm test
+      - name: after failure
+        if: failure()
+        shell: bash
+        run: |
+          echo "DIFF::t_outcome=${{ steps.t.outcome }}"
+          echo "DIFF::hooks=$(cat hooks.log)"
+          echo "DIFF::job_status=${{ job.status }}"
+      - name: never
+        run: echo never
+
+  exitcodes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: f7
+        continue-on-error: true
+        run: npm run fail7
+      - id: nx
+        continue-on-error: true
+        run: node -e "process.exit(3)"
+      - id: missing
+        continue-on-error: true
+        run: npm run no-such-script
+      - id: silent
+        continue-on-error: true
+        run: npm run --silent fail7
+      - name: outcomes
+        shell: bash
+        run: |
+          echo "DIFF::f7=${{ steps.f7.outcome }}/${{ steps.f7.conclusion }}"
+          echo "DIFF::nx=${{ steps.nx.outcome }}/${{ steps.nx.conclusion }}"
+          echo "DIFF::missing=${{ steps.missing.outcome }}"
+          echo "DIFF::silent=${{ steps.silent.outcome }}"
+          echo "DIFF::status=${{ job.status }}"
+      - name: bash exit code of npm
+        shell: bash
+        run: |
+          set +e
+          npm run fail7 >/dev/null 2>&1; echo "DIFF::npm_rc=$?"
+          npm run no-such-script >/dev/null 2>&1; echo "DIFF::missing_rc=$?"
+          node -e "process.exitCode=5" ; echo "DIFF::exitcode_rc=$?"
+          exit 0
