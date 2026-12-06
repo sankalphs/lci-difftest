@@ -1,0 +1,67 @@
+name: exprkey
+on: push
+jobs:
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: python
+        run: print("DIFF::ok=green")
+  bad:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: python test (planted failure)
+        shell: python
+        run: exec(open("test_calc.py").read())
+  t:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      ${{ 'JOB_K' }}: job-v
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        env:
+          ${{ format('STEP_{0}', 'K') }}: step-v
+        run: echo "DIFF::envkey=[${JOB_K-unset}][${STEP_K-unset}]"
+      - uses: ./.github/actions/say
+        with:
+          ${{ 'msg' }}: from-expr-key
+      - id: ${{ 'x' }}
+        shell: bash
+        run: echo "DIFF::idstep=ran"
+      - shell: bash
+        run: echo "DIFF::idoutcome=[${{ steps.x.outcome }}]"
+  t2:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        ${{ 'k' }}: [v1]
+    steps:
+      - shell: bash
+        run: echo "DIFF::matk=[${{ matrix.k }}]"
+  t3:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ 'python' }}
+    steps:
+      - run: |
+          import sys
+          print("DIFF::defshell=" + sys.version_info.__class__.__name__)
