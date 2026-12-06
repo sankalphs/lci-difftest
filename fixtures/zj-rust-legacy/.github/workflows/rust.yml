@@ -1,0 +1,68 @@
+# Legacy plain `rust-toolchain` file (1.80.0) at the root, read by rustup and by
+# actions-rust-lang/setup-rust-toolchain@v1 (remote action -> remote_actions: true).
+# Windows host has no MSVC linker: no linking steps (cargo check of a lib only).
+name: zj-rust-legacy
+on: push
+jobs:
+  legacy:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: isolate rustup home (lci runs remote actions on the host)
+        shell: bash
+        run: echo "RUSTUP_HOME=$RUNNER_TEMP/rustup" >> "$GITHUB_ENV"
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        id: tc
+        with:
+          cache: false
+          components: clippy
+      - name: outputs
+        shell: bash
+        run: echo "DIFF::rustc_version=$(echo '${{ steps.tc.outputs.rustc-version }}' | cut -d' ' -f2)"
+      - name: probes
+        shell: bash
+        run: |
+          rustup --version 2>/dev/null | head -1
+          at=$(rustup show active-toolchain 2>/dev/null | head -1)
+          echo "active: $at"
+          tc=$(echo "$at" | cut -d' ' -f1 | sed -E 's/-(x86_64|aarch64)-.*$//')
+          case "$tc" in nightly*) tc=nightly;; esac
+          echo "DIFF::active_tc=$tc"
+          reason=$(echo "$at" | sed -E 's/^[^ ]+ *//')
+          case "$reason" in
+            *"overridden by"*rust-toolchain.toml*) reason=file-toml;;
+            *"overridden by"*rust-toolchain*) reason=file-legacy;;
+            *"directory override"*) reason=dir-override;;
+            *RUSTUP_TOOLCHAIN*) reason=env;;
+            *default*) reason=default;;
+          esac
+          echo "DIFF::active_reason=$reason"
+          echo "DIFF::rustc_channel=$(rustc --version | sed -E 's/^rustc ([0-9]+\.[0-9]+)\.[0-9]+(-nightly)?.*/\1\2/')"
+          echo "DIFF::clippy=$(cargo clippy --version >/dev/null 2>&1 && echo yes || echo no)"
+          echo "DIFF::rustfmt=$(cargo fmt --version >/dev/null 2>&1 && echo yes || echo no)"
+          echo "DIFF::wasm_target=$(rustup target list --installed 2>/dev/null | grep -c wasm32-unknown-unknown)"
+          echo "DIFF::env_names=$(env | grep -E '^(CARGO|RUST)[A-Z_]*=' | cut -d= -f1 | grep -v '^RUSTUP_HOME$' | sort | tr '\n' ',')"
+          for v in CARGO_INCREMENTAL CARGO_TERM_COLOR RUST_BACKTRACE RUSTFLAGS CARGO_PROFILE_DEV_DEBUG CARGO_REGISTRIES_CRATES_IO_PROTOCOL; do
+            echo "DIFF::env_$v=$(printenv "$v" || echo unset)"
+          done
+          if [ -n "${CARGO_HOME:-}" ]; then
+            case "$CARGO_HOME" in *.cargo) s=dotcargo;; *) s=other;; esac
+            echo "DIFF::cargo_home=$s"
+          else
+            echo "DIFF::cargo_home=unset"
+          fi
+      - name: check passes
+        shell: bash
+        run: RUSTFLAGS= cargo check
+      - name: plain check (action RUSTFLAGS, planted unused var)
+        id: plain
+        continue-on-error: true
+        run: cargo check
+      - name: outcome
+        if: always()
+        shell: bash
+        run: echo "DIFF::plain_check=${{ steps.plain.outcome }}"

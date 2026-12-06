@@ -1,0 +1,44 @@
+# Swatinem/rust-cache@v2 (remote node action, .lci.yml remote_actions: true) uses the preinstalled
+# rust toolchain. Windows host has no MSVC linker: nothing here links (cargo metadata only).
+name: zj-min-rust-cache
+on: push
+jobs:
+  svc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        id: rc
+        with:
+          save-if: false
+          cache-on-failure: true
+      - shell: bash
+        run: |
+          echo "DIFF::cache_hit=${{ steps.rc.outputs.cache-hit }}"
+          echo "DIFF::CACHE_ON_FAILURE=${CACHE_ON_FAILURE-unset}"
+          echo "DIFF::CARGO_INCREMENTAL=${CARGO_INCREMENTAL-unset}"
+      - name: planted failure
+        run: exit 1
+
+  envset:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CACHE_ON_FAILURE: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+          cache-on-failure: true
+      - shell: bash
+        run: echo "DIFF::CARGO_INCREMENTAL=${CARGO_INCREMENTAL-unset}"
+      - name: planted failure
+        run: exit 1
