@@ -1,0 +1,35 @@
+name: i-reuse-graph-mid
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+    outputs:
+      mo:
+        description: from the nested call
+        value: ${{ jobs.inner.outputs.lo }}
+      mpost:
+        description: from a job after the nested call
+        value: ${{ jobs.post.outputs.p }}
+jobs:
+  inner:
+    uses: ./.github/workflows/leaf.yml
+    with:
+      tag: ${{ inputs.tag }}-mid
+  post:
+    needs: inner
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      p: ${{ steps.s.outputs.p }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          echo "DIFF::mid_needs=${{ needs.inner.result }}|${{ needs.inner.outputs.lo }}"
+          echo "DIFF::mid_wf=${{ github.workflow }}|${{ github.job }}|${GITHUB_WORKFLOW_REF#*/.github/workflows/}"
+          echo "DIFF::mid_env=${CALLER_ENV:-unset}"
+          echo "p=post-${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
