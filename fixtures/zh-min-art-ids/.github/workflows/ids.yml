@@ -1,0 +1,34 @@
+name: ids
+on: push
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: rm -rf p g1 g2; mkdir p; echo 1 > p/1.txt
+      - id: a
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-id-${{ runner.os }}
+          path: p/
+      - id: unknown
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '999999999'
+          path: g1
+      - id: partial
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.a.outputs.artifact-id }},999999999
+          path: g2
+      - run: |
+          echo "DIFF::unknown=${{ steps.unknown.outcome }}:$(cd g1 2>/dev/null && find . -type f | sort | tr '\n' ,)"
+          echo "DIFF::partial=${{ steps.partial.outcome }}:$(cd g2 2>/dev/null && find . -type f | sort | tr '\n' ,)"

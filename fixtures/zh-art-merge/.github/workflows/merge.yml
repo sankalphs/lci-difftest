@@ -1,0 +1,181 @@
+name: merge
+on: push
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: make files
+        run: |
+          rm -rf ma mb ids1 ids2 ids3
+          mkdir -p ma/x mb
+          echo a1 > ma/x/1.txt; echo from-a > ma/same.txt
+          echo b2 > mb/2.txt; echo from-b > mb/same.txt
+      - id: a
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-m-a-${{ runner.os }}
+          path: ma/
+      - id: b
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-m-b-${{ runner.os }}
+          path: mb/
+      - id: ids1
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.a.outputs.artifact-id }}
+          path: ids1
+      - id: ids2
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.a.outputs.artifact-id }}, ${{ steps.b.outputs.artifact-id }}
+          path: ids2
+      - id: ids3
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.a.outputs.artifact-id }},${{ steps.b.outputs.artifact-id }}
+          merge-multiple: true
+          path: ids3
+      - id: ids_unknown
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: '1'
+          path: ids4
+      - id: ids_partial
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: ${{ steps.a.outputs.artifact-id }},1
+          path: ids5
+      - id: ids_name
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: zh-m-a-${{ runner.os }}
+          artifact-ids: ${{ steps.a.outputs.artifact-id }}
+          path: ids6
+      - id: ids_bad
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          artifact-ids: abc
+          path: ids7
+      - id: noname
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: zh-no-such-${{ runner.os }}
+          path: ids8
+      - name: report
+        env:
+          SEP: ${{ runner.os == 'Windows' && '\' || '/' }}
+        run: |
+          t() { (cd "$1" 2>/dev/null && find . -type f | sort | tr '\n' ,); }
+          echo "DIFF::ids1=${{ steps.ids1.outcome }}:$(t ids1)"
+          echo "DIFF::ids2=${{ steps.ids2.outcome }}:$(t ids2)"
+          echo "DIFF::ids3=${{ steps.ids3.outcome }}:$(t ids3):$(cat ids3/same.txt 2>/dev/null)"
+          echo "DIFF::ids_unknown=${{ steps.ids_unknown.outcome }}:$(t ids4)"
+          echo "DIFF::ids_partial=${{ steps.ids_partial.outcome }}:$(t ids5)"
+          echo "DIFF::ids_name=${{ steps.ids_name.outcome }}:$(t ids6)"
+          echo "DIFF::ids_bad=${{ steps.ids_bad.outcome }}"
+          echo "DIFF::noname=${{ steps.noname.outcome }}"
+          echo "DIFF::ids1_path=${{ steps.ids1.outputs.download-path == format('{0}{1}ids1', github.workspace, env.SEP) }}"
+          echo "DIFF::ids2_path=${{ steps.ids2.outputs.download-path == format('{0}{1}ids2', github.workspace, env.SEP) }}"
+
+  merge:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: m1
+        continue-on-error: true
+        uses: actions/upload-artifact/merge@v4
+        with:
+          name: zh-merged-${{ runner.os }}
+          pattern: zh-m-*-${{ runner.os }}
+      - id: m2
+        continue-on-error: true
+        uses: actions/upload-artifact/merge@v4
+        with:
+          name: zh-merged-sep-${{ runner.os }}
+          pattern: zh-m-*-${{ runner.os }}
+          separate-directories: true
+          delete-merged: true
+      - id: m3
+        continue-on-error: true
+        uses: actions/upload-artifact/merge@v4
+        with:
+          name: zh-merged-none-${{ runner.os }}
+          pattern: zh-zzz-*-${{ runner.os }}
+      - name: report
+        run: |
+          echo "DIFF::m1=${{ steps.m1.outcome }}/${{ steps.m1.outputs.artifact-id != '' }}"
+          echo "DIFF::m2=${{ steps.m2.outcome }}/${{ steps.m2.outputs.artifact-id != '' }}"
+          echo "DIFF::m3=${{ steps.m3.outcome }}/${{ steps.m3.outputs.artifact-id != '' }}"
+
+  check:
+    needs: merge
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: clean
+        run: rm -rf c1 c2 c3
+      - id: c1
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: zh-merged-${{ runner.os }}
+          path: c1
+      - id: c2
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: zh-merged-sep-${{ runner.os }}
+          path: c2
+      - id: c3
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: zh-m-*-${{ runner.os }}
+          path: c3
+      - name: report
+        run: |
+          t() { (cd "$1" 2>/dev/null && find . -type f | sort | tr '\n' ,); }
+          echo "DIFF::c1=${{ steps.c1.outcome }}:$(t c1):$(cat c1/same.txt 2>/dev/null)"
+          echo "DIFF::c2=${{ steps.c2.outcome }}:$(t c2)"
+          echo "DIFF::c3=${{ steps.c3.outcome }}:$(ls c3 2>/dev/null | sort | tr '\n' ,)"
+
+  red:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: zh-red-missing-${{ runner.os }}

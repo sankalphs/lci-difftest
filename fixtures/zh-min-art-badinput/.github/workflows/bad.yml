@@ -1,0 +1,47 @@
+name: bad
+on: push
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo a > a.txt
+      - id: u
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-bad-${{ runner.os }}
+          path: a.txt
+          compression-level: abc
+      - run: echo "DIFF::u=${{ steps.u.outcome }}/${{ steps.u.outputs.artifact-id != '' }}"
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: rm -rf got
+      - id: d
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: zh-bad-${{ runner.os }}
+          path: got
+      - run: |
+          echo "DIFF::d=${{ steps.d.outcome }}"
+          echo "DIFF::got=$(cat got/a.txt 2>/dev/null)"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=1"

@@ -1,0 +1,56 @@
+name: merge
+on: push
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          rm -rf p q
+          mkdir p q; echo 1 > p/1.txt; echo 2 > q/2.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zh-p-${{ runner.os }}
+          path: p/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zh-q-${{ runner.os }}
+          path: q/
+  merge:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: m
+        uses: actions/upload-artifact/merge@v4
+        with:
+          name: zh-all-${{ runner.os }}
+          pattern: zh-[pq]-${{ runner.os }}
+      - run: echo "DIFF::id=${{ steps.m.outputs.artifact-id != '' }}"
+        shell: bash
+  down:
+    needs: merge
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: rm -rf got
+      - uses: actions/download-artifact@v4
+        with:
+          name: zh-all-${{ runner.os }}
+          path: got
+      - run: echo "DIFF::got=$(cd got && find . -type f | sort | tr '\n' ,)"

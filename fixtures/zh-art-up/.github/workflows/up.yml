@@ -1,0 +1,256 @@
+name: up
+on: push
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: make files
+        run: |
+          mkdir -p data/sub
+          echo a > data/a.txt
+          echo b > data/sub/b.txt
+      # invalid inputs: GitHub calls setFailed and goes on (input-helper.ts)
+      - id: ret_abc
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-ret-abc-${{ runner.os }}
+          path: data/a.txt
+          retention-days: abc
+      - id: ret_neg
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-ret-neg-${{ runner.os }}
+          path: data/a.txt
+          retention-days: -1
+      - id: ret_0
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-ret-0-${{ runner.os }}
+          path: data/a.txt
+          retention-days: 0
+      - id: ret_91
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-ret-91-${{ runner.os }}
+          path: data/a.txt
+          retention-days: 91
+      - id: ret_7d
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-ret-7d-${{ runner.os }}
+          path: data/a.txt
+          retention-days: 7days
+      - id: cl_abc
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-cl-abc-${{ runner.os }}
+          path: data/a.txt
+          compression-level: abc
+      - id: cl_10
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-cl-10-${{ runner.os }}
+          path: data/a.txt
+          compression-level: 10
+      - id: cl_neg
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-cl-neg-${{ runner.os }}
+          path: data/a.txt
+          compression-level: -1
+      - id: cl_hex
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-cl-hex-${{ runner.os }}
+          path: data/a.txt
+          compression-level: 0x10
+      - id: cl_frac
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-cl-frac-${{ runner.os }}
+          path: data/a.txt
+          compression-level: 5.5
+      - id: inf_bogus
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-inf-bogus-${{ runner.os }}
+          path: data/a.txt
+          if-no-files-found: bogus
+      - id: inf_bogus_none
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-inf-bogusnone-${{ runner.os }}
+          path: nothing-here/*.txt
+          if-no-files-found: bogus
+      - id: inf_upper
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-inf-upper-${{ runner.os }}
+          path: nothing-here/*.txt
+          if-no-files-found: ERROR
+      - id: dotdot
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-dotdot-${{ runner.os }}
+          path: |
+            data/sub/../a.txt
+            data/sub/b.txt
+      - id: ow1
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-ow-${{ runner.os }}
+          path: data/a.txt
+      - id: ow2
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-ow-${{ runner.os }}
+          path: data/sub/b.txt
+          overwrite: true
+      - name: report
+        run: |
+          echo "DIFF::ret_abc=${{ steps.ret_abc.outcome }}/${{ steps.ret_abc.outputs.artifact-id != '' }}"
+          echo "DIFF::ret_neg=${{ steps.ret_neg.outcome }}/${{ steps.ret_neg.outputs.artifact-id != '' }}"
+          echo "DIFF::ret_0=${{ steps.ret_0.outcome }}/${{ steps.ret_0.outputs.artifact-id != '' }}"
+          echo "DIFF::ret_91=${{ steps.ret_91.outcome }}/${{ steps.ret_91.outputs.artifact-id != '' }}"
+          echo "DIFF::ret_7d=${{ steps.ret_7d.outcome }}/${{ steps.ret_7d.outputs.artifact-id != '' }}"
+          echo "DIFF::cl_abc=${{ steps.cl_abc.outcome }}/${{ steps.cl_abc.outputs.artifact-id != '' }}"
+          echo "DIFF::cl_10=${{ steps.cl_10.outcome }}/${{ steps.cl_10.outputs.artifact-id != '' }}"
+          echo "DIFF::cl_neg=${{ steps.cl_neg.outcome }}/${{ steps.cl_neg.outputs.artifact-id != '' }}"
+          echo "DIFF::cl_hex=${{ steps.cl_hex.outcome }}/${{ steps.cl_hex.outputs.artifact-id != '' }}"
+          echo "DIFF::cl_frac=${{ steps.cl_frac.outcome }}/${{ steps.cl_frac.outputs.artifact-id != '' }}"
+          echo "DIFF::inf_bogus=${{ steps.inf_bogus.outcome }}/${{ steps.inf_bogus.outputs.artifact-id != '' }}"
+          echo "DIFF::inf_bogus_none=${{ steps.inf_bogus_none.outcome }}/${{ steps.inf_bogus_none.outputs.artifact-id != '' }}"
+          echo "DIFF::inf_upper=${{ steps.inf_upper.outcome }}/${{ steps.inf_upper.outputs.artifact-id != '' }}"
+          echo "DIFF::dotdot=${{ steps.dotdot.outcome }}/${{ steps.dotdot.outputs.artifact-id != '' }}"
+          echo "DIFF::ow_newid=${{ steps.ow1.outputs.artifact-id != steps.ow2.outputs.artifact-id }}"
+
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - name: make linked trees
+        run: |
+          mkdir -p l1 l2 l3 l4 l5 "$RUNNER_TEMP/zout"
+          echo ok > l1/ok.txt; ln -s nowhere l1/broken
+          echo ok > l2/ok.txt; ln -s . l2/loop
+          echo out > "$RUNNER_TEMP/zout/x.txt"; echo ok > l3/ok.txt; ln -s "$RUNNER_TEMP/zout" l3/out
+          echo c > 'l4/a:b.txt'
+          echo q > 'l5/what?.txt'
+          echo abs > "$RUNNER_TEMP/zout/abs.txt"
+      - id: broken
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-l-broken-Linux
+          path: l1/
+      - id: loop
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-l-loop-Linux
+          path: l2/
+      - id: outlink
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-l-outlink-Linux
+          path: l3/
+      - id: colon
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-l-colon-Linux
+          path: l4/
+      - id: qmark
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-l-qmark-Linux
+          path: l5/
+      - id: absmix
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: zh-l-absmix-Linux
+          path: |
+            ${{ runner.temp }}/zout/abs.txt
+            ${{ runner.temp }}/zout/x.txt
+      - name: report
+        run: |
+          echo "DIFF::broken=${{ steps.broken.outcome }}/${{ steps.broken.outputs.artifact-id != '' }}"
+          echo "DIFF::loop=${{ steps.loop.outcome }}/${{ steps.loop.outputs.artifact-id != '' }}"
+          echo "DIFF::outlink=${{ steps.outlink.outcome }}/${{ steps.outlink.outputs.artifact-id != '' }}"
+          echo "DIFF::colon=${{ steps.colon.outcome }}/${{ steps.colon.outputs.artifact-id != '' }}"
+          echo "DIFF::qmark=${{ steps.qmark.outcome }}/${{ steps.qmark.outputs.artifact-id != '' }}"
+          echo "DIFF::absmix=${{ steps.absmix.outcome }}/${{ steps.absmix.outputs.artifact-id != '' }}"
+
+  check:
+    needs: [up, links]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: clean
+        run: rm -rf dl dll
+      - id: dl
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: zh-*-${{ runner.os }}
+          path: dl
+      - name: list
+        run: |
+          echo "DIFF::dl=${{ steps.dl.outcome }}"
+          echo "DIFF::names=$(ls dl | sort | tr '\n' ,)"
+          echo "DIFF::dotdot_tree=$(cd dl/zh-dotdot-${{ runner.os }} 2>/dev/null && find . -type f | sort | tr '\n' ,)"
+          echo "DIFF::ow_tree=$(cd dl/zh-ow-${{ runner.os }} 2>/dev/null && find . -type f | sort | tr '\n' ,)"
+      - id: dll
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: zh-l-*-Linux
+          path: dll
+      - name: list links
+        if: runner.os == 'Linux'
+        run: |
+          for d in dll/*; do echo "DIFF::tree_$(basename "$d")=$(cd "$d" && find . | sort | tr '\n' ,)"; done
+
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zh-red-${{ runner.os }}
+          path: no/such/dir
+          if-no-files-found: error
