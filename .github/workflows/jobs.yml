@@ -1,0 +1,167 @@
+name: p-jobs
+run-name: p-jobs ${{ github.ref_name }} ${{ github.event.head_commit.message || 'no-msg' }}
+on: push
+permissions:
+  contents: read
+jobs:
+  build-app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: ${{ matrix.os == 'windows-latest' && 15 || 10 }}
+    environment:
+      name: p-review-${{ matrix.os == 'x' && 'x' || 'y' }}
+      url: ${{ steps.url.outputs.u }}
+    outputs:
+      ok: ${{ steps.t.outputs.ok }}
+      tmo: ${{ steps.t.outputs.tmo }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - id: t
+        shell: bash
+        run: |
+          node --test 'node/test/*.test.ts' 2>&1 | tee t.log
+          rc=${PIPESTATUS[0]}
+          echo "DIFF::node_rc=$rc"
+          echo "DIFF::node_pass=$(grep -c '^ok ' t.log || true)"
+          [ "$rc" = 0 ] && echo "ok=yes" >> "$GITHUB_OUTPUT"
+          echo "tmo=1" >> "$GITHUB_OUTPUT"
+      - id: url
+        shell: bash
+        run: echo "u=https://example.com/p" >> "$GITHUB_OUTPUT"
+  build_lib:
+    needs: build-app
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions: read-all
+    environment: p-plain
+    outputs:
+      passed: ${{ steps.j.outputs.passed }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - id: j
+        shell: bash
+        run: |
+          javac -d out java/src/Calc.java java/test/CalcTest.java
+          java -cp out CalcTest | tee j.log
+          echo "passed=$(sed -n 's/^passed=//p' j.log)" >> "$GITHUB_OUTPUT"
+          echo "DIFF::app_ok=${{ needs.build-app.outputs.ok }}"
+          echo "DIFF::app_ok_idx=${{ needs['build-app'].outputs.ok }}"
+          echo "DIFF::app_ok_case=${{ needs.BUILD-APP.outputs.ok }}"
+  TestAll:
+    needs: [build-app, build_lib]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    permissions: {}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::ta_lib_passed=${{ needs.build_lib.outputs.passed }}"
+          echo "DIFF::ta_lib_case=${{ needs.BUILD_LIB.outputs.passed }}"
+          echo "DIFF::ta_results=${{ needs.build-app.result }},${{ needs.build_lib.result }}"
+  if_bare:
+    needs: TestAll
+    if: needs.testall.result == 'success' && needs.TESTALL.result != 'failure'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::if_bare=ran"
+  if_wrapped:
+    needs: [TestAll]
+    if: ${{ !cancelled() && needs.TestAll.result == 'success' }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::if_wrapped=ran"
+  if_strfalse:
+    if: ${{ 'false' }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::if_strfalse=ran"
+  if_quoted_bang:
+    needs: build-app
+    if: "!failure()"
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::if_quoted_bang=ran"
+  if_spaces:
+    if: '  ${{ false }}  '
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::if_spaces=ran"
+  dotnet:
+    runs-on: ubuntu-latest
+    needs: build-app
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        working-directory: dotnet
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+          DOTNET_NOLOGO: '1'
+        run: |
+          tfm="net$(dotnet --version | cut -d. -f1).0"
+          dotnet run -p:TargetFramework=$tfm -- ok
+          echo "DIFF::dotnet_ok_rc=$?"
+          dotnet run -p:TargetFramework=$tfm -- planted
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - id: n
+        continue-on-error: true
+        shell: bash
+        run: node --test 'node/planted/*.test.ts'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - id: j
+        shell: bash
+        run: |
+          echo "DIFF::red_node_outcome=${{ steps.n.outcome }}"
+          javac -d out java/src/Calc.java java/planted/PlantedTest.java
+          java -cp out PlantedTest
