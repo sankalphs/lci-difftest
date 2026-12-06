@@ -1,0 +1,156 @@
+name: download
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: make files
+        run: |
+          mkdir -p pu/x pu/y pu/s1 pu/s2 pu/z
+          echo x1 > pu/x/x-$RUNNER_OS.txt
+          echo y1 > pu/y/y-$RUNNER_OS.txt
+          echo s1 > pu/s1/same-$RUNNER_OS.txt
+          echo z1 > pu/z/z-$RUNNER_OS.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: 'pd-${{ runner.os }}-x', path: pu/x }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'pd-${{ runner.os }}-y', path: pu/y }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'pd-${{ runner.os }}-s1', path: pu/s1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'solo-${{ runner.os }}-z', path: pu/z }
+  reup:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p ru && echo x2 > ru/x-$RUNNER_OS.txt
+      - id: ow
+        name: overwrite from a later job
+        uses: actions/upload-artifact@v4
+        with: { name: 'pd-${{ runner.os }}-x', path: ru, overwrite: true }
+      - id: noow
+        name: planted same name without overwrite
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: { name: 'pd-${{ runner.os }}-y', path: ru }
+      - run: echo "DIFF::reup=${{ steps.ow.outcome }},${{ steps.noow.outcome }}"
+  down:
+    needs: reup
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: d1
+        name: pattern, no merge
+        uses: actions/download-artifact@v4
+        with: { pattern: 'pd-${{ runner.os }}-*', path: dd/d1 }
+      - id: d2
+        name: pattern, merge
+        uses: actions/download-artifact@v4
+        with: { pattern: 'pd-${{ runner.os }}-*', path: dd/d2, merge-multiple: true }
+      - id: d3
+        name: pattern with one match v4
+        uses: actions/download-artifact@v4
+        with: { pattern: 'solo-${{ runner.os }}-*', path: dd/d3 }
+      - id: d4
+        name: pattern with one match v5
+        uses: actions/download-artifact@v5
+        with: { pattern: 'solo-${{ runner.os }}-*', path: dd/d4 }
+      - id: d5
+        name: all
+        uses: actions/download-artifact@v4
+        with: { path: dd/d5 }
+      - id: d6
+        name: all merged
+        uses: actions/download-artifact@v4
+        with: { path: dd/d6, merge-multiple: true }
+      - id: d7
+        name: name, no path
+        uses: actions/download-artifact@v4
+        with: { name: 'solo-${{ runner.os }}-z' }
+      - id: d8
+        name: tilde path
+        uses: actions/download-artifact@v4
+        with: { name: 'solo-${{ runner.os }}-z', path: '~/dl-home' }
+      - id: d9
+        name: pattern without match
+        uses: actions/download-artifact@v4
+        with: { pattern: 'nomatch-${{ runner.os }}-*', path: dd/d9 }
+      - id: d10
+        name: name and merge-multiple
+        uses: actions/download-artifact@v4
+        with: { name: 'pd-${{ runner.os }}-x', path: dd/d10, merge-multiple: true }
+      - id: d11
+        name: pattern brace and class
+        uses: actions/download-artifact@v4
+        with: { pattern: 'pd-${{ runner.os }}-[xy]', path: dd/d11 }
+      - id: d12
+        name: planted missing name
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { name: 'missing-${{ runner.os }}', path: dd/d12 }
+      - name: list
+        run: |
+          for d in d1 d2 d3 d4 d5 d6 d9 d10 d11 d12; do
+            if [ -d dd/$d ]; then
+              l=$(cd dd/$d && find . -mindepth 1 | grep "$RUNNER_OS" | LC_ALL=C sort | tr '\n' ',')
+            else
+              l=absent
+            fi
+            echo "DIFF::tree_$d=$l"
+          done
+          echo "DIFF::x_content=$(cat dd/d1/pd-$RUNNER_OS-x/x-$RUNNER_OS.txt)"
+          echo "DIFF::y_content=$(cat dd/d1/pd-$RUNNER_OS-y/y-$RUNNER_OS.txt)"
+          echo "DIFF::d7_root=$(cat z-$RUNNER_OS.txt 2>/dev/null || echo absent)"
+          echo "DIFF::d8_home=$(cat ~/dl-home/z-$RUNNER_OS.txt 2>/dev/null || echo absent)"
+          echo "DIFF::d12=${{ steps.d12.outcome }}"
+          for s in d1 d2 d3 d4 d7 d8 d9; do
+            v=P_$s; p=$(printf '%s' "${!v}" | tr '\\' '/')
+            echo "DIFF::path_$s=$(basename "$p")"
+          done
+        env:
+          P_d1: ${{ steps.d1.outputs.download-path }}
+          P_d2: ${{ steps.d2.outputs.download-path }}
+          P_d3: ${{ steps.d3.outputs.download-path }}
+          P_d4: ${{ steps.d4.outputs.download-path }}
+          P_d7: ${{ steps.d7.outputs.download-path }}
+          P_d8: ${{ steps.d8.outputs.download-path }}
+          P_d9: ${{ steps.d9.outputs.download-path }}
+  dupe:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        n: [1, 2]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p du && echo ${{ matrix.n }} > du/n.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: 'dupe-${{ runner.os }}', path: du }
+  dupe-report:
+    needs: dupe
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::dupe_result=${{ needs.dupe.result }}"
+      - uses: actions/download-artifact@v4
+        with: { name: 'dupe-${{ runner.os }}', path: dr }
+      - run: echo "DIFF::dupe_n=$(cat dr/n.txt)"
