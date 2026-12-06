@@ -1,0 +1,59 @@
+name: greet
+description: composite with inputs and outputs
+inputs:
+  who:
+    description: who
+    required: true
+  Greeting:
+    description: greeting
+    default: Hello
+  fail:
+    description: fail on purpose
+    default: 'false'
+outputs:
+  message:
+    description: message
+    value: ${{ steps.mk.outputs.msg }}
+  nested:
+    description: from nested
+    value: ${{ steps.inner.outputs.up }}
+  literal:
+    description: literal
+    value: static-${{ inputs.who }}
+runs:
+  using: composite
+  steps:
+    - id: mk
+      shell: bash
+      run: |
+        echo "msg=${{ inputs.greeting }}, ${{ inputs.who }}" >> "$GITHUB_OUTPUT"
+        echo "DIFF::comp_input_env=[${INPUT_WHO-unset}]"
+        echo "DIFF::comp_caller_env=[${CALLER_VAR-unset}]"
+        echo "DIFF::comp_script=$(bash "$GITHUB_ACTION_PATH/helper.sh")"
+        echo "DIFF::comp_wd_has_action_dir=$([ -d .github/actions/greet ] && echo yes || echo no)"
+    - id: inner
+      uses: ./.github/actions/upper
+      with:
+        text: ${{ inputs.who }}
+    - shell: bash
+      env:
+        STEP_ENV: comp-step-env
+      run: |
+        echo "COMP_SET=from-composite" >> "$GITHUB_ENV"
+        echo "DIFF::comp_step_env=$STEP_ENV"
+    - shell: bash
+      continue-on-error: true
+      run: |
+        echo "DIFF::comp_soft_ran=1"
+        exit 9
+    - shell: bash
+      if: inputs.fail == 'true'
+      run: |
+        echo "DIFF::comp_planted=1"
+        exit 4
+    - shell: bash
+      if: failure()
+      run: echo "DIFF::comp_failure_step=ran"
+    - shell: bash
+      if: always()
+      run: echo "DIFF::comp_always_${{ inputs.fail }}=ran"

@@ -1,0 +1,58 @@
+name: c-composite
+on: push
+jobs:
+  comp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        uses: ./.github/actions/greet
+        env:
+          CALLER_VAR: from-caller
+        with:
+          who: world
+      - name: read outputs
+        shell: bash
+        run: |
+          echo "DIFF::message=${{ steps.g.outputs.message }}"
+          echo "DIFF::nested=${{ steps.g.outputs.nested }}"
+          echo "DIFF::literal=${{ steps.g.outputs.literal }}"
+          echo "DIFF::g_outcome=${{ steps.g.outcome }}"
+          echo "DIFF::comp_set=$COMP_SET"
+      - id: bad
+        uses: ./.github/actions/greet
+        continue-on-error: true
+        with:
+          who: planted
+          fail: 'true'
+      - name: after bad
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::bad_outcome=${{ steps.bad.outcome }}/${{ steps.bad.conclusion }}"
+          echo "DIFF::bad_message=${{ steps.bad.outputs.message }}"
+      - name: planted hard failure
+        uses: ./.github/actions/greet
+        with:
+          who: hard
+          fail: 'true'
+      - name: never
+        shell: bash
+        run: echo "DIFF::never=ran"
+  comp_ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/upper
+        id: up
+        with:
+          text: ok
+      - shell: bash
+        run: echo "DIFF::ok_up=${{ steps.up.outputs.up }}"
