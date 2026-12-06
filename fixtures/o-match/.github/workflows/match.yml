@@ -1,0 +1,107 @@
+name: match
+on: push
+jobs:
+  custom:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: add
+        run: echo "::add-matcher::.github/matchers/custom.json"
+      - id: lines
+        name: matched lines
+        run: |
+          echo "CHK src/calc.py:6:5: error: sub adds instead of subtracts"
+          echo "CHK src/calc.py:2:1: warning: missing docstring"
+          echo "FILE src/calc.py"
+          echo "  L1 first loop hit"
+          echo "  L5 second loop hit"
+          echo "after loop"
+          echo "E42 sub/build.txt lib.c bad thing"
+          echo "DIFF::lines=done"
+      - name: outcome after matched error
+        run: echo "DIFF::lines_outcome=${{ steps.lines.outcome }}"
+      - name: remove single
+        run: echo "::remove-matcher owner=single::"
+      - name: after remove
+        run: |
+          echo "CHK src/calc.py:9:1: error: should not match"
+          echo "FILE src/calc.py"
+          echo "  L9 still multi"
+      - name: test calc
+        run: python -c "import sys; sys.path.insert(0,'src'); import calc; print('DIFF::sub=' + str(calc.sub(3, 1)))"
+
+  py-traceback:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: run bug
+        run: python src/bug.py
+      - name: after
+        if: always()
+        run: echo "DIFF::py_after=1"
+
+  go-vet:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: gosrc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+      - name: vet
+        run: go vet ./...
+
+  tsc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: tssrc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install --no-audit --no-fund
+      - name: tsc
+        run: npx tsc --noEmit --pretty false
+
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rs
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build
+        run: cargo build --quiet
+      - name: after
+        if: always()
+        run: echo "DIFF::rust_after=${{ job.status }}"

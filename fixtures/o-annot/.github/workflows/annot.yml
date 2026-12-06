@@ -1,0 +1,137 @@
+name: annot
+on: push
+jobs:
+  cmds:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: props
+        run: |
+          echo "::error file=src/app.py,line=3,col=5,endColumn=9,title=My%2C Title%3A x::msg%0Aline2 100%25 done"
+          echo "::warning file=src/app.py,line=4,endLine=6::range warning"
+          echo "::notice title=only title::notice with title"
+          echo "::warning::plain warning, with comma: and colon::x"
+          echo "::error file=src/app.py,line=7,col=9,endColumn=2::cols reversed"
+          echo "::warning file=src/app.py,line=9,endLine=8::lines reversed"
+          echo "::notice file=src/app.py,line=abc,col=2::bad line"
+          echo "::error file=$GITHUB_WORKSPACE/src/app.py,line=1::absolute path"
+          echo "::warning file=src/app.py,line=2,foo=bar::unknown prop"
+          echo "::notice File=src/app.py,LINE=5,Title=caps::caps props"
+          echo "::ERROR::upper command"
+          echo "   ::warning::leading spaces"
+          echo "::warning file=src/app.py, line=6::space before key"
+          echo "::error title=a%0Ab,file=src/a%2Cb.py::escaped title and file"
+          echo "::notice::"
+          echo "::warning title=empty msg::"
+          echo "::notice::data %3A %2C %0D kept"
+          echo "##[warning]old form warning"
+          echo "##[error]old form error"
+          echo "::warning::from stderr" >&2
+          printf 'first\n::notice::second line of multi-line print\n'
+          echo "DIFF::props=done"
+      - id: stop
+        name: stop
+        run: |
+          echo "::stop-commands::tok123"
+          echo "::warning::hidden while stopped"
+          echo "::set-output name=hid::x"
+          echo "::tok12::"
+          echo "::warning::still hidden"
+          echo "::tok123::"
+          echo "::warning::shown after resume"
+          echo "::set-output name=vis::y"
+      - name: limits
+        run: |
+          for i in $(seq 1 12); do echo "::notice::n$i"; done
+          for i in $(seq 1 12); do echo "::warning::w$i"; done
+      - id: old
+        name: old commands
+        run: |
+          echo "::set-output name=a::va"
+          echo "::set-output name=b::multi%0Aline"
+          echo "::set-output name=c,foo=1::vc"
+          echo "::save-state name=s::vs"
+          echo "::group::outer"
+          echo "::group::inner"
+          echo "in"
+          echo "::endgroup::"
+          echo "::endgroup::"
+          echo "::endgroup::"
+          echo "::echo::on"
+          echo "::debug::dbg"
+          echo "::echo::off"
+      - name: read outputs
+        run: |
+          echo "DIFF::a=${{ steps.old.outputs.a }}"
+          echo "DIFF::b=$(echo '${{ toJSON(steps.old.outputs.b) }}')"
+          echo "DIFF::c=${{ steps.old.outputs.c }}"
+          echo "DIFF::stop_hid=${{ steps.stop.outputs.hid }}"
+          echo "DIFF::stop_vis=${{ steps.stop.outputs.vis }}"
+      - name: green py
+        run: python -c "print('DIFF::py=ok')"
+
+  stop-empty:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: s1
+        continue-on-error: true
+        run: |
+          echo "::stop-commands::"
+          echo "::warning::after empty stop"
+          echo "::set-output name=x::1"
+      - id: s2
+        if: always()
+        run: |
+          echo "::warning::next step"
+          echo "::set-output name=y::2"
+      - if: always()
+        run: echo "DIFF::empty_stop=${{ steps.s1.outcome }}/${{ steps.s1.outputs.x }}/${{ steps.s2.outputs.y }}"
+
+  unsecure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: se
+        continue-on-error: true
+        run: echo "::set-env name=FOO::bar"
+      - if: always()
+        run: echo "DIFF::se=${{ steps.se.outcome }}/${FOO:-unset}"
+      - id: se2
+        env:
+          ACTIONS_ALLOW_UNSECURE_COMMANDS: 'true'
+        run: |
+          echo "::set-env name=FOO2::bar2"
+          echo "::set-env name=MULTI::a%0Ab"
+          echo "::add-path::/opt/oprobe"
+      - if: always()
+        run: |
+          echo "DIFF::se2=${{ steps.se2.outcome }}/${FOO2:-unset}/${{ env.FOO2 }}"
+          echo "DIFF::multi=$(printf %s "$MULTI" | od -An -c | tr -s ' ')"
+          case "$PATH" in *oprobe*) echo "DIFF::addpath=yes";; *) echo "DIFF::addpath=no";; esac
+      - id: se3
+        continue-on-error: true
+        env:
+          ACTIONS_ALLOW_UNSECURE_COMMANDS: 'yes'
+        run: echo "::set-env name=FOO3::bar3"
+      - if: always()
+        run: echo "DIFF::se3=${{ steps.se3.outcome }}/${FOO3:-unset}"

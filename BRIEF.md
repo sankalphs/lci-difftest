@@ -91,7 +91,9 @@ number/boolean call input passes; #71 called job under caller matrix gets caller
 #89 empty working-directory expression uses the default; #90 Windows rooted working-directory \ or /;
 #91 custom `bash -c ". {0}"` forward-slash path on Windows; #92 index wildcard [*] invalid;
 #93 toJSON U+0085 raw; #94 job.workflow_* / check_run_id missing, job.container {} , github.repositoryUrl etc.;
-#95 matrix {} (not null) in a job without a matrix.
+#95 matrix {} (not null) in a job without a matrix; #96 problem matchers ignored; #97 refused stop-commands token;
+#98 empty-message annotations; #99 runner-made annotations missing (deprecations, set-env, summary limit, fail-fast).
+Annotation compare helper: `python findings/o_annot_cmp.py <fixture>` (after `all`).
 Note: `toJSON(secrets)` in a fixture makes the GitHub run `action_required` (no jobs); do not use it.
 Harness: difftest.json may hold "exec": ["path"] (commit mode 100755) and "symlinks": {"link": "target"}.
 Pushes use http.postBuffer=1 MiB and retry 3 times.

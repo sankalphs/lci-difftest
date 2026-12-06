@@ -1,0 +1,192 @@
+name: status
+on: push
+jobs:
+  steps:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        name: coe fail
+        continue-on-error: true
+        run: python src/check.py fail
+      - name: s2 success after coe
+        if: success()
+        run: echo "DIFF::s2=ran"
+      - name: s2b outcome
+        run: echo "DIFF::a_oc=${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
+      - id: b
+        name: real fail
+        run: python src/check.py fail
+      - name: s4 failure
+        if: failure()
+        run: echo "DIFF::s4=ran"
+      - name: s5 success
+        if: success()
+        run: echo "DIFF::s5=ran"
+      - name: s6 always outcome
+        if: always() && steps.a.outcome == 'failure' && steps.a.conclusion == 'success'
+        run: echo "DIFF::s6=ran"
+      - name: s7 cancelled
+        if: cancelled()
+        run: echo "DIFF::s7=ran"
+      - name: s8 not cancelled
+        if: '!cancelled()'
+        run: echo "DIFF::s8=ran"
+      - id: c
+        name: s9 coe after failure
+        if: failure() && steps.b.outcome == 'failure'
+        continue-on-error: true
+        run: exit 3
+      - name: s10 read s9
+        if: failure()
+        run: echo "DIFF::c_oc=${{ steps.c.outcome }}/${{ steps.c.conclusion }}/${{ job.status }}"
+      - name: s11 no status fn
+        if: steps.b.conclusion == 'failure'
+        run: echo "DIFF::s11=ran"
+      - name: s12 or true
+        if: ${{ failure() || true }}
+        run: echo "DIFF::s12=ran"
+      - name: s13 string false or failure
+        if: false || failure()
+        run: echo "DIFF::s13=ran"
+      - name: s14 skipped step outcome
+        if: always()
+        run: echo "DIFF::skip_oc=${{ steps.d.outcome }}/${{ steps.d.conclusion }}"
+      - id: d
+        name: s15 never
+        if: false
+        run: echo never
+      - name: s16 after skipped
+        if: always()
+        run: echo "DIFF::d_oc=${{ steps.d.outcome }}/${{ steps.d.conclusion }}/${{ job.status }}"
+      - name: s17 coe expr
+        if: always()
+        continue-on-error: ${{ steps.b.outcome == 'failure' }}
+        run: exit 4
+      - name: s18 after coe expr
+        if: always()
+        run: echo "DIFF::s18=${{ job.status }}"
+
+  good:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python src/check.py ok
+      - if: success()
+        run: echo "DIFF::good=${{ job.status }}"
+      - if: failure()
+        run: echo "DIFF::good_fail=1"
+
+  ja:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: exit 1
+  jb:
+    needs: ja
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::jb=ran"
+  jc:
+    needs: jb
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::jc=${{ needs.jb.result }}"
+  jd:
+    needs: ja
+    if: failure()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::jd=${{ needs.ja.result }}"
+  je:
+    needs: [jc, jd]
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::je=${{ needs.jc.result }}-${{ needs.jd.result }}"
+  jf:
+    needs: je
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::jf=${{ needs.je.result }}"
+  jg:
+    needs: ja
+    if: cancelled()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::jg=ran"
+  jh:
+    needs: ja
+    if: '!cancelled()'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::jh=${{ needs.ja.result }}"
+  ji:
+    needs: [ja, jh]
+    if: always() && needs.ja.result == 'failure' && contains(needs.*.result, 'success')
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::ji=ran"
+  jj:
+    needs: jh
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::jj=${{ needs.jh.result }}"
+  jk:
+    needs: jh
+    if: success()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::jk=ran"
+  jl:
+    needs: [ja]
+    if: needs.ja.result == 'failure'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::jl=ran"
