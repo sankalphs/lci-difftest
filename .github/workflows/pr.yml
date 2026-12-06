@@ -1,0 +1,93 @@
+name: pr
+on: pull_request
+jobs:
+  ctx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: contexts
+        run: |
+          echo "DIFF::event_name=${{ github.event_name }}"
+          echo "DIFF::ref=${{ github.ref }}"
+          echo "DIFF::ref_name=${{ github.ref_name }}"
+          echo "DIFF::ref_type=${{ github.ref_type }}"
+          echo "DIFF::head_ref=${{ github.head_ref }}"
+          echo "DIFF::base_ref=${{ github.base_ref }}"
+          echo "DIFF::sha=${{ github.sha }}"
+          echo "DIFF::env_event_name=$GITHUB_EVENT_NAME"
+          echo "DIFF::env_ref=$GITHUB_REF"
+          echo "DIFF::env_ref_name=$GITHUB_REF_NAME"
+          echo "DIFF::env_ref_type=$GITHUB_REF_TYPE"
+          echo "DIFF::env_head_ref=$GITHUB_HEAD_REF"
+          echo "DIFF::env_base_ref=$GITHUB_BASE_REF"
+          echo "DIFF::env_sha=$GITHUB_SHA"
+          echo "DIFF::number=${{ github.event.number }}"
+          echo "DIFF::action=${{ github.event.action }}"
+          echo "DIFF::pr_number=${{ github.event.pull_request.number }}"
+          echo "DIFF::head_sha=${{ github.event.pull_request.head.sha }}"
+          echo "DIFF::base_sha=${{ github.event.pull_request.base.sha }}"
+          echo "DIFF::pr_head_ref=${{ github.event.pull_request.head.ref }}"
+          echo "DIFF::pr_base_ref=${{ github.event.pull_request.base.ref }}"
+          echo "DIFF::title=${{ github.event.pull_request.title }}"
+          echo "DIFF::draft=${{ github.event.pull_request.draft }}"
+          echo "DIFF::fork=${{ github.event.pull_request.head.repo.fork }}"
+          echo "DIFF::head_repo=${{ github.event.pull_request.head.repo.full_name }}"
+          echo "DIFF::state=${{ github.event.pull_request.state }}"
+          echo "DIFF::merged=${{ github.event.pull_request.merged }}"
+          echo "DIFF::before=${{ github.event.before }}"
+          echo "DIFF::after=${{ github.event.after }}"
+          echo "DIFF::repo=${{ github.repository }}"
+          echo "DIFF::ev_repo=${{ github.event.repository.full_name }}"
+          echo "DIFF::workflow=${{ github.workflow }}"
+          echo "DIFF::job=${{ github.job }}"
+      - name: git state
+        run: |
+          echo "DIFF::head_rev=$(git rev-parse HEAD)"
+          echo "DIFF::parents=$(git cat-file -p HEAD | grep ^parent | cut -d' ' -f2 | tr '\n' ',')"
+          echo "DIFF::branch=$(git branch --show-current)"
+          echo "DIFF::files=$(ls src | tr '\n' ',')"
+          echo "DIFF::app=$(cat src/app.txt)"
+          echo "DIFF::dirty=$(git status --porcelain | wc -l | tr -d ' ')"
+      - name: event file
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY - <<'EOF'
+          import json, os
+          e = json.load(open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8'))
+          pr = e.get('pull_request') or {}
+          print('DIFF::ev_action=%s' % e.get('action'))
+          print('DIFF::ev_number=%r' % (e.get('number'),))
+          print('DIFF::ev_pr_number=%r' % (pr.get('number'),))
+          print('DIFF::ev_head_sha=%s' % (pr.get('head') or {}).get('sha'))
+          print('DIFF::ev_base_sha=%s' % (pr.get('base') or {}).get('sha'))
+          print('DIFF::ev_merge_sha=%s' % pr.get('merge_commit_sha'))
+          print('DIFF::ev_before=%s' % e.get('before'))
+          print('DIFF::ev_draft=%r' % (pr.get('draft'),))
+          print('DIFF::ev_commits=%r' % (pr.get('commits'),))
+          print('DIFF::ev_changed_files=%r' % (pr.get('changed_files'),))
+          print('DIFF::ev_labels=%r' % (pr.get('labels'),))
+          EOF
+      - name: only on pull_request
+        if: github.event_name == 'pull_request' && !github.event.pull_request.head.repo.fork
+        run: echo "DIFF::pr_step=ran"
+      - name: only on push
+        if: github.event_name == 'push'
+        run: echo "DIFF::push_step=ran"
+  fail:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: planted failure
+        shell: bash
+        run: |
+          echo "DIFF::fail_ref=$GITHUB_REF"
+          exit 3
