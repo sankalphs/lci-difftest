@@ -1,0 +1,115 @@
+name: c-matrix
+on: push
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [1, 2, 3]
+        exclude:
+          - v: 2
+        include:
+          - v: 3
+            extra: x
+          - os: windows-latest
+            v: 9
+            label: w9
+          - os: ubuntu-latest
+            v: 9
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          MJ: ${{ toJSON(matrix) }}
+        run: |
+          echo "DIFF::mj_v${{ matrix.v }}=$(printf '%s' "$MJ" | tr -d ' \n')"
+          echo "DIFF::idx_v${{ matrix.v }}=${{ strategy.job-index }}/${{ strategy.job-total }}"
+          echo "DIFF::extra_v${{ matrix.v }}=[${{ matrix.extra }}]"
+          echo "DIFF::label_v${{ matrix.v }}=[${{ matrix.label }}]"
+      - name: planted v3 failure
+        if: matrix.v == 3
+        shell: bash
+        run: exit 3
+  named:
+    name: n-${{ matrix.os }}-${{ matrix.cfg.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        cfg:
+          - { name: alpha, n: 1 }
+          - { name: beta, n: 2 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::cfg_${{ matrix.cfg.name }}=${{ matrix.cfg.n }}"
+  objmat:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        cfg:
+          - { name: alpha, n: 1 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::objmat=${{ matrix.cfg.n }}"
+  gen:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      m: ${{ steps.g.outputs.m }}
+    steps:
+      - id: g
+        shell: bash
+        run: echo 'm={"os":["ubuntu-latest","windows-latest"],"k":["a","b"]}' >> "$GITHUB_OUTPUT"
+  dyn:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::dyn_${{ matrix.k }}=${{ strategy.job-index }}/${{ strategy.job-total }}"
+          test "${{ matrix.k }}" = "a"
+  ff_linux:
+    strategy:
+      fail-fast: true
+      matrix:
+        kind: [fast, slow]
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          if [ "${{ matrix.kind }}" = fast ]; then echo "DIFF::ff_fast=1"; exit 1; fi
+          sleep 45
+          echo "DIFF::ff_slow_done=1"
+  ff_windows:
+    strategy:
+      fail-fast: true
+      matrix:
+        kind: [fast, slow]
+    runs-on: windows-latest
+    steps:
+      - shell: bash
+        run: |
+          if [ "${{ matrix.kind }}" = fast ]; then echo "DIFF::ff_fast=1"; exit 1; fi
+          sleep 45
+          echo "DIFF::ff_slow_done=1"
+  ff_report:
+    needs: [ff_linux, ff_windows, m]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::ff_linux=${{ needs.ff_linux.result }}"
+          echo "DIFF::m_result=${{ needs.m.result }}"
