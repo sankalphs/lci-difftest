@@ -1,0 +1,139 @@
+name: f-java-io
+on: push
+jobs:
+  majors:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        include:
+          - {os: ubuntu-latest, jv: '21', prev: '17'}
+          - {os: windows-latest, jv: '25', prev: '21'}
+    name: majors ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v3
+        id: j3
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+      - shell: bash
+        run: bash probe.sh '${{ steps.j3.outcome }}' '${{ steps.j3.outputs.version }}' '${{ steps.j3.outputs.path }}' '${{ steps.j3.outputs.cache-hit }}' ${{ matrix.jv }} | sed 's/^DIFF::/DIFF::v3_/'
+      - uses: actions/setup-java@v4
+        id: j4
+        with:
+          distribution: temurin
+          java-version: '${{ matrix.jv }}.0.x'
+          cache: maven
+      - shell: bash
+        run: bash probe.sh '${{ steps.j4.outcome }}' '${{ steps.j4.outputs.version }}' '${{ steps.j4.outputs.path }}' '${{ steps.j4.outputs.cache-hit }}' ${{ matrix.jv }} | sed 's/^DIFF::/DIFF::v4_/'
+      - uses: actions/setup-java@v5
+        id: j5
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+          cache: maven
+          cache-dependency-path: pom.xml
+      - shell: bash
+        run: bash probe.sh '${{ steps.j5.outcome }}' '${{ steps.j5.outputs.version }}' '${{ steps.j5.outputs.path }}' '${{ steps.j5.outputs.cache-hit }}' ${{ matrix.jv }} | sed 's/^DIFF::/DIFF::v5_/'
+      - name: compile app
+        shell: bash
+        run: |
+          javac -d out src/main/java/demo/App.java
+          java -cp out demo.App | sed 's/^/DIFF::app_/'
+      - name: planted compile error
+        id: broken
+        continue-on-error: true
+        run: javac -d out2 Broken.java
+      - shell: bash
+        run: echo "DIFF::broken=${{ steps.broken.outcome }}"
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        include:
+          - {os: ubuntu-latest, jv: '21'}
+          - {os: windows-latest, jv: '25'}
+    name: planted ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        id: gradle
+        continue-on-error: true
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+          cache: gradle
+      - uses: actions/setup-java@v4
+        id: sbt
+        continue-on-error: true
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+          cache: sbt
+      - uses: actions/setup-java@v4
+        id: dist
+        continue-on-error: true
+        with:
+          distribution: nope
+          java-version: ${{ matrix.jv }}
+      - uses: actions/setup-java@v4
+        id: nofile
+        continue-on-error: true
+        with:
+          distribution: temurin
+          java-version-file: nope/.java-version
+      - uses: actions/setup-java@v4
+        id: pkg
+        continue-on-error: true
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+          java-package: jdk+fx+nope
+      - uses: actions/setup-java@v4
+        id: depmiss
+        continue-on-error: true
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+          cache: maven
+          cache-dependency-path: nope/pom.xml
+      - shell: bash
+        run: |
+          echo "DIFF::gradle=${{ steps.gradle.outcome }}"
+          echo "DIFF::sbt=${{ steps.sbt.outcome }}"
+          echo "DIFF::dist=${{ steps.dist.outcome }}"
+          echo "DIFF::nofile=${{ steps.nofile.outcome }}"
+          echo "DIFF::pkg=${{ steps.pkg.outcome }}"
+          echo "DIFF::depmiss=${{ steps.depmiss.outcome }}"
+
+  multi:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        include:
+          - {os: ubuntu-latest, jv: '21', prev: '17'}
+          - {os: windows-latest, jv: '25', prev: '21'}
+    name: multi ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-java@v4
+        id: j
+        continue-on-error: true
+        with:
+          distribution: temurin
+          java-version: |
+            ${{ matrix.prev }}
+            ${{ matrix.jv }}
+      - shell: bash
+        run: |
+          prev="JAVA_HOME_${{ matrix.prev }}_X64"; cur="JAVA_HOME_${{ matrix.jv }}_X64"
+          echo "DIFF::outcome=${{ steps.j.outcome }}"
+          echo "DIFF::prev_home=${!prev:+set}"
+          echo "DIFF::cur_home=${!cur:+set}"
+          echo "DIFF::out_major=$(v='${{ steps.j.outputs.version }}'; echo ${v%%.*})"
