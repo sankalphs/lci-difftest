@@ -1,0 +1,33 @@
+name: d-min-stdin
+on: push
+jobs:
+  stdin:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: stdin kind
+        shell: python
+        run: |
+          import os, stat, sys
+          m = os.fstat(0).st_mode
+          kind = "fifo" if stat.S_ISFIFO(m) else "chr" if stat.S_ISCHR(m) else "reg" if stat.S_ISREG(m) else "other"
+          print("DIFF::stdin_isatty=%s" % sys.stdin.isatty())
+          print("DIFF::stdin_kind=%s" % kind)
+          try:
+              input()
+              print("DIFF::input=line")
+          except EOFError:
+              print("DIFF::input=eof")
+      - name: planted failure when stdin looks interactive
+        shell: python
+        run: |
+          import sys
+          if not sys.stdin.isatty():
+              sys.exit("not interactive: refusing to prompt")
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=green"
