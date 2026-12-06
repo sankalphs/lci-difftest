@@ -1,0 +1,194 @@
+name: zg-custom
+on: push
+jobs:
+  cu:
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: link pwsh
+        if: runner.os == 'Linux'
+        run: mkdir -p /tmp/zgpw && ln -sf "$(command -v pwsh)" /tmp/zgpw/pwsh
+      - id: u_pwshfile
+        continue-on-error: true
+        shell: 'pwsh -NoLogo -NonInteractive -File {0}'
+        run: |
+          & "$env:GITHUB_WORKSPACE/tools/h.ps1" $PSCommandPath u_pwshfile
+          pwsh -NoProfile -Command 'exit 3'
+          Write-Output "DIFF::u_pwshfile_after=$LASTEXITCODE"
+      - id: u_pwshfile_throw
+        continue-on-error: true
+        shell: 'pwsh -NoLogo -NonInteractive -File {0}'
+        run: |
+          throw "zg"
+          Write-Output "DIFF::u_pwshfile_throw_after=1"
+      - id: u_pwshfile_we
+        continue-on-error: true
+        shell: 'pwsh -NoLogo -NonInteractive -File {0}'
+        run: |
+          Write-Error "zg"
+          Write-Output "DIFF::u_pwshfile_we_after=1"
+      - id: u_cmdc
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'cmd /c {0}'
+        run: |
+          echo DIFF::u_cmdc_x0=%~x0
+          set "ZG_CL=%CMDCMDLINE%"
+          pwsh -NoProfile -File "%GITHUB_WORKSPACE%\tools\h.ps1" "%~f0" u_cmdc
+          cmd /c exit 3
+          echo DIFF::u_cmdc_after=%ERRORLEVEL%
+      - id: u_cmdc_exitb
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'cmd /c {0}'
+        run: |
+          exit /b 4
+          echo DIFF::u_cmdc_exitb_after=1
+      - id: u_cmdc_goto
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'cmd /c {0}'
+        run: |
+          call :sub
+          goto :eof
+          :sub
+          exit /b 5
+      - id: u_cmdc_ok_last
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'cmd /c {0}'
+        run: |
+          cmd /c exit 3
+          ver >nul
+      - id: u_ps51file
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'powershell -ExecutionPolicy Bypass -File {0}'
+        run: |
+          & "$env:GITHUB_WORKSPACE/tools/h.ps1" $PSCommandPath u_ps51file
+          $s = 'é中😀'
+          Write-Output "DIFF::u_ps51file_units=$(($s.ToCharArray() | ForEach-Object { [int]$_ }) -join ',')"
+          pwsh -NoProfile -Command 'exit 3'
+          Write-Output "DIFF::u_ps51file_after=$LASTEXITCODE"
+      - id: u_ps51file_throw
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'powershell -ExecutionPolicy Bypass -File {0}'
+        run: |
+          throw "zg"
+          Write-Output "DIFF::u_ps51file_throw_after=1"
+      - id: u_pwshcmd
+        continue-on-error: true
+        shell: 'pwsh -NoProfile -Command "& ''{0}''"'
+        run: |
+          & "$env:GITHUB_WORKSPACE/tools/h.ps1" $PSCommandPath u_pwshcmd
+          pwsh -NoProfile -Command 'exit 3'
+          Write-Output "DIFF::u_pwshcmd_after=$LASTEXITCODE"
+      - id: u_pwshexe
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'pwsh.exe -NoProfile -Command "''DIFF::u_pwshexe_first='' + (Get-Content -LiteralPath ''{0}'' -TotalCount 1); ''DIFF::u_pwshexe_ext='' + [IO.Path]::GetExtension(''{0}'')"'
+        run: |
+          Write-Output zg
+      - id: u_pwshexe_iex
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'pwsh.exe -NoProfile -Command "Invoke-Expression (Get-Content -Raw -LiteralPath ''{0}'')"'
+        run: |
+          pwsh -NoProfile -Command 'exit 3'
+          Write-Output "DIFF::u_pwshexe_iex_after=$LASTEXITCODE"
+      - id: u_psexe
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'powershell.exe -NoProfile -Command "''DIFF::u_psexe_first='' + (Get-Content -LiteralPath ''{0}'' -TotalCount 1); ''DIFF::u_psexe_ext='' + [IO.Path]::GetExtension(''{0}'')"'
+        run: |
+          Write-Output zg
+      - id: u_pspath
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -Command "''DIFF::u_pspath_first='' + (Get-Content -LiteralPath ''{0}'' -TotalCount 1); ''DIFF::u_pspath_ext='' + [IO.Path]::GetExtension(''{0}'')"'
+        run: |
+          Write-Output zg
+      - id: u_cmdexe
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'cmd.exe /D /V:ON /C "set /p L=<{0}& echo DIFF::u_cmdexe_first=!L!"'
+        run: |
+          echo zg
+      - id: u_cmdpath
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'C:\Windows\System32\cmd.exe /D /V:ON /C "set /p L=<{0}& echo DIFF::u_cmdpath_first=!L!"'
+        run: |
+          echo zg
+      - id: u_cmdexe_call
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'cmd.exe /D /E:ON /V:OFF /S /C "CALL "{0}""'
+        run: |
+          echo DIFF::u_cmdexe_call_ran=1
+      - id: u_pwsh_first
+        continue-on-error: true
+        shell: 'pwsh -NoProfile -Command "''DIFF::u_pwsh_first_first='' + (Get-Content -LiteralPath ''{0}'' -TotalCount 1); ''DIFF::u_pwsh_first_ext='' + [IO.Path]::GetExtension(''{0}'')"'
+        run: |
+          Write-Output zg
+      - id: u_cmd_first
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'cmd /D /V:ON /C "set /p L=<{0}& echo DIFF::u_cmd_first_first=!L!"'
+        run: |
+          echo zg
+      - id: u_lxpath
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: '/tmp/zgpw/pwsh -NoProfile -Command "''DIFF::u_lxpath_first='' + (Get-Content -LiteralPath ''{0}'' -TotalCount 1); ''DIFF::u_lxpath_ext='' + [IO.Path]::GetExtension(''{0}'')"'
+        run: |
+          Write-Output zg
+      - id: u_lxpath_iex
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: '/tmp/zgpw/pwsh -NoProfile -Command "Invoke-Expression (Get-Content -Raw -LiteralPath ''{0}'')"'
+        run: |
+          pwsh -NoProfile -Command 'exit 3'
+          Write-Output "DIFF::u_lxpath_iex_after=$LASTEXITCODE"
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_u_pwshfile=${{ steps.u_pwshfile.outcome }}"
+          echo "DIFF::o_u_pwshfile_throw=${{ steps.u_pwshfile_throw.outcome }}"
+          echo "DIFF::o_u_pwshfile_we=${{ steps.u_pwshfile_we.outcome }}"
+          echo "DIFF::o_u_cmdc=${{ steps.u_cmdc.outcome }}"
+          echo "DIFF::o_u_cmdc_exitb=${{ steps.u_cmdc_exitb.outcome }}"
+          echo "DIFF::o_u_cmdc_goto=${{ steps.u_cmdc_goto.outcome }}"
+          echo "DIFF::o_u_cmdc_ok_last=${{ steps.u_cmdc_ok_last.outcome }}"
+          echo "DIFF::o_u_ps51file=${{ steps.u_ps51file.outcome }}"
+          echo "DIFF::o_u_ps51file_throw=${{ steps.u_ps51file_throw.outcome }}"
+          echo "DIFF::o_u_pwshcmd=${{ steps.u_pwshcmd.outcome }}"
+          echo "DIFF::o_u_pwshexe=${{ steps.u_pwshexe.outcome }}"
+          echo "DIFF::o_u_pwshexe_iex=${{ steps.u_pwshexe_iex.outcome }}"
+          echo "DIFF::o_u_psexe=${{ steps.u_psexe.outcome }}"
+          echo "DIFF::o_u_pspath=${{ steps.u_pspath.outcome }}"
+          echo "DIFF::o_u_cmdexe=${{ steps.u_cmdexe.outcome }}"
+          echo "DIFF::o_u_cmdpath=${{ steps.u_cmdpath.outcome }}"
+          echo "DIFF::o_u_cmdexe_call=${{ steps.u_cmdexe_call.outcome }}"
+          echo "DIFF::o_u_pwsh_first=${{ steps.u_pwsh_first.outcome }}"
+          echo "DIFF::o_u_cmd_first=${{ steps.u_cmd_first.outcome }}"
+          echo "DIFF::o_u_lxpath=${{ steps.u_lxpath.outcome }}"
+          echo "DIFF::o_u_lxpath_iex=${{ steps.u_lxpath_iex.outcome }}"
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: pwsh
+        run: |
+          Write-Output "DIFF::red_before=1"
+          exit 7

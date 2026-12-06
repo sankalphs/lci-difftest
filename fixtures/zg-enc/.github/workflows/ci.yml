@@ -1,0 +1,135 @@
+name: zg-enc
+on: push
+jobs:
+  en:
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: e_pwsh
+        continue-on-error: true
+        shell: 'pwsh'
+        run: |
+          & "$env:GITHUB_WORKSPACE/tools/h.ps1" $PSCommandPath e_pwsh
+      - id: e_ps51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'powershell'
+        run: |
+          & "$env:GITHUB_WORKSPACE/tools/h.ps1" $PSCommandPath e_ps51
+      - id: e_cmd
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'cmd'
+        run: |
+          set "ZG_CL=%CMDCMDLINE%"
+          pwsh -NoProfile -File "%GITHUB_WORKSPACE%\tools\h.ps1" "%~f0" e_cmd
+      - id: e_bash
+        continue-on-error: true
+        shell: 'bash'
+        run: |
+          p="$0"
+          if command -v cygpath >/dev/null; then p="$(cygpath -w "$0")"; fi
+          ZG_NOCL=1 pwsh -NoProfile -File "$GITHUB_WORKSPACE/tools/h.ps1" "$p" e_bash
+          v=abc
+          echo "DIFF::e_bash_v=$(printf %s "$v" | od -An -tx1 | tr -d " ")"
+          cat > "$RUNNER_TEMP/zg_here.txt" <<EOF
+          line1
+          EOF
+          echo "DIFF::e_bash_here=$(od -An -tx1 "$RUNNER_TEMP/zg_here.txt" | tr -d " \n")"
+      - id: e_sh
+        continue-on-error: true
+        shell: 'sh'
+        run: |
+          p="$0"
+          if command -v cygpath >/dev/null; then p="$(cygpath -w "$0")"; fi
+          ZG_NOCL=1 pwsh -NoProfile -File "$GITHUB_WORKSPACE/tools/h.ps1" "$p" e_sh
+      - id: e_py
+        continue-on-error: true
+        shell: 'python'
+        run: |
+          import hashlib, os
+          b = open(__file__, "rb").read()
+          print("DIFF::e_py_sha=" + hashlib.sha256(b).hexdigest())
+          print("DIFF::e_py_bytes=len=%d cr=%d lf=%d ext=%s" % (len(b), b.count(b"\r"), b.count(b"\n"), os.path.splitext(__file__)[1]))
+          s = "é中😀"
+          print("DIFF::e_py_units=" + ",".join(str(ord(c)) for c in s))
+      - id: e_pwsh_uni
+        continue-on-error: true
+        shell: 'pwsh'
+        run: |
+          & "$env:GITHUB_WORKSPACE/tools/h.ps1" $PSCommandPath e_pwsh_uni
+          $s = 'é中😀'
+          Write-Output "DIFF::e_pwsh_uni_units=$(($s.ToCharArray() | ForEach-Object { [int]$_ }) -join ',')"
+      - id: e_ps51_uni
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'powershell'
+        run: |
+          & "$env:GITHUB_WORKSPACE/tools/h.ps1" $PSCommandPath e_ps51_uni
+          $s = 'é中😀'
+          Write-Output "DIFF::e_ps51_uni_units=$(($s.ToCharArray() | ForEach-Object { [int]$_ }) -join ',')"
+      - id: e_cmd_uni
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: 'cmd'
+        run: |
+          set "ZG_NOCL=1"
+          pwsh -NoProfile -File "%GITHUB_WORKSPACE%\tools\h.ps1" "%~f0" e_cmd_uni
+          rem é中😀
+      - id: e_trail
+        continue-on-error: true
+        shell: 'pwsh'
+        run: |
+          & "$env:GITHUB_WORKSPACE/tools/h.ps1" $PSCommandPath e_trail
+          Write-Output "DIFF::e_trail=1"   
+      - id: e_strip
+        continue-on-error: true
+        shell: pwsh
+        run: >-
+          & "$env:GITHUB_WORKSPACE/tools/h.ps1" $PSCommandPath e_strip
+      - id: e_keep
+        continue-on-error: true
+        shell: pwsh
+        run: |+
+          & "$env:GITHUB_WORKSPACE/tools/h.ps1" $PSCommandPath e_keep
+
+
+      - id: e_cmd_strip
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: >-
+          pwsh -NoProfile -File "%GITHUB_WORKSPACE%\tools\h.ps1" "%~f0" e_cmd_strip
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_e_pwsh=${{ steps.e_pwsh.outcome }}"
+          echo "DIFF::o_e_ps51=${{ steps.e_ps51.outcome }}"
+          echo "DIFF::o_e_cmd=${{ steps.e_cmd.outcome }}"
+          echo "DIFF::o_e_bash=${{ steps.e_bash.outcome }}"
+          echo "DIFF::o_e_sh=${{ steps.e_sh.outcome }}"
+          echo "DIFF::o_e_py=${{ steps.e_py.outcome }}"
+          echo "DIFF::o_e_pwsh_uni=${{ steps.e_pwsh_uni.outcome }}"
+          echo "DIFF::o_e_ps51_uni=${{ steps.e_ps51_uni.outcome }}"
+          echo "DIFF::o_e_cmd_uni=${{ steps.e_cmd_uni.outcome }}"
+          echo "DIFF::o_e_trail=${{ steps.e_trail.outcome }}"
+          echo "DIFF::o_e_strip=${{ steps.e_strip.outcome }}"
+          echo "DIFF::o_e_keep=${{ steps.e_keep.outcome }}"
+          echo "DIFF::o_e_cmd_strip=${{ steps.e_cmd_strip.outcome }}"
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: pwsh
+        run: |
+          Write-Output "DIFF::red_before=1"
+          exit 7

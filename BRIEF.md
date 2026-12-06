@@ -128,7 +128,7 @@ Isolate helpers: harness/zc_pub.py, zc_local.py.
 Correction: remote actions are fetched with git (internal/remote), NOT curl.exe; only tool downloads use internal/fetch.
 Tool cache: ZD added node 12.22.12 on both hosts.
 #151 setup-node cache lockfile by stat (case on Windows, directory); #152 setup-python cache: poetry without poetry passes;
-#99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
+#88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
 Tool cache note: ZA added go 1.19.4/1.20.13/1.21.4/1.22rc1, node 16.20.2/18.16.0/18.17.1, python 3.10.8 to both hosts' caches.
