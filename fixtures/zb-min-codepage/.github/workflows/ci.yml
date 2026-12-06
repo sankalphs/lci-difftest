@@ -1,0 +1,35 @@
+name: zb-min-codepage
+on: push
+jobs:
+  cp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "tokens=2 delims=:" %%a in ('chcp') do echo DIFF::cmd_cp=%%a
+          echo DIFF::cmd_uni=h€llo ✓
+      - name: pwsh
+        shell: pwsh
+        run: |
+          if ($IsWindows) {
+            Write-Output "DIFF::pwsh_out_cp=$([Console]::OutputEncoding.CodePage)"
+            Write-Output "DIFF::pwsh_in_cp=$([Console]::InputEncoding.CodePage)"
+          }
+          # a native program that writes UTF-8 bytes; pwsh decodes them with [Console]::OutputEncoding
+          $s = python -c "import sys; sys.stdout.buffer.write('h€llo ✓'.encode('utf-8'))"
+          Write-Output "DIFF::pwsh_native_utf8_ok=$($s -eq "h$([char]0x20ac)llo $([char]0x2713)")"
+      - name: bash
+        if: runner.os == 'Windows'
+        shell: bash
+        run: echo "DIFF::bash_cp=$(chcp.com | tr -dc '0-9')"
+      - name: passing control
+        run: echo "DIFF::ok=1"
+      - name: planted failure
+        if: runner.os == 'Linux'
+        run: exit 3

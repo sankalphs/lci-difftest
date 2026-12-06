@@ -118,7 +118,10 @@ snapshot.version, secrets: Inherit); #130 GITHUB_ACTION unset for local node act
 #133 nested format()/toJSON() exponential time; #134 GitHub size limits (expression length/depth, 500 KB file, run size);
 #135 matrix > 256 stops the whole run; #136 reusable depth off by one; #137 job outputs > 1 MiB pass;
 #138 artifact name of 256 chars fails; #141 setup-go pre-release forms (1.21.0-rc.2 / 1.22rc1);
-#142 setup-node rc versions + mirror without node-versions manifest.
+#142 setup-node rc versions + mirror without node-versions manifest; #143 Git bash no-launcher MINGW64 on a
+ucrt64+mingw64 root; #144 Windows steps inherit host console code page (437, GitHub 65001).
+Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
+fixtures that write into %ProgramFiles%\Git.
 Tool cache note: ZA added go 1.19.4/1.20.13/1.21.4/1.22rc1, node 16.20.2/18.16.0/18.17.1, python 3.10.8 to both hosts' caches.
 Host note: a Sophos proxy re-signs TLS for some hosts (npmmirror.com): environment, not lci. Multi-commit publish helpers: harness/u_pub.py, u_local.py. Dispatch helper: harness/q_dispatch.py.
 Annotation compare helper: `python findings/o_annot_cmp.py <fixture>` (after `all`).

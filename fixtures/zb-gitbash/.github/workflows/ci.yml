@@ -1,0 +1,85 @@
+name: zb-gitbash
+on: push
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        launcher: ['0', '1']
+    runs-on: ${{ matrix.os }}
+    env:
+      LCI_GIT_BASH_LAUNCHER: ${{ matrix.launcher }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: bash probe
+        shell: bash
+        run: P=bash; . ./probe.sh
+      - name: sh probe
+        shell: sh
+        run: P=sh; . ./probe.sh
+      - name: custom bash -e probe
+        shell: bash -e {0}
+        run: P=custom; . ./probe.sh
+      - name: login bash
+        shell: bash --login -e {0}
+        run: |
+          echo "DIFF::login.msystem=${MSYSTEM-unset}"
+          echo "DIFF::login.shopt=$(shopt -q login_shell && echo on || echo off)"
+          echo "DIFF::login.pwd_is_home=$([ "$PWD" = "$HOME" ] && echo yes || echo no)"
+          case "$(command -v git)" in /mingw64/*) c=mingw64 ;; /usr/*) c=usr ;; /cmd/*) c=cmd ;; *) c=other ;; esac
+          echo "DIFF::login.which_git=$c"
+          echo "DIFF::login.shlvl=$SHLVL"
+  defaults-shell:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: P=dflt; . ./probe.sh
+      - name: shell semantics
+        run: |
+          trap 'echo "DIFF::trap=ran"' EXIT
+          set +e
+          (echo "DIFF::bg=done") &
+          wait $!
+          echo "DIFF::bg_status=$?"
+          ( exit 300 ); echo "DIFF::sub300=$?"
+          bash -c 'exit 300'; echo "DIFF::child300=$?"
+          sh -c 'kill -TERM $$'; echo "DIFF::sigterm=$?"
+          false | true; echo "DIFF::pipe=$?"
+          echo "DIFF::pipefail=$(set -o | awk '$1=="pipefail"{print $2}')"
+          printf 'a\nb\n' | while read -r l; do echo "DIFF::read_$l=ok"; done
+      - name: exit 300 step
+        id: e300
+        continue-on-error: true
+        run: exit 300
+      - run: echo "DIFF::e300=${{ steps.e300.outcome }}"
+  pass:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: sh ./test_slug.sh
+  bug:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: planted failing test (exit 300 -> 44)
+        shell: bash
+        run: |
+          out=$(sh ./slug.sh "Hello World")
+          echo "DIFF::slug=$out"
+          [ "$out" = "hello_world" ] || exit 300
