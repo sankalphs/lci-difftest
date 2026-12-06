@@ -130,6 +130,8 @@ Tool cache: ZD added node 12.22.12 on both hosts.
 #151 setup-node cache lockfile by stat (case on Windows, directory); #152 setup-python cache: poetry without poetry passes;
 #153 upload-artifact/merge no shim (enhancement); #154 upload-artifact invalid inputs upload nothing / negative retention;
 #155 . and .. path segments accepted (artifact, cache); #156 cache/restore cache-primary-key empty on failure.
+#157 schedule/cron validation; #158 on: refuses files GitHub accepts (event case, types, keys, input decls);
+#159 push: [main]/push: main accepted, branches: [] matches nothing; #160 schedule event cannot run (enhancement).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
