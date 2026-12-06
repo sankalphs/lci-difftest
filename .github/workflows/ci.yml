@@ -1,0 +1,36 @@
+name: t-java-matrix
+on: push
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        java: ['8', '11', '17', '21']
+        dist: [temurin]
+        include:
+          - {os: ubuntu-latest, java: '17', dist: zulu}
+          - {os: windows-latest, java: '17', dist: zulu}
+    name: test ${{ matrix.os }} ${{ matrix.dist }} ${{ matrix.java }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        id: java
+        with:
+          distribution: ${{ matrix.dist }}
+          java-version: ${{ matrix.java }}
+      - name: probe
+        shell: bash
+        run: |
+          echo "DIFF::out_major=$(echo '${{ steps.java.outputs.version }}' | sed -E 's/^1\.([0-9]+).*/\1/; s/^([0-9]+).*/\1/')"
+          java -version 2>&1 | head -1 | sed -E 's/.*version "(1\.)?([0-9]+).*/DIFF::java_major=\2/'
+          for k in JAVA_HOME JAVA_HOME_${{ matrix.java }}_X64; do
+            if [ -n "${!k}" ]; then echo "DIFF::env_$k=set"; else echo "DIFF::env_$k=unset"; fi
+          done
+          [ "$(cd "$JAVA_HOME" && pwd -P)" = "$(cd "$(dirname "$(command -v java)")/.." && pwd -P)" ] && echo "DIFF::java_on_path_is_home=yes" || echo "DIFF::java_on_path_is_home=no"
+          mkdir -p out && javac -d out src/Old.java && java -cp out Old
+      - name: build
+        run: |
+          javac -d out src/Main.java
+          java -cp out Main
