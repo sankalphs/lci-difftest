@@ -1,0 +1,26 @@
+name: zb-min-mixedgit
+on: push
+jobs:
+  mixed:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: leave a mingw64\bin directory next to ucrt64 (as an old install can)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:ProgramFiles\Git\mingw64\bin" | Out-Null
+          Write-Output "DIFF::has_mingw64=$(Test-Path "$env:ProgramFiles\Git\mingw64\bin")"
+      - name: bash step
+        shell: bash
+        run: |
+          echo "DIFF::msystem=${MSYSTEM-unset}"
+          echo "DIFF::path_head=$(printf '%s' "$PATH" | tr ':' '\n' | head -n 2 | tr '\n' ' ')"
+          case "$(command -v git)" in /ucrt64/*) c=ucrt64 ;; /mingw64/*) c=mingw64 ;; *) c=other ;; esac
+          echo "DIFF::git_class=$c"
+      - name: planted failure
+        if: runner.os == 'Linux'
+        run: test "$(uname -s)" = Darwin
