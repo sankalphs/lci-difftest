@@ -1,0 +1,61 @@
+name: b-node-ws
+on: push
+jobs:
+  ws:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: hashes
+        shell: bash
+        run: |
+          echo "DIFF::h_pkg=${{ hashFiles('**/package.json') }}"
+          echo "DIFF::h_lock=${{ hashFiles('package-lock.json') }}"
+          echo "DIFF::h_neg=${{ hashFiles('packages/*/package.json', '!packages/c/**') }}"
+          echo "DIFF::h_none=[${{ hashFiles('nonexistent/**') }}]"
+          echo "DIFF::h_cmd=${{ hashFiles('**/*.cmd') }}"
+          echo "DIFF::link_c_a=$(node -p "require.resolve('@ws/a/package.json').includes('packages')")"
+      - name: generate
+        shell: bash
+        run: mkdir -p gen && printf 'x\n' > gen/x.txt
+      - name: hash generated
+        shell: bash
+        run: echo "DIFF::h_gen=${{ hashFiles('gen/**') }}"
+      - name: test a
+        run: npm test -w packages/a
+      - name: missing script if-present
+        run: npm run nope -ws --if-present
+      - name: all tests (planted b)
+        id: all
+        continue-on-error: true
+        run: npm test
+      - name: outcome
+        shell: bash
+        run: |
+          echo "DIFF::all=${{ steps.all.outcome }}"
+          set +e
+          npm test >/dev/null 2>&1; echo "DIFF::all_rc=$?"
+          npm test -w packages/b >/dev/null 2>&1; echo "DIFF::b_rc=$?"
+          exit 0
+
+  out-of-sync:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm pkg set dependencies.left-pad=1.3.0
+      - name: npm ci out of sync (planted)
+        run: npm ci --no-audit --no-fund
