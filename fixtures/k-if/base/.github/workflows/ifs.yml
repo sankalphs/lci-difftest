@@ -1,0 +1,93 @@
+name: ifs
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+concurrency:
+  group: ifs-${{ github.head_ref || github.run_id }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+env:
+  PR_NUM: ${{ github.event.pull_request.number }}
+  IS_DRAFT: ${{ github.event.pull_request.draft }}
+jobs:
+  steps-if:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - if: github.event_name == 'pull_request'
+        run: echo "DIFF::s_event=yes"
+      - if: startsWith(github.ref, 'refs/pull/') && endsWith(github.ref, '/merge')
+        run: echo "DIFF::s_ref=yes"
+      - if: github.base_ref == 'fx/k-if-base'
+        run: echo "DIFF::s_base=yes"
+      - if: github.head_ref == 'fx/k-if'
+        run: echo "DIFF::s_head=yes"
+      - if: github.event.action == 'synchronize'
+        run: echo "DIFF::s_action=yes"
+      - if: github.event.pull_request.draft
+        run: echo "DIFF::s_draft=yes"
+      - if: github.event.pull_request.draft == false
+        run: echo "DIFF::s_notdraft=yes"
+      - if: ${{ !github.event.pull_request.head.repo.fork }}
+        run: echo "DIFF::s_notfork=yes"
+      - if: github.event.pull_request.head.repo.full_name == github.repository
+        run: echo "DIFF::s_samerepo=yes"
+      - if: contains(github.event.pull_request.labels.*.name, 'skip-ci')
+        run: echo "DIFF::s_label=yes"
+      - if: github.event.pull_request.number > 0
+        run: echo "DIFF::s_num=yes"
+      - if: github.ref_name == format('{0}/merge', github.event.number)
+        run: echo "DIFF::s_refname=yes"
+      - if: github.event.pull_request.merged == false
+        run: echo "DIFF::s_unmerged=yes"
+      - if: github.event.pull_request.state == 'open'
+        run: echo "DIFF::s_open=yes"
+      - if: github.event.pull_request.user.type == 'User'
+        run: echo "DIFF::s_user=yes"
+      - if: github.event.pull_request.author_association != ''
+        run: echo "DIFF::s_assoc=yes"
+      - name: values
+        run: |
+          echo "DIFF::env_num=$PR_NUM"
+          echo "DIFF::env_draft=$IS_DRAFT"
+          echo "DIFF::draft_json=${{ toJSON(github.event.pull_request.draft) }}"
+          echo "DIFF::num_json=${{ toJSON(github.event.number) }}"
+          echo "DIFF::num_plus=${{ github.event.number == github.event.pull_request.number }}"
+          echo "DIFF::labels=${{ join(github.event.pull_request.labels.*.name, ',') }}"
+          echo "DIFF::head_label=${{ github.event.pull_request.head.label }}"
+          echo "DIFF::base_label=${{ github.event.pull_request.base.label }}"
+          echo "DIFF::html_url_tail=${{ endsWith(github.event.pull_request.html_url, format('/pull/{0}', github.event.number)) }}"
+          echo "DIFF::default_branch=${{ github.event.repository.default_branch }}"
+          echo "DIFF::base_repo=${{ github.event.pull_request.base.repo.full_name }}"
+  job-draft-only:
+    if: github.event.pull_request.draft
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::j_draft=ran"
+  job-ready-only:
+    if: ${{ !github.event.pull_request.draft }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::j_ready=ran"
+  job-failing-on-pr:
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::j_fail=ran"
+          test "${{ github.event.pull_request.head.sha }}" = "$GITHUB_SHA"

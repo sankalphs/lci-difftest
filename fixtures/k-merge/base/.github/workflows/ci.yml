@@ -1,0 +1,46 @@
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [nothing-here]
+jobs:
+  compile:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: compile
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY -m py_compile calc.py feature.py
+          echo "DIFF::compiled=yes"
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: show tree
+        shell: bash
+        run: |
+          echo "DIFF::files=$(ls *.py | tr '\n' ',')"
+          echo "DIFF::sig=$(grep '^def add' calc.py)"
+          echo "DIFF::uses=$(grep -c 'add(' feature.py)"
+      - name: unit tests
+        id: ut
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY -m unittest discover -p 'test_*.py' > ut.txt 2>&1; rc=$?
+          echo "DIFF::ut_rc=$rc"
+          echo "DIFF::ut_last=$(tail -n 1 ut.txt)"
+          exit $rc
+      - name: after failure
+        if: failure() && steps.ut.outcome == 'failure'
+        shell: bash
+        run: echo "DIFF::after=merge broke the tests"

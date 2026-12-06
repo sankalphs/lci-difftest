@@ -1,0 +1,69 @@
+name: co
+on: pull_request
+jobs:
+  merge-tree:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        id: co
+      - name: default checkout
+        run: |
+          echo "DIFF::d_rev_is_sha=$([ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] && echo yes || echo no)"
+          echo "DIFF::d_rev=$(git rev-parse HEAD)"
+          echo "DIFF::d_files=$(ls | tr '\n' ',')"
+          echo "DIFF::d_out_ref=${{ steps.co.outputs.ref }}"
+          echo "DIFF::d_out_commit=${{ steps.co.outputs.commit }}"
+          echo "DIFF::d_branch=$(git branch --show-current)"
+          echo "DIFF::d_base_txt=$(cat base.txt)"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: head sha checkout
+        run: |
+          echo "DIFF::h_rev=$(git rev-parse HEAD)"
+          echo "DIFF::h_files=$(ls | tr '\n' ',')"
+          echo "DIFF::h_base_txt=$(cat base.txt)"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+      - name: head branch checkout
+        run: |
+          echo "DIFF::b_rev=$(git rev-parse HEAD)"
+          echo "DIFF::b_branch=$(git branch --show-current)"
+          echo "DIFF::b_files=$(ls | tr '\n' ',')"
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: full history of the merge
+        run: |
+          echo "DIFF::f_rev=$(git rev-parse HEAD)"
+          echo "DIFF::f_ahead=$(git rev-list --count HEAD^1..HEAD^2)"
+          echo "DIFF::f_mb=$(git merge-base HEAD^1 HEAD^2)"
+          echo "DIFF::f_changed=$(git diff --name-only HEAD^1 HEAD | tr '\n' ',')"
+          echo "DIFF::f_files=$(ls | tr '\n' ',')"
+  base-branch:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.ref }}
+      - name: base checkout
+        run: |
+          echo "DIFF::base_rev=$(git rev-parse HEAD)"
+          echo "DIFF::base_files=$(ls | tr '\n' ',')"
+          echo "DIFF::base_branch=$(git branch --show-current)"
+          test -f head.txt

@@ -1,0 +1,65 @@
+name: j-mx-dyn
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    outputs:
+      obj: ${{ steps.g.outputs.obj }}
+      inc: ${{ steps.g.outputs.inc }}
+      oses: ${{ steps.g.outputs.oses }}
+      nums: ${{ steps.g.outputs.nums }}
+      exc: ${{ steps.g.outputs.exc }}
+    steps:
+      - id: g
+        shell: bash
+        run: |
+          echo 'obj={"os":["ubuntu-latest","windows-latest"],"n":[1.0,2.50,10],"include":[{"n":10,"tag":"ten"},{"os":"ubuntu-latest","n":7}]}' >> "$GITHUB_OUTPUT"
+          echo 'inc={"include":[{"os":"ubuntu-latest","k":"a","b":true},{"os":"windows-latest","k":"b","b":false},{"os":"windows-latest","k":"c","z":null}]}' >> "$GITHUB_OUTPUT"
+          echo 'oses=["ubuntu-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
+          echo 'nums=[1e3,1.5e-7,123456789012345678,-1.0]' >> "$GITHUB_OUTPUT"
+          echo 'exc={"os":["ubuntu-latest","windows-latest"],"v":[1,2],"exclude":[{"v":2}]}' >> "$GITHUB_OUTPUT"
+  objm:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.obj) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::objm_${{ matrix.n }}=[${{ matrix.tag }}]${{ strategy.job-index }}/${{ strategy.job-total }}"
+          echo "DIFF::objm_json_${{ matrix.n }}=${{ toJSON(matrix.n) }}"
+  incm:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.inc) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::incm_${{ matrix.k }}=[${{ matrix.b }}][${{ matrix.z }}]${{ strategy.job-index }}/${{ strategy.job-total }}"
+      - if: matrix.b == false
+        shell: bash
+        run: exit 3
+  perkey:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(needs.gen.outputs.oses) }}
+        n: ${{ fromJSON(needs.gen.outputs.nums) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::perkey_${{ strategy.job-index }}=${{ matrix.n }}|${{ toJSON(matrix.n) }}|${{ format('{0}', matrix.n) }}"
+  excm:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.exc) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::excm_${{ matrix.v }}=${{ strategy.job-index }}/${{ strategy.job-total }}"

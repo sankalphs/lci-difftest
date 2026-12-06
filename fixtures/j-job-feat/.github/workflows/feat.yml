@@ -1,0 +1,116 @@
+name: j-job-feat
+on: push
+jobs:
+  list_lin:
+    runs-on: [ubuntu-latest]
+    steps:
+      - shell: bash
+        run: echo "DIFF::list_os=${{ runner.os }}"
+  list_win:
+    runs-on: [windows-latest]
+    steps:
+      - shell: bash
+        run: echo "DIFF::list_os=${{ runner.os }}"
+  obj:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on:
+      labels: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::obj_os=${{ runner.os }}"
+  objlist:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on:
+      labels: ['${{ matrix.os }}']
+    steps:
+      - shell: bash
+        run: echo "DIFF::objlist_os=${{ runner.os }}"
+  envjob:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    environment:
+      name: j-env-${{ matrix.os }}
+      url: https://example.com/${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::env_ran=1"
+          echo "DIFF::env_has_vars=[${{ vars.NOPE }}]"
+  envstr:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    environment: j-plain
+    steps:
+      - shell: bash
+        run: echo "DIFF::envstr_ran=1"
+  coe:
+    continue-on-error: true
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      before: ${{ steps.b.outputs.v }}
+    steps:
+      - id: b
+        shell: bash
+        run: echo "v=set" >> "$GITHUB_OUTPUT"
+      - shell: bash
+        run: exit 7
+  after_coe:
+    needs: coe
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::coe_result=${{ needs.coe.result }}"
+          echo "DIFF::coe_out=${{ needs.coe.outputs.before }}"
+  bad:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: exit 3
+  if_cancelled:
+    needs: bad
+    if: cancelled()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::if_cancelled=ran"
+  if_not_cancelled:
+    needs: bad
+    if: ${{ !cancelled() }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::if_not_cancelled=${{ needs.bad.result }}"
+  if_failure_or_cancel:
+    needs: [bad, coe]
+    if: failure() || cancelled()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::fail_or_cancel=${{ needs.bad.result }}|${{ needs.coe.result }}"

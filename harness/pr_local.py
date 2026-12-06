@@ -34,13 +34,17 @@ def main():
     g = ['git', '-C', work]
     subprocess.run(['git', 'clone', '-q', '--branch', branch, url, work], check=True)
     subprocess.run(g + ['checkout', '-q', '-B', branch, head], check=True)
-    subprocess.run(g + ['fetch', '-q', 'origin', f'refs/pull/{n}/merge', f'refs/pull/{n}/head'], check=True)
+    # headpr / iso: stay on the head branch, no prefetch (lci fetches the pull refs itself).
+    if mode not in ('headpr', 'iso'):
+        subprocess.run(g + ['fetch', '-q', 'origin', f'refs/pull/{n}/merge', f'refs/pull/{n}/head'], check=True)
     if mode in ('pr', 'ef'):
         subprocess.run(g + ['checkout', '-q', '--detach', merge], check=True)
     lci = os.environ.get('LCI', 'lci')
     cmd = [lci, 'run', '--json', '--os-policy', 'strict', '--no-cache']
-    if mode == 'pr':
+    if mode in ('pr', 'headpr'):
         cmd += ['--pr', n]
+    elif mode == 'iso':
+        cmd += ['--pr', n, '--isolate']
     elif mode == 'ef':
         cmd += ['--event-file', extra.pop(0)]
     else:

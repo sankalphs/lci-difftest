@@ -1,0 +1,85 @@
+name: j-job-timeout
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    outputs:
+      t: ${{ steps.g.outputs.t }}
+    steps:
+      - id: g
+        shell: bash
+        run: echo "t=1" >> "$GITHUB_OUTPUT"
+  slow:
+    needs: gen
+    timeout-minutes: ${{ fromJSON(needs.gen.outputs.t) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::slow_started=1"
+          sleep 80
+          echo "DIFF::slow_done=1"
+      - if: always()
+        shell: bash
+        run: echo "DIFF::slow_always=${{ job.status }}"
+      - if: cancelled()
+        shell: bash
+        run: echo "DIFF::slow_cancelled_step=1"
+  frac:
+    timeout-minutes: ${{ matrix.t }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        t: [0.4]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          sleep 40
+          echo "DIFF::frac_done=1"
+  after:
+    needs: [slow, frac]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::slow_result=${{ needs.slow.result }}"
+          echo "DIFF::frac_result=${{ needs.frac.result }}"
+  on_cancel:
+    needs: slow
+    if: cancelled()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::on_cancel=ran"
+  on_failure:
+    needs: slow
+    if: failure()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::on_failure=ran"
+  plain_dep:
+    needs: slow
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain_dep=ran"

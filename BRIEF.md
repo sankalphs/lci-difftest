@@ -80,7 +80,12 @@ majors (node devEngines v4/v5, python plain files v5, uv python-version output v
 #66 call skipped by if: still expands its jobs; #67 checkout ref output for a SHA ref; #68 --hosted no ImageOS;
 #69 fresh checkout git config (core.autocrlf/eol on Linux legs, no gc.auto=0); #70 literal string into
 number/boolean call input passes; #71 called job under caller matrix gets caller strategy/matrix {};
-#72 exit codes (signal -1, Windows unsigned); #73 setsid orphan outlives run; #74 Windows start /b lives on.
+#72 exit codes (signal -1, Windows unsigned); #73 setsid orphan outlives run; #74 Windows start /b lives on;
+#75 --pr on the head branch: checkout fails (HEAD != merge); #76 --pr event.before/after empty;
+#77 PR replay checkout ref: head_ref keeps merge tree; #78 matrix include/exclude exact match (GitHub loose);
+#79 exclude-all skips job (GitHub runs once); #80 job names: fromJSON include key order, empty/null ", ";
+#81 fromJSON strict vs Newtonsoft (NaN, comments, ...); #82 number literals (.5, 1e+3, 007, 0o17, +1, -0x10);
+#83 fractional job timeout-minutes; #84 non-boolean job continue-on-error per leg.
 Harness: difftest.json may hold "exec": ["path"] (commit mode 100755) and "symlinks": {"link": "target"}.
 Pushes use http.postBuffer=1 MiB and retry 3 times.
 Harness: lci exit code -1 (no process: shim/expression/timeout failures) is no longer listed as an exit-code diff.
