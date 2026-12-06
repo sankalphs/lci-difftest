@@ -136,6 +136,7 @@ Tool cache: ZD added node 12.22.12 on both hosts.
 #162 empty values pass (concurrency, shell, id, uses, container {}, include [{}]); #163 empty runs-on under if: false / group ""; #164 max-parallel 0/-1/1.5 refused; #165 unknown shell refused at load; #166 services image shorthand refused; #167 (low) wrong key/line in step type errors. Comment on #102 (timeout-minutes -1).
 #168 paths on forced push (merge base); #169 root file HEAD empties head_commit; #170 new branch at known commit runs paths workflows; #171 invalid paths patterns not refused, \a matches a; #172 (low) new branch two lines diff base by date.
 Comments: #99 (setup-java v4 deprecation warning not made by shim), #44 (real VM crash left 0-byte cache entry).
+#173 call secrets mapping secrets.X empty; #174 masks not trimmed; #175 call-passed secrets not masked; #176 (low) unread-secret job output dropped. Comment on #99 (skip-output and empty add-mask warnings).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
