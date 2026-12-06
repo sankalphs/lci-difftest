@@ -1,0 +1,85 @@
+name: output2
+on: push
+jobs:
+  out:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: big
+        shell: bash
+        run: |
+          python3 -c "import sys; [sys.stdout.write('line %06d %s\n' % (i, 'x'*100)) for i in range(3000)]" 2>/dev/null || python -c "import sys; [sys.stdout.write('line %06d %s\n' % (i, 'x'*100)) for i in range(3000)]"
+          echo "DIFF::after_big=1"
+      - id: long_line
+        shell: python
+        run: |
+          import hashlib
+          s = ''.join(chr(97 + (i * 7) % 26) for i in range(100000))
+          print("DIFF::long_line=" + s)
+          print("DIFF::long_line_md5=" + hashlib.md5(s.encode()).hexdigest())
+          print("DIFF::after_long=1")
+      - id: stderr_only
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "DIFF::stderr_only=1" >&2
+          echo "::warning::from stderr" >&2
+          exit 0
+      - id: stderr_fail
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "DIFF::stderr_fail=1" >&2
+          exit 3
+      - id: invalid_utf8
+        continue-on-error: true
+        shell: bash
+        run: |
+          printf 'bad \xff\xfe bytes\n'
+          printf 'DIFF::nul_line=a\0b\n'
+          echo "DIFF::after_invalid=1"
+      - id: no_trailing_nl
+        shell: bash
+        run: printf 'DIFF::no_nl=1'
+      - id: interleave
+        shell: bash
+        run: |
+          for i in 1 2 3; do echo "DIFF::il_out$i=1"; echo "DIFF::il_err$i=1" >&2; done
+      - id: py_unbuffered
+        shell: python
+        run: |
+          import sys
+          sys.stdout.write("DIFF::py_partial=")
+          sys.stderr.write("E\n")
+          sys.stdout.write("tail\n")
+      - id: output_big
+        shell: bash
+        run: |
+          v=$(python3 -c "print('z'*60000)" 2>/dev/null || python -c "print('z'*60000)")
+          echo "big=$v" >> "$GITHUB_OUTPUT"
+          echo "BIG_ENV=$v" >> "$GITHUB_ENV"
+      - shell: bash
+        env:
+          BIG_OUT: ${{ steps.output_big.outputs.big }}
+        run: |
+          echo "DIFF::big_out_len=${#BIG_OUT}"
+          echo "DIFF::big_env_len=${#BIG_ENV}"
+      - shell: pwsh
+        run: |
+          Write-Output "DIFF::pw_big_env_len=$($env:BIG_ENV.Length)"
+          Write-Host "DIFF::host_line=1"
+          Write-Information "DIFF::info_line=1" -InformationAction Continue
+          Write-Verbose "DIFF::verbose_line=1" -Verbose
+          Write-Warning "hwarn"
+          Write-Output "DIFF::after_streams=1"
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          head -c 300000 /dev/zero | tr '\0' 'q'
+          echo
+          exit 9
