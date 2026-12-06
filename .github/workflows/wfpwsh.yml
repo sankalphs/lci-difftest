@@ -1,0 +1,40 @@
+name: wfpwsh
+on: push
+defaults:
+  run:
+    shell: pwsh
+jobs:
+  green:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: Write-Output "DIFF::wf_edition=$($PSVersionTable.PSEdition)"
+      - run: Write-Output "DIFF::wf_ext=$([IO.Path]::GetExtension($MyInvocation.MyCommand.Path))"
+      - shell: bash
+        run: echo "DIFF::wf_step_bash=$(basename "$BASH")"
+  jobbash:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          echo "DIFF::job_pipefail=$(set -o | awk '$1=="pipefail"{print $2}')"
+      - id: midpipe
+        continue-on-error: true
+        run: |
+          false | cat
+          echo "DIFF::job_after_midpipe=1"
+      - shell: sh
+        run: echo "DIFF::job_step_sh=1"
+      - if: always()
+        run: echo "DIFF::o_midpipe=${{ steps.midpipe.outcome }}"

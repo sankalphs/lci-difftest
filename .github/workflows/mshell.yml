@@ -1,0 +1,29 @@
+name: mshell
+on: push
+jobs:
+  ds:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: lbash, shell: bash, script: 'echo "DIFF::ds_lbash=$(set -o | awk ''$1=="pipefail"{print $2}'')"; false | true; echo "DIFF::ds_lbash_pipe=$?"' }
+          - { os: ubuntu-latest, name: lsh, shell: sh, script: 'echo "DIFF::ds_lsh=1"; false; echo "DIFF::ds_lsh_never=1"' }
+          - { os: ubuntu-latest, name: lpy, shell: python, script: 'import sys; print("DIFF::ds_lpy=" + sys.argv[0][-3:]); sys.exit(3)' }
+          - { os: ubuntu-latest, name: lpwsh, shell: pwsh, script: 'Write-Output "DIFF::ds_lpwsh=$ErrorActionPreference"' }
+          - { os: ubuntu-latest, name: lcmd, shell: cmd, script: 'echo DIFF::ds_lcmd=1' }
+          - { os: ubuntu-latest, name: lps51, shell: powershell, script: 'Write-Output "DIFF::ds_lps51=1"' }
+          - { os: ubuntu-latest, name: lcustom, shell: 'bash --noprofile --norc -eo pipefail {0}', script: 'echo "DIFF::ds_lcustom=1"; false | true; echo "DIFF::ds_lcustom_never=1"' }
+          - { os: windows-latest, name: wpwsh, shell: pwsh, script: 'Write-Output "DIFF::ds_wpwsh=$ErrorActionPreference"; cmd /c exit 4; Write-Output "DIFF::ds_wpwsh_after=$LASTEXITCODE"' }
+          - { os: windows-latest, name: wps51, shell: powershell, script: 'Write-Output "DIFF::ds_wps51=$($PSVersionTable.PSEdition)"' }
+          - { os: windows-latest, name: wcmd, shell: cmd, script: 'echo DIFF::ds_wcmd=1 & exit /b 5' }
+          - { os: windows-latest, name: wbash, shell: bash, script: 'echo "DIFF::ds_wbash=1"; false | true; echo "DIFF::ds_wbash_pipe=$?"' }
+          - { os: windows-latest, name: wpy, shell: python, script: 'import sys; print("DIFF::ds_wpy=" + sys.argv[0][-3:])' }
+          - { os: windows-latest, name: wsh, shell: sh, script: 'echo "DIFF::ds_wsh=1"' }
+    name: ds ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - run: ${{ matrix.script }}
