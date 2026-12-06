@@ -1,0 +1,40 @@
+name: i-reuse-runtime-badnum
+on: push
+jobs:
+  pre:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      s: ${{ steps.s.outputs.s }}
+      t: ${{ steps.s.outputs.t }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          echo "s=abc" >> "$GITHUB_OUTPUT"
+          echo "t=yes" >> "$GITHUB_OUTPUT"
+  call:
+    needs: pre
+    uses: ./.github/workflows/callee.yml
+    with:
+      need: x
+      num: ${{ needs.pre.outputs.s }}
+  callbool:
+    needs: pre
+    uses: ./.github/workflows/callee.yml
+    with:
+      need: y
+      flag: ${{ needs.pre.outputs.t }}
+  after:
+    needs: [call, callbool]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::results=${{ needs.call.result }}|${{ needs.callbool.result }}"
