@@ -54,7 +54,7 @@ Final message: the number of fixtures run, matches, and the finding titles. Shor
 - No git push to D:\Coding\lci or to sankalphs/lci. No issues, no PRs. The harness push to the
   lci-difftest repo is the only push.
 - Do not run `go test` on the lci repo. Keep at most ONE harness `all` command running at once
-  (put several fixtures in it). Wave 1 ran out of memory and restarted the WSL VM.
+  (put several fixtures in it). Wave 1 ran out of memory and restarted the WSL VM. It happened again on 2026-12-07 (JVM fixtures from 2 children at once): run JVM, Julia or other heavy toolchains one fixture at a time, and rerun WSL legs that ran during a VM restart.
 - Do not leave `corepack enable` or `npm install -g` in fixtures: they write into lci's shared tool cache
   (filed as #45) and change later results for everybody.
 
