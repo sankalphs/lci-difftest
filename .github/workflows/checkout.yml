@@ -1,0 +1,168 @@
+name: checkout
+on: push
+defaults:
+  run:
+    shell: bash
+env:
+  PROBE: |
+    yn() { if "$@"; then echo y; else echo n; fi; }
+    probe() {
+      p=$1
+      echo "DIFF::${p}shallow=$(git rev-parse --is-shallow-repository)"
+      echo "DIFF::${p}count=$(git rev-list --count HEAD)"
+      echo "DIFF::${p}branch=$(git branch --show-current)"
+      echo "DIFF::${p}head_symbolic=$(git symbolic-ref -q HEAD || echo detached)"
+      echo "DIFF::${p}upstream=$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null || echo none)"
+      echo "DIFF::${p}origin=$(git remote get-url origin)"
+      echo "DIFF::${p}fetch_spec=$(git config --get-all remote.origin.fetch | tr '\n' ' ')"
+      echo "DIFF::${p}has_remote_branch=$(yn git rev-parse -q --verify "refs/remotes/origin/$GITHUB_REF_NAME" >/dev/null)"
+      echo "DIFF::${p}has_origin_main=$(yn git rev-parse -q --verify refs/remotes/origin/main >/dev/null)"
+      echo "DIFF::${p}tags=$(git tag | wc -l | tr -d ' ')"
+      echo "DIFF::${p}head_is_sha=$(yn [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ])"
+      echo "DIFF::${p}porcelain=$(git status --porcelain | wc -l | tr -d ' ')"
+      echo "DIFF::${p}author=$(git log -1 --format=%an)"
+      echo "DIFF::${p}gc_auto=$(git config --local --get gc.auto || echo unset)"
+      echo "DIFF::${p}autocrlf=$(git config --get core.autocrlf || echo unset)"
+      echo "DIFF::${p}local_keys=$(git config --local --name-only --list | grep -v -i extraheader | grep -v -i '^includeif' | sort | tr '\n' ' ')"
+      echo "DIFF::${p}eol_lf=$(git ls-files --eol lf.txt | awk '{print $1, $2, $3}')"
+      echo "DIFF::${p}eol_crlf=$(git ls-files --eol crlf.txt | awk '{print $1, $2, $3}')"
+      echo "DIFF::${p}eol_bin=$(git ls-files --eol data.bin | awk '{print $1, $2, $3}')"
+      echo "DIFF::${p}lf_has_cr=$(yn grep -q $'\r' lf.txt)"
+      echo "DIFF::${p}top=$(ls -A | sort | tr '\n' ' ')"
+      if [ "$RUNNER_OS" = Linux ]; then
+        echo "DIFF::${p}file_mode=$(stat -c %a lf.txt)"
+        echo "DIFF::${p}dir_mode=$(stat -c %a src)"
+      fi
+    }
+jobs:
+  default:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: junk before checkout
+        run: |
+          echo junk > junk.txt
+          mkdir -p junkdir && echo x > junkdir/f
+      - uses: actions/checkout@v4
+        id: co
+      - name: probe
+        run: |
+          eval "$PROBE"; probe ""
+          echo "DIFF::junk_after=$(yn [ -e junk.txt ])"
+          echo "DIFF::out_ref=${{ steps.co.outputs.ref }}"
+          echo "DIFF::out_commit_is_sha=${{ steps.co.outputs.commit == github.sha }}"
+          echo "DIFF::toplevel_is_ws=$(yn [ "$(cd "$(git rev-parse --show-toplevel)" && pwd -P)" = "$(pwd -P)" ])"
+  full:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        id: co
+        with:
+          fetch-depth: 0
+      - name: probe
+        run: |
+          eval "$PROBE"; probe ""
+          echo "DIFF::out_ref=${{ steps.co.outputs.ref }}"
+          echo "DIFF::out_commit_is_sha=${{ steps.co.outputs.commit == github.sha }}"
+  by-sha:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        id: co
+        with:
+          ref: ${{ github.sha }}
+      - name: probe
+        run: |
+          eval "$PROBE"; probe ""
+          echo "DIFF::out_ref_is_sha=${{ steps.co.outputs.ref == github.sha }}"
+          echo "DIFF::out_ref_empty=${{ steps.co.outputs.ref == '' }}"
+          echo "DIFF::out_commit_is_sha=${{ steps.co.outputs.commit == github.sha }}"
+  by-name:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        id: co
+        with:
+          ref: ${{ github.ref_name }}
+      - name: probe
+        run: |
+          eval "$PROBE"; probe ""
+          echo "DIFF::out_ref=${{ steps.co.outputs.ref }}"
+  sub-path:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: sub/dir
+      - name: probe
+        run: |
+          eval "$PROBE"
+          echo "DIFF::ws_top=$(ls -A | sort | tr '\n' ' ')"
+          cd sub/dir && probe "sub_"
+  twice:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo u > untracked1.txt
+          echo changed >> lf.txt
+      - uses: actions/checkout@v4
+      - run: |
+          yn() { if "$@"; then echo y; else echo n; fi; }
+          echo "DIFF::untracked1_after_clean=$(yn [ -e untracked1.txt ])"
+          echo "DIFF::porcelain_after_second=$(git status --porcelain | wc -l | tr -d ' ')"
+          echo u > untracked2.txt
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          yn() { if "$@"; then echo y; else echo n; fi; }
+          echo "DIFF::untracked2_after_noclean=$(yn [ -e untracked2.txt ])"
+  sparse:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: src
+      - run: |
+          echo "DIFF::sparse_top=$(ls -A | sort | tr '\n' ' ')"
+          echo "DIFF::sparse_cone=$(git config --get core.sparseCheckoutCone || echo unset)"
+  no-checkout:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          echo "DIFF::ws_entries=$(ls -A | wc -l | tr -d ' ')"
+          echo "DIFF::is_git=$(git rev-parse --is-inside-work-tree 2>/dev/null || echo no)"
+      - name: planted failure, python script missing
+        run: python src/app.py
