@@ -1,0 +1,75 @@
+name: f-chain
+on: push
+jobs:
+  twice:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: twice ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v5
+        id: p1
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-python@v5
+        id: p2
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-python@v5
+        id: p3
+        with:
+          python-version: '3.11'
+          update-environment: false
+      - uses: actions/setup-node@v4
+        id: n1
+        with:
+          node-version: '20'
+      - uses: actions/setup-node@v4
+        id: n2
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        id: g1
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-go@v5
+        id: g2
+        with:
+          go-version: '1.24.x'
+          cache: false
+      - name: probe
+        shell: bash
+        run: |
+          echo "DIFF::py_mm=$(python -c 'import sys;print("%d.%d" % sys.version_info[:2])')"
+          echo "DIFF::python3_mm=$(python3 -c 'import sys;print("%d.%d" % sys.version_info[:2])' 2>/dev/null || echo none)"
+          echo "DIFF::pip_mm=$(pip --version | sed -nE 's/.*\(python ([0-9]+\.[0-9]+)\).*/\1/p')"
+          echo "DIFF::loc_is_p2=$(python -c 'import os,sys;print(os.path.samefile(sys.argv[1], sys.argv[2]))' "$pythonLocation" "$(python -c 'import sys;print(sys.prefix)')" 2>/dev/null || echo err)"
+          v='${{ steps.p2.outputs.python-version }}'; echo "DIFF::p2_mm=${v%.*}"
+          v='${{ steps.p3.outputs.python-version }}'; echo "DIFF::p3_mm=${v%.*}"
+          echo "DIFF::p3_path_mm=$("$(cygpath -u '${{ steps.p3.outputs.python-path }}' 2>/dev/null || echo '${{ steps.p3.outputs.python-path }}')" -c 'import sys;print("%d.%d" % sys.version_info[:2])')"
+          echo "DIFF::p1_path_mm=$("$(cygpath -u '${{ steps.p1.outputs.python-path }}' 2>/dev/null || echo '${{ steps.p1.outputs.python-path }}')" -c 'import sys;print("%d.%d" % sys.version_info[:2])')"
+          echo "DIFF::node_major=$(node -p 'process.versions.node.split(".")[0]')"
+          v='${{ steps.n1.outputs.node-version }}'; m=${v#v}; echo "DIFF::n1_major=${m%%.*}"
+          echo "DIFF::go_mm=$(go env GOVERSION | sed -E 's/^go([0-9]+\.[0-9]+).*/\1/')"
+          v='${{ steps.g1.outputs.go-version }}'; echo "DIFF::g1_mm=${v%.*}"
+          echo "DIFF::gofmt_same=$([ "$(dirname "$(command -v gofmt)")" = "$(dirname "$(command -v go)")" ] && echo yes || echo no)"
+      - name: python sees node and go of the job
+        shell: bash
+        run: |
+          python - <<'PY'
+          import shutil, subprocess
+          n = subprocess.run([shutil.which("node"), "--version"], capture_output=True, text=True).stdout.strip()
+          print("DIFF::py_sees_node_major=" + n.lstrip("v").split(".")[0])
+          g = subprocess.run([shutil.which("go"), "env", "GOVERSION"], capture_output=True, text=True).stdout.strip()
+          print("DIFF::py_sees_go_mm=" + ".".join(g[2:].split(".")[:2]))
+          PY
+      - name: planted - python of the first setup is gone from PATH
+        id: gone
+        continue-on-error: true
+        shell: bash
+        run: python -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 3)'
+      - shell: bash
+        run: echo "DIFF::gone=${{ steps.gone.outcome }}"
