@@ -1,0 +1,43 @@
+name: t-node-matrix
+on: push
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['18', '20', '22', '24', 'lts/iron', 'lts/jod']
+    name: test ${{ matrix.os }} ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci --no-audit --no-fund
+      - name: probe
+        shell: bash
+        run: |
+          node probe.js '${{ steps.node.outputs.node-version }}'
+          echo "DIFF::npm_major=$(npm --version | cut -d. -f1)"
+          echo "DIFF::cache_hit_out=${{ steps.node.outputs.cache-hit }}"
+      - name: test toSorted (20+)
+        if: ${{ !cancelled() }}
+        run: node --test --test-name-pattern=sortedCopy test/queue.test.js
+      - name: test withResolvers (22+)
+        if: ${{ !cancelled() }}
+        run: npm test
+
+  lint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --check lib/queue.js

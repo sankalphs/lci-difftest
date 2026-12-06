@@ -1,0 +1,49 @@
+name: t-go-matrix
+on: push
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        go: ['1.21', '1.22', '1.23', 'stable', 'oldstable']
+    name: test ${{ matrix.os }} ${{ matrix.go }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        id: go
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: probe
+        shell: bash
+        run: |
+          echo "DIFF::out_mm=$(echo '${{ steps.go.outputs.go-version }}' | cut -d. -f1,2)"
+          echo "DIFF::installed=$(cd legacy && GOTOOLCHAIN=local go env GOVERSION | cut -d. -f1,2)"
+          echo "DIFF::effective=$(go env GOVERSION | cut -d. -f1,2)"
+          echo "DIFF::GOTOOLCHAIN_env=${GOTOOLCHAIN:-unset}"
+          echo "DIFF::go_env_GOTOOLCHAIN=$(go env GOTOOLCHAIN)"
+          echo "DIFF::GOFLAGS_env=${GOFLAGS:-unset}"
+          go run ./cmd/probe
+      - name: root tests
+        if: ${{ !cancelled() }}
+        run: go test ./...
+      - name: legacy tests (slices.Repeat, 1.23+ API)
+        if: ${{ !cancelled() }}
+        working-directory: legacy
+        run: go test -vet=off ./...
+
+  lint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: false
+      - run: go vet ./...

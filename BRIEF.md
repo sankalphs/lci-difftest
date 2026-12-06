@@ -100,7 +100,8 @@ timeout-minutes .inf rejected / ~ accepted; #105 expressions in shell/needs/env+
 #109 dispatch number inputs typed/refused; #110 dispatch empty/missing inputs, event.inputs {} vs null;
 #111 dispatch boolean True/FALSE, string default yes/off; #112 repository_dispatch types: ~ rejected;
 #113 repository_dispatch cannot run (enhancement); #114 setup-java no settings.xml/toolchains.xml;
-#115 Linux SIGPIPE not ignored in steps. Dispatch helper: harness/q_dispatch.py.
+#115 Linux SIGPIPE not ignored in steps; #116 setup-python allow-prereleases (free-threaded t dropped, uv
+~X.Y.0-0 / X.Y-dev not downloaded); #117 setup-go@v5 go-version output with go.mod toolchain switch. Dispatch helper: harness/q_dispatch.py.
 Annotation compare helper: `python findings/o_annot_cmp.py <fixture>` (after `all`).
 Note: `toJSON(secrets)` in a fixture makes the GitHub run `action_required` (no jobs); do not use it.
 Harness: difftest.json may hold "exec": ["path"] (commit mode 100755) and "symlinks": {"link": "target"}.
