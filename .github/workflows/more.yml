@@ -1,0 +1,54 @@
+name: p-more
+on: push
+jobs:
+  tmo0:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ fromJSON('0') }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::tmo0_ran=1"
+  step_tmo0:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: z
+        timeout-minutes: 0
+        continue-on-error: true
+        shell: bash
+        run: |
+          sleep 3
+          echo "DIFF::step_tmo0_ran=1"
+      - shell: bash
+        run: echo "DIFF::step_tmo0_outcome=${{ steps.z.outcome }}"
+  badurl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    environment:
+      name: p-badurl
+      url: not a url
+    steps:
+      - shell: bash
+        run: echo "DIFF::badurl_ran=1"
+  report:
+    needs: [tmo0, step_tmo0, badurl]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::r_tmo0=${{ needs.tmo0.result }}"
+          echo "DIFF::r_step_tmo0=${{ needs.step_tmo0.result }}"
+          echo "DIFF::r_badurl=${{ needs.badurl.result }}"
