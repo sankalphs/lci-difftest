@@ -1,0 +1,61 @@
+name: min-utf16
+on: push
+jobs:
+  utf16:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: UTF-16LE without a BOM
+        id: nobom
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write('a=abc\n'.encode('utf-16-le'))
+      - name: UTF-16LE with a BOM and an odd last byte
+        id: odd
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write('a=abc\n'.encode('utf-16') + b'x')
+      - name: two UTF-16 writes, each with a BOM
+        id: twobom
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          with open(os.environ['GITHUB_OUTPUT'], 'ab') as f:
+              f.write('a=1\n'.encode('utf-16'))
+              f.write('b=2\n'.encode('utf-16'))
+      - name: U+FEFF inside a UTF-16 value
+        id: feff
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write('a=x﻿y\n'.encode('utf-16'))
+      - name: report
+        shell: python
+        env:
+          OUTCOMES: ${{ steps.nobom.outcome }},${{ steps.odd.outcome }},${{ steps.twobom.outcome }},${{ steps.feff.outcome }}
+          NOBOM: ${{ steps.nobom.outputs.a }}
+          ODD: ${{ steps.odd.outputs.a }}
+          TWOBOM_B: ${{ steps.twobom.outputs.b }}
+          FEFF: ${{ steps.feff.outputs.a }}
+        run: |
+          import os
+          print('DIFF::outcomes=' + os.environ['OUTCOMES'])
+          for k in ('NOBOM', 'ODD', 'TWOBOM_B', 'FEFF'):
+              print('DIFF::%s=%s' % (k.lower(), [hex(ord(c)) for c in os.environ.get(k, '')]))
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"
