@@ -1,0 +1,37 @@
+name: case
+on: push
+jobs:
+  green:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::green=ok"
+  case:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: upper
+        continue-on-error: true
+        shell: PWSH
+        run: |
+          Write-Output "DIFF::eap=$ErrorActionPreference"
+          if ($IsWindows) { cmd /c exit 3 } else { sh -c 'exit 3' }
+      - id: ucmd
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: CMD
+        run: |
+          echo > state.txt
+          set /p S=<state.txt
+          echo DIFF::cmd_echo=%S%
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_upper=${{ steps.upper.outcome }}"
+          echo "DIFF::o_ucmd=${{ steps.ucmd.outcome }}"
