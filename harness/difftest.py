@@ -53,11 +53,26 @@ def publish(name):
     sh(g + ['init', '-q', '-b', 'fx/' + name])
     sh(g + ['config', 'core.autocrlf', 'false'])
     sh(g + ['add', '-A'])
+    c = cfg(name)
+    for f in c.get('exec', []):  # difftest.json "exec": ["run.sh"] -> mode 100755
+        sh(g + ['update-index', '--chmod=+x', f])
+    for link, target in c.get('symlinks', {}).items():  # "symlinks": {"link": "target"} -> mode 120000
+        blob = subprocess.run(g + ['hash-object', '-w', '--stdin'], input=target, check=True,
+                              capture_output=True, text=True).stdout.strip()
+        sh(g + ['update-index', '--add', '--cacheinfo', '120000,' + blob + ',' + link])
     env = dict(os.environ, GIT_AUTHOR_NAME='difftest', GIT_AUTHOR_EMAIL='difftest@example.invalid',
                GIT_COMMITTER_NAME='difftest', GIT_COMMITTER_EMAIL='difftest@example.invalid')
     subprocess.run(g + ['commit', '-qm', 'fixture ' + name], check=True, env=env)
     sha = sh(g + ['rev-parse', 'HEAD']).strip()
-    sh(g + ['push', '-q', '--force', URL, 'fx/' + name])
+    # The global http.postBuffer (1 GB) makes git push run out of memory on this host.
+    for attempt in range(3):
+        try:
+            sh(['git', '-c', 'http.postBuffer=1048576', '-C', tmp, 'push', '-q', '--force', URL, 'fx/' + name])
+            break
+        except subprocess.CalledProcessError:
+            if attempt == 2:
+                raise
+            time.sleep(10)
     shutil.rmtree(tmp, ignore_errors=True)
     json.dump({'name': name, 'branch': 'fx/' + name, 'sha': sha, 'pushed': time.time()},
               open(os.path.join(out_dir(name), 'meta.json'), 'w'), indent=1)

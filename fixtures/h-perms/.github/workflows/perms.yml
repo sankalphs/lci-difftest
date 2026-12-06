@@ -1,0 +1,54 @@
+name: perms
+on: push
+jobs:
+  perms:
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: modes
+        shell: bash
+        run: |
+          echo "DIFF::index_mode=$(git ls-files -s scripts/hello.sh | cut -c1-6)"
+          echo "DIFF::umask=$(umask)"
+          touch "$RUNNER_TEMP/newfile"
+          echo "DIFF::is_exec_checked_out=$([ -x scripts/hello.sh ] && echo 1 || echo 0)"
+      - id: noexec
+        continue-on-error: true
+        shell: bash
+        run: ./scripts/hello.sh
+      - name: chmod across steps
+        shell: bash
+        run: |
+          cp scripts/hello.sh "$RUNNER_TEMP/h.sh"
+          chmod +x "$RUNNER_TEMP/h.sh"
+          ln -s "$RUNNER_TEMP/h.sh" "$RUNNER_TEMP/h-link.sh" || true
+      - id: run_chmod
+        continue-on-error: true
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/h.sh"
+          "$RUNNER_TEMP/h-link.sh" | sed 's/DIFF::hello=/DIFF::hello_link=/'
+      - id: script_as_shell
+        continue-on-error: true
+        shell: bash {0}
+        run: |
+          echo "DIFF::bash_dollar0_ext=${0##*.}"
+          echo "DIFF::bash_argc=$#"
+      - id: shebang_file
+        continue-on-error: true
+        shell: sh -e {0}
+        run: |
+          echo "DIFF::sh_opts_e=$(case $- in *e*) echo 1;; *) echo 0;; esac)"
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_noexec=${{ steps.noexec.outcome }}"
+          echo "DIFF::o_run_chmod=${{ steps.run_chmod.outcome }}"
+          echo "DIFF::o_script_as_shell=${{ steps.script_as_shell.outcome }}"
+          echo "DIFF::o_shebang_file=${{ steps.shebang_file.outcome }}"

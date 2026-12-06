@@ -1,0 +1,106 @@
+name: cmd
+on: push
+jobs:
+  cmd:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: cmd
+    steps:
+      - uses: actions/checkout@v4
+      - id: call_fail
+        continue-on-error: true
+        run: |
+          call scripts\fail.cmd
+          echo DIFF::call_fail_el=%ERRORLEVEL%
+      - id: call_fail_last
+        continue-on-error: true
+        run: call scripts\fail.cmd
+      - id: exit_nob
+        continue-on-error: true
+        run: |
+          echo DIFF::exit_nob_before=1
+          exit 5
+          echo DIFF::exit_nob_after=1
+      - id: exitb_keep
+        continue-on-error: true
+        run: |
+          cmd /c exit 6
+          exit /b
+      - id: label
+        continue-on-error: true
+        run: |
+          call :sub
+          echo DIFF::label_el=%ERRORLEVEL%
+          goto :eof
+          :sub
+          exit /b 7
+      - id: label_last
+        continue-on-error: true
+        run: |
+          call :sub2
+          goto :eof
+          :sub2
+          exit /b 8
+      - id: if_el
+        continue-on-error: true
+        run: |
+          cmd /c exit 2
+          if errorlevel 1 echo DIFF::if_el=ge1
+          ver > nul
+      - id: delayed
+        continue-on-error: true
+        run: |
+          set X=1
+          if 1==1 (set X=2 & echo DIFF::delayed=!X!)
+      - id: bad_cmd
+        continue-on-error: true
+        run: |
+          nosuchcommand_h_fx
+          echo DIFF::bad_cmd_el=%ERRORLEVEL%
+      - id: bad_cmd_last
+        continue-on-error: true
+        run: nosuchcommand_h_fx
+      - id: and_or
+        continue-on-error: true
+        run: |
+          cmd /c exit 3 || echo DIFF::or_ran=1
+          cmd /c exit 0 && echo DIFF::and_ran=1
+      - id: bat_shell
+        continue-on-error: true
+        shell: cmd /D /E:ON /V:ON /S /C "CALL "{0}""
+        run: |
+          set Y=1
+          if 1==1 (set Y=2 & echo DIFF::delayed_on=!Y!)
+          exit /b 4
+      - id: cmd_args
+        continue-on-error: true
+        run: |
+          echo DIFF::cmd_ext_ok=1
+          echo DIFF::cmd_percent0=%~x0
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_call_fail=${{ steps.call_fail.outcome }}"
+          echo "DIFF::o_call_fail_last=${{ steps.call_fail_last.outcome }}"
+          echo "DIFF::o_exit_nob=${{ steps.exit_nob.outcome }}"
+          echo "DIFF::o_exitb_keep=${{ steps.exitb_keep.outcome }}"
+          echo "DIFF::o_label=${{ steps.label.outcome }}"
+          echo "DIFF::o_label_last=${{ steps.label_last.outcome }}"
+          echo "DIFF::o_if_el=${{ steps.if_el.outcome }}"
+          echo "DIFF::o_delayed=${{ steps.delayed.outcome }}"
+          echo "DIFF::o_bad_cmd=${{ steps.bad_cmd.outcome }}"
+          echo "DIFF::o_bad_cmd_last=${{ steps.bad_cmd_last.outcome }}"
+          echo "DIFF::o_and_or=${{ steps.and_or.outcome }}"
+          echo "DIFF::o_bat_shell=${{ steps.bat_shell.outcome }}"
+  ok:
+    runs-on: windows-latest
+    steps:
+      - shell: cmd
+        run: echo DIFF::ok=1

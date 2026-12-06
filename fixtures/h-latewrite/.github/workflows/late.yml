@@ -1,0 +1,73 @@
+name: latewrite
+on: push
+jobs:
+  late:
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: w
+        name: background writes to file commands after the step
+        shell: bash
+        run: |
+          f_out="$GITHUB_OUTPUT"; f_env="$GITHUB_ENV"; f_path="$GITHUB_PATH"; f_sum="$GITHUB_STEP_SUMMARY"
+          echo "$f_out" > "$RUNNER_TEMP/h_out_path"
+          echo "$f_env" > "$RUNNER_TEMP/h_env_path"
+          ( sleep 8; echo "late=1" >> "$f_out"; echo "H_LATE=1" >> "$f_env"; echo "/h-late-dir" >> "$f_path" ) > /dev/null 2>&1 &
+          echo "early=1" >> "$GITHUB_OUTPUT"
+      - id: wait
+        shell: bash
+        run: |
+          python3 -c "import time; time.sleep(15)" 2>/dev/null || python -c "import time; time.sleep(15)"
+          echo "DIFF::same_out_file=$([ "$(cat "$RUNNER_TEMP/h_out_path")" = "$GITHUB_OUTPUT" ] && echo 1 || echo 0)"
+          echo "DIFF::same_env_file=$([ "$(cat "$RUNNER_TEMP/h_env_path")" = "$GITHUB_ENV" ] && echo 1 || echo 0)"
+          echo "DIFF::prev_out_file_exists=$([ -e "$(cat "$RUNNER_TEMP/h_out_path")" ] && echo 1 || echo 0)"
+      - name: read
+        shell: bash
+        run: |
+          echo "DIFF::w_early=${{ steps.w.outputs.early }}"
+          echo "DIFF::w_late=${{ steps.w.outputs.late }}"
+          echo "DIFF::wait_late=${{ steps.wait.outputs.late }}"
+          echo "DIFF::h_late=${H_LATE:-unset}"
+          case ":$PATH:" in *":/h-late-dir:"*) echo "DIFF::late_path=1";; *) echo "DIFF::late_path=0";; esac
+      - id: pre_existing
+        name: file command files are empty at step start
+        shell: bash
+        run: |
+          echo "DIFF::out_size_start=$(wc -c < "$GITHUB_OUTPUT" | tr -d ' ')"
+          echo "DIFF::env_size_start=$(wc -c < "$GITHUB_ENV" | tr -d ' ')"
+          echo "DIFF::path_size_start=$(wc -c < "$GITHUB_PATH" | tr -d ' ')"
+          echo "DIFF::sum_size_start=$(wc -c < "$GITHUB_STEP_SUMMARY" | tr -d ' ')"
+      - id: del
+        name: delete the file command files
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "x=1" >> "$GITHUB_OUTPUT"
+          rm -f "$GITHUB_OUTPUT" "$GITHUB_ENV" "$GITHUB_PATH"
+          echo "DIFF::deleted=1"
+      - name: after delete
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_del=${{ steps.del.outcome }}"
+          echo "DIFF::del_x=${{ steps.del.outputs.x }}"
+      - id: dir
+        name: file command path is a directory
+        continue-on-error: true
+        shell: bash
+        run: |
+          rm -f "$GITHUB_ENV"; mkdir "$GITHUB_ENV"
+          echo "DIFF::made_dir=1"
+      - name: after dir
+        if: always()
+        shell: bash
+        run: echo "DIFF::o_dir=${{ steps.dir.outcome }}"
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "BAD LINE WITHOUT EQUALS" >> "$GITHUB_ENV"

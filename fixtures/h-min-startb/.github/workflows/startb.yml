@@ -1,0 +1,41 @@
+name: min-startb
+on: push
+jobs:
+  startb:
+    timeout-minutes: 4
+    runs-on: windows-latest
+    steps:
+      - name: cmd start /b
+        shell: cmd
+        run: |
+          start "" /b pwsh -NoProfile -Command "Set-Content $env:RUNNER_TEMP\sb1.txt started; Start-Sleep -Seconds 40; Add-Content $env:RUNNER_TEMP\sb1.txt done"
+          ping -n 3 127.0.0.1 > nul
+      - name: cmd start new window
+        shell: cmd
+        run: |
+          start "" pwsh -NoProfile -Command "Set-Content $env:RUNNER_TEMP\sb2.txt started; Start-Sleep -Seconds 40; Add-Content $env:RUNNER_TEMP\sb2.txt done"
+          ping -n 3 127.0.0.1 > nul
+      - name: pwsh Start-Process -NoNewWindow
+        shell: pwsh
+        run: |
+          Start-Process -NoNewWindow -FilePath pwsh -ArgumentList '-NoProfile','-Command',"Set-Content $env:RUNNER_TEMP\sb3.txt started; Start-Sleep -Seconds 40; Add-Content $env:RUNNER_TEMP\sb3.txt done"
+          Start-Sleep -Seconds 3
+      - name: pwsh Start-Process
+        shell: pwsh
+        run: |
+          Start-Process -FilePath pwsh -ArgumentList '-NoProfile','-Command',"Set-Content $env:RUNNER_TEMP\sb4.txt started; Start-Sleep -Seconds 40; Add-Content $env:RUNNER_TEMP\sb4.txt done"
+          Start-Sleep -Seconds 3
+      - name: bash bg
+        shell: bash
+        run: |
+          (sleep 40; echo done >> "$RUNNER_TEMP/sb5.txt") > /dev/null 2>&1 &
+          echo started > "$RUNNER_TEMP/sb5.txt"
+      - name: check
+        shell: pwsh
+        run: |
+          Start-Sleep -Seconds 50
+          foreach ($i in 1..5) {
+            $f = Join-Path $env:RUNNER_TEMP "sb$i.txt"
+            $v = if (Test-Path $f) { ((Get-Content $f) -join '+') } else { 'none' }
+            Write-Output "DIFF::sb$i=$v"
+          }

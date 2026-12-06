@@ -1,0 +1,90 @@
+name: signal
+on: push
+jobs:
+  sig:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: term
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "DIFF::term_before=1"
+          kill -TERM $$
+          echo "DIFF::term_after=1"
+      - id: kill9
+        continue-on-error: true
+        shell: bash
+        run: |
+          kill -KILL $$
+          echo "DIFF::kill9_after=1"
+      - id: int
+        continue-on-error: true
+        shell: bash
+        run: |
+          kill -INT $$
+          echo "DIFF::int_after=1"
+      - id: hup
+        continue-on-error: true
+        shell: bash
+        run: |
+          kill -HUP $$
+          echo "DIFF::hup_after=1"
+      - id: trap_term
+        continue-on-error: true
+        shell: bash
+        run: |
+          trap 'echo "DIFF::trap_ran=1"; exit 42' TERM
+          kill -TERM $$
+          echo "DIFF::trap_after=1"
+      - id: child_kill
+        continue-on-error: true
+        shell: bash
+        run: |
+          sh -c 'kill -KILL $$'
+          echo "DIFF::child_rc=$?"
+      - id: py_kill
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: python
+        run: |
+          import os, signal
+          os.kill(os.getpid(), signal.SIGKILL)
+      - id: py_abort
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          os.abort()
+      - id: pw_kill_self
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          kill -9 $PID
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_term=${{ steps.term.outcome }}"
+          echo "DIFF::o_kill9=${{ steps.kill9.outcome }}"
+          echo "DIFF::o_int=${{ steps.int.outcome }}"
+          echo "DIFF::o_hup=${{ steps.hup.outcome }}"
+          echo "DIFF::o_trap_term=${{ steps.trap_term.outcome }}"
+          echo "DIFF::o_child_kill=${{ steps.child_kill.outcome }}"
+          echo "DIFF::o_py_kill=${{ steps.py_kill.outcome }}"
+          echo "DIFF::o_py_abort=${{ steps.py_abort.outcome }}"
+          echo "DIFF::o_pw_kill_self=${{ steps.pw_kill_self.outcome }}"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=1"
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - run: kill -TERM $$

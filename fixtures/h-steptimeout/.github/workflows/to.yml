@@ -1,0 +1,47 @@
+name: steptimeout
+on: push
+jobs:
+  to:
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: slow
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          trap 'echo "DIFF::slow_trap_term=1"' TERM
+          trap 'echo "DIFF::slow_trap_int=1"' INT
+          sleep 171 > /dev/null 2>&1 &
+          echo "DIFF::slow_started=1"
+          sleep 150
+          echo "DIFF::slow_finished=1"
+      - id: slow_pwsh
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          Start-Process -FilePath pwsh -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 172'
+          try { Start-Sleep -Seconds 150 } finally { Write-Output "DIFF::pw_finally=1" }
+      - name: check
+        if: always()
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::o_slow=${{ steps.slow.outcome }}"
+          Write-Output "DIFF::c_slow=${{ steps.slow.conclusion }}"
+          Write-Output "DIFF::o_slow_pwsh=${{ steps.slow_pwsh.outcome }}"
+          if ($IsLinux) {
+            $a = [bool](& pgrep -f 'sleep 171')
+            $b = [bool](& pgrep -f 'Start-Sleep -Seconds 172')
+          } else {
+            $procs = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine }
+            $a = [bool]($procs | Where-Object { $_.CommandLine -match 'sleep 171' })
+            $b = [bool]($procs | Where-Object { $_.CommandLine -match 'Start-Sleep -Seconds 172' })
+          }
+          Write-Output "DIFF::bash_child_alive=$([int]$a)"
+          Write-Output "DIFF::pwsh_child_alive=$([int]$b)"
+          $global:LASTEXITCODE = 0
