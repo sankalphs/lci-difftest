@@ -1,0 +1,34 @@
+name: wdroot
+on: push
+jobs:
+  green:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::green=ok"
+  wdroot:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: \
+        run: Write-Output "DIFF::backslash_is_ws=$((Get-Location).Path -eq $env:GITHUB_WORKSPACE)"
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: /
+        run: Write-Output "DIFF::slash_is_ws=$((Get-Location).Path -eq $env:GITHUB_WORKSPACE)"
+      - id: bashc
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: bash -c ". {0}"
+        run: echo "DIFF::bashc_ran=1"
+      - if: always()
+        shell: bash
+        run: echo "DIFF::o_bashc=${{ steps.bashc.outcome }}"
