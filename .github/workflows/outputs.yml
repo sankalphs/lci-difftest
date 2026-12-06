@@ -1,0 +1,184 @@
+name: p-outputs
+run-name: p-outputs on ${{ github.ref_name }} (${{ github.event_name }})
+on: push
+env:
+  WF_TAG: wf
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      JOB_TAG: job
+    outputs:
+      tests: ${{ steps.t.outputs.tests }}
+      ml: ${{ steps.w.outputs.ml }}
+      colons: ${{ steps.w.outputs.colons }}
+      cmdlike: ${{ steps.w.outputs.cmdlike }}
+      empty: ${{ steps.w.outputs.empty }}
+      spaces: ${{ steps.w.outputs.spaces }}
+      trailnl: ${{ steps.w.outputs.trailnl }}
+      eqval: ${{ steps.w.outputs.eqval }}
+      Mixed: ${{ steps.w.outputs.mixed }}
+      unicode: ${{ steps.w.outputs.unicode }}
+      lit: literal-only
+      litempty: ${{ '' }}
+      fromenv: ${{ env.GE_VAR }}
+      wfenv: ${{ env.WF_TAG }}
+      jobenv: ${{ env.JOB_TAG }}
+      status: ${{ job.status }}
+      num: ${{ 1.50 }}
+      bool: ${{ steps.t.outputs.tests == '2' }}
+      json: ${{ toJSON(fromJSON('{"a":[1,2]}')) }}
+      dup: ${{ steps.d.outputs.dup }}
+      spaced_expr: '  ${{ steps.w.outputs.eqval }}  '
+      mixed_text: pre-${{ steps.w.outputs.empty }}-post
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: t
+        shell: bash
+        run: |
+          python -m unittest discover -s tests -v 2> ut.log; rc=$?
+          n=$(grep -c ' \.\.\. ok' ut.log || true)
+          echo "tests=$n" >> "$GITHUB_OUTPUT"
+          echo "DIFF::unit_rc=$rc"
+          echo "DIFF::unit_tests=$n"
+      - id: w
+        shell: bash
+        run: |
+          {
+            echo 'ml<<EOF'
+            printf 'line1\nline2\n\nline4\n'
+            echo 'EOF'
+            echo 'colons=a::b::c'
+            echo 'cmdlike=::warning::not-a-command'
+            echo 'empty='
+            echo 'spaces=  padded  '
+            echo 'trailnl<<XX'
+            printf 'x\n\n'
+            echo 'XX'
+            echo 'eqval=a=b=c'
+            echo 'MiXeD=v1'
+            printf 'unicode=h\303\251llo \342\234\223\n'
+          } >> "$GITHUB_OUTPUT"
+          echo "GE_VAR=from-github-env" >> "$GITHUB_ENV"
+      - id: d
+        shell: bash
+        run: |
+          echo "dup=first" >> "$GITHUB_OUTPUT"
+          echo "dup=second" >> "$GITHUB_OUTPUT"
+  use_unit:
+    needs: unit
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        env:
+          O_tests: ${{ needs.unit.outputs.tests }}
+          O_ml: ${{ needs.unit.outputs.ml }}
+          O_colons: ${{ needs.unit.outputs.colons }}
+          O_cmdlike: ${{ needs.unit.outputs.cmdlike }}
+          O_empty: ${{ needs.unit.outputs.empty }}
+          O_spaces: ${{ needs.unit.outputs.spaces }}
+          O_trailnl: ${{ needs.unit.outputs.trailnl }}
+          O_eqval: ${{ needs.unit.outputs.eqval }}
+          O_Mixed: ${{ needs.unit.outputs.Mixed }}
+          O_mixed_lc: ${{ needs.unit.outputs.mixed }}
+          O_unicode: ${{ needs.unit.outputs.unicode }}
+          O_lit: ${{ needs.unit.outputs.lit }}
+          O_litempty: ${{ needs.unit.outputs.litempty }}
+          O_fromenv: ${{ needs.unit.outputs.fromenv }}
+          O_wfenv: ${{ needs.unit.outputs.wfenv }}
+          O_jobenv: ${{ needs.unit.outputs.jobenv }}
+          O_status: ${{ needs.unit.outputs.status }}
+          O_num: ${{ needs.unit.outputs.num }}
+          O_bool: ${{ needs.unit.outputs.bool }}
+          O_json: ${{ needs.unit.outputs.json }}
+          O_dup: ${{ needs.unit.outputs.dup }}
+          O_spaced_expr: ${{ needs.unit.outputs.spaced_expr }}
+          O_mixed_text: ${{ needs.unit.outputs.mixed_text }}
+          O_nokey: ${{ needs.unit.outputs.nokey }}
+          O_has_empty_key: ${{ contains(toJSON(needs.unit.outputs), '"empty"') }}
+          O_has_litempty_key: ${{ contains(toJSON(needs.unit.outputs), '"litempty"') }}
+          O_has_Mixed_key: ${{ contains(toJSON(needs.unit.outputs), '"Mixed"') }}
+          O_result: ${{ needs.unit.result }}
+        run: >-
+          python show.py tests ml colons cmdlike empty spaces trailnl eqval Mixed mixed_lc unicode
+          lit litempty fromenv wfenv jobenv status num bool json dup spaced_expr mixed_text nokey
+          has_empty_key has_litempty_key has_Mixed_key result
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      before: ${{ steps.pre.outputs.v }}
+      after: ${{ steps.post.outputs.v }}
+      outcome: ${{ steps.planted.outcome }}
+      conclusion: ${{ steps.planted.conclusion }}
+      status: ${{ job.status }}
+      always: ${{ steps.al.outputs.v }}
+      partial: ${{ steps.planted.outputs.partial }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - id: pre
+        shell: bash
+        run: echo "v=before" >> "$GITHUB_OUTPUT"
+      - id: planted
+        shell: bash
+        run: |
+          echo "partial=set-before-fail" >> "$GITHUB_OUTPUT"
+          python -m unittest discover -s planted
+      - id: post
+        shell: bash
+        run: echo "v=after" >> "$GITHUB_OUTPUT"
+      - id: al
+        if: always()
+        shell: bash
+        run: echo "v=always" >> "$GITHUB_OUTPUT"
+  skipped:
+    if: ${{ false }}
+    runs-on: ubuntu-latest
+    outputs:
+      const: fixed
+    steps:
+      - run: echo never
+  use_red:
+    needs: [red, skipped]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        env:
+          O_red_result: ${{ needs.red.result }}
+          O_red_before: ${{ needs.red.outputs.before }}
+          O_red_after: ${{ needs.red.outputs.after }}
+          O_red_outcome: ${{ needs.red.outputs.outcome }}
+          O_red_conclusion: ${{ needs.red.outputs.conclusion }}
+          O_red_status: ${{ needs.red.outputs.status }}
+          O_red_always: ${{ needs.red.outputs.always }}
+          O_red_partial: ${{ needs.red.outputs.partial }}
+          O_skip_result: ${{ needs.skipped.result }}
+          O_skip_const: ${{ needs.skipped.outputs.const }}
+          O_skip_json: ${{ toJSON(needs.skipped.outputs) }}
+        run: >-
+          python show.py red_result red_before red_after red_outcome red_conclusion red_status
+          red_always red_partial skip_result skip_const skip_json
