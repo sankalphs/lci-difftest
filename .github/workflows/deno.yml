@@ -1,0 +1,99 @@
+name: deno
+on: push
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain=ok"
+
+  deno:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: before
+        run: |
+          if command -v deno >/dev/null 2>&1; then echo "DIFF::before.deno=present"; else echo "DIFF::before.deno=absent"; fi
+          bash tc.sh before deno deno 2.1.4
+      - id: s1
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.1.4
+      - name: after s1
+        run: |
+          echo "DIFF::s1.outputs=${{ steps.s1.outputs.deno-version }}|${{ steps.s1.outputs.release-channel }}|${{ steps.s1.outputs.cache-hit }}"
+          echo "DIFF::s1.outcome=${{ steps.s1.outcome }}"
+          bash tc.sh s1 deno deno 2.1.4
+          echo "DIFF::s1.version=$(deno --version | head -1)"
+          case ":$PATH:" in *"/.deno/bin:"*) echo "DIFF::s1.install_root_on_path=yes";; *) echo "DIFF::s1.install_root_on_path=no";; esac
+          echo "DIFF::s1.DENO_DIR_set=${DENO_DIR:+yes}"
+      - id: s2
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.1.4
+      - name: after s2
+        run: |
+          echo "DIFF::s2.outputs=${{ steps.s2.outputs.deno-version }}|${{ steps.s2.outputs.release-channel }}|${{ steps.s2.outputs.cache-hit }}"
+          bash tc.sh s2 deno deno 2.1.4
+      - name: checks
+        run: |
+          set +e
+          deno test src/ >/dev/null 2>&1; echo "DIFF::test_ok.rc=$?"
+          deno test bad/fail_test.ts >/dev/null 2>&1; echo "DIFF::test_bad.rc=$?"
+          deno fmt --check src/ >/dev/null 2>&1; echo "DIFF::fmt_ok.rc=$?"
+          deno fmt --check bad/fmt.ts >/dev/null 2>&1; echo "DIFF::fmt_bad.rc=$?"
+          deno lint src/ >/dev/null 2>&1; echo "DIFF::lint_ok.rc=$?"
+          deno lint bad/lint.ts >/dev/null 2>&1; echo "DIFF::lint_bad.rc=$?"
+          exit 0
+      - id: lint_bad
+        continue-on-error: true
+        run: deno lint bad/lint.ts
+      - id: fmt_bad
+        continue-on-error: true
+        run: deno fmt --check bad/fmt.ts
+      - id: test_ok
+        run: deno test src/
+      - if: always()
+        run: echo "DIFF::outcomes=${{ steps.lint_bad.outcome }}/${{ steps.lint_bad.conclusion }} ${{ steps.fmt_bad.outcome }}/${{ steps.fmt_bad.conclusion }} ${{ steps.test_ok.outcome }}"
+      - name: planted failing test
+        run: deno test bad/fail_test.ts
+
+  deno-cache:
+    needs: deno
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.1.4
+          cache: true
+          cache-hash: zi-fixed
+      - if: always()
+        run: |
+          echo "DIFF::cache.outcome=${{ steps.s.outcome }}"
+          echo "DIFF::cache.outputs=${{ steps.s.outputs.deno-version }}|${{ steps.s.outputs.cache-hit }}"
+          if [ -n "$DENO_DIR" ]; then echo "DIFF::cache.DENO_DIR=set"; else echo "DIFF::cache.DENO_DIR=unset"; fi
+          deno test src/ >/dev/null 2>&1; echo "DIFF::cache.test_rc=$?"
