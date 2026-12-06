@@ -1,0 +1,287 @@
+name: winenv2
+on: push
+jobs:
+  envcase:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: make dirs
+        shell: python
+        run: |
+          import os
+          for d in ('wc1', 'wb1', 'wp1', 'wcap', 'wq1', 'wq2', 'wcase'):
+              os.makedirs(os.path.join(os.environ['RUNNER_TEMP'], d), exist_ok=True)
+      - name: GITHUB_PATH from cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: echo %RUNNER_TEMP%\wc1>>%GITHUB_PATH%
+      - name: GITHUB_PATH from bash
+        shell: bash
+        run: echo "$RUNNER_TEMP/wb1" >> "$GITHUB_PATH"
+      - name: GITHUB_PATH from pwsh
+        shell: pwsh
+        run: Join-Path $env:RUNNER_TEMP wp1 >> $env:GITHUB_PATH
+      - name: order after three shells
+        shell: python
+        run: |
+          import os, re
+          names = [m.group(0) for p in os.environ['PATH'].split(os.pathsep) for m in [re.search(r'w(c1|b1|p1|cap)$', p)] if m]
+          print('DIFF::order3=' + ','.join(names))
+      - name: Path= (capital P) in GITHUB_ENV, then GITHUB_PATH
+        shell: python
+        run: |
+          import os
+          t = os.environ['RUNNER_TEMP']
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('Path=' + os.path.join(t, 'wcap') + os.pathsep + os.environ['PATH'] + '\n')
+          with open(os.environ['GITHUB_PATH'], 'a') as f:
+              f.write(os.path.join(t, 'wq1') + '\n')
+      - name: order after Path=
+        shell: python
+        run: |
+          import os, re
+          names = [m.group(0) for p in os.environ['PATH'].split(os.pathsep) for m in [re.search(r'w(c1|b1|p1|cap|q1)$', p)] if m]
+          print('DIFF::order_cap=' + ','.join(names))
+          print('DIFF::env_ctx_cap=${{ contains(env.PATH, 'wcap') }}')
+      - name: PATH starts with the newest entry only
+        shell: python
+        run: |
+          import os
+          t = os.environ['RUNNER_TEMP']
+          with open(os.environ['GITHUB_PATH'], 'a') as f:
+              f.write(os.path.join(t, 'wq2') + '\n')
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('PATH=' + os.path.join(t, 'wq2') + os.pathsep + os.environ['PATH'] + '\n')
+      - name: count wq2
+        shell: python
+        run: |
+          import os
+          print('DIFF::wq2_count=%d' % sum(p.endswith('wq2') for p in os.environ['PATH'].split(os.pathsep)))
+      - name: PATH starts with the entry in another case
+        shell: python
+        run: |
+          import os
+          d = os.path.join(os.environ['RUNNER_TEMP'], 'wcase')
+          with open(os.environ['GITHUB_PATH'], 'a') as f:
+              f.write(d + '\n')
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('PATH=' + d.upper() + os.pathsep + os.environ['PATH'] + '\n')
+      - name: count wcase
+        shell: python
+        run: |
+          import os
+          print('DIFF::wcase_count=%d' % sum(p.lower().endswith('wcase') for p in os.environ['PATH'].split(os.pathsep)))
+  pathforms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: relative and %VAR% entries
+        shell: python
+        run: |
+          import os
+          with open(os.environ['GITHUB_PATH'], 'a') as f:
+              f.write('relbin\n')
+              f.write('%RUNNER_TEMP%' + os.sep + 'pctdir\n')
+          os.makedirs(os.path.join(os.environ['RUNNER_TEMP'], 'pctdir'), exist_ok=True)
+          with open(os.path.join(os.environ['RUNNER_TEMP'], 'pctdir', 'pcttool.cmd'), 'w') as f:
+              f.write('@echo pct\n')
+      - name: relative entry in bash
+        shell: bash
+        run: |
+          chmod +x relbin/reltool || true
+          echo "DIFF::rel_bash=$(reltool 2>/dev/null || echo none)"
+          echo "DIFF::rel_entry=$(echo "$PATH" | tr ':' '\n' | grep -c 'relbin$')"
+      - name: relative entry in a subdirectory
+        shell: bash
+        working-directory: relbin
+        run: echo "DIFF::rel_sub=$(reltool 2>/dev/null || echo none)"
+      - name: relative entry in pwsh
+        shell: pwsh
+        run: Write-Output "DIFF::rel_pwsh=$([bool](Get-Command reltool -ErrorAction SilentlyContinue))"
+      - name: pct entry in cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          pcttool
+          echo DIFF::pct_rc=%ERRORLEVEL%
+      - name: tilde working-directory
+        working-directory: ~
+        shell: python
+        run: |
+          import os
+          cwd = os.getcwd()
+          print('DIFF::tilde_is_home=%s' % (os.path.normcase(cwd) == os.path.normcase(os.path.expanduser('~'))))
+          print('DIFF::tilde_base=%s' % os.path.basename(cwd))
+          print('DIFF::tilde_in_ws=%s' % os.path.normcase(cwd).startswith(os.path.normcase(os.environ['GITHUB_WORKSPACE'])))
+  artifacts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: make files
+        shell: python
+        run: |
+          import os
+          t = os.environ['RUNNER_TEMP']
+          for rel in ('wart/a.txt', 'wart/b.txt', 'wart/c.log', 'sub/x/one.log', 'sub/skip/two.log', 'sub/three.log'):
+              base = t if rel.startswith('wart') else '.'
+              p = os.path.join(base, *rel.split('/'))
+              os.makedirs(os.path.dirname(p), exist_ok=True)
+              open(p, 'w').write(rel + '\n')
+      - name: upload with backslashes and a drive letter
+        if: runner.os == 'Windows'
+        id: upw
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: bs-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}\wart\*.txt
+            sub\**\*.log
+            !sub\skip\**
+      - name: upload with slashes
+        if: runner.os != 'Windows'
+        id: upl
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: bs-${{ matrix.os }}
+          path: |
+            ${{ runner.temp }}/wart/*.txt
+            sub/**/*.log
+            !sub/skip/**
+      - name: download
+        id: down
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: bs-${{ matrix.os }}
+          path: ${{ runner.temp }}\dl
+      - name: list
+        shell: python
+        run: |
+          import os
+          for root in (os.path.join(os.environ['RUNNER_TEMP'], 'dl'), os.environ['RUNNER_TEMP'] + '\\dl' if os.name != 'nt' else ''):
+              if not root or not os.path.isdir(root):
+                  continue
+              files = sorted(os.path.relpath(os.path.join(d, f), root).replace('\\', '/') for d, _, fs in os.walk(root) for f in fs)
+              print('DIFF::dl_files=' + ','.join(files))
+          print('DIFF::outcomes=${{ steps.upw.outcome }}${{ steps.upl.outcome }},${{ steps.down.outcome }}')
+      - name: cache save with a backslash path
+        id: cs
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}\wart
+          key: wbs-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+      - name: remove
+        shell: python
+        run: |
+          import os, shutil
+          shutil.rmtree(os.path.join(os.environ['RUNNER_TEMP'], 'wart'), ignore_errors=True)
+      - name: cache restore
+        id: cr
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}\wart
+          key: wbs-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+      - name: restored
+        shell: python
+        run: |
+          import os
+          p = os.path.join(os.environ['RUNNER_TEMP'], 'wart')
+          print('DIFF::restored=%s' % (sorted(os.listdir(p)) if os.path.isdir(p) else 'none'))
+          print('DIFF::cache=${{ steps.cs.outcome }},${{ steps.cr.outcome }},${{ steps.cr.outputs.cache-hit }}')
+      - name: planted check
+        shell: python
+        run: |
+          import os, sys
+          root = os.path.join(os.environ['RUNNER_TEMP'], 'dl')
+          n = sum(f.endswith('.log') for d, _, fs in os.walk(root) for f in fs)
+          print('DIFF::log_count=%d' % n)
+          sys.exit(0 if n == 4 else 1)
+  ps51set:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: String
+        id: s_String
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: Set-Content -Path $env:GITHUB_OUTPUT -Value "a=caf$([char]0xe9)" -Encoding String
+      - id: s_UTF8
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: Set-Content -Path $env:GITHUB_OUTPUT -Value "a=caf$([char]0xe9)" -Encoding UTF8
+      - id: s_Ascii
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: Set-Content -Path $env:GITHUB_OUTPUT -Value "a=caf$([char]0xe9)" -Encoding Ascii
+      - id: s_Default
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: Set-Content -Path $env:GITHUB_OUTPUT -Value "a=caf$([char]0xe9)" -Encoding Default
+      - id: s_OEM
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: Set-Content -Path $env:GITHUB_OUTPUT -Value "a=caf$([char]0xe9)" -Encoding OEM
+      - id: s_UTF7
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: Set-Content -Path $env:GITHUB_OUTPUT -Value "a=caf$([char]0xe9)" -Encoding UTF7
+      - id: s_Unicode
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: Set-Content -Path $env:GITHUB_OUTPUT -Value "a=caf$([char]0xe9)" -Encoding Unicode
+      - name: report
+        if: always()
+        shell: python
+        env:
+          V_STRING: ${{ steps.s_String.outputs.a }}
+          V_UTF8: ${{ steps.s_UTF8.outputs.a }}
+          V_ASCII: ${{ steps.s_Ascii.outputs.a }}
+          V_DEFAULT: ${{ steps.s_Default.outputs.a }}
+          V_OEM: ${{ steps.s_OEM.outputs.a }}
+          V_UTF7: ${{ steps.s_UTF7.outputs.a }}
+          V_UNICODE: ${{ steps.s_Unicode.outputs.a }}
+          OUTCOMES: ${{ steps.s_String.outcome }} ${{ steps.s_UTF8.outcome }} ${{ steps.s_Ascii.outcome }} ${{ steps.s_Default.outcome }} ${{ steps.s_OEM.outcome }} ${{ steps.s_UTF7.outcome }} ${{ steps.s_Unicode.outcome }}
+        run: |
+          import os
+          print('DIFF::outcomes=' + os.environ['OUTCOMES'])
+          for k in sorted(os.environ):
+              if k.upper().startswith('V_'):
+                  print('DIFF::%s=%s' % (k.lower(), ' '.join('%x' % ord(c) for c in os.environ[k])))
+      - name: inline bytes (bash)
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::default_bytes=$(printf '%s' '${{ steps.s_Default.outputs.a }}' | od -An -tx1 | tr -s ' \n' ' ')"
+          echo "DIFF::oem_bytes=$(printf '%s' '${{ steps.s_OEM.outputs.a }}' | od -An -tx1 | tr -s ' \n' ' ')"
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"
