@@ -1,0 +1,53 @@
+name: a-go-toolchain
+on: push
+defaults:
+  run:
+    shell: bash
+    working-directory: svc
+jobs:
+  toolchain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        id: go
+        with:
+          go-version-file: svc/go.mod
+          cache-dependency-path: svc/go.sum
+      - name: versions
+        run: |
+          echo "DIFF::gover=$(go env GOVERSION)"
+          echo "DIFF::setup_out=${{ steps.go.outputs.go-version }}"
+          echo "DIFF::gotoolchain=$(go env GOTOOLCHAIN)"
+          echo "DIFF::gotoolchain_env=${GOTOOLCHAIN:-unset}"
+          echo "DIFF::cwd_base=$(basename "$PWD")"
+          echo "DIFF::gomod_line=$(go list -m -f '{{.GoVersion}}')"
+      - name: ok package
+        run: go test ./ok/...
+      - name: compile error (continue)
+        id: compile
+        continue-on-error: true
+        run: go build ./broken
+      - name: rc probes
+        run: |
+          set +e
+          go build ./broken > /dev/null 2>&1; echo "DIFF::rc_build=$?"
+          go test ./broken > /dev/null 2>&1; echo "DIFF::rc_test_build=$?"
+          go vet ./broken > /dev/null 2>&1; echo "DIFF::rc_vet_build=$?"
+          gofmt -l . | tr '\n' ',' | sed 's/^/DIFF::gofmt_l=/'; echo
+          go test -run TestTimeout -timeout 2s ./slow > /dev/null 2>&1; echo "DIFF::rc_timeout=$?"
+      - name: override working-directory
+        working-directory: .
+        run: echo "DIFF::override_wd=$(ls svc > /dev/null && echo root)"
+      - name: pwsh override shell keeps default wd
+        shell: pwsh
+        run: Write-Output "DIFF::pwsh_wd=$(Split-Path -Leaf (Get-Location))"
+      - name: outcome
+        if: always()
+        run: echo "DIFF::compile=${{ steps.compile.outcome }}"
+      - name: final compile error
+        run: go vet ./broken
