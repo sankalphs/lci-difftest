@@ -1,0 +1,101 @@
+name: j-mx-include
+on: push
+jobs:
+  docs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        fruit: [apple, pear]
+        animal: [cat, dog]
+        include:
+          - color: green
+          - color: pink
+            animal: cat
+          - fruit: apple
+            shape: circle
+          - fruit: banana
+            os: ubuntu-latest
+          - fruit: banana
+            os: windows-latest
+            animal: cat
+          - os: windows-latest
+            flag: w
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::color=[${{ matrix.color }}]"
+          echo "DIFF::shape=[${{ matrix.shape }}]"
+          echo "DIFF::flag=[${{ matrix.flag }}]"
+          echo "DIFF::animal=[${{ matrix.animal }}]"
+          echo "DIFF::idx=${{ strategy.job-index }}/${{ strategy.job-total }}"
+      - name: planted failure for pear-dog
+        if: matrix.fruit == 'pear' && matrix.animal == 'dog'
+        shell: bash
+        run: exit 4
+  overwrite:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [1, 2]
+        include:
+          - extra: a
+          - v: 2
+            extra: b
+          - os: ubuntu-latest
+            v: 1
+          - os: windows-latest
+            v: 3
+            extra: c
+          - os: windows-latest
+            v: '1'
+            extra: d
+          - v: 2
+            os: ubuntu-latest
+            extra: e
+            more: m
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::extra_v${{ matrix.v }}=[${{ matrix.extra }}]"
+          echo "DIFF::more_v${{ matrix.v }}=[${{ matrix.more }}]"
+          echo "DIFF::idx_v${{ matrix.v }}_${{ matrix.extra }}=${{ strategy.job-index }}/${{ strategy.job-total }}"
+  includeonly:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            k: one
+          - os: windows-latest
+            k: two
+          - os: ubuntu-latest
+            k: three
+            n: 3
+          - os: ubuntu-latest
+            k: one
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::io_${{ matrix.k }}_${{ strategy.job-index }}=${{ strategy.job-index }}/${{ strategy.job-total }}/[${{ matrix.n }}]"
+  chain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            tag: new1
+            p: x
+          - tag: t2
+          - p: y
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::chain=[${{ matrix.tag }}][${{ matrix.p }}]"
+          echo "DIFF::chain_idx=${{ strategy.job-index }}/${{ strategy.job-total }}"
