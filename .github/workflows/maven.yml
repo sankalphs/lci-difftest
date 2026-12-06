@@ -1,0 +1,62 @@
+name: maven
+on: push
+jobs:
+  green:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, java: '21'}
+          - {os: windows-latest, java: '25'}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        id: sj
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - run: echo "DIFF::cache_hit_output=${{ steps.sj.outputs.cache-hit }}"
+      - name: core only
+        run: mvn -B -ntp -pl core -am test
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, java: '21'}
+          - {os: windows-latest, java: '25'}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: report
+        run: |
+          set +e
+          mvn -B -ntp -fae test > m.out 2>&1; echo "DIFF::fae_rc=$?"
+          echo "DIFF::reactor=$(grep -Eo '^\[INFO\] [a-z]+ [ .]+(SUCCESS|FAILURE|SKIPPED)' m.out | sed -E 's/^\[INFO\] ([a-z]+) [ .]+/\1:/' | tr '\n' ' ')"
+          echo "DIFF::tests_run=$(grep -Eo '^\[(INFO|ERROR|WARNING)\] Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+$' m.out | sed -E 's/^\[[A-Z]+\] //' | tr '\n' ';')"
+          echo "DIFF::build_result=$(grep -Eo 'BUILD (SUCCESS|FAILURE)' m.out)"
+          mvn -B -ntp -ff test > f.out 2>&1; echo "DIFF::ff_rc=$?"
+          echo "DIFF::ff_reactor=$(grep -Eo '^\[INFO\] [a-z]+ [ .]+(SUCCESS|FAILURE|SKIPPED)' f.out | sed -E 's/^\[INFO\] ([a-z]+) [ .]+/\1:/' | tr '\n' ' ')"
+          mvn -B -ntp -fn test > n.out 2>&1; echo "DIFF::fn_rc=$?"
+          mvn -B -ntp -fae -Dmaven.test.failure.ignore=true test > i.out 2>&1; echo "DIFF::ignore_rc=$?"
+          echo "DIFF::reports=$(ls strings/target/surefire-reports/*.txt 2>/dev/null | wc -l)"
+          mvn -B -ntp -q help:evaluate -Dexpression=project.artifactId -DforceStdout -N 2>/dev/null | head -1 | sed 's/^/DIFF::eval=/'; echo
+          exit 0
+      - name: maven -fae (planted)
+        run: mvn -B -ntp -fae test
+      - name: after
+        if: always()
+        run: echo "DIFF::job_status=${{ job.status }}"
