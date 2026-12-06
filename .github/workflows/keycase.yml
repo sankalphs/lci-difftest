@@ -1,0 +1,43 @@
+name: keycase
+on: push
+defaults:
+  run:
+    shell: bash
+env:
+  K: kc-${{ github.sha }}
+jobs:
+  save:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p c && echo v > c/v.txt
+      - uses: actions/cache/save@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-Mixed' }
+  restore:
+    needs: save
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: same
+        uses: actions/cache/restore@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-Mixed', lookup-only: true }
+      - id: lower
+        name: key in another case
+        uses: actions/cache/restore@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-mixed', lookup-only: true }
+      - id: prefix
+        name: restore-key prefix in another case
+        uses: actions/cache/restore@v4
+        with:
+          path: c
+          key: '${{ env.K }}-${{ runner.os }}-none'
+          restore-keys: '${{ env.K }}-${{ runner.os }}-MIX'
+          lookup-only: true
+      - run: |
+          echo "DIFF::same=[${{ steps.same.outputs.cache-hit }}]"
+          echo "DIFF::lower=[${{ steps.lower.outputs.cache-hit }}]"
+          echo "DIFF::prefix=[${{ steps.prefix.outputs.cache-hit }}]"
