@@ -1,0 +1,161 @@
+name: wd
+on: push
+defaults:
+  run:
+    working-directory: app
+jobs:
+  green:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: echo "DIFF::green=$(cat marker.txt)"
+  wd:
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: wf_default
+        shell: bash
+        run: echo "DIFF::wf_default=$(cat marker.txt)"
+      - id: override
+        shell: bash
+        working-directory: other
+        run: echo "DIFF::override=$(cat marker.txt)"
+      - id: dotdot
+        shell: bash
+        working-directory: app/../other/
+        run: echo "DIFF::dotdot=$(cat marker.txt)"
+      - id: nested
+        shell: pwsh
+        working-directory: app/inner
+        run: Write-Output "DIFF::nested=$(Get-Content marker.txt)"
+      - id: backslash
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        working-directory: app\inner
+        run: |
+          set /p M=<marker.txt
+          echo DIFF::backslash=%M%
+      - id: dot
+        shell: bash
+        working-directory: .
+        run: echo "DIFF::dot=$(cat top.txt)"
+      - id: abs_temp
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          echo "DIFF::abs_temp_is_temp=$([ "$(pwd -P)" = "$(cd "$RUNNER_TEMP" && pwd -P)" ] && echo yes || echo no)"
+      - id: expr_ws
+        shell: python
+        working-directory: ${{ github.workspace }}/other
+        run: |
+          print("DIFF::expr_ws=" + open("marker.txt").read().strip())
+      - id: rooted_win
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        working-directory: \
+        run: |
+          Write-Output "DIFF::rooted_is_ws=$((Get-Location).Path.TrimEnd('\') -eq $env:GITHUB_WORKSPACE.TrimEnd('\'))"
+          Write-Output "DIFF::rooted_has_marker=$(Test-Path top.txt)"
+      - id: slash_win
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        working-directory: /
+        run: |
+          Write-Output "DIFF::slash_is_ws=$((Get-Location).Path.TrimEnd('\') -eq $env:GITHUB_WORKSPACE.TrimEnd('\'))"
+      - id: tilde
+        continue-on-error: true
+        shell: bash
+        working-directory: '~'
+        run: echo "DIFF::tilde_ran=1"
+      - id: file_wd
+        continue-on-error: true
+        shell: bash
+        working-directory: top.txt
+        run: echo "DIFF::file_wd_ran=1"
+      - id: missing
+        continue-on-error: true
+        shell: bash
+        working-directory: no-such-dir
+        run: echo "DIFF::missing_ran=1"
+      - id: empty_expr
+        shell: bash
+        working-directory: ${{ '' }}
+        run: echo "DIFF::empty_expr=$(cat marker.txt 2>/dev/null || cat top.txt)"
+      - id: created
+        shell: bash
+        working-directory: .
+        run: mkdir -p made/later && echo made > made/later/marker.txt
+      - id: use_created
+        shell: bash
+        working-directory: made/later
+        run: echo "DIFF::use_created=$(cat marker.txt)"
+      - id: composite
+        uses: ./.github/actions/where
+      - id: planted_red
+        shell: bash
+        run: |
+          echo "DIFF::red_wd=$(cat marker.txt)"
+          test "$(cat marker.txt)" = other
+      - name: outcomes
+        if: always()
+        shell: bash
+        working-directory: .
+        run: |
+          echo "DIFF::o_backslash=${{ steps.backslash.outcome }}"
+          echo "DIFF::o_rooted_win=${{ steps.rooted_win.outcome }}"
+          echo "DIFF::o_slash_win=${{ steps.slash_win.outcome }}"
+          echo "DIFF::o_tilde=${{ steps.tilde.outcome }}"
+          echo "DIFF::o_file_wd=${{ steps.file_wd.outcome }}"
+          echo "DIFF::o_missing=${{ steps.missing.outcome }}"
+          echo "DIFF::o_composite=${{ steps.composite.outcome }}"
+  missing_default:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: not-there
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        working-directory: app
+        run: echo "DIFF::md_override=$(cat marker.txt)"
+      - id: md_default
+        continue-on-error: true
+        shell: bash
+        run: echo "DIFF::md_default_ran=1"
+      - shell: bash
+        working-directory: other
+        run: echo "DIFF::md_o_default=${{ steps.md_default.outcome }}"
+  matrix_wd:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        dir: [app, other]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::mw_${{ matrix.dir }}=$(cat marker.txt)"
