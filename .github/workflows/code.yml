@@ -1,0 +1,163 @@
+name: code
+on: push
+jobs:
+  green:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: passing python tests
+        shell: pwsh
+        run: |
+          python -m unittest tests.test_ok -v
+          Write-Output "DIFF::py_ok_rc=$LASTEXITCODE"
+      - name: passing C build and test
+        if: runner.os == 'Linux'
+        working-directory: csrc
+        run: |
+          make ok
+          ./ok
+          echo "DIFF::c_ok=$?"
+  python:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: unit
+        continue-on-error: true
+        shell: bash
+        run: python -m unittest discover -s tests -t . 2>&1 | tee unit.log
+      - id: unit_summary
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::unit_last=$(grep -E '^(FAILED|OK)' unit.log)"
+          echo "DIFF::unit_ran=$(grep -E '^Ran ' unit.log | cut -d' ' -f1-3)"
+      - id: unit_pwsh
+        continue-on-error: true
+        shell: pwsh
+        run: python -m unittest tests.test_core
+      - id: unit_cmd
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: |
+          python -m unittest tests.test_core 2>nul
+          echo DIFF::unit_cmd_el=%ERRORLEVEL%
+      - id: module_main
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.path.insert(0, ".")
+          from calc import core
+          print("DIFF::div_ok=" + str(core.div(6, 3)))
+          core.div(1, 0)
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_unit=${{ steps.unit.outcome }}"
+          echo "DIFF::o_unit_pwsh=${{ steps.unit_pwsh.outcome }}"
+          echo "DIFF::o_unit_cmd=${{ steps.unit_cmd.outcome }}"
+          echo "DIFF::o_module_main=${{ steps.module_main.outcome }}"
+  node:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - id: reject
+        continue-on-error: true
+        shell: bash
+        run: node scripts/reject.js
+      - id: exitcode
+        continue-on-error: true
+        shell: pwsh
+        run: node scripts/exitcode.mjs
+      - id: nodetest
+        continue-on-error: true
+        shell: bash
+        run: node --test scripts/lib.test.js
+      - id: inline_node
+        continue-on-error: true
+        shell: node {0}
+        run: |
+          const { add } = require(process.env.GITHUB_WORKSPACE + '/scripts/lib.js');
+          console.log('DIFF::inline_add=' + add(2, 2));
+          if (add(2, 2) !== 4) process.exit(9);
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_reject=${{ steps.reject.outcome }}"
+          echo "DIFF::o_exitcode=${{ steps.exitcode.outcome }}"
+          echo "DIFF::o_nodetest=${{ steps.nodetest.outcome }}"
+          echo "DIFF::o_inline_node=${{ steps.inline_node.outcome }}"
+  perl:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        continue-on-error: true
+        shell: bash
+        run: perl scripts/check.pl data/input.txt
+      - id: die
+        continue-on-error: true
+        shell: perl {0}
+        run: |
+          print "DIFF::perl_die_before=1\n";
+          $! = 0;
+          die "planted die\n";
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_check=${{ steps.check.outcome }}"
+          echo "DIFF::o_die=${{ steps.die.outcome }}"
+  c:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: csrc
+    steps:
+      - uses: actions/checkout@v4
+      - id: build
+        run: make all 2>&1 | tail -n 3; echo "DIFF::c_build_pipe=${PIPESTATUS[0]}"
+      - id: test
+        continue-on-error: true
+        run: make test
+      - id: bad
+        continue-on-error: true
+        shell: bash
+        run: make bad
+      - id: abort
+        continue-on-error: true
+        shell: sh
+        run: ./mathtest
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_test=${{ steps.test.outcome }}"
+          echo "DIFF::o_bad=${{ steps.bad.outcome }}"
+          echo "DIFF::o_abort=${{ steps.abort.outcome }}"
