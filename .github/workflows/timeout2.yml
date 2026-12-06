@@ -1,0 +1,76 @@
+name: d-timeout2
+on: push
+jobs:
+  steps:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        t: [1]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: step timeout from matrix, coe
+        id: tm
+        timeout-minutes: ${{ matrix.t }}
+        continue-on-error: true
+        run: |
+          echo "DIFF::tm_started=yes"
+          sleep 75
+          echo "DIFF::tm_finished=yes"
+      - name: fractional timeout
+        id: frac
+        timeout-minutes: 0.1
+        continue-on-error: true
+        run: |
+          sleep 20
+          echo "DIFF::frac_finished=yes"
+      - name: timeout string
+        id: tstr
+        timeout-minutes: ${{ fromJSON('1') }}
+        run: echo "DIFF::tstr=ran"
+      - name: report
+        run: |
+          echo "DIFF::tm=${{ steps.tm.outcome }}/${{ steps.tm.conclusion }}"
+          echo "DIFF::frac=${{ steps.frac.outcome }}/${{ steps.frac.conclusion }}"
+          echo "DIFF::tstr_c=${{ steps.tstr.conclusion }}"
+      - name: cancelled check
+        if: cancelled()
+        run: echo "DIFF::cancelled_seen=yes"
+      - name: planted timeout
+        timeout-minutes: 0.05
+        run: sleep 15
+      - name: after planted
+        if: always()
+        run: echo "DIFF::after_planted=${{ job.status }}"
+  jobto:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::jt_start=yes"
+      - id: long
+        continue-on-error: true
+        run: sleep 80
+      - name: after long coe
+        run: echo "DIFF::jt_after_coe=ran"
+      - name: always after
+        if: always()
+        run: echo "DIFF::jt_always=${{ job.status }}"
+      - name: cancelled after
+        if: cancelled()
+        run: echo "DIFF::jt_cancelled=${{ job.status }}"
+  after:
+    needs: [jobto]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::needs_result=${{ needs.jobto.result }}"
