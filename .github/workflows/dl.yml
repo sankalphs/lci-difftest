@@ -1,0 +1,75 @@
+name: za-dl2
+on: push
+jobs:
+  race:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        leg: [a, b, c]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: n
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.16.0
+      - id: g
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.20.13
+          cache: false
+      - run: |
+          echo "DIFF::n=${{ steps.n.outputs.node-version }} $(node --version) $(node -e 'console.log(process.arch)')"
+          echo "DIFF::g=${{ steps.g.outputs.go-version }} $(go version | cut -d' ' -f3-)"
+          echo "DIFF::gofmt=$(echo 'package main' | gofmt | head -1)"
+          echo "DIFF::npx=$(npx --version)"
+      - name: planted failing leg
+        if: matrix.leg == 'c'
+        run: |
+          node -e "process.exit(Number(process.versions.node.split('.')[1]) === 16 ? 5 : 0)"
+  mirror:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: m
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.15.0
+          mirror: https://npmmirror.com/mirrors/node
+      - run: echo "DIFF::mirror=${{ steps.m.outputs.node-version }} $(node --version)"
+      - id: bad
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.14.2
+          mirror: https://example.invalid/node
+      - run: echo "DIFF::bad_mirror=${{ steps.bad.outcome }} $(node --version)"
+      - id: rc
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.21.0-rc.2
+          cache: false
+      - run: echo "DIFF::go_rc=${{ steps.rc.outcome }} ${{ steps.rc.outputs.go-version }} $(go version | cut -d' ' -f3)"
+      - id: rc2
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.22rc1
+          cache: false
+      - run: echo "DIFF::go_rc2=${{ steps.rc2.outcome }} ${{ steps.rc2.outputs.go-version }} $(go version | cut -d' ' -f3)"
+      - id: rcn
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 19.0.0-rc.2
+      - run: echo "DIFF::node_rc=${{ steps.rcn.outcome }} ${{ steps.rcn.outputs.node-version }} $(node --version)"
