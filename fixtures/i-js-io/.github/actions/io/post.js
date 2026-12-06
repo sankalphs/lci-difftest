@@ -1,0 +1,12 @@
+const e = process.env;
+const tag = e.INPUT_TAG || 'x';
+const p = (k, v) => console.log(`DIFF::${tag}_post_${k}=${v}`);
+const u = (v) => (v === undefined ? 'unset' : v);
+const st = Object.keys(e).filter((k) => k.toUpperCase().startsWith('STATE_')).sort();
+p('state_keys', st.join(','));
+p('s1', u(e.STATE_s1));
+p('s2', u(e.STATE_s2));
+p('req', u(e.INPUT_REQ));
+p('step_env', u(e.STEP_ENV));
+p('from_main_env', u(e['FROM_MAIN_' + tag]));
+p('later_env', u(e.LATER_ENV));

@@ -1,0 +1,57 @@
+name: i-comp-deep
+on: push
+env:
+  WF_ENV: wf
+jobs:
+  deep:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      JOB_ENV: job
+    steps:
+      - id: co
+        uses: actions/checkout@v4
+      - id: d
+        uses: ./.github/actions/l1
+        env:
+          STEP_ENV: step
+        with:
+          tag: d
+          flag: true
+      - id: d2
+        uses: ./.github/actions/l1
+        with:
+          tag: e
+          who: second
+      - id: bm
+        uses: ./.github/actions/boom
+        continue-on-error: true
+      - shell: bash
+        run: |
+          echo "DIFF::d_v=${{ steps.d.outputs.v }}"
+          echo "DIFF::d_direct=${{ steps.d.outputs.direct }}"
+          echo "DIFF::d2_v=${{ steps.d2.outputs.v }}"
+          echo "DIFF::envs=${FROM_L1:-unset}|${FROM_L3:-unset}"
+          echo "DIFF::bm=${{ steps.bm.outcome }}/${{ steps.bm.conclusion }}/${{ steps.bm.outputs.o }}/${{ steps.bm.outputs.early }}"
+          echo "DIFF::job_status=${{ job.status }}"
+  boomfail:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        uses: ./.github/actions/boom
+      - if: failure()
+        shell: bash
+        run: echo "DIFF::bf=${{ steps.b.outcome }}/${{ steps.b.conclusion }}/${{ steps.b.outputs.o }}/${{ steps.b.outputs.early }}"
+      - if: always()
+        uses: ./.github/actions/l3
+        with:
+          tag: af
+          who: after-failure

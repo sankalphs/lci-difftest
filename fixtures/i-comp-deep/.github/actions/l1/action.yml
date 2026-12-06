@@ -1,0 +1,61 @@
+name: l1
+description: level 1 of 3
+inputs:
+  tag:
+    description: marker prefix
+    default: t
+  who:
+    description: who
+    default: ${{ github.event_name }}-${{ github.ref_name }}-${{ runner.os }}
+  flag:
+    description: flag
+    default: 'false'
+outputs:
+  v:
+    description: from level 2
+    value: ${{ steps.l2.outputs.v }}
+  direct:
+    description: literal with an input
+    value: lit-${{ inputs.who }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        COMP_ENV: l1
+        STEP_ENV: overridden-by-l1
+      run: |
+        rel() { local x="${1#"$GITHUB_WORKSPACE"}"; echo "${x//\\//}"; }
+        echo "DIFF::${{ inputs.tag }}_l1_who=${{ inputs.who }}"
+        echo "DIFF::${{ inputs.tag }}_l1_input_env=${INPUT_WHO:-unset}"
+        echo "DIFF::${{ inputs.tag }}_l1_env=${WF_ENV:-u},${JOB_ENV:-u},${STEP_ENV:-u},${COMP_ENV:-u}"
+        echo "DIFF::${{ inputs.tag }}_l1_ap_env=$(rel "$GITHUB_ACTION_PATH")"
+        echo "DIFF::${{ inputs.tag }}_l1_ap_expr=$(rel '${{ github.action_path }}')"
+        echo "DIFF::${{ inputs.tag }}_l1_env_ctx=${{ env.STEP_ENV }}|${{ env.COMP_ENV }}|${{ env.JOB_ENV }}"
+        echo "DIFF::${{ inputs.tag }}_l1_job_steps=${{ steps.co.outcome }}|${{ job.status }}"
+    - id: l2
+      uses: ./.github/actions/l2
+      with:
+        tag: ${{ inputs.tag }}
+        who: ${{ inputs.who }}+l1
+    - if: ${{ inputs.flag == 'true' }}
+      shell: bash
+      run: echo "DIFF::${{ inputs.tag }}_l1_flag_step=ran"
+    - if: inputs.flag
+      shell: bash
+      run: echo "DIFF::${{ inputs.tag }}_l1_flag_bare=ran"
+    - shell: bash
+      working-directory: sub
+      run: echo "DIFF::${{ inputs.tag }}_l1_wd=$(basename "$PWD")"
+    - shell: bash
+      working-directory: ${{ github.action_path }}
+      run: echo "DIFF::${{ inputs.tag }}_l1_wd_ap=$(basename "$PWD")"
+    - shell: bash
+      run: |
+        echo "DIFF::${{ inputs.tag }}_l1_steps_l2=${{ steps.l2.outputs.v }}|${{ steps.l2.outcome }}"
+        echo "DIFF::${{ inputs.tag }}_l1_after_env=${FROM_L3:-unset}|${{ env.FROM_L3 }}"
+        echo "FROM_L1=l1-${{ inputs.tag }}" >> "$GITHUB_ENV"
+    - shell: pwsh
+      run: Write-Output "DIFF::${{ inputs.tag }}_l1_pwsh=$($env:COMP_ENV)|$($env:JOB_ENV)|$($env:STEP_ENV)"
+    - shell: python
+      run: print("DIFF::${{ inputs.tag }}_l1_py=ok")

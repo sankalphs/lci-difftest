@@ -78,7 +78,8 @@ majors (node devEngines v4/v5, python plain files v5, uv python-version output v
 #61 stdin is NUL (isatty true on Windows); #62 node20 forced to node24; #63 action_path ./ cleaned;
 #64 node action in composite: no GITHUB_ACTION_PATH; #65 X.* order (needs.* random, others sorted);
 #66 call skipped by if: still expands its jobs; #67 checkout ref output for a SHA ref; #68 --hosted no ImageOS;
-#69 fresh checkout git config (core.autocrlf/eol on Linux legs, no gc.auto=0).
+#69 fresh checkout git config (core.autocrlf/eol on Linux legs, no gc.auto=0); #70 literal string into
+number/boolean call input passes; #71 called job under caller matrix gets caller strategy/matrix {}.
 Harness: lci exit code -1 (no process: shim/expression/timeout failures) is no longer listed as an exit-code diff.
 Known design, not bugs: setup-python venv (in_venv), setup-go exports GOROOT (ADR 0073), toJSON key order
 (ADR 0117), checkout path: unsupported, remote actions skipped unless remote_actions: true, setup-node
