@@ -87,7 +87,9 @@ number/boolean call input passes; #71 called job under caller matrix gets caller
 #81 fromJSON strict vs Newtonsoft (NaN, comments, ...); #82 number literals (.5, 1e+3, 007, 0o17, +1, -0x10);
 #83 fractional job timeout-minutes; #84 non-boolean job continue-on-error per leg;
 #85 upload-artifact same name from another job fails; #86 cache key case-insensitive (GitHub sensitive);
-#87 cache enableCrossOsArchive ignored on Windows.
+#87 cache enableCrossOsArchive ignored on Windows; #88 shell name case (PWSH/CMD/Bash);
+#89 empty working-directory expression uses the default; #90 Windows rooted working-directory \ or /;
+#91 custom `bash -c ". {0}"` forward-slash path on Windows.
 Harness: difftest.json may hold "exec": ["path"] (commit mode 100755) and "symlinks": {"link": "target"}.
 Pushes use http.postBuffer=1 MiB and retry 3 times.
 Harness: lci exit code -1 (no process: shim/expression/timeout failures) is no longer listed as an exit-code diff.
