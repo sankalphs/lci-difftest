@@ -1,0 +1,37 @@
+name: mx
+on: push
+jobs:
+  plain:
+    runs-on: ubuntu-latest
+    outputs:
+      mx: ${{ toJSON(matrix) }}
+    steps:
+      - env:
+          X_MX_JSON: "<${{ toJSON(matrix) }}>"
+          X_MX_EQ_NULL: "<${{ matrix == null }}>"
+          X_MX_TRUTHY: "<${{ matrix && 'yes' || 'no' }}>"
+          X_MX_NOT: "<${{ !matrix }}>"
+          X_MX_FMT: "<${{ format('{0}', matrix) }}>"
+          X_MX_KEY: "<${{ toJSON(matrix.os) }}>"
+          X_MX_STAR: "<${{ toJSON(matrix.*) }}>"
+          X_STRATEGY: "<${{ toJSON(strategy) }}>"
+        run: for k in $(compgen -e | grep '^X_' | sort); do printf 'DIFF::%s=%s\n' "${k#X_}" "$(printenv "$k" | tr '\r\n' '~|')"; done
+  win:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - env:
+          X_W_MX_JSON: "<${{ toJSON(matrix) }}>"
+          X_W_MX_TRUTHY: "<${{ matrix && 'yes' || 'no' }}>"
+        run: for k in $(compgen -e | grep '^X_' | sort); do printf 'DIFF::%s=%s\n' "${k#X_}" "$(printenv "$k" | tr '\r\n' '~|')"; done
+  read:
+    needs: plain
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::out_mx=<${{ needs.plain.outputs.mx }}>"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 7
