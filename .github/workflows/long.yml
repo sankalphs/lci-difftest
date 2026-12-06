@@ -1,0 +1,94 @@
+name: longpath
+on: push
+jobs:
+  long:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: make a tree with relative paths over 260 chars
+        shell: python
+        run: |
+          import os
+          seg = 'segment_%02d_abcdefghij'
+          rel = os.path.join('deep', *[seg % i for i in range(14)])
+          os.makedirs(rel, exist_ok=True)
+          for n in ('a.txt', 'b.txt'):
+              with open(os.path.join(rel, n), 'w', newline='\n') as f:
+                  f.write('content ' + n + '\n')
+          with open(os.path.join('deep', 'short.txt'), 'w', newline='\n') as f:
+              f.write('short\n')
+          print('DIFF::rel_len=%d' % len(os.path.join(rel, 'a.txt')))
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('WL_REL=%s\n' % rel.replace('\\', '/'))
+      - name: hashFiles over the long tree
+        shell: bash
+        run: |
+          echo "DIFF::hash_all=${{ hashFiles('deep/**') }}"
+          echo "DIFF::hash_txt=${{ hashFiles('deep/**/a.txt') }}"
+          echo "DIFF::hash_short=${{ hashFiles('deep/short.txt') }}"
+      - name: working-directory in the long tree
+        id: wdl
+        continue-on-error: true
+        working-directory: deep/segment_00_abcdefghij/segment_01_abcdefghij/segment_02_abcdefghij/segment_03_abcdefghij/segment_04_abcdefghij/segment_05_abcdefghij/segment_06_abcdefghij/segment_07_abcdefghij/segment_08_abcdefghij/segment_09_abcdefghij/segment_10_abcdefghij/segment_11_abcdefghij/segment_12_abcdefghij/segment_13_abcdefghij
+        shell: bash
+        run: echo "DIFF::wdl_files=$(ls | tr '\n' ',')"
+      - name: pwsh in the long tree
+        id: wdlp
+        continue-on-error: true
+        working-directory: deep/segment_00_abcdefghij/segment_01_abcdefghij/segment_02_abcdefghij/segment_03_abcdefghij/segment_04_abcdefghij/segment_05_abcdefghij/segment_06_abcdefghij/segment_07_abcdefghij/segment_08_abcdefghij/segment_09_abcdefghij/segment_10_abcdefghij/segment_11_abcdefghij/segment_12_abcdefghij/segment_13_abcdefghij
+        shell: pwsh
+        run: Write-Output "DIFF::wdlp_files=$((Get-ChildItem -Name) -join ',')"
+      - name: upload the long tree
+        id: up
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: long-${{ matrix.os }}
+          path: deep/**
+      - name: download it
+        id: down
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: long-${{ matrix.os }}
+          path: ${{ runner.temp }}/dl
+      - name: count downloaded
+        shell: python
+        run: |
+          import os
+          root = os.path.join(os.environ['RUNNER_TEMP'], 'dl')
+          files = []
+          for d, _, fs in os.walk(root):
+              for f in fs:
+                  files.append(os.path.relpath(os.path.join(d, f), root).replace('\\', '/'))
+          print('DIFF::dl_count=%d' % len(files))
+          print('DIFF::dl_short=%s' % sorted(f for f in files if len(f) < 40))
+      - name: cache save of the long tree
+        id: cache
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: deep
+          key: wlong-${{ runner.os }}-${{ github.sha }}
+      - run: echo "DIFF::outcomes=${{ steps.wdl.outcome }},${{ steps.wdlp.outcome }},${{ steps.up.outcome }},${{ steps.down.outcome }},${{ steps.cache.outcome }}"
+        shell: bash
+      - name: planted - a node check that every file in the tree has 'content'
+        shell: bash
+        run: node -e "const fs=require('fs'),p=require('path');let bad=0;(function w(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){const f=p.join(d,e.name);if(e.isDirectory())w(f);else if(!fs.readFileSync(f,'utf8').startsWith('content')){console.error('bad file '+e.name);bad++}}})('deep');console.log('DIFF::node_bad='+bad);process.exit(bad?1:0)"
+      - name: remove the tree
+        if: always()
+        shell: python
+        run: |
+          import shutil
+          shutil.rmtree('deep', ignore_errors=True)
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"
