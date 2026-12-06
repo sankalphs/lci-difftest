@@ -1,0 +1,49 @@
+name: swift
+on: push
+# Linux only (task scope).
+jobs:
+  preinstalled:
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if command -v swift >/dev/null 2>&1; then echo "DIFF::pre.swift=present"; else echo "DIFF::pre.swift=absent"; fi
+          case "$(command -v swift)" in "$RUNNER_TOOL_CACHE"/*) echo "DIFF::pre.in_tc=yes";; *) echo "DIFF::pre.in_tc=no";; esac
+      - id: test_ok
+        run: swift test --filter CalcTests
+      - name: planted failing test
+        run: swift test --filter PlantedTests
+
+  setup-swift:
+    needs: preinstalled
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: s1
+        continue-on-error: true
+        uses: swift-actions/setup-swift@v2
+        with:
+          swift-version: '6.0.3'
+      - if: always()
+        run: |
+          echo "DIFF::s1.outcome=${{ steps.s1.outcome }}/${{ steps.s1.conclusion }}"
+          echo "DIFF::s1.outputs=${{ steps.s1.outputs.version }}"
+          tc="$RUNNER_TOOL_CACHE"
+          if [ -d "$tc/swift-ubuntu" ] || ls -d "$tc"/swift* >/dev/null 2>&1; then
+            echo "DIFF::s1.tc=$(cd "$tc" && find . -maxdepth 3 -path './swift*' | sort | tr '\n' ',')"
+          else echo "DIFF::s1.tc=absent"; fi
+          case "$(command -v swift)" in "$tc"/*) echo "DIFF::s1.in_tc=yes";; "") echo "DIFF::s1.in_tc=missing";; *) echo "DIFF::s1.in_tc=no";; esac

@@ -1,0 +1,92 @@
+name: beam
+on: push
+# Linux only: on Windows setup-beam runs the OTP NSIS installer (otp.exe /S), which can ask
+# for elevation on a UAC host.
+jobs:
+  plain:
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::plain=ok"
+
+  beam-imageos:
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: before
+        run: |
+          echo "DIFF::before.ImageOS=${ImageOS:-unset}"
+          if command -v erl >/dev/null 2>&1; then echo "DIFF::before.erl=present"; else echo "DIFF::before.erl=absent"; fi
+      - id: s1
+        uses: erlef/setup-beam@v1
+        env:
+          ImageOS: ubuntu24
+        with:
+          otp-version: '27.1.2'
+          elixir-version: '1.17.3'
+          install-hex: false
+          install-rebar: false
+      - name: after s1
+        run: |
+          echo "DIFF::s1.outputs=${{ steps.s1.outputs.otp-version }}|${{ steps.s1.outputs.elixir-version }}|${{ steps.s1.outputs.setup-beam-version }}"
+          tc="$RUNNER_TOOL_CACHE"
+          for t in otp elixir; do
+            if [ -d "$tc/$t" ]; then echo "DIFF::s1.tc_$t=$(cd "$tc/$t" && find . -mindepth 1 -maxdepth 2 | sort | tr '\n' ',')"; else echo "DIFF::s1.tc_$t=absent"; fi
+          done
+          echo "DIFF::s1.INSTALL_DIR_FOR_OTP_rel=${INSTALL_DIR_FOR_OTP#"$RUNNER_TEMP"/}"
+          echo "DIFF::s1.INSTALL_DIR_FOR_ELIXIR_rel=${INSTALL_DIR_FOR_ELIXIR#"$RUNNER_TEMP"/}"
+          echo "DIFF::s1.erl_rel=$(p=$(command -v erl); echo "${p#"$RUNNER_TEMP"/}")"
+          echo "DIFF::s1.ELIXIR_CLI_ECHO=${ELIXIR_CLI_ECHO:-unset}"
+          echo "DIFF::s1.elixir_version=$(elixir --short-version 2>/dev/null)"
+          echo "DIFF::s1.otp_release=$(erl -noshell -eval 'io:put_chars(erlang:system_info(otp_release)), halt().')"
+      - id: s2
+        uses: erlef/setup-beam@v1
+        env:
+          ImageOS: ubuntu24
+        with:
+          otp-version: '27.1.2'
+          elixir-version: '1.17.3'
+          install-hex: false
+          install-rebar: false
+      - name: after s2
+        run: echo "DIFF::s2.outputs=${{ steps.s2.outputs.otp-version }}|${{ steps.s2.outputs.elixir-version }}"
+      - name: checks
+        run: |
+          set +e
+          mix test >/dev/null 2>&1; echo "DIFF::test_ok.rc=$?"
+          mix test --only planted >/dev/null 2>&1; echo "DIFF::test_bad.rc=$?"
+          exit 0
+      - id: test_ok
+        run: mix test
+      - name: planted failing test
+        run: mix test --only planted
+
+  beam-no-imageos:
+    needs: beam-imageos
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - id: s
+        continue-on-error: true
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: '27.1.2'
+          install-hex: false
+          install-rebar: false
+      - if: always()
+        shell: bash
+        run: echo "DIFF::noimg.outcome=${{ steps.s.outcome }}/${{ steps.s.outputs.otp-version }}"
