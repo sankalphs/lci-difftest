@@ -1,0 +1,97 @@
+name: bgproc
+on: push
+jobs:
+  start:
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: start bash bg
+        id: bash_bg
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          date +%s > "$RUNNER_TEMP/t0"
+          sleep 181 > /dev/null 2>&1 &
+          echo "DIFF::bash_bg_started=1"
+      - name: start setsid bg
+        if: runner.os == 'Linux'
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          setsid sleep 182 > /dev/null 2>&1 < /dev/null &
+          echo "DIFF::setsid_started=1"
+      - name: start pwsh bg
+        timeout-minutes: 2
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath pwsh -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 183' -PassThru
+          Write-Output "DIFF::pwsh_bg_started=$([bool]$p.Id)"
+      - name: start cmd bg
+        if: runner.os == 'Windows'
+        timeout-minutes: 2
+        shell: cmd
+        run: |
+          start "" /b pwsh -NoProfile -Command "Start-Sleep -Seconds 184"
+          echo DIFF::cmd_bg_started=1
+      - name: check
+        shell: bash
+        run: |
+          t0=$(cat "$RUNNER_TEMP/t0"); now=$(date +%s)
+          if [ $((now - t0)) -lt 60 ]; then echo "DIFF::bg_steps_fast=1"; else echo "DIFF::bg_steps_fast=0"; fi
+      - name: check linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if pgrep -f 'sleep 181' > /dev/null; then echo "DIFF::bash_bg_alive=1"; else echo "DIFF::bash_bg_alive=0"; fi
+          if pgrep -f 'sleep 182' > /dev/null; then echo "DIFF::setsid_alive=1"; else echo "DIFF::setsid_alive=0"; fi
+          if pgrep -f 'Start-Sleep -Seconds 183' > /dev/null; then echo "DIFF::pwsh_bg_alive=1"; else echo "DIFF::pwsh_bg_alive=0"; fi
+          echo "DIFF::has_tracking_id=$([ -n "$RUNNER_TRACKING_ID" ] && echo 1 || echo 0)"
+      - name: check windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $procs = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine }
+          $a = [bool]($procs | Where-Object { $_.CommandLine -match 'sleep 181' })
+          $b = [bool]($procs | Where-Object { $_.CommandLine -match 'Start-Sleep -Seconds 183' })
+          $c = [bool]($procs | Where-Object { $_.CommandLine -match 'Start-Sleep -Seconds 184' })
+          Write-Output "DIFF::bash_bg_alive=$([int]$a)"
+          Write-Output "DIFF::pwsh_bg_alive=$([int]$b)"
+          Write-Output "DIFF::cmd_bg_alive=$([int]$c)"
+          Write-Output "DIFF::has_tracking_id=$([int][bool]$env:RUNNER_TRACKING_ID)"
+  after:
+    needs: start
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: check linux
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if pgrep -f 'sleep 181' > /dev/null; then echo "DIFF::after_bash_bg_alive=1"; else echo "DIFF::after_bash_bg_alive=0"; fi
+          if pgrep -f 'sleep 182' > /dev/null; then echo "DIFF::after_setsid_alive=1"; else echo "DIFF::after_setsid_alive=0"; fi
+          if pgrep -f 'Start-Sleep -Seconds 183' > /dev/null; then echo "DIFF::after_pwsh_bg_alive=1"; else echo "DIFF::after_pwsh_bg_alive=0"; fi
+      - name: check windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $procs = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine }
+          $a = [bool]($procs | Where-Object { $_.CommandLine -match 'sleep 181' })
+          $b = [bool]($procs | Where-Object { $_.CommandLine -match 'Start-Sleep -Seconds 183' })
+          $c = [bool]($procs | Where-Object { $_.CommandLine -match 'Start-Sleep -Seconds 184' })
+          Write-Output "DIFF::after_bash_bg_alive=$([int]$a)"
+          Write-Output "DIFF::after_pwsh_bg_alive=$([int]$b)"
+          Write-Output "DIFF::after_cmd_bg_alive=$([int]$c)"
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sleep 185 > /dev/null 2>&1 &
+          exit 3
