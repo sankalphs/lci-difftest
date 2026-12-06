@@ -1,0 +1,155 @@
+name: enc
+on: push
+jobs:
+  green:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::green=ok"
+  enc:
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # Windows PowerShell 5.1: >> writes UTF-16LE with a BOM; -Encoding utf8 writes a UTF-8 BOM.
+      - id: ps51_redirect
+        continue-on-error: true
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: '"u16=é😀x" >> $env:GITHUB_OUTPUT'
+      - id: ps51_env
+        continue-on-error: true
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: '"U16ENV=ñ€" >> $env:GITHUB_ENV'
+      - id: ps51_utf8
+        continue-on-error: true
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8 -InputObject "u8bom=ü1"
+      - id: ps51_heredoc
+        continue-on-error: true
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          "ml<<EOF`nzeile1 ä`nzeile2`nEOF" >> $env:GITHUB_OUTPUT
+      - id: ps51_default_ansi
+        continue-on-error: true
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: Add-Content -Path $env:GITHUB_OUTPUT -Value "ansi=plain1"
+      # pwsh 7 on both OSes.
+      - id: p7_redirect
+        continue-on-error: true
+        shell: pwsh
+        run: '"p7=日本" >> $env:GITHUB_OUTPUT'
+      - id: p7_bom
+        continue-on-error: true
+        shell: pwsh
+        run: Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8BOM -InputObject "p7bom=ök"
+      - id: p7_unicode
+        continue-on-error: true
+        shell: pwsh
+        run: Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding unicode -InputObject "p7u16=ß2"
+      - id: p7_unicode_env
+        continue-on-error: true
+        shell: pwsh
+        run: Out-File -FilePath $env:GITHUB_ENV -Append -Encoding unicode -InputObject "P7U16ENV=ş3"
+      - id: p7_bigendian
+        continue-on-error: true
+        shell: pwsh
+        run: Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding bigendianunicode -InputObject "p7be=ab"
+      # bash: CRLF lines and a UTF-8 BOM.
+      - id: b_crlf
+        continue-on-error: true
+        shell: bash
+        run: printf 'crlf=v1\r\n' >> "$GITHUB_OUTPUT"
+      - id: b_heredoc_crlf
+        continue-on-error: true
+        shell: bash
+        run: printf 'hd<<EOF\r\nl1\r\nl2\r\nEOF\r\n' >> "$GITHUB_OUTPUT"
+      - id: b_env_crlf
+        continue-on-error: true
+        shell: bash
+        run: printf 'CRENV=x9\r\n' >> "$GITHUB_ENV"
+      - id: b_bom
+        continue-on-error: true
+        shell: bash
+        run: printf '\xef\xbb\xbfbomkey=b1\n' >> "$GITHUB_OUTPUT"
+      - id: b_bom_env
+        continue-on-error: true
+        shell: bash
+        run: printf '\xef\xbb\xbfBOMENV=e1\n' >> "$GITHUB_ENV"
+      - id: b_emoji
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "emo=🚀 ünï" >> "$GITHUB_OUTPUT"
+          echo "EMOENV=🚀" >> "$GITHUB_ENV"
+      - id: cmd_out
+        continue-on-error: true
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          echo cmdk=c1>> "%GITHUB_OUTPUT%"
+          echo cmdsp=c2 >> "%GITHUB_OUTPUT%"
+      - name: show
+        if: always()
+        shell: python
+        env:
+          V_u16: ${{ steps.ps51_redirect.outputs.u16 }}
+          V_u8bom: ${{ steps.ps51_utf8.outputs.u8bom }}
+          V_ml: ${{ steps.ps51_heredoc.outputs.ml }}
+          V_ansi: ${{ steps.ps51_default_ansi.outputs.ansi }}
+          V_p7: ${{ steps.p7_redirect.outputs.p7 }}
+          V_p7bom: ${{ steps.p7_bom.outputs.p7bom }}
+          V_p7u16: ${{ steps.p7_unicode.outputs.p7u16 }}
+          V_p7be: ${{ steps.p7_bigendian.outputs.p7be }}
+          V_crlf: ${{ steps.b_crlf.outputs.crlf }}
+          V_hd: ${{ steps.b_heredoc_crlf.outputs.hd }}
+          V_bomkey: ${{ steps.b_bom.outputs.bomkey }}
+          V_emo: ${{ steps.b_emoji.outputs.emo }}
+          V_cmdk: ${{ steps.cmd_out.outputs.cmdk }}
+          V_cmdsp: ${{ steps.cmd_out.outputs.cmdsp }}
+          V_outputs_keys: ${{ join(steps.b_bom.outputs.*, ',') }}
+          V_p7u16_keys: ${{ toJSON(steps.p7_unicode.outputs) }}
+          V_u16_keys: ${{ toJSON(steps.ps51_redirect.outputs) }}
+        run: |
+          import os
+          def h(s):
+              return s.encode("utf-8", "surrogatepass").hex()
+          for k in sorted(os.environ):
+              if k.startswith("V_"):
+                  v = os.environ[k]
+                  if k.endswith("_keys"):
+                      v = "".join(v.split())
+                  print("DIFF::" + k + "=" + h(v))
+          for k in ["U16ENV", "P7U16ENV", "CRENV", "BOMENV", "EMOENV"]:
+              print("DIFF::env_" + k + "=" + (h(os.environ[k]) if k in os.environ else "<unset>"))
+          bomkeys = sorted(k for k in os.environ if "BOMENV" in k and k != "BOMENV")
+          print("DIFF::env_bom_other=" + h(",".join(bomkeys)))
+          print("DIFF::o_p7be=${{ steps.p7_bigendian.outcome }}")
+          print("DIFF::o_ps51_redirect=${{ steps.ps51_redirect.outcome }}")
+          print("DIFF::o_ps51_env=${{ steps.ps51_env.outcome }}")
+          print("DIFF::o_ps51_utf8=${{ steps.ps51_utf8.outcome }}")
+          print("DIFF::o_ps51_heredoc=${{ steps.ps51_heredoc.outcome }}")
+          print("DIFF::o_ps51_default_ansi=${{ steps.ps51_default_ansi.outcome }}")
+          print("DIFF::o_p7_redirect=${{ steps.p7_redirect.outcome }}")
+          print("DIFF::o_p7_bom=${{ steps.p7_bom.outcome }}")
+          print("DIFF::o_p7_unicode=${{ steps.p7_unicode.outcome }}")
+          print("DIFF::o_p7_unicode_env=${{ steps.p7_unicode_env.outcome }}")
+          print("DIFF::o_b_crlf=${{ steps.b_crlf.outcome }}")
+          print("DIFF::o_b_heredoc_crlf=${{ steps.b_heredoc_crlf.outcome }}")
+          print("DIFF::o_b_env_crlf=${{ steps.b_env_crlf.outcome }}")
+          print("DIFF::o_b_bom=${{ steps.b_bom.outcome }}")
+          print("DIFF::o_b_bom_env=${{ steps.b_bom_env.outcome }}")
+          print("DIFF::o_b_emoji=${{ steps.b_emoji.outcome }}")
+          print("DIFF::o_cmd_out=${{ steps.cmd_out.outcome }}")
