@@ -1,0 +1,67 @@
+name: sparse
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  cone:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: src/deep
+      - run: |
+          for f in root.txt src/a.txt src/deep/d.txt other/o.txt .github/workflows/sparse.yml; do
+            echo "DIFF::cone_$(echo $f | tr '/.' '__')=$(test -f $f && echo y || echo n)"
+          done
+          echo "DIFF::cone_list=$(git sparse-checkout list 2>/dev/null | tr '\n' ',')"
+          echo "DIFF::cone_cfg=[$(git config --get core.sparseCheckout)][$(git config --get core.sparseCheckoutCone)]"
+  nocone:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            /src/deep/
+            *.md
+          sparse-checkout-cone-mode: false
+      - run: |
+          for f in root.txt readme.md src/a.txt src/deep/d.txt other/o.txt other/n.md; do
+            echo "DIFF::nocone_$(echo $f | tr '/.' '__')=$(test -f $f && echo y || echo n)"
+          done
+          echo "DIFF::nocone_cfg=[$(git config --get core.sparseCheckout)][$(git config --get core.sparseCheckoutCone)]"
+  dirty:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo leak > leak-$RUNNER_OS.txt
+          echo changed > tracked.txt
+  cleaned:
+    needs: dirty
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        clean: [true, false]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: ${{ matrix.clean }}
+      - run: |
+          echo "DIFF::clean_${{ matrix.clean }}_leak=$(test -f leak-$RUNNER_OS.txt && echo y || echo n)"
+          echo "DIFF::clean_${{ matrix.clean }}_tracked=$(cat tracked.txt)"
+          echo "DIFF::clean_${{ matrix.clean }}_status=$(git status --porcelain | grep -v lci-fetched | wc -l | tr -d ' ')"
