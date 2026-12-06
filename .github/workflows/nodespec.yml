@@ -1,0 +1,117 @@
+name: f-node-spec
+on: push
+jobs:
+  spec:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        spec: ['^20', '20.x', '>=18 <21', 'v20.18.0', '20.18', '20.18.0', '20 || 22']
+    name: spec ${{ matrix.os }} ${{ matrix.spec }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-node@v6
+        id: n
+        continue-on-error: true
+        with:
+          node-version: ${{ matrix.spec }}
+      - name: probe
+        shell: bash
+        run: |
+          v='${{ steps.n.outputs.node-version }}'
+          echo "DIFF::outcome=${{ steps.n.outcome }}"
+          echo "DIFF::out_shape=$(printf '%s' "$v" | sed -E 's/[0-9]+/N/g')"
+          m=${v#v}; echo "DIFF::out_major=${m%%.*}"
+          echo "DIFF::is_20180=$([ "$v" = v20.18.0 ] && echo yes || echo no)"
+          if [ -n "$v" ]; then echo "DIFF::node_is_out=$([ "$(node --version)" = "$v" ] && echo yes || echo no)"; fi
+          echo "DIFF::cache_hit=${{ steps.n.outputs.cache-hit }}"
+          echo "DIFF::auth_token=${NODE_AUTH_TOKEN-unset}"
+          echo "DIFF::userconfig=${NPM_CONFIG_USERCONFIG-unset}"
+
+  cache:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: cache ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        id: ok
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: sub/package-lock.json
+      - uses: actions/setup-node@v4
+        id: glob
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - uses: actions/setup-node@v4
+        id: miss
+        continue-on-error: true
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: nope/package-lock.json
+      - uses: actions/setup-node@v4
+        id: rootmiss
+        continue-on-error: true
+        with:
+          node-version: '20'
+          cache: npm
+      - uses: actions/setup-node@v4
+        id: badpm
+        continue-on-error: true
+        with:
+          node-version: '20'
+          cache: bower
+      - name: probe
+        shell: bash
+        run: |
+          echo "DIFF::ok=${{ steps.ok.outcome }} hit=${{ steps.ok.outputs.cache-hit }}"
+          echo "DIFF::glob=${{ steps.glob.outcome }} hit=${{ steps.glob.outputs.cache-hit }}"
+          echo "DIFF::miss=${{ steps.miss.outcome }} hit=${{ steps.miss.outputs.cache-hit }}"
+          echo "DIFF::rootmiss=${{ steps.rootmiss.outcome }}"
+          echo "DIFF::badpm=${{ steps.badpm.outcome }}"
+      - run: npm test
+        working-directory: sub
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: planted ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-node@v4
+        id: junk
+        continue-on-error: true
+        with:
+          node-version: 'not-a-version'
+      - uses: actions/setup-node@v4
+        id: patch
+        continue-on-error: true
+        with:
+          node-version: '20.99.0'
+      - uses: actions/setup-node@v4
+        id: multi
+        continue-on-error: true
+        with:
+          node-version: |
+            20
+            22
+      - uses: actions/setup-node@v4
+        id: badfile
+        continue-on-error: true
+        with:
+          node-version-file: nope/.nvmrc
+      - shell: bash
+        run: |
+          echo "DIFF::junk=${{ steps.junk.outcome }}"
+          echo "DIFF::patch=${{ steps.patch.outcome }}"
+          echo "DIFF::multi=${{ steps.multi.outcome }}"
+          echo "DIFF::badfile=${{ steps.badfile.outcome }}"
