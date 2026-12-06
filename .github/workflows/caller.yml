@@ -1,0 +1,30 @@
+name: i-reuse-callmatrix
+on: push
+jobs:
+  call:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
+    uses: ./.github/workflows/callee.yml
+    with:
+      n: ${{ matrix.n }}
+  callok:
+    strategy:
+      matrix:
+        n: [3]
+    uses: ./.github/workflows/callee.yml
+    with:
+      n: ${{ matrix.n }}
+  after:
+    needs: [call, callok]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::call=${{ needs.call.result }}"
+          echo "DIFF::callok=${{ needs.callok.result }}|${{ needs.callok.outputs.o }}"
