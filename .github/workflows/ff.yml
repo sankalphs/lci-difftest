@@ -1,0 +1,110 @@
+name: ff
+on: push
+jobs:
+  ffl:
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest]
+        k: [fail, slow]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: work
+        run: |
+          if [ "${{ matrix.k }}" = fail ]; then sleep 15; exit 1; fi
+          sleep 120
+      - name: on cancelled
+        if: cancelled()
+        run: echo "DIFF::c_${{ matrix.k }}=ran"
+      - name: on always
+        if: always()
+        run: echo "DIFF::a_${{ matrix.k }}=${{ job.status }}"
+      - name: on failure
+        if: failure()
+        run: echo "DIFF::f_${{ matrix.k }}=ran"
+      - name: on not cancelled
+        if: '!cancelled()'
+        run: echo "DIFF::n_${{ matrix.k }}=ran"
+
+  ffw:
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [windows-latest]
+        k: [fail, slow]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: work
+        run: |
+          if [ "${{ matrix.k }}" = fail ]; then sleep 15; exit 1; fi
+          sleep 120
+      - name: on cancelled
+        if: cancelled()
+        run: echo "DIFF::c_${{ matrix.k }}=ran"
+      - name: on always
+        if: always()
+        run: echo "DIFF::a_${{ matrix.k }}=${{ job.status }}"
+      - name: on failure
+        if: failure()
+        run: echo "DIFF::f_${{ matrix.k }}=ran"
+      - name: on not cancelled
+        if: '!cancelled()'
+        run: echo "DIFF::n_${{ matrix.k }}=ran"
+
+  coe:
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        k: [coefail, slow2]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.k == 'coefail' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          if [ "${{ matrix.k }}" = coefail ]; then exit 1; fi
+          sleep 25
+          echo "DIFF::slow2=done"
+
+  after-l:
+    needs: ffl
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ffl=${{ needs.ffl.result }}"
+  after-w:
+    needs: ffw
+    if: always()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::ffw=${{ needs.ffw.result }}"
+  default-l:
+    needs: ffl
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::default_l=ran"
+  cancelled-l:
+    needs: ffl
+    if: cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::cancelled_l=ran"
+  failure-w:
+    needs: ffw
+    if: failure()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::failure_w=ran"
+  after-coe:
+    needs: coe
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::coe=${{ needs.coe.result }}"
