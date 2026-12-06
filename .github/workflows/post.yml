@@ -1,0 +1,58 @@
+name: i-js-post
+on: push
+jobs:
+  fails:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: echo "DIFF::fails_order_preexists=$([ -e "$RUNNER_TEMP/order-$GITHUB_JOB.txt" ] && echo yes || echo no)"
+      - uses: ./.github/actions/rec
+        with: {name: A}
+      - uses: ./.github/actions/recsucc
+        with: {name: B}
+      - if: false
+        uses: ./.github/actions/rec
+        with: {name: S}
+      - uses: ./.github/actions/recfail
+        with: {name: C}
+      - id: d
+        continue-on-error: true
+        uses: ./.github/actions/rec
+        with: {name: D, fail: 'true'}
+      - uses: ./.github/actions/withpre
+        with: {name: P}
+      - uses: ./.github/actions/postenv
+        env: {WANT_POST: 'yes'}
+        with: {name: V}
+      - uses: ./.github/actions/postenv
+        env: {WANT_POST: 'no'}
+        with: {name: W}
+      - name: planted failure
+        shell: bash
+        run: exit 1
+      - uses: ./.github/actions/rec
+        with: {name: E}
+      - if: always()
+        shell: bash
+        run: echo "DIFF::fails_before_posts=$(tr '\n' , < "$RUNNER_TEMP/order-$GITHUB_JOB.txt")"
+  passes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rec
+        with: {name: pA}
+      - uses: ./.github/actions/recsucc
+        with: {name: pB}
+      - uses: ./.github/actions/recfail
+        with: {name: pC}
+      - shell: bash
+        run: echo "DIFF::passes_before_posts=$(tr '\n' , < "$RUNNER_TEMP/order-$GITHUB_JOB.txt")"
