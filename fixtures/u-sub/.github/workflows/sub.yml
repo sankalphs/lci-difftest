@@ -1,0 +1,61 @@
+name: sub
+on:
+  push:
+    branches: ['fx/**']
+jobs:
+  nosub:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: bash probe.sh none
+  direct:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            py: python3
+          - os: windows-latest
+            py: python
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - shell: bash
+        run: bash probe.sh direct
+      - name: tests use the submodule
+        shell: bash
+        run: ${{ matrix.py }} -m unittest -v tests.test_calc
+  recursive:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            py: python3
+          - os: windows-latest
+            py: python
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 0
+      - shell: bash
+        run: bash probe.sh rec
+      - name: leaf data
+        shell: bash
+        run: ${{ matrix.py }} -c "import sys; d=open('vendor/lib/leaf/leaf.txt').read().strip(); print('DIFF::leaf=' + d); sys.exit(0 if d.endswith('42') else 1)"
+  green:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::green=ok"
