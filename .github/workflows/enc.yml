@@ -1,0 +1,148 @@
+name: enc-bytes
+on: push
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: utf-16le without BOM, ascii
+        id: o16
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write('a=abc\n'.encode('utf-16-le'))
+      - name: utf-16le without BOM, e-acute
+        id: o16e
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write('a=café\n'.encode('utf-16-le'))
+      - name: utf-16le without BOM, euro
+        id: o16eu
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write('a=x€y\n'.encode('utf-16-le'))
+      - name: utf-16le without BOM to GITHUB_ENV
+        id: e16
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_ENV'], 'ab').write('W_E16=abc\n'.encode('utf-16-le'))
+      - name: utf-16 BOM twice (two appends with a BOM each)
+        id: o16bb
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          f = open(os.environ['GITHUB_OUTPUT'], 'ab')
+          f.write('a=1\n'.encode('utf-16'))
+          f.write('b=2\n'.encode('utf-16'))
+      - name: utf-16 BOM, U+FEFF inside a value
+        id: o16fv
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write('a=x﻿y\n'.encode('utf-16'))
+      - name: utf-8 BOM twice
+        id: o8bb
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          f = open(os.environ['GITHUB_OUTPUT'], 'ab')
+          f.write(b'\xef\xbb\xbfa=1\n')
+          f.write(b'\xef\xbb\xbfb=2\n')
+      - name: utf-16be with BOM
+        id: o16be
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write(b'\xfe\xff' + 'a=be\n'.encode('utf-16-be'))
+      - name: utf-16le BOM with an odd trailing byte
+        id: o16odd
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write('a=odd\n'.encode('utf-16') + b'x')
+      - name: latin-1 byte in GITHUB_OUTPUT
+        id: olat
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write(b'a=caf\xe9\n')
+      - name: latin-1 byte in GITHUB_ENV
+        id: elat
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_ENV'], 'ab').write(b'W_LAT=caf\xe9\n')
+      - name: report
+        if: always()
+        shell: python
+        env:
+          V_O16: ${{ steps.o16.outputs.a }}
+          V_O16E: ${{ steps.o16e.outputs.a }}
+          V_O16EU: ${{ steps.o16eu.outputs.a }}
+          V_O16BB_A: ${{ steps.o16bb.outputs.a }}
+          V_O16BB_B: ${{ steps.o16bb.outputs.b }}
+          V_O16FV: ${{ steps.o16fv.outputs.a }}
+          V_O8BB_A: ${{ steps.o8bb.outputs.a }}
+          V_O8BB_B: ${{ steps.o8bb.outputs.b }}
+          V_O16BE: ${{ steps.o16be.outputs.a }}
+          V_O16ODD: ${{ steps.o16odd.outputs.a }}
+          V_OLAT: ${{ steps.olat.outputs.a }}
+          V_O16BB_KEYS: ${{ join(steps.o16bb.outputs.*, ',') }}
+          V_O8BB_KEYS: ${{ join(steps.o8bb.outputs.*, ',') }}
+          OUTCOMES: ${{ steps.o16.outcome }} ${{ steps.o16e.outcome }} ${{ steps.o16eu.outcome }} ${{ steps.e16.outcome }} ${{ steps.o16bb.outcome }} ${{ steps.o16fv.outcome }} ${{ steps.o8bb.outcome }} ${{ steps.o16be.outcome }} ${{ steps.o16odd.outcome }} ${{ steps.olat.outcome }} ${{ steps.elat.outcome }}
+        run: |
+          import os
+          def show(v):
+              return '[' + ' '.join('%x' % ord(c) for c in v) + ']'
+          print('DIFF::outcomes=' + os.environ.get('OUTCOMES', ''))
+          for k in sorted(os.environ):
+              if k.upper().startswith('V_'):
+                  print('DIFF::%s=%s' % (k.lower(), show(os.environ[k])))
+          for k in ('W_E16', 'W_LAT'):
+              v = os.environ.get(k)
+              print('DIFF::%s=%s' % (k.lower(), 'unset' if v is None else show(v)))
+      - name: latin-1 output inline in a bash script (bytes)
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::olat_inline=$(printf '%s' '${{ steps.olat.outputs.a }}' | od -An -tx1 | tr -s ' \n' ' ')"
+  consume:
+    # Planted: a tool writes its version as UTF-16LE (no BOM); the check needs 1.2.3.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: emit
+        run: python tools/emit.py
+      - name: check
+        env:
+          TOOL_VERSION: ${{ steps.emit.outputs.version }}
+        run: python tools/check.py
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"
