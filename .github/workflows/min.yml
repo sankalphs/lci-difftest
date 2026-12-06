@@ -1,0 +1,34 @@
+name: min-badutf8
+on: push
+jobs:
+  latin1:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: write a latin-1 byte (not UTF-8)
+        id: w
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write(b'a=caf\xe9\n')
+          open(os.environ['GITHUB_ENV'], 'ab').write(b'W_LAT=caf\xe9\n')
+      - name: output bytes in a script
+        shell: bash
+        run: echo "DIFF::out_bytes=$(printf '%s' '${{ steps.w.outputs.a }}' | od -An -tx1 | tr -s ' \n' ' ')"
+      - name: env bytes
+        shell: bash
+        run: echo "DIFF::env_bytes=$(printf '%s' "$W_LAT" | od -An -tx1 | tr -s ' \n' ' ')"
+      - name: length of the output in an expression
+        shell: bash
+        run: echo "DIFF::eq_fffd=${{ steps.w.outputs.a == format('caf{0}', fromJSON('"�"')) }}"
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=green"
