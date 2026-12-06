@@ -1,0 +1,35 @@
+name: samename
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  first:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p f && echo first > f/v.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: 'sn-${{ runner.os }}', path: f }
+  second:
+    needs: first
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p s && echo second > s/v.txt
+      - name: upload the same name from another job, no overwrite
+        uses: actions/upload-artifact@v4
+        with: { name: 'sn-${{ runner.os }}', path: s }
+  report:
+    needs: second
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::second_result=${{ needs.second.result }}"

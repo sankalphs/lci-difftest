@@ -1,0 +1,183 @@
+name: layout
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: make files
+        run: |
+          rm -rf au
+          mkdir -p au/a/sub au/b au/.hid au/emptydir au/c/inner-empty
+          echo a1 > au/a/one.txt
+          echo a2 > au/a/sub/two.log
+          : > au/a/empty.txt
+          echo b > au/b/three.txt
+          echo h > au/.hid/h.txt
+          echo hf > au/a/.hfile
+          echo x > au/a/skip.tmp
+          echo c > au/c/c.txt
+          printf '#!/bin/sh\necho tool\n' > au/a/tool.sh
+          chmod +x au/a/tool.sh
+          if [ "$RUNNER_OS" = Linux ]; then ln -s one.txt au/a/lnk.txt; fi
+          mkdir -p "$RUNNER_TEMP/art" ~/arthome-$RUNNER_OS
+          echo t > "$RUNNER_TEMP/art/t.txt"
+          echo hm > ~/arthome-$RUNNER_OS/hm.txt
+      - id: u1
+        name: multi paths and exclusion
+        uses: actions/upload-artifact@v4
+        with:
+          name: lay-multi-${{ runner.os }}
+          path: |
+            au/a/
+            au/b/three.txt
+            !au/a/**/*.tmp
+      - id: u2
+        name: hidden included
+        uses: actions/upload-artifact@v4
+        with:
+          name: lay-hidden-${{ runner.os }}
+          path: au/a
+          include-hidden-files: true
+      - id: u3
+        name: glob
+        uses: actions/upload-artifact@v4
+        with:
+          name: lay-glob-${{ runner.os }}
+          path: au/**/*.txt
+      - id: u4
+        name: explicit file in hidden dir
+        uses: actions/upload-artifact@v4
+        with:
+          name: lay-hidfile-${{ runner.os }}
+          path: au/.hid/h.txt
+      - id: u5
+        name: hidden dir
+        uses: actions/upload-artifact@v4
+        with:
+          name: lay-hiddir-${{ runner.os }}
+          path: au/.hid/
+      - id: u6
+        name: glob under hidden dir
+        uses: actions/upload-artifact@v4
+        with:
+          name: lay-hidglob-${{ runner.os }}
+          path: au/.hid/*.txt
+      - id: u7
+        name: zero byte file
+        uses: actions/upload-artifact@v4
+        with:
+          name: lay-empty-${{ runner.os }}
+          path: au/a/empty.txt
+      - id: u8
+        name: empty dir only
+        uses: actions/upload-artifact@v4
+        with:
+          name: lay-emptydir-${{ runner.os }}
+          path: au/emptydir
+      - id: u9
+        name: two roots
+        uses: actions/upload-artifact@v4
+        with:
+          name: lay-roots-${{ runner.os }}
+          path: |
+            au/a/sub/two.log
+            au/b/three.txt
+      - id: u10
+        name: runner temp
+        uses: actions/upload-artifact@v4
+        with:
+          name: lay-temp-${{ runner.os }}
+          path: ${{ runner.temp }}/art/
+      - id: u11
+        name: tilde
+        uses: actions/upload-artifact@v4
+        with:
+          name: lay-tilde-${{ runner.os }}
+          path: ~/arthome-${{ runner.os }}/hm.txt
+      - id: u12
+        name: dir with an empty subdir
+        uses: actions/upload-artifact@v4
+        with:
+          name: lay-cdir-${{ runner.os }}
+          path: au/c
+      - name: outputs
+        env:
+          J: ${{ toJSON(steps) }}
+        run: |
+          PY=python; if [ "$RUNNER_OS" = Linux ]; then PY=python3; fi
+          for s in u1 u2 u3 u4 u5 u6 u7 u8 u9 u10 u11 u12; do
+            id=$(echo "$J" | $PY -c "import json,sys;print(json.load(sys.stdin)['$s']['outputs'].get('artifact-id',''))")
+            dg=$(echo "$J" | $PY -c "import json,sys;print(json.load(sys.stdin)['$s']['outputs'].get('artifact-digest',''))")
+            url=$(echo "$J" | $PY -c "import json,sys;print(json.load(sys.stdin)['$s']['outputs'].get('artifact-url',''))")
+            oc=$(echo "$J" | $PY -c "import json,sys;print(json.load(sys.stdin)['$s']['outcome'])")
+            echo "DIFF::$s=outcome:$oc id:${id:+set} digest_len:${#dg} url:${url:+set}"
+          done
+          echo "DIFF::u7_digest=${{ steps.u7.outputs.artifact-digest }}"
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: rm -rf ad
+      - uses: actions/download-artifact@v4
+        with: { name: 'lay-multi-${{ runner.os }}', path: ad/multi }
+      - uses: actions/download-artifact@v4
+        with: { name: 'lay-hidden-${{ runner.os }}', path: ad/hidden }
+      - uses: actions/download-artifact@v4
+        with: { name: 'lay-glob-${{ runner.os }}', path: ad/glob }
+      - id: d4
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { name: 'lay-hidfile-${{ runner.os }}', path: ad/hidfile }
+      - id: d5
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { name: 'lay-hiddir-${{ runner.os }}', path: ad/hiddir }
+      - id: d6
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { name: 'lay-hidglob-${{ runner.os }}', path: ad/hidglob }
+      - uses: actions/download-artifact@v4
+        with: { name: 'lay-empty-${{ runner.os }}', path: ad/empty }
+      - id: d8
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { name: 'lay-emptydir-${{ runner.os }}', path: ad/emptydir }
+      - uses: actions/download-artifact@v4
+        with: { name: 'lay-roots-${{ runner.os }}', path: ad/roots }
+      - uses: actions/download-artifact@v4
+        with: { name: 'lay-temp-${{ runner.os }}', path: ad/temp }
+      - uses: actions/download-artifact@v4
+        with: { name: 'lay-tilde-${{ runner.os }}', path: ad/tilde }
+      - uses: actions/download-artifact@v4
+        with: { name: 'lay-cdir-${{ runner.os }}', path: ad/cdir }
+      - name: list
+        run: |
+          for d in multi hidden glob hidfile hiddir hidglob empty emptydir roots temp tilde cdir; do
+            if [ -d ad/$d ]; then
+              l=$(cd ad/$d && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ',')
+            else
+              l=absent
+            fi
+            echo "DIFF::tree_$d=$l"
+          done
+          echo "DIFF::outcomes=${{ steps.d4.outcome }},${{ steps.d5.outcome }},${{ steps.d6.outcome }},${{ steps.d8.outcome }}"
+          echo "DIFF::empty_size=$(wc -c < ad/empty/empty.txt | tr -d ' ')"
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo "DIFF::tool_perm=$(stat -c %a ad/multi/a/tool.sh)"
+            echo "DIFF::lnk_is_link=$(test -L ad/multi/a/lnk.txt && echo y || echo n)"
+            echo "DIFF::lnk_content=$(cat ad/multi/a/lnk.txt)"
+            echo "DIFF::one_perm=$(stat -c %a ad/multi/a/one.txt)"
+          fi

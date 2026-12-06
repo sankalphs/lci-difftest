@@ -1,0 +1,38 @@
+name: keycase-save
+on: push
+defaults:
+  run:
+    shell: bash
+env:
+  K: ks-${{ github.sha }}
+jobs:
+  save:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p c && echo one > c/v.txt
+      - uses: actions/cache/save@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-key' }
+      - run: echo two > c/v.txt
+      - name: save a key that differs only in case
+        uses: actions/cache/save@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-KEY' }
+  restore:
+    needs: save
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: upper
+        uses: actions/cache/restore@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-KEY' }
+      - run: |
+          echo "DIFF::upper=[${{ steps.upper.outputs.cache-hit }}] $(cat c/v.txt 2>/dev/null || echo absent)"
+          rm -rf c
+      - id: lower
+        uses: actions/cache/restore@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-key' }
+      - run: echo "DIFF::lower=[${{ steps.lower.outputs.cache-hit }}] $(cat c/v.txt 2>/dev/null || echo absent)"

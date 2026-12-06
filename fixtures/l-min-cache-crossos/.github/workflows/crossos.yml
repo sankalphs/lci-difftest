@@ -1,0 +1,45 @@
+name: crossos
+on: push
+defaults:
+  run:
+    shell: bash
+env:
+  K: xo-${{ github.sha }}
+jobs:
+  save:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p c && echo v > c/v.txt
+      - uses: actions/cache/save@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-plain' }
+      - uses: actions/cache/save@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-cross', enableCrossOsArchive: true }
+  restore:
+    needs: save
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: pp
+        uses: actions/cache/restore@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-plain', lookup-only: true }
+      - id: pc
+        name: plain save, restore with enableCrossOsArchive
+        uses: actions/cache/restore@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-plain', lookup-only: true, enableCrossOsArchive: true }
+      - id: cp
+        name: cross save, restore without enableCrossOsArchive
+        uses: actions/cache/restore@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-cross', lookup-only: true }
+      - id: cc
+        uses: actions/cache/restore@v4
+        with: { path: c, key: '${{ env.K }}-${{ runner.os }}-cross', lookup-only: true, enableCrossOsArchive: true }
+      - run: |
+          echo "DIFF::plain_plain=[${{ steps.pp.outputs.cache-hit }}]"
+          echo "DIFF::plain_cross=[${{ steps.pc.outputs.cache-hit }}]"
+          echo "DIFF::cross_plain=[${{ steps.cp.outputs.cache-hit }}]"
+          echo "DIFF::cross_cross=[${{ steps.cc.outputs.cache-hit }}]"

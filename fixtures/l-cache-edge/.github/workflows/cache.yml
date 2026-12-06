@@ -1,0 +1,206 @@
+name: cache
+on: push
+defaults:
+  run:
+    shell: bash
+env:
+  K: lc-${{ github.sha }}
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: make files
+        run: |
+          rm -rf cdir cdir2
+          mkdir -p cdir ~/lc-home-$RUNNER_OS
+          echo v1 > cdir/a.txt
+          printf '#!/bin/sh\necho tool\n' > cdir/tool.sh
+          chmod +x cdir/tool.sh
+          if [ "$RUNNER_OS" = Linux ]; then ln -s a.txt cdir/lnk; fi
+          echo home > ~/lc-home-$RUNNER_OS/h.txt
+      - id: s1
+        uses: actions/cache/save@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-exact' }
+      - id: s2
+        name: save an existing key
+        uses: actions/cache/save@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-exact' }
+      - id: s3
+        uses: actions/cache/save@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-pre-1' }
+      - run: echo v2 > cdir/a.txt
+      - id: s3b
+        uses: actions/cache/save@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-pre-2' }
+      - run: echo v1 > cdir/a.txt
+      - id: s5
+        uses: actions/cache/save@v4
+        with: { path: cdir, key: "${{ env.K }}-${{ runner.os }}-hf-${{ hashFiles('keys/*.txt') }}" }
+      - id: s6
+        uses: actions/cache/save@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-xos' }
+      - id: s6b
+        uses: actions/cache/save@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-xos2', enableCrossOsArchive: true }
+      - id: s7
+        name: save a missing path
+        uses: actions/cache/save@v4
+        with: { path: nope, key: '${{ env.K }}-${{ runner.os }}-nopath' }
+      - id: s8
+        uses: actions/cache/save@v4
+        with: { path: '~/lc-home-${{ runner.os }}', key: '${{ env.K }}-${{ runner.os }}-home' }
+      - id: c1
+        name: cache with post save
+        uses: actions/cache@v4
+        with: { path: cdir2, key: '${{ env.K }}-${{ runner.os }}-post' }
+      - run: mkdir -p cdir2 && echo p > cdir2/p.txt
+      - run: |
+          echo "DIFF::save_outcomes=${{ steps.s1.outcome }},${{ steps.s2.outcome }},${{ steps.s3.outcome }},${{ steps.s5.outcome }},${{ steps.s6.outcome }},${{ steps.s7.outcome }},${{ steps.s8.outcome }}"
+          echo "DIFF::c1_hit=[${{ steps.c1.outputs.cache-hit }}]"
+          echo "DIFF::hf=${{ hashFiles('keys/*.txt') }}"
+  failjob:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/cache@v4
+        with: { path: cdir3, key: '${{ env.K }}-${{ runner.os }}-failjob' }
+      - run: mkdir -p cdir3 && echo f > cdir3/f.txt
+      - name: planted failure
+        run: exit 3
+  restore:
+    needs: [save, failjob]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: local files before restore
+        run: |
+          rm -rf cdir cdir2 cdir3 ~/lc-home-$RUNNER_OS
+          mkdir -p cdir
+          echo local > cdir/a.txt
+          echo extra > cdir/extra.txt
+      - id: r1
+        uses: actions/cache/restore@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-exact' }
+      - name: after r1
+        run: |
+          echo "DIFF::r1=[${{ steps.r1.outputs.cache-hit }}] $(echo '${{ steps.r1.outputs.cache-matched-key }}' | sed "s/$GITHUB_SHA/SHA/") $(echo '${{ steps.r1.outputs.cache-primary-key }}' | sed "s/$GITHUB_SHA/SHA/")"
+          echo "DIFF::r1_a=$(cat cdir/a.txt)"
+          echo "DIFF::r1_extra=$(cat cdir/extra.txt 2>/dev/null || echo absent)"
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo "DIFF::r1_tool_perm=$(stat -c %a cdir/tool.sh)"
+            echo "DIFF::r1_lnk=$(test -L cdir/lnk && readlink cdir/lnk || echo nolink)"
+          fi
+          rm -rf cdir
+      - id: r2
+        uses: actions/cache/restore@v4
+        with:
+          path: cdir
+          key: '${{ env.K }}-${{ runner.os }}-nomatch'
+          restore-keys: |
+            ${{ env.K }}-${{ runner.os }}-zzz-
+            ${{ env.K }}-${{ runner.os }}-pre-
+      - run: |
+          echo "DIFF::r2=[${{ steps.r2.outputs.cache-hit }}] $(echo '${{ steps.r2.outputs.cache-matched-key }}' | sed "s/$GITHUB_SHA/SHA/")"
+          echo "DIFF::r2_a=$(cat cdir/a.txt 2>/dev/null || echo absent)"
+          rm -rf cdir
+      - id: r3
+        uses: actions/cache/restore@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-exact', lookup-only: true }
+      - run: |
+          echo "DIFF::r3=[${{ steps.r3.outputs.cache-hit }}] $(echo '${{ steps.r3.outputs.cache-matched-key }}' | sed "s/$GITHUB_SHA/SHA/")"
+          echo "DIFF::r3_exists=$(test -e cdir && echo y || echo n)"
+      - id: r4
+        name: planted fail-on-cache-miss
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-never', fail-on-cache-miss: true }
+      - id: r5
+        uses: actions/cache/restore@v4
+        with: { path: cdir2, key: '${{ env.K }}-${{ runner.os }}-post' }
+      - id: r6
+        uses: actions/cache/restore@v4
+        with: { path: cdir3, key: '${{ env.K }}-${{ runner.os }}-failjob' }
+      - id: r7
+        uses: actions/cache/restore@v4
+        with: { path: cdir, key: "${{ env.K }}-${{ runner.os }}-hf-${{ hashFiles('keys/*.txt') }}", lookup-only: true }
+      - id: r8
+        name: restore a default save with enableCrossOsArchive
+        uses: actions/cache/restore@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-xos', enableCrossOsArchive: true, lookup-only: true }
+      - id: r8b
+        name: restore a cross-os save without enableCrossOsArchive
+        uses: actions/cache/restore@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-xos2', lookup-only: true }
+      - id: r8c
+        name: restore a cross-os save with enableCrossOsArchive
+        uses: actions/cache/restore@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-xos2', enableCrossOsArchive: true, lookup-only: true }
+      - id: r9
+        uses: actions/cache/restore@v4
+        with: { path: nope, key: '${{ env.K }}-${{ runner.os }}-nopath' }
+      - id: r10
+        uses: actions/cache/restore@v4
+        with: { path: '~/lc-home-${{ runner.os }}', key: '${{ env.K }}-${{ runner.os }}-home' }
+      - id: r11
+        name: combined action, exact hit
+        uses: actions/cache@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-exact', lookup-only: true }
+      - id: r12
+        name: combined action, prefix hit, post saves new key
+        uses: actions/cache@v4
+        with:
+          path: cdir
+          key: '${{ env.K }}-${{ runner.os }}-combo-new'
+          restore-keys: ${{ env.K }}-${{ runner.os }}-pre-
+      - id: r13
+        name: key differs only in case
+        uses: actions/cache/restore@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-EXACT', lookup-only: true }
+      - id: r14
+        name: restore key equal to the full key
+        uses: actions/cache/restore@v4
+        with:
+          path: cdir
+          key: '${{ env.K }}-${{ runner.os }}-none'
+          restore-keys: ${{ env.K }}-${{ runner.os }}-exact
+          lookup-only: true
+      - run: |
+          echo "DIFF::r4=${{ steps.r4.outcome }} [${{ steps.r4.outputs.cache-hit }}]"
+          echo "DIFF::r5=[${{ steps.r5.outputs.cache-hit }}] $(cat cdir2/p.txt 2>/dev/null || echo absent)"
+          echo "DIFF::r6=[${{ steps.r6.outputs.cache-hit }}] $(cat cdir3/f.txt 2>/dev/null || echo absent)"
+          echo "DIFF::r7=[${{ steps.r7.outputs.cache-hit }}]"
+          echo "DIFF::r8=[${{ steps.r8.outputs.cache-hit }}]"
+          echo "DIFF::r8b=[${{ steps.r8b.outputs.cache-hit }}]"
+          echo "DIFF::r8c=[${{ steps.r8c.outputs.cache-hit }}]"
+          echo "DIFF::r9=[${{ steps.r9.outputs.cache-hit }}]"
+          echo "DIFF::r10=[${{ steps.r10.outputs.cache-hit }}] $(cat ~/lc-home-$RUNNER_OS/h.txt 2>/dev/null || echo absent)"
+          echo "DIFF::r11=[${{ steps.r11.outputs.cache-hit }}]"
+          echo "DIFF::r12=[${{ steps.r12.outputs.cache-hit }}] $(cat cdir/a.txt 2>/dev/null || echo absent)"
+          echo "DIFF::r13=[${{ steps.r13.outputs.cache-hit }}] $(echo '${{ steps.r13.outputs.cache-matched-key }}' | sed "s/$GITHUB_SHA/SHA/")"
+          echo "DIFF::r14=[${{ steps.r14.outputs.cache-hit }}] $(echo '${{ steps.r14.outputs.cache-matched-key }}' | sed "s/$GITHUB_SHA/SHA/")"
+  restore2:
+    needs: restore
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: q1
+        uses: actions/cache/restore@v4
+        with: { path: cdir, key: '${{ env.K }}-${{ runner.os }}-combo-new', lookup-only: true }
+      - run: echo "DIFF::q1=[${{ steps.q1.outputs.cache-hit }}]"
