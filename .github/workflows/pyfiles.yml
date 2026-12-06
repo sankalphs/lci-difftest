@@ -1,0 +1,74 @@
+name: f-py-files
+on: push
+jobs:
+  files:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        file: [pv/.python-version, pep621/pyproject.toml, poetry/pyproject.toml, tv/.tool-versions, pipfile/Pipfile, compat/pyproject.toml, star/pyproject.toml, crlf/.python-version]
+        include:
+          - {file: pv/.python-version, lo: '3.12', hi: '3.13'}
+          - {file: pep621/pyproject.toml, lo: '3.11', hi: '3.14'}
+          - {file: poetry/pyproject.toml, lo: '3.12', hi: '4.0'}
+          - {file: tv/.tool-versions, lo: '3.12', hi: '3.13'}
+          - {file: pipfile/Pipfile, lo: '3.12', hi: '3.13'}
+          - {file: compat/pyproject.toml, lo: '3.12', hi: '4.0'}
+          - {file: star/pyproject.toml, lo: '3.12', hi: '3.13'}
+          - {file: crlf/.python-version, lo: '3.12', hi: '3.13'}
+    name: file ${{ matrix.os }} ${{ matrix.file }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: py
+        continue-on-error: true
+        with:
+          python-version-file: ${{ matrix.file }}
+      - shell: bash
+        run: |
+          bash probe.sh '${{ steps.py.outcome }}' '${{ steps.py.outputs.python-version }}' '${{ steps.py.outputs.python-path }}' '${{ matrix.lo }}' '${{ matrix.hi }}'
+          echo "DIFF::is_3124=${{ steps.py.outputs.python-version == '3.12.4' }}"
+
+  broken:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    name: broken ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: empty
+        continue-on-error: true
+        with:
+          python-version-file: empty/.python-version
+      - uses: actions/setup-python@v5
+        id: bad
+        continue-on-error: true
+        with:
+          python-version-file: bad/pyproject.toml
+      - uses: actions/setup-python@v5
+        id: missing
+        continue-on-error: true
+        with:
+          python-version-file: nope/.python-version
+      - uses: actions/setup-python@v6
+        id: missing6
+        continue-on-error: true
+        with:
+          python-version-file: nope/.python-version
+      - uses: actions/setup-python@v5
+        id: both
+        with:
+          python-version: '3.12'
+          python-version-file: pep621/pyproject.toml
+      - shell: bash
+        run: |
+          echo "DIFF::empty=${{ steps.empty.outcome }} out=${{ steps.empty.outputs.python-version != '' }}"
+          echo "DIFF::bad=${{ steps.bad.outcome }}"
+          echo "DIFF::missing=${{ steps.missing.outcome }}"
+          echo "DIFF::missing6=${{ steps.missing6.outcome }}"
+          v='${{ steps.both.outputs.python-version }}'
+          echo "DIFF::both_mm=${v%.*}"
