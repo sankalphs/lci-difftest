@@ -1,0 +1,74 @@
+name: d-stdio
+on: push
+jobs:
+  io:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: tty and stdin
+        timeout-minutes: 2
+        run: |
+          echo "DIFF::stdin_tty=$([ -t 0 ] && echo yes || echo no)"
+          echo "DIFF::stdout_tty=$([ -t 1 ] && echo yes || echo no)"
+          echo "DIFF::stderr_tty=$([ -t 2 ] && echo yes || echo no)"
+          if read -r -t 5 line; then echo "DIFF::stdin_read=got"; else echo "DIFF::stdin_read=rc$( [ $? -gt 128 ] && echo timeout || echo eof)"; fi
+          echo "DIFF::cat_stdin_bytes=$(timeout 5 cat | wc -c | tr -d ' ')"
+      - name: python stdin
+        shell: python
+        timeout-minutes: 2
+        run: |
+          import sys
+          print("DIFF::py_stdin_tty=%s" % sys.stdin.isatty())
+          print("DIFF::py_stdout_tty=%s" % sys.stdout.isatty())
+      - name: pwsh stdin
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          Write-Output "DIFF::ps_in_redirected=$([Console]::IsInputRedirected)"
+          Write-Output "DIFF::ps_out_redirected=$([Console]::IsOutputRedirected)"
+          Write-Output "DIFF::ps_interactive=$([Environment]::UserInteractive)"
+      - name: background process keeps stdout
+        id: bg
+        timeout-minutes: 3
+        run: |
+          start=$(date +%s)
+          echo "$start" > "$RUNNER_TEMP/bgstart"
+          (sleep 25; echo "DIFF::bg_late_output=printed") &
+          echo "DIFF::bg_started=yes"
+      - name: after background
+        timeout-minutes: 3
+        run: |
+          now=$(date +%s); start=$(cat "$RUNNER_TEMP/bgstart")
+          d=$((now - start))
+          if [ $d -ge 20 ]; then echo "DIFF::bg_waited=yes"; else echo "DIFF::bg_waited=no"; fi
+      - name: detached background
+        timeout-minutes: 3
+        run: |
+          date +%s > "$RUNNER_TEMP/bg2start"
+          nohup sh -c 'sleep 25; echo done > "$RUNNER_TEMP/bg2done"' > /dev/null 2>&1 &
+          echo "DIFF::bg2_started=yes"
+      - name: after detached
+        timeout-minutes: 3
+        run: |
+          now=$(date +%s); start=$(cat "$RUNNER_TEMP/bg2start")
+          d=$((now - start))
+          if [ $d -ge 20 ]; then echo "DIFF::bg2_waited=yes"; else echo "DIFF::bg2_waited=no"; fi
+      - name: stderr interleave
+        run: |
+          echo "DIFF::order_a=1"
+          echo "DIFF::order_b=2" >&2
+          echo "DIFF::order_c=3"
+      - name: planted failure
+        run: |
+          echo "failing" >&2
+          exit 1
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=green"
