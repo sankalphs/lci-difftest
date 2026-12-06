@@ -104,7 +104,8 @@ timeout-minutes .inf rejected / ~ accepted; #105 expressions in shell/needs/env+
 ~X.Y.0-0 / X.Y-dev not downloaded); #117 setup-go@v5 go-version output with go.mod toolchain switch; #118 push timestamp = author date;
 #119 push commits list (new branch only HEAD, distinct, forced); #120 --isolate depth 0 lacks origin/* branches;
 #121 --isolate fetch-tags v4/v5 gets all tags; #122 env-file decoding (UTF-16 no BOM, U+FEFF, invalid UTF-8);
-#123 NUL in output/env value breaks step start; #124 GITHUB_PATH prepend duplicate. Multi-commit publish helpers: harness/u_pub.py, u_local.py. Dispatch helper: harness/q_dispatch.py.
+#123 NUL in output/env value breaks step start; #124 GITHUB_PATH prepend duplicate;
+#125 workflow_run workflows: run-name / case; #126 workflow_run chain head_branch; #127 workflow_run event fields. Multi-commit publish helpers: harness/u_pub.py, u_local.py. Dispatch helper: harness/q_dispatch.py.
 Annotation compare helper: `python findings/o_annot_cmp.py <fixture>` (after `all`).
 Note: `toJSON(secrets)` in a fixture makes the GitHub run `action_required` (no jobs); do not use it.
 Harness: difftest.json may hold "exec": ["path"] (commit mode 100755) and "symlinks": {"link": "target"}.
