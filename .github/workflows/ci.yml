@@ -1,0 +1,43 @@
+name: zb-gitlayout
+on: push
+jobs:
+  layout:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Git for Windows layout, as lci's gitLauncherRoot checks it
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = (Get-Item "$env:ProgramFiles\Git").FullName
+          $bash = Join-Path $root 'bin\bash.exe'
+          Write-Output "RAW::top=$((Get-ChildItem $root -Directory).Name -join ',')"
+          Write-Output "RAW::git=$(git --version)"
+          foreach ($d in 'mingw64\bin','ucrt64\bin','clangarm64','mingw32','bin\mingw64\bin','usr\bin\bash.exe') {
+            Write-Output "DIFF::exists.$($d -replace '[\\.]','_')=$(Test-Path (Join-Path $root $d))"
+          }
+          Write-Output "DIFF::git_bash_config=$(Test-Path (Join-Path $root 'etc\git-bash.config'))"
+          $b = [IO.File]::ReadAllBytes($bash)
+          Write-Output "DIFF::bash_small=$($b.Length -le 1MB)"
+          $s = [Text.Encoding]::Unicode.GetString($b)
+          Write-Output "DIFF::resource_usr_bash=$($s.Contains('""@@EXEPATH@@\..\usr\bin\bash.exe""'))"
+          $m = [regex]::Matches($s, '@@[A-Z_]+@@[^\x00]{0,60}') | ForEach-Object { $_.Value } | Select-Object -Unique
+          Write-Output "RAW::resources=$($m -join ' | ')"
+          if (Test-Path (Join-Path $root 'mingw64\bin')) {
+            Write-Output "RAW::mingw64_bin=$((Get-ChildItem (Join-Path $root 'mingw64\bin')).Name -join ',')"
+          }
+      - name: what the launcher sets
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "DIFF::launcher.msystem=$MSYSTEM"
+          echo "DIFF::launcher.path_head=$(printf '%s' "$PATH" | tr ':' '\n' | head -n 2 | tr '\n' ' ')"
+          echo "DIFF::launcher.git=$(command -v git)"
+      - name: passing control
+        run: echo "DIFF::ok=1"
+      - name: planted failure
+        if: runner.os == 'Linux'
+        run: test "$(uname -s)" = Darwin
