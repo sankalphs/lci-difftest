@@ -1,0 +1,154 @@
+name: zp-secrets-ctx
+on: push
+env:
+  WF_S1: ${{ secrets.ZP_S1 }}
+jobs:
+  ctx:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      JOB_SPACE: ${{ secrets.zp_space }}
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      withsecret: ${{ steps.out.outputs.withsecret }}
+      plain: ${{ steps.out.outputs.plain }}
+      masked: ${{ steps.out.outputs.masked }}
+      partial: ${{ steps.out.outputs.partial }}
+      direct: ${{ secrets.ZP_S1 }}
+      jsonfield: ${{ fromJSON(secrets.ZP_JSON).zpk }}
+      multiline1: ${{ steps.out.outputs.ml1 }}
+      multiline2: ${{ steps.out.outputs.ml2 }}
+      padtrim: ${{ steps.out.outputs.padtrim }}
+      compmask: ${{ steps.out2.outputs.compmask }}
+      var1: ${{ vars.ZP_VAR1 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: secrets access
+        env:
+          S1: ${{ secrets.ZP_S1 }}
+          S1L: ${{ secrets.zp_s1 }}
+          S1I: ${{ secrets['Zp_S1'] }}
+          MULTI: ${{ secrets.ZP_MULTI }}
+          PAD: ${{ secrets.ZP_PAD }}
+          JS: ${{ secrets.ZP_JSON }}
+          B64: ${{ secrets.ZP_B64 }}
+        run: |
+          echo "DIFF::s1=$S1"
+          echo "DIFF::s1len=${#S1}"
+          echo "DIFF::s1eq=${{ secrets.ZP_S1 == secrets.zp_s1 }}"
+          echo "DIFF::s1lower_len=${#S1L}"
+          echo "DIFF::s1index_len=${#S1I}"
+          echo "DIFF::wf_len=${#WF_S1}"
+          echo "DIFF::job_space=$JOB_SPACE"
+          echo "DIFF::job_space_len=${#JOB_SPACE}"
+          echo "DIFF::space_part=[zp dummy] [with spaces]"
+          echo "DIFF::space_in=x${JOB_SPACE}y"
+          echo "DIFF::multi_len=${#MULTI}"
+          echo "DIFF::multi_l1=pre zp-line-one post"
+          echo "DIFF::multi_l2=pre zp-line-two-indented post"
+          echo "DIFF::multi_l2raw=pre   zp-line-two-indented post"
+          echo "DIFF::multi_l3=zp-line-three"
+          echo "DIFF::pad_len=${#PAD}"
+          echo "DIFF::pad_raw=[$PAD]"
+          echo "DIFF::pad_trim=[zp-padded-val]"
+          echo "DIFF::json=$JS"
+          echo "DIFF::json_inner=zp-json-val"
+          echo "DIFF::json_field=${{ fromJSON(secrets.ZP_JSON).zpk }}"
+          echo "DIFF::b64=$B64"
+          echo "DIFF::b64dec=$(printf %s "$B64" | base64 -d)"
+          echo "DIFF::missing=[${{ secrets.ZP_NOPE }}]"
+          echo "DIFF::missing_is_empty=${{ secrets.ZP_NOPE == '' }}"
+          echo "DIFF::missing_fmt=${{ format('<{0}>', secrets.ZP_NOPE) }}"
+          echo "DIFF::token_set=${{ secrets.GITHUB_TOKEN != '' }}"
+          echo "DIFF::gh_token_set=${{ github.token != '' }}"
+          echo "DIFF::token_same=${{ github.token == secrets.GITHUB_TOKEN }}"
+          echo "DIFF::s1_in_env=$(env | grep -c '^ZP_S1=' || true)"
+      - name: vars access
+        env:
+          VM: ${{ vars.ZP_VMULTI }}
+          VP: ${{ vars.ZP_VPAD }}
+        run: |
+          echo "DIFF::v1=${{ vars.ZP_VAR1 }}"
+          echo "DIFF::v1lower=${{ vars.zp_var1 }}"
+          echo "DIFF::v1idx=${{ vars['Zp_Var1'] }}"
+          echo "DIFF::vjson_b=${{ fromJSON(vars.ZP_VJSON).b }}"
+          echo "DIFF::vjson_a1=${{ fromJSON(vars.ZP_VJSON).a[1] }}"
+          echo "DIFF::vmissing=[${{ vars.ZP_NOPE }}]"
+          echo "DIFF::vmissing_json=${{ toJSON(vars.ZP_NOPE) }}"
+          echo "DIFF::vmissing_eq_empty=${{ vars.ZP_NOPE == '' }}"
+          echo "DIFF::vmulti_len=${#VM}"
+          echo "DIFF::vmulti_l2=$(printf '%s\n' "$VM" | sed -n 2p)"
+          echo "DIFF::vpad=[$VP]"
+          echo "DIFF::vpad_len=${#VP}"
+          echo "DIFF::v_in_env=$(env | grep -c '^ZP_VAR1=' || true)"
+      - name: secret in name ${{ secrets.ZP_S1 }}
+        run: echo "DIFF::named=1"
+      - id: out
+        env:
+          S1: ${{ secrets.ZP_S1 }}
+        run: |
+          echo "withsecret=pre-$S1-post" >> "$GITHUB_OUTPUT"
+          echo "plain=zp-plain" >> "$GITHUB_OUTPUT"
+          echo "::add-mask::zp-masked-later"
+          echo "masked=zp-masked-later" >> "$GITHUB_OUTPUT"
+          echo "partial=a zp-masked-later b" >> "$GITHUB_OUTPUT"
+          echo "ml1=zp-line-one" >> "$GITHUB_OUTPUT"
+          echo "ml2=zp-line-two-indented" >> "$GITHUB_OUTPUT"
+          echo "padtrim=zp-padded-val" >> "$GITHUB_OUTPUT"
+      - name: composite with secret input
+        uses: ./.github/actions/zp-comp
+        with:
+          val: ${{ secrets.ZP_S1 }}
+      - name: step outputs
+        id: out2
+        run: |
+          echo "DIFF::step_withsecret=${{ steps.out.outputs.withsecret }}"
+          echo "DIFF::step_masked=${{ steps.out.outputs.masked }}"
+          echo "DIFF::step_partial=${{ steps.out.outputs.partial }}"
+          echo "DIFF::step_ml2=${{ steps.out.outputs.ml2 }}"
+          echo "DIFF::step_padtrim=${{ steps.out.outputs.padtrim }}"
+          echo "DIFF::job_after_comp=x zp-comp-mask y"
+          echo "compmask=zp-comp-mask" >> "$GITHUB_OUTPUT"
+      - name: annotations
+        env:
+          S1: ${{ secrets.ZP_S1 }}
+        run: |
+          echo "::warning title=zp $S1::warn has $S1 inside"
+          echo "::notice::note has zp-masked-later inside"
+  after:
+    needs: ctx
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::o_withsecret=[${{ needs.ctx.outputs.withsecret }}]"
+          echo "DIFF::o_plain=[${{ needs.ctx.outputs.plain }}]"
+          echo "DIFF::o_masked=[${{ needs.ctx.outputs.masked }}]"
+          echo "DIFF::o_partial=[${{ needs.ctx.outputs.partial }}]"
+          echo "DIFF::o_direct=[${{ needs.ctx.outputs.direct }}]"
+          echo "DIFF::o_jsonfield=[${{ needs.ctx.outputs.jsonfield }}]"
+          echo "DIFF::o_ml1=[${{ needs.ctx.outputs.multiline1 }}]"
+          echo "DIFF::o_ml2=[${{ needs.ctx.outputs.multiline2 }}]"
+          echo "DIFF::o_padtrim=[${{ needs.ctx.outputs.padtrim }}]"
+          echo "DIFF::o_compmask=[${{ needs.ctx.outputs.compmask }}]"
+          echo "DIFF::o_var1=[${{ needs.ctx.outputs.var1 }}]"
+          echo "DIFF::other_job_mask=x zp-masked-later y"
+  compsec:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: composite reads secrets directly
+        uses: ./.github/actions/zp-compsec
+      - if: always()
+        shell: bash
+        run: echo "DIFF::compsec_after=1"
