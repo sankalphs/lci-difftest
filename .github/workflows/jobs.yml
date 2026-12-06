@@ -1,0 +1,77 @@
+name: a-go-jobs
+on: push
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      ver: ${{ steps.meta.outputs.ver }}
+      failed_at: ${{ steps.meta.outputs.failed_at }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.6'
+          cache: false
+      - name: meta
+        id: meta
+        shell: bash
+        run: |
+          echo "ver=$(go run ./cmd/ver)" >> "$GITHUB_OUTPUT"
+          echo "DIFF::ver=$(go run ./cmd/ver)"
+      - name: test fails
+        id: t
+        run: go test ./...
+      - name: record
+        if: failure()
+        id: rec
+        shell: bash
+        run: |
+          echo "failed_at=test" >> "$GITHUB_OUTPUT"
+          echo "DIFF::t_outcome=${{ steps.t.outcome }}"
+  after_fail:
+    needs: build
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::needs_result=${{ needs.build.result }}"
+          echo "DIFF::needs_ver=${{ needs.build.outputs.ver }}"
+  always_job:
+    needs: build
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::needs_result=${{ needs.build.result }}"
+          echo "DIFF::needs_ver=${{ needs.build.outputs.ver }}"
+  skipped_job:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo never
+  coe_job:
+    continue-on-error: true
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.6'
+          cache: false
+      - run: go run ./cmd/exit3
+  after_coe:
+    needs: coe_job
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::coe_result=${{ needs.coe_job.result }}"
