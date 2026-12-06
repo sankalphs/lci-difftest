@@ -75,7 +75,9 @@ majors (node devEngines v4/v5, python plain files v5, uv python-version output v
 #52 Windows pythonLocation\python.exe; #53 go.mod without go line; #54 two setup-python share one venv;
 #55 unreadable version passes; #56 setup-java version without build; #57 pip cache post-step failure;
 #58 GITHUB_HEAD_REF/BASE_REF unset on push; #59 github.env/path in step env:; #60 negative zero (fromJSON, YAML);
-#61 stdin is NUL (isatty true on Windows).
+#61 stdin is NUL (isatty true on Windows); #62 node20 forced to node24; #63 action_path ./ cleaned;
+#64 node action in composite: no GITHUB_ACTION_PATH; #65 X.* order (needs.* random, others sorted);
+#66 call skipped by if: still expands its jobs.
 Harness: lci exit code -1 (no process: shim/expression/timeout failures) is no longer listed as an exit-code diff.
 Known design, not bugs: setup-python venv (in_venv), setup-go exports GOROOT (ADR 0073), toJSON key order
 (ADR 0117), checkout path: unsupported, remote actions skipped unless remote_actions: true, setup-node
