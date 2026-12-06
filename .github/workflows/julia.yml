@@ -1,0 +1,94 @@
+name: julia
+on: push
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain=ok"
+
+  julia:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: paths
+        shell: bash
+        run: |
+          t="$RUNNER_TEMP"; command -v cygpath >/dev/null 2>&1 && t=$(cygpath -m "$t")
+          echo "JULIA_DEPOT_PATH=$t/zm-depot" >> "$GITHUB_ENV"
+      - name: before
+        run: |
+          if command -v julia >/dev/null 2>&1; then echo "DIFF::before.julia=present"; else echo "DIFF::before.julia=absent"; fi
+          bash tc.sh before julia julia 1.11.7
+      - id: s1
+        uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.11.7'
+      - name: after s1
+        env:
+          BINDIR: ${{ steps.s1.outputs.julia-bindir }}
+        run: |
+          norm() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+          echo "DIFF::s1.julia-version=${{ steps.s1.outputs.julia-version }}"
+          tc=$(norm "$RUNNER_TOOL_CACHE"); b=$(norm "$BINDIR")
+          echo "DIFF::s1.bindir_rel=${b#"$tc"/}"
+          bash tc.sh s1 julia julia 1.11.7
+          echo "DIFF::s1.version=$(julia --version)"
+          echo "DIFF::s1.JULIA_env=$(env | grep -o '^JULIA[A-Z_]*' | sort | tr '\n' ',')"
+      - id: s2
+        uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.11.7'
+          show-versioninfo: 'true'
+      - name: after s2
+        run: |
+          echo "DIFF::s2.julia-version=${{ steps.s2.outputs.julia-version }}"
+          bash tc.sh s2 julia julia 1.11.7
+      - name: custom julia shell
+        shell: julia --color=no {0}
+        run: |
+          println("DIFF::jl.ext=", splitext(PROGRAM_FILE)[2])
+          println("DIFF::jl.args=", length(ARGS))
+          println("DIFF::jl.pwd_is_ws=", realpath(pwd()) == realpath(ENV["GITHUB_WORKSPACE"]))
+          println("DIFF::jl.project=", Base.active_project() === nothing ? "none" : basename(dirname(Base.active_project())) == basename(ENV["GITHUB_WORKSPACE"]) ? "ws" : "other")
+          open(ENV["GITHUB_OUTPUT"], "a") do io
+              println(io, "jlout=from-julia")
+          end
+        id: jl
+      - id: jlexit
+        continue-on-error: true
+        shell: julia {0}
+        run: exit(3)
+      - uses: julia-actions/julia-buildpkg@v1
+        id: build
+      - uses: julia-actions/julia-runtest@v1
+        id: test_ok
+      - uses: julia-actions/julia-runtest@v1
+        id: test_bad
+        continue-on-error: true
+        with:
+          annotate: 'true'
+        env:
+          PLANT: '1'
+      - if: always()
+        run: |
+          echo "DIFF::jl.out=${{ steps.jl.outputs.jlout }}"
+          echo "DIFF::outcomes=jlexit:${{ steps.jlexit.outcome }}/${{ steps.jlexit.conclusion }} build:${{ steps.build.outcome }} ok:${{ steps.test_ok.outcome }} bad:${{ steps.test_bad.outcome }}/${{ steps.test_bad.conclusion }}"
+          echo "DIFF::JULIA_PKG_SERVER_REGISTRY_PREFERENCE=$JULIA_PKG_SERVER_REGISTRY_PREFERENCE"
+      - name: planted failing test
+        env:
+          PLANT: '1'
+        run: julia --project=. -e 'using Pkg; Pkg.test()'
