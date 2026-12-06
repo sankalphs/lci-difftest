@@ -1,0 +1,43 @@
+name: git
+on: push
+jobs:
+  git:
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: git facts
+        shell: bash
+        run: |
+          echo "DIFF::status_lines=$(git status --porcelain | wc -l | tr -d ' ')"
+          echo "DIFF::head_is_sha=$([ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] && echo 1 || echo 0)"
+          echo "DIFF::subject=$(git log -1 --format=%s)"
+          echo "DIFF::top_is_ws=$([ "$(cd "$(git rev-parse --show-toplevel)" && pwd -P)" = "$(cd "$GITHUB_WORKSPACE" && pwd -P)" ] && echo 1 || echo 0)"
+          echo "DIFF::ls_files=$(git ls-files | LC_ALL=C sort | tr '\n' '|')"
+          echo "DIFF::crlf_file_has_cr=$(grep -c $'\r' data/crlf.cmd || true)"
+          echo "DIFF::lf_file_has_cr=$(grep -c $'\r' data/lf.txt || true)"
+          echo "DIFF::bin_size=$(wc -c < data/blob.bin | tr -d ' ')"
+      - name: modify and check status
+        shell: bash
+        run: |
+          echo "new" > untracked-h.txt
+          echo "DIFF::status_after=$(git status --porcelain | wc -l | tr -d ' ')"
+          git diff --quiet && echo "DIFF::diff_quiet=1" || echo "DIFF::diff_quiet=0"
+          rm untracked-h.txt
+      - name: git commit in job
+        shell: bash
+        run: |
+          git -c user.name=t -c user.email=t@example.invalid commit --allow-empty -qm "in job" && echo "DIFF::commit_ok=1"
+          echo "DIFF::subject_after=$(git log -1 --format=%s)"
+      - name: next step sees commit
+        shell: bash
+        run: echo "DIFF::subject_next=$(git log -1 --format=%s)"
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: git diff --exit-code HEAD~0 -- data/lf.txt && git show nonexistent-ref-h
