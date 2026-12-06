@@ -1,0 +1,45 @@
+name: wrap
+description: composite that calls a local node action
+inputs:
+  tag:
+    description: marker prefix
+    required: true
+  v:
+    description: value
+    default: ref-${{ github.ref_name }}
+  fail:
+    description: fail the nested node action
+    default: 'false'
+outputs:
+  o:
+    description: from the node action
+    value: ${{ steps.j.outputs.o }}
+  outcome:
+    description: outcome of the node action
+    value: ${{ steps.j.outcome }}
+runs:
+  using: composite
+  steps:
+    - id: j
+      uses: ./.github/actions/js
+      env:
+        WRAP_ENV: wrap
+      with:
+        tag: ${{ inputs.tag }}
+        v: ${{ inputs.v }}-w
+        fail: ${{ inputs.fail }}
+    - shell: bash
+      run: |
+        echo "DIFF::${{ inputs.tag }}_wrap_seen=${{ steps.j.outputs.o }}|${{ steps.j.outcome }}|${JS_SET_${{ inputs.tag }}:-unset}"
+    - id: skipped
+      if: steps.j.outputs.o == 'nope'
+      uses: ./.github/actions/js
+      with:
+        tag: ${{ inputs.tag }}skip
+    - if: failure()
+      shell: bash
+      run: echo "DIFF::${{ inputs.tag }}_wrap_failure=${{ steps.j.outcome }}"
+    - id: defaults
+      uses: ./.github/actions/js
+      with:
+        tag: ${{ inputs.tag }}d
