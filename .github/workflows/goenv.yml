@@ -1,0 +1,40 @@
+name: a-go-env
+on: push
+jobs:
+  goenv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.6'
+          cache: false
+      - name: vcs stamping
+        shell: bash
+        run: |
+          go build -o "$RUNNER_TEMP/appbin" ./cmd/app
+          echo "DIFF::vcs_modified=$(go version -m "$RUNNER_TEMP/appbin" | awk '$2=="vcs.modified"{print $3}')"
+          echo "DIFF::vcs=$(go version -m "$RUNNER_TEMP/appbin" | awk '$2=="vcs"{print $3}')"
+          echo "DIFF::status_short=$(git status --porcelain --untracked-files=no | wc -l | tr -d ' ')"
+      - name: rc probes
+        shell: bash
+        run: |
+          set +e
+          GOFLAGS=-mod=vendor go build ./... > /dev/null 2>&1; echo "DIFF::rc_vendor=$?"
+          go test -race ./... > /dev/null 2>&1; echo "DIFF::rc_race_nocgo=$?"
+          (cd newer && GOTOOLCHAIN=local go build ./... > /dev/null 2>&1); echo "DIFF::rc_newer_local=$?"
+          GOOS=wasip1 GOARCH=wasm go build -o out.wasm ./cmd/app; echo "DIFF::rc_wasm=$?"
+          GOOS=linux GOARCH=arm64 go build -o app-arm64 ./cmd/app; echo "DIFF::rc_cross=$?"
+          go vet -json ./... > vet.txt 2>&1; echo "DIFF::rc_vet_json=$?"
+          go test ./... 2>&1 | tee test.txt > /dev/null; echo "DIFF::rc_tee=$?"
+      - name: ldflags -X
+        shell: bash
+        run: echo "DIFF::ldflags=$(go run -ldflags '-X main.version=1.2.3' ./cmd/app)"
+      - name: final test failure
+        run: go test ./...
