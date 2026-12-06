@@ -1,0 +1,101 @@
+name: c-defaults
+on: push
+env:
+  LAYER: workflow
+  WF_ONLY: wf
+defaults:
+  run:
+    shell: bash
+    working-directory: sub
+jobs:
+  d:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      LAYER: job
+      JOB_ONLY: ${{ github.event_name }}-job
+    defaults:
+      run:
+        working-directory: sub/inner
+    steps:
+      - uses: actions/checkout@v4
+      - name: job default wd
+        run: |
+          echo "DIFF::wd_job=$(basename "$PWD")"
+          echo "DIFF::layer_job=$LAYER"
+          echo "DIFF::wf_only=$WF_ONLY"
+          echo "DIFF::job_only=$JOB_ONLY"
+          echo "DIFF::shell_opts=$-"
+          echo "DIFF::pipefail=$(set -o | grep pipefail | tr -s ' \t' ' ')"
+      - name: step wd
+        working-directory: sub
+        env:
+          LAYER: step
+          FROM_ENV_CTX: ${{ env.LAYER }}
+        run: |
+          echo "DIFF::wd_step=$(basename "$PWD")"
+          echo "DIFF::layer_step=$LAYER"
+          echo "DIFF::from_env_ctx=$FROM_ENV_CTX"
+      - name: step wd absolute
+        working-directory: ${{ github.workspace }}/sub
+        run: echo "DIFF::wd_abs=$(basename "$PWD")"
+      - name: wd dot
+        working-directory: .
+        run: echo "DIFF::wd_dot_has_sub=$([ -d sub ] && echo yes || echo no)"
+      - name: pwsh inherits job wd
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Write-Output "DIFF::wd_pwsh=$((Get-Item .).Name)"
+      - name: override GITHUB var via env
+        env:
+          GITHUB_REF_NAME: overridden
+          CI: 'false'
+          RUNNER_OS: Plan9
+        run: |
+          echo "DIFF::ov_ref_name=$GITHUB_REF_NAME"
+          echo "DIFF::ov_ci=$CI"
+          echo "DIFF::ov_runner_os=$RUNNER_OS"
+      - name: env file vs job env
+        run: echo "LAYER=from_file" >> "$GITHUB_ENV"
+      - name: after env file
+        run: |
+          echo "DIFF::layer_after_file=$LAYER"
+          echo "DIFF::layer_ctx_after_file=${{ env.LAYER }}"
+      - name: step env beats env file
+        env:
+          LAYER: step2
+        run: echo "DIFF::layer_step_over_file=$LAYER"
+      - name: planted missing wd
+        working-directory: does-not-exist
+        run: echo "DIFF::missing_wd_ran=1"
+  wfdefault:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: wf default wd
+        run: |
+          echo "DIFF::wd_wf=$(basename "$PWD")"
+          echo "DIFF::layer_wf=$LAYER"
+          echo "DIFF::script=$(bash ./hello.sh)"
+  shellexpr:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        sh: [bash]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.sh }}
+        working-directory: .
+    steps:
+      - run: |
+          echo "DIFF::shellexpr_opts=$-"
+          echo "DIFF::shellexpr_wd_has_sub=$([ -d sub ] && echo yes || echo no)"
