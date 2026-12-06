@@ -1,0 +1,79 @@
+name: a-go-test
+on: push
+jobs:
+  gotest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        id: go
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: env
+        shell: bash
+        run: |
+          echo "DIFF::gover=$(go env GOVERSION)"
+          echo "DIFF::setup_out=${{ steps.go.outputs.go-version }}"
+          echo "DIFF::goos=$(go env GOOS)"
+          echo "DIFF::goarch=$(go env GOARCH)"
+          echo "DIFF::cgo=$(go env CGO_ENABLED)"
+          echo "DIFF::gotoolchain=$(go env GOTOOLCHAIN)"
+          echo "DIFF::gopath_env=${GOPATH:+set}"
+          echo "DIFF::goroot_env=${GOROOT:+set}"
+          echo "DIFF::goflags=$(go env GOFLAGS)"
+          echo "DIFF::gomod_hash=${{ hashFiles('**/go.mod') }}"
+          echo "DIFF::gosum_hash=${{ hashFiles('**/go.sum') }}"
+      - run: go build ./...
+      - name: vet (planted printf bug, continue)
+        id: vet
+        continue-on-error: true
+        run: go vet ./...
+      - name: tests fail (continue)
+        id: test
+        continue-on-error: true
+        run: go test ./...
+      - name: rc probes
+        shell: bash
+        run: |
+          set +e
+          go test ./mathx > /dev/null 2>&1; echo "DIFF::rc_test=$?"
+          go test -tags special ./tagged > /dev/null 2>&1; echo "DIFF::rc_tag=$?"
+          go test ./tagged > /dev/null 2>&1; echo "DIFF::rc_notag=$?"
+          go vet ./vetbad > /dev/null 2>&1; echo "DIFF::rc_vet=$?"
+          go run ./cmd/panicker > /dev/null 2>&1; echo "DIFF::rc_gorun_panic=$?"
+          go build -o pbin ./cmd/panicker && ./pbin > /dev/null 2>&1; echo "DIFF::rc_bin_panic=$?"
+          go run ./cmd/exit3 > /dev/null 2>&1; echo "DIFF::rc_gorun_exit3=$?"
+          go test -json ./mathx > t.json 2>&1
+          echo "DIFF::json_fail_events=$(grep -c '"Action":"fail"' t.json)"
+          echo "DIFF::json_pass_events=$(grep -c '"Action":"pass"' t.json)"
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::vet=${{ steps.vet.outcome }}/${{ steps.vet.conclusion }}"
+          echo "DIFF::test=${{ steps.test.outcome }}/${{ steps.test.conclusion }}"
+      - name: panic binary as last step (final failure)
+        run: go run ./cmd/panicker
+      - name: on failure
+        if: failure()
+        run: echo "DIFF::job_status=${{ job.status }}"
+  gook:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go test ./okpkg
+      - run: go test -tags special -run TestTagged ./okpkg

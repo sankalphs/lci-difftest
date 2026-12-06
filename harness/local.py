@@ -33,7 +33,8 @@ def main():
     if os.path.exists(work):
         shutil.rmtree(work, ignore_errors=True)
     subprocess.run(['git', 'clone', '-q', '--branch', branch, url, work], check=True)
-    subprocess.run(['git', '-C', work, 'checkout', '-q', sha], check=True)
+    # Stay on the branch (as a developer does), so github.ref and branch filters apply.
+    subprocess.run(['git', '-C', work, 'checkout', '-q', '-B', branch, sha], check=True)
     lci = os.environ.get('LCI', 'lci')
     cmd = [lci, 'run', '--json', '--os-policy', 'strict', '--no-cache'] + extra
     t0 = time.time()

@@ -1,0 +1,55 @@
+name: b-node-npmrc
+on: push
+jobs:
+  npmrc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        id: n
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+          scope: '@octo-difftest'
+          always-auth: true
+      - name: npmrc facts
+        run: |
+          echo "DIFF::userconfig_set=${NPM_CONFIG_USERCONFIG:+yes}"
+          echo "DIFF::userconfig_name=$(basename "${NPM_CONFIG_USERCONFIG:-none}")"
+          echo "DIFF::auth_token=${NODE_AUTH_TOKEN:-unset}"
+          echo "DIFF::npmrc=$(cat "$NPM_CONFIG_USERCONFIG" 2>/dev/null | tr -d '\r' | tr '\n' '|')"
+          echo "DIFF::registry=$(npm config get registry)"
+          echo "DIFF::scope_registry=$(npm config get @octo-difftest:registry)"
+          echo "DIFF::registry_out=${{ steps.n.outputs.registry-url }}"
+      - name: token override
+        env:
+          NODE_AUTH_TOKEN: abc
+        run: echo "DIFF::token_override=$NODE_AUTH_TOKEN"
+
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: no registry-url
+        run: |
+          echo "DIFF::plain_userconfig=${NPM_CONFIG_USERCONFIG:-unset}"
+          echo "DIFF::plain_token=${NODE_AUTH_TOKEN:-unset}"
+          echo "DIFF::plain_registry=$(npm config get registry)"
+      - name: no checkout, workspace empty
+        run: echo "DIFF::ws_files=$(ls -A | wc -l | tr -d ' ')"

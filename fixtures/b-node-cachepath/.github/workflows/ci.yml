@@ -1,0 +1,50 @@
+name: b-node-cachepath
+on: push
+jobs:
+  cache:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: root lock missing (planted)
+        id: miss
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: dependency path glob
+        id: glob
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - name: dependency path missing (planted)
+        id: dmiss
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: nope/package-lock.json
+      - name: bad cache manager (planted)
+        id: bad
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npmx
+      - name: install in app
+        working-directory: app
+        run: npm ci --no-audit --no-fund
+      - shell: bash
+        run: |
+          echo "DIFF::miss=${{ steps.miss.outcome }}"
+          echo "DIFF::glob=${{ steps.glob.outcome }}"
+          echo "DIFF::dmiss=${{ steps.dmiss.outcome }}"
+          echo "DIFF::bad=${{ steps.bad.outcome }}"
+          echo "DIFF::glob_hit_set=${{ steps.glob.outputs.cache-hit != '' }}"

@@ -1,0 +1,37 @@
+name: b-bun
+on: push
+jobs:
+  bun:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        id: b
+        with:
+          bun-version: 1.x
+      - name: versions
+        shell: bash
+        run: |
+          echo "DIFF::bun_major=$(bun --version | cut -d. -f1)"
+          v='${{ steps.b.outputs.bun-version }}'; echo "DIFF::bun_out_major=${v%%.*}"
+      - run: bun install
+      - run: bun run ok
+      - name: bun run fail (planted)
+        id: f
+        continue-on-error: true
+        run: bun run fail
+      - shell: bash
+        run: echo "DIFF::f=${{ steps.f.outcome }}"
+      - name: bun test (planted)
+        id: t
+        run: bun test
+      - if: failure()
+        shell: bash
+        run: |
+          echo "DIFF::t=${{ steps.t.outcome }}"
+          set +e; bun test > bt.out 2>&1; echo "DIFF::bun_test_rc=$?"
+          echo "DIFF::bun_test_fail=$(grep -Eo '[0-9]+ fail' bt.out | head -1)"

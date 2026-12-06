@@ -1,0 +1,86 @@
+name: a-go-setup
+on: push
+jobs:
+  nosum:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        id: go
+        with:
+          go-version: '1.24'
+      - name: probe
+        shell: bash
+        run: |
+          echo "DIFF::minor=$(go env GOVERSION | cut -d. -f1-2)"
+          echo "DIFF::setup_out_minor=$(echo '${{ steps.go.outputs.go-version }}' | cut -d. -f1-2)"
+          echo "DIFF::cache_hit=${{ steps.go.outputs.cache-hit }}"
+          echo "DIFF::gotoolchain_env=${GOTOOLCHAIN:-unset}"
+          echo "DIFF::gocache_env=${GOCACHE:+set}"
+          echo "DIFF::gomodcache_env=${GOMODCACHE:+set}"
+          echo "DIFF::gopath_bin_on_path=$(case ":$PATH:" in *"$(go env GOPATH | tr '\\' '/' )"*) echo yes;; *) echo no;; esac)"
+      - name: go work + test
+        working-directory: app
+        run: go test -short ./...
+      - name: go install puts binary on GOPATH/bin
+        shell: bash
+        run: |
+          cd app && go install ./cmd/hello
+          echo "DIFF::installed_runs=$(hello 2>/dev/null || echo not-on-path)"
+      - name: go generate fails (continue)
+        id: gen
+        continue-on-error: true
+        working-directory: app
+        run: go generate ./...
+      - name: test with -count and -run no match
+        shell: bash
+        working-directory: app
+        run: |
+          set +e
+          go test -count=1 -run NoSuchTest ./... > out.txt 2>&1; echo "DIFF::rc_nomatch=$?"
+          echo "DIFF::nomatch_warn=$(grep -c 'no tests to run' out.txt)"
+          go test -count=1 -failfast ./... > /dev/null 2>&1; echo "DIFF::rc_failfast=$?"
+          go test -count=1 -short ./... > /dev/null 2>&1; echo "DIFF::rc_short=$?"
+          GOFLAGS=-mod=mod go list ./... > /dev/null 2>&1; echo "DIFF::rc_list=$?"
+          go list -m all | wc -l | tr -d ' ' | sed 's/^/DIFF::mods=/'
+      - name: outcome
+        if: always()
+        shell: bash
+        run: echo "DIFF::gen=${{ steps.gen.outcome }}"
+      - name: final long test fails
+        working-directory: app
+        run: go test -count=1 ./...
+  stable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-go@v5
+        id: go
+        with:
+          go-version: 'stable'
+          cache: false
+      - shell: bash
+        run: |
+          echo "DIFF::stable_matches=$([ "go${{ steps.go.outputs.go-version }}" = "$(go env GOVERSION)" ] && echo yes || echo no)"
+  badgo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-go@v5
+        id: go
+        continue-on-error: true
+        with:
+          go-version: '1.99.0'
+          cache: false
+      - shell: bash
+        run: echo "DIFF::bad=${{ steps.go.outcome }}"

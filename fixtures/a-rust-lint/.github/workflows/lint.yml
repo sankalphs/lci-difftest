@@ -1,0 +1,65 @@
+name: a-rust-lint
+on: push
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  lint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: isolate rustup home
+        shell: bash
+        run: echo "RUSTUP_HOME=$RUNNER_TEMP/rustup" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@master
+        id: tc
+        with:
+          toolchain: 1.90.0
+          components: clippy, rustfmt
+      - name: versions
+        shell: bash
+        run: |
+          echo "DIFF::rustc=$(rustc --version | cut -d' ' -f2)"
+          echo "DIFF::tc_name=${{ steps.tc.outputs.name }}"
+          echo "DIFF::cargo_fmt=$(cargo fmt --version > /dev/null 2>&1 && echo yes || echo no)"
+          echo "DIFF::clippy=$(cargo clippy --version > /dev/null 2>&1 && echo yes || echo no)"
+          echo "DIFF::cargo_incremental=${CARGO_INCREMENTAL:-unset}"
+          echo "DIFF::rust_backtrace=${RUST_BACKTRACE:-unset}"
+          echo "DIFF::cargo_unstable_sparse=${CARGO_REGISTRIES_CRATES_IO_PROTOCOL:-unset}"
+          echo "DIFF::rustup_home_isolated=$(rustup show home | grep -c _temp)"
+          echo "DIFF::toolchain_file=$(rustup show active-toolchain | cut -d' ' -f1 | cut -d- -f1)"
+      - name: check passes
+        run: cargo check
+      - name: fmt check (planted, continue)
+        id: fmt
+        continue-on-error: true
+        run: cargo fmt --check
+      - name: clippy deny warnings (planted, continue)
+        id: clippy
+        continue-on-error: true
+        run: cargo clippy -- -D warnings
+      - name: clippy without deny passes
+        run: cargo clippy
+      - name: rc probes
+        shell: bash
+        run: |
+          set +e
+          cargo fmt --check > /dev/null 2>&1; echo "DIFF::rc_fmt=$?"
+          cargo clippy -q -- -D warnings > /dev/null 2>&1; echo "DIFF::rc_clippy=$?"
+          RUSTFLAGS="-D warnings" cargo check -q > /dev/null 2>&1; echo "DIFF::rc_check_deny=$?"
+          cargo check -q --manifest-path nope/Cargo.toml > /dev/null 2>&1; echo "DIFF::rc_nomanifest=$?"
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::fmt=${{ steps.fmt.outcome }}/${{ steps.fmt.conclusion }}"
+          echo "DIFF::clippy=${{ steps.clippy.outcome }}/${{ steps.clippy.conclusion }}"
+      - name: final clippy deny
+        run: cargo clippy -- -D clippy::all -D warnings
+      - name: on failure
+        if: failure()
+        shell: bash
+        run: echo "DIFF::job_status=${{ job.status }}"

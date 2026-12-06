@@ -1,0 +1,20 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const E = os.EOL;
+const out = process.env.GITHUB_OUTPUT;
+const env = process.env.GITHUB_ENV;
+
+fs.appendFileSync(out, `single=hello${E}`);
+fs.appendFileSync(out, `ml<<EOF_X${E}line1${E}line2${E}EOF_X${E}`);
+fs.appendFileSync(out, 'crlf=yes\r\n');
+fs.appendFileSync(out, 'crlfml<<D\r\na\r\nb\r\nD\r\n');
+fs.appendFileSync(out, `json={"a":1,"b":[1,2]}${E}`);
+fs.appendFileSync(out, `spaces=  padded  ${E}`);
+fs.appendFileSync(env, `FROM_NODE=abc${E}`);
+fs.appendFileSync(env, 'FROM_NODE_CRLF=def\r\n');
+fs.appendFileSync(env, `NODE_OPTIONS=--max-old-space-size=2048${E}`);
+fs.appendFileSync(process.env.GITHUB_PATH, path.resolve('tools') + E);
+fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `## summary from node${E}`);
+console.log('::notice title=from node::a notice');
+console.log('::set-output name=legacy::old');

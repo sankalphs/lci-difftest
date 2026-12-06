@@ -1,0 +1,80 @@
+name: a-py-pytest
+on: push
+jobs:
+  pytest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version-file: .python-version
+      - name: versions
+        shell: bash
+        run: |
+          echo "DIFF::py=$(python -c 'import sys;print("%d.%d" % sys.version_info[:2])')"
+          echo "DIFF::setup_out=$(echo '${{ steps.py.outputs.python-version }}' | cut -d. -f1-2)"
+          echo "DIFF::pyutf8=${PYTHONUTF8:-unset}"
+          echo "DIFF::pyioenc=${PYTHONIOENCODING:-unset}"
+          echo "DIFF::utf8_mode=$(python -c 'import sys;print(sys.flags.utf8_mode)')"
+          echo "DIFF::pip_cache_out=${{ steps.py.outputs.cache-hit == '' && 'empty' || 'set' }}"
+      - run: python -m pip install --quiet -r requirements.txt
+      - name: syntax error (continue)
+        id: syntax
+        continue-on-error: true
+        run: python -m py_compile src/bad_syntax.py
+      - name: import error collection, exit 2 (continue)
+        id: imperr
+        continue-on-error: true
+        run: python -m pytest -p no:cacheprovider tests/test_import.py
+      - name: failing pytest (continue)
+        id: tests
+        continue-on-error: true
+        run: python -m pytest -p no:cacheprovider tests/test_calc.py
+      - name: report outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::syntax=${{ steps.syntax.outcome }}/${{ steps.syntax.conclusion }}"
+          echo "DIFF::imperr=${{ steps.imperr.outcome }}/${{ steps.imperr.conclusion }}"
+          echo "DIFF::tests=${{ steps.tests.outcome }}/${{ steps.tests.conclusion }}"
+          echo "DIFF::status_mid=${{ job.status }}"
+      - name: exit codes in one bash step
+        shell: bash
+        run: |
+          set +e
+          python -m pytest -p no:cacheprovider -q tests/test_import.py > /dev/null 2>&1; echo "DIFF::rc_import=$?"
+          python -m pytest -p no:cacheprovider -q tests/test_calc.py > /dev/null 2>&1; echo "DIFF::rc_calc=$?"
+          python -m pytest -p no:cacheprovider -q tests/test_ok.py > /dev/null 2>&1; echo "DIFF::rc_ok=$?"
+          python -m pytest -p no:cacheprovider -q -k nothing_matches tests/test_ok.py > /dev/null 2>&1; echo "DIFF::rc_nocoll=$?"
+          python -c 'import sys; sys.exit(7)'; echo "DIFF::rc_sysexit=$?"
+          python -c 'raise SystemExit("boom")' 2>/dev/null; echo "DIFF::rc_sysexit_str=$?"
+          python -c 'raise ValueError()' 2>/dev/null; echo "DIFF::rc_exc=$?"
+      - name: unittest fails (final)
+        run: python -m unittest discover -s utests -v
+      - name: on failure
+        if: failure()
+        shell: bash
+        run: echo "DIFF::job_status=${{ job.status }}"
+      - name: never
+        run: echo should not run
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --quiet -r requirements.txt
+      - run: python -m pytest -p no:cacheprovider tests/test_ok.py
+      - name: utf8 print
+        env:
+          PYTHONUTF8: '1'
+        run: python -c "print('DIFF::utf8_print=' + 'café'.encode().hex())"

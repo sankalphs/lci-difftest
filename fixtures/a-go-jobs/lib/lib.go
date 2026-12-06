@@ -1,0 +1,3 @@
+package lib
+
+func Half(n int) int { return n / 3 } // planted bug

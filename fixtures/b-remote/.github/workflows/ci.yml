@@ -1,0 +1,49 @@
+name: b-remote
+on: push
+jobs:
+  pnpm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        id: p
+        with:
+          version: 9.15.0
+      - name: facts
+        shell: bash
+        run: |
+          echo "DIFF::pnpm=$(pnpm --version)"
+          echo "DIFF::pnpm_home_set=${PNPM_HOME:+yes}"
+          echo "DIFF::dest_out_set=${{ steps.p.outputs.dest != '' }}"
+          echo "DIFF::bin_dest_set=${{ steps.p.outputs.bin_dest != '' }}"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run ok
+      - name: pnpm bad (planted)
+        id: b
+        continue-on-error: true
+        run: pnpm run bad
+      - shell: bash
+        run: echo "DIFF::bad=${{ steps.b.outcome }}"
+
+  dotnet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-dotnet@v4
+        id: d
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: 8.0.x
+      - name: facts
+        shell: bash
+        run: |
+          v='${{ steps.d.outputs.dotnet-version }}'; echo "DIFF::out_major=${v%%.*}"
+          echo "DIFF::sdk_major=$(dotnet --version | cut -d. -f1)"
+          echo "DIFF::dotnet_root_set=${DOTNET_ROOT:+yes}"

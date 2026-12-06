@@ -1,0 +1,51 @@
+name: b-dotnet
+on: push
+env:
+  DOTNET_NOLOGO: 'true'
+jobs:
+  dotnet:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        id: d
+        with:
+          global-json-file: global.json
+      - name: versions
+        shell: bash
+        run: |
+          v='${{ steps.d.outputs.dotnet-version }}'; echo "DIFF::out_major=${v%%.*}"
+          echo "DIFF::sdk_major=$(dotnet --version | cut -d. -f1)"
+          echo "DIFF::dotnet_root_set=${DOTNET_ROOT:+yes}"
+      - name: build calc
+        run: dotnet build Calc/Calc.csproj -c Release
+      - name: run calc
+        run: dotnet run --project Calc/Calc.csproj -c Release --no-build
+      - name: run calc fail (planted 17)
+        id: rf
+        continue-on-error: true
+        run: dotnet run --project Calc/Calc.csproj -c Release --no-build -- fail
+      - name: build warn (planted warning as error)
+        id: w
+        continue-on-error: true
+        run: dotnet build Warn/Warn.csproj
+      - name: test (planted failure)
+        id: t
+        run: dotnet test Calc.Tests/Calc.Tests.csproj
+      - name: report
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::rf=${{ steps.rf.outcome }}"
+          echo "DIFF::w=${{ steps.w.outcome }}"
+          echo "DIFF::t=${{ steps.t.outcome }}"
+          set +e
+          dotnet build Warn/Warn.csproj > w.out 2>&1; echo "DIFF::warn_rc=$?"
+          echo "DIFF::cs0219=$(grep -c 'error CS0219' w.out)"
+          dotnet test Calc.Tests/Calc.Tests.csproj --no-build > t.out 2>&1; echo "DIFF::test_rc=$?"
+          echo "DIFF::test_summary=$(grep -Eo 'Failed: +[0-9]+, Passed: +[0-9]+' t.out | tr -s ' ' | head -1)"
+          exit 0

@@ -1,0 +1,63 @@
+name: b-java-files
+on: push
+jobs:
+  files:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            file: l/.java-version
+          - os: ubuntu-latest
+            file: l/.tool-versions
+          - os: windows-latest
+            file: w/.sdkmanrc
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        id: j
+        with:
+          distribution: temurin
+          java-version-file: ${{ matrix.file }}
+      - name: facts
+        shell: bash
+        run: |
+          v='${{ steps.j.outputs.version }}'; echo "DIFF::out_major=${v%%.*}"
+          echo "DIFF::java_major=$(java -version 2>&1 | head -1 | sed -E 's/.*"([0-9]+).*/\1/')"
+      - run: java Hi.java
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: maven cache without pom (planted)
+        id: mc
+        continue-on-error: true
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ runner.os == 'Windows' && '25' || '21' }}
+          cache: maven
+      - name: missing version input (planted)
+        id: nv
+        continue-on-error: true
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+      - name: bad distribution (planted)
+        id: bd
+        continue-on-error: true
+        uses: actions/setup-java@v4
+        with:
+          distribution: nosuchjdk
+          java-version: '21'
+      - shell: bash
+        run: |
+          echo "DIFF::mc=${{ steps.mc.outcome }}"
+          echo "DIFF::nv=${{ steps.nv.outcome }}"
+          echo "DIFF::bd=${{ steps.bd.outcome }}"

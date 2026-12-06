@@ -1,0 +1,76 @@
+name: b-node-engines
+on: push
+jobs:
+  engines:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        id: n
+        with:
+          node-version-file: package.json
+      - name: show
+        shell: bash
+        run: |
+          echo "DIFF::engines_major=$(node -p 'process.versions.node.split(".")[0]')"
+          v='${{ steps.n.outputs.node-version }}'; echo "DIFF::engines_out=${v%%.*}"
+      - run: npm test
+
+  others:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        spec: ['lts/*', 'lts/-1', 'latest', '18', 'f1', 'f2']
+        include:
+          - spec: f1
+            file: sub/.node-version
+          - spec: f2
+            file: .tool-versions
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        if: ${{ !matrix.file }}
+        id: a
+        with:
+          node-version: ${{ matrix.spec }}
+      - uses: actions/setup-node@v4
+        if: ${{ matrix.file }}
+        id: b
+        with:
+          node-version-file: ${{ matrix.file }}
+      - name: show
+        shell: bash
+        run: |
+          echo "DIFF::major=$(node -p 'process.versions.node.split(".")[0]')"
+          v='${{ steps.a.outputs.node-version }}${{ steps.b.outputs.node-version }}'; echo "DIFF::out=${v%%.*}"
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: bad version (planted)
+        id: bad
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: '99.1'
+      - name: missing file (planted)
+        id: miss
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: nope/.nvmrc
+      - shell: bash
+        run: |
+          echo "DIFF::bad=${{ steps.bad.outcome }}"
+          echo "DIFF::miss=${{ steps.miss.outcome }}"

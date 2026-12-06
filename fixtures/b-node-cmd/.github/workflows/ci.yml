@@ -1,0 +1,119 @@
+name: b-node-cmd
+on: push
+jobs:
+  win-shells:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: cmd npm fail
+        id: c1
+        continue-on-error: true
+        shell: cmd
+        run: npm run fail7
+      - name: cmd node fail then echo
+        id: c2
+        continue-on-error: true
+        shell: cmd
+        run: |
+          node -e "process.exit(5)"
+          echo DIFF::cmd_after=reached
+      - name: cmd call npm then ok
+        id: c3
+        continue-on-error: true
+        shell: cmd
+        run: |
+          call npm run fail7
+          echo DIFF::cmd_errorlevel=%ERRORLEVEL%
+      - name: powershell npm fail
+        id: p1
+        continue-on-error: true
+        shell: powershell
+        run: npm run fail7
+      - name: powershell node fail then write
+        id: p2
+        continue-on-error: true
+        shell: powershell
+        run: |
+          node -e "process.exit(6)"
+          Write-Output "DIFF::ps_after=$LASTEXITCODE"
+      - name: pwsh throw
+        id: p3
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          throw "planted"
+      - name: pwsh exit 0 after fail
+        id: p4
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          node -e "process.exit(8)"
+          exit 0
+      - name: pwsh error preference
+        id: p5
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Write-Error "planted write-error"
+          Write-Output "DIFF::pwsh_after_write_error=reached"
+      - name: args via cmd
+        shell: cmd
+        env:
+          SHELLNAME: cmd
+        run: npm run echoargs -- "a b" c
+      - name: args via pwsh
+        env:
+          SHELLNAME: pwsh
+        run: npm run echoargs -- "a b" c
+      - name: outcomes
+        shell: bash
+        run: |
+          echo "DIFF::c1=${{ steps.c1.outcome }}"
+          echo "DIFF::c2=${{ steps.c2.outcome }}"
+          echo "DIFF::c3=${{ steps.c3.outcome }}"
+          echo "DIFF::p1=${{ steps.p1.outcome }}"
+          echo "DIFF::p2=${{ steps.p2.outcome }}"
+          echo "DIFF::p3=${{ steps.p3.outcome }}"
+          echo "DIFF::p4=${{ steps.p4.outcome }}"
+          echo "DIFF::p5=${{ steps.p5.outcome }}"
+
+  linux-shells:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: sh shell
+        id: s1
+        continue-on-error: true
+        shell: sh
+        run: |
+          npm run fail7
+          echo "DIFF::sh_after=reached"
+      - name: bash pipefail
+        id: s2
+        continue-on-error: true
+        shell: bash
+        run: |
+          npm run fail7 | cat
+          echo "DIFF::bash_after_pipe=reached"
+      - name: custom bash no -e
+        id: s3
+        continue-on-error: true
+        shell: bash --noprofile --norc {0}
+        run: |
+          node -e "process.exit(4)"
+          echo "DIFF::custom_after=reached"
+      - name: args via bash
+        env:
+          SHELLNAME: bash
+        run: npm run echoargs -- "a b" c
+      - name: outcomes
+        run: |
+          echo "DIFF::s1=${{ steps.s1.outcome }}"
+          echo "DIFF::s2=${{ steps.s2.outcome }}"
+          echo "DIFF::s3=${{ steps.s3.outcome }}"

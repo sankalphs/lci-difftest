@@ -1,0 +1,51 @@
+name: b-pnpm
+on: push
+jobs:
+  pnpm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: versions
+        shell: bash
+        run: |
+          echo "DIFF::pnpm=$(pnpm --version)"
+          echo "DIFF::pnpm_home_set=${PNPM_HOME:+yes}"
+      - run: pnpm run ok
+      - run: pnpm run ua
+      - name: pnpm test (planted)
+        id: t
+        run: pnpm test
+      - if: failure()
+        shell: bash
+        run: echo "DIFF::t=${{ steps.t.outcome }}"
+
+  corepack:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - name: corepack pnpm
+        shell: bash
+        env:
+          COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+        run: |
+          echo "DIFF::cp_pnpm=$(pnpm --version)"
+          pnpm install --frozen-lockfile
+          pnpm run ok

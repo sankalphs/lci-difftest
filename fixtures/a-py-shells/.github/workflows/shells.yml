@@ -1,0 +1,114 @@
+name: a-py-shells
+on: push
+jobs:
+  shells:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: python shell exit 3 (continue)
+        id: pyexit
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          print("DIFF::py_shell_ran=yes")
+          sys.exit(3)
+      - name: python shell writes output
+        id: pyout
+        shell: python
+        run: |
+          import os
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("answer=42\n")
+              f.write("multi<<EOF\nline1\nline2\nEOF\n")
+          print("DIFF::py_cwd_is_ws=" + str(os.path.samefile(os.getcwd(), os.environ["GITHUB_WORKSPACE"])))
+          print("DIFF::py_argv0_ext=" + os.path.splitext(__file__)[1])
+      - name: python shell raises (continue)
+        id: pyraise
+        continue-on-error: true
+        shell: python
+        run: raise RuntimeError("planted")
+      - name: show outputs
+        shell: bash
+        run: |
+          echo "DIFF::answer=${{ steps.pyout.outputs.answer }}"
+          echo "DIFF::multi=$(echo '${{ steps.pyout.outputs.multi }}' | tr '\n' '|')"
+          echo "DIFF::pyexit=${{ steps.pyexit.outcome }}/${{ steps.pyexit.conclusion }}"
+          echo "DIFF::pyraise=${{ steps.pyraise.outcome }}"
+      - name: native fails mid-step, default shell (continue)
+        id: midfail
+        continue-on-error: true
+        run: |
+          python -c "import sys; sys.exit(4)"
+          echo "DIFF::after_mid_fail=reached"
+      - name: native fails last line, default shell (continue)
+        id: lastfail
+        continue-on-error: true
+        run: |
+          echo "DIFF::before_last_fail=reached"
+          python -c "import sys; sys.exit(6)"
+      - name: pwsh lastexitcode (continue)
+        id: pwshrc
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          python -c "import sys; sys.exit(9)"
+          Write-Output "DIFF::pwsh_lastexit=$LASTEXITCODE"
+      - name: pwsh explicit exit
+        shell: pwsh
+        continue-on-error: true
+        id: pwshexit
+        run: exit 12
+      - name: cmd shell exit (windows, continue)
+        if: runner.os == 'Windows'
+        id: cmdrc
+        continue-on-error: true
+        shell: cmd
+        run: |
+          python -c "import sys; sys.exit(8)"
+          echo DIFF::cmd_after=%ERRORLEVEL%
+      - name: bash pipefail default
+        id: pipe
+        continue-on-error: true
+        shell: bash
+        run: |
+          python -c "import sys; sys.exit(2)" | cat
+          echo "DIFF::after_pipe=reached"
+      - name: sh shell
+        id: shsh
+        continue-on-error: true
+        shell: sh
+        run: |
+          false | true
+          echo "DIFF::sh_after_pipe=reached"
+          exit 5
+      - name: custom python shell template
+        shell: python -u {0}
+        run: print("DIFF::custom_py=ok")
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::midfail=${{ steps.midfail.outcome }}"
+          echo "DIFF::lastfail=${{ steps.lastfail.outcome }}"
+          echo "DIFF::pwshrc=${{ steps.pwshrc.outcome }}"
+          echo "DIFF::pwshexit=${{ steps.pwshexit.outcome }}"
+          echo "DIFF::cmdrc=${{ steps.cmdrc.outcome }}"
+          echo "DIFF::pipe=${{ steps.pipe.outcome }}"
+          echo "DIFF::shsh=${{ steps.shsh.outcome }}"
+      - name: final failure python
+        shell: python
+        run: |
+          import sys
+          sys.exit(13)
+      - name: on failure
+        if: failure()
+        shell: python
+        run: print("DIFF::job_status=failure-seen")

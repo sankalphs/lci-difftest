@@ -1,0 +1,1 @@
+@echo mytool-cmd ok

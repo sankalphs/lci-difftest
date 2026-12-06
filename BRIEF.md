@@ -12,6 +12,7 @@ the orchestrator dedupes and files. You write findings.
   runs lci on Windows (`lci` on PATH) and in WSL (`Ubuntu-26.04`, `~/.local/bin/lci`, clean PATH),
   waits for GitHub, and writes `out/<name>/report.md` (+ gh.json, windows.json, linux.json, gh-*.log).
 - Run `all` with several fixtures at once, in the background (run_in_background), it takes 3-15 min.
+- Local runs check out the branch `fx/<name>` (not a detached HEAD), so `github.ref` is set.
 - WSL has: python3 3.14, uv, gcc, cargo/rustc, Temurin 21, dotnet 8, git. No node/go: lci downloads
   them for setup-node/setup-go (ADR 0073). Windows has python, go, node, java, dotnet, bun, cargo (msvc,
   added to PATH by the harness).
@@ -51,5 +52,24 @@ Final message: the number of fixtures run, matches, and the finding titles. Shor
 ## Limits
 - No git push to D:\Coding\lci or to sankalphs/lci. No issues, no PRs. The harness push to the
   lci-difftest repo is the only push.
-- Do not run `go test` on the lci repo. Keep at most 2 harness `all` commands running at once.
+- Do not run `go test` on the lci repo. Keep at most ONE harness `all` command running at once
+  (put several fixtures in it). Wave 1 ran out of memory and restarted the WSL VM.
+- Do not leave `corepack enable` or `npm install -g` in fixtures: they write into lci's shared tool cache
+  (filed as #45) and change later results for everybody.
+
+## Environment notes (after wave 1)
+- WSL now also has pwsh 7.7, `python` (= python3), bun. Windows has no MSVC linker: Rust Windows legs
+  cannot build (not an lci bug). The Windows `dotnet` has no SDK.
+- lci builds: Windows `lci` = 1bd0c06, WSL = bfbcbe4 (same tree).
+
+## Already filed on sankalphs/lci (do not report again)
+#32 add-mask encoded forms; #33 github.action for local/composite actions; #34 strategy.max-parallel default;
+#35 job defaults.run merge; #36 failed reusable call outputs; #37 called job name under caller matrix;
+#38 object/array matrix values in job names; #39 skipped matrix job expanded per leg;
+#40 setup-go@v5 go-version-file toolchain line; #41 setup-uv cache-hit/UV_CACHE_DIR;
+#42 setup-java distribution output; #43 setup-java@v4 version files; #44 empty .lci-fetched marker;
+#45 corepack/npm -g leak into the tool cache.
+Known design, not bugs: setup-python venv (in_venv), setup-go exports GOROOT (ADR 0073), toJSON key order
+(ADR 0117), checkout path: unsupported, remote actions skipped unless remote_actions: true, setup-node
+registry-url ignored, node aliases lts/* use the host node. See also findings/*.md "Ruled out".
 - Never `sleep` in the shell; use run_in_background and wait for the notification.
