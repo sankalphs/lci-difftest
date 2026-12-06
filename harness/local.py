@@ -35,6 +35,9 @@ def main():
     subprocess.run(['git', 'clone', '-q', '--branch', branch, url, work], check=True)
     # Stay on the branch (as a developer does), so github.ref and branch filters apply.
     subprocess.run(['git', '-C', work, 'checkout', '-q', '-B', branch, sha], check=True)
+    # GitHub sees a push that creates the branch; lci runs before that push. Make the branch unpushed.
+    subprocess.run(['git', '-C', work, 'branch', '--unset-upstream'], capture_output=True)
+    subprocess.run(['git', '-C', work, 'update-ref', '-d', 'refs/remotes/origin/' + branch], check=True)
     lci = os.environ.get('LCI', 'lci')
     cmd = [lci, 'run', '--json', '--os-policy', 'strict', '--no-cache'] + extra
     t0 = time.time()

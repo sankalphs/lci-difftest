@@ -20,7 +20,7 @@ for it in json.load(open(sys.argv[1], encoding='utf-8')):
     body = it['body'] + REPRO.format(fx=it['fx'])
     with tempfile.NamedTemporaryFile('w', delete=False, suffix='.md', encoding='utf-8') as f:
         f.write(body)
-    url = subprocess.run(['gh', 'issue', 'create', '-R', 'sankalphs/lci', '--title', it['title'], '--label', 'bug',
+    url = subprocess.run(['gh', 'issue', 'create', '-R', 'sankalphs/lci', '--title', it['title'], '--label', it.get('label', 'bug'),
                           '--body-file', f.name], check=True, capture_output=True, text=True).stdout.strip()
     os.unlink(f.name)
     filed[it['key']] = url

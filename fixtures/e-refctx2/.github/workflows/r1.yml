@@ -1,0 +1,74 @@
+name: Build e-refctx2
+run-name: Run of ${{ github.ref }} (${{ github.event_name }})
+on: push
+env:
+  W_REF: ${{ github.ref }}
+  W_SLUG: wf-${{ github.ref_name }}
+  W_FMT: ${{ format('{0}|{1}|{2}', github.ref_type, github.ref_name, github.event_name) }}
+  W_OR: ${{ github.head_ref || github.ref_name }}
+  W_BASE: '[${{ github.base_ref }}]'
+jobs:
+  ctx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      J_REF: job-${{ github.ref }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: contexts
+        env:
+          S_REF: step-${{ github.ref_name }}
+          S_FROM_J: ${{ env.J_REF }}
+        run: |
+          echo "DIFF::ref=${{ github.ref }}"
+          echo "DIFF::ref_name=${{ github.ref_name }}"
+          echo "DIFF::ref_type=${{ github.ref_type }}"
+          echo "DIFF::ref_protected=${{ github.ref_protected }}"
+          echo "DIFF::head_ref=[${{ github.head_ref }}]"
+          echo "DIFF::base_ref=[${{ github.base_ref }}]"
+          echo "DIFF::base_ref_json=${{ toJSON(github.base_ref) }}"
+          echo "DIFF::head_ref_json=${{ toJSON(github.head_ref) }}"
+          echo "DIFF::event_name=${{ github.event_name }}"
+          echo "DIFF::workflow=${{ github.workflow }}"
+          echo "DIFF::sha_is_head=$([ "$(git rev-parse HEAD)" = "${{ github.sha }}" ] && echo y || echo n)"
+          echo "DIFF::git_branch=$(git rev-parse --abbrev-ref HEAD)"
+          echo "DIFF::e_ref=$GITHUB_REF"
+          echo "DIFF::e_ref_name=$GITHUB_REF_NAME"
+          echo "DIFF::e_ref_type=$GITHUB_REF_TYPE"
+          echo "DIFF::e_ref_protected=$GITHUB_REF_PROTECTED"
+          echo "DIFF::e_head_ref=[${GITHUB_HEAD_REF-unset}]"
+          echo "DIFF::e_base_ref=[${GITHUB_BASE_REF-unset}]"
+          echo "DIFF::e_workflow=$GITHUB_WORKFLOW"
+          echo "DIFF::e_wf_ref_tail=${GITHUB_WORKFLOW_REF#*/*/}"
+          echo "DIFF::e_wf_sha_is_sha=$([ "$GITHUB_WORKFLOW_SHA" = "$GITHUB_SHA" ] && echo y || echo n)"
+          echo "DIFF::w_ref=$W_REF"
+          echo "DIFF::w_slug=$W_SLUG"
+          echo "DIFF::w_fmt=$W_FMT"
+          echo "DIFF::w_or=$W_OR"
+          echo "DIFF::w_base=$W_BASE"
+          echo "DIFF::j_ref=$J_REF"
+          echo "DIFF::s_ref=$S_REF"
+          echo "DIFF::s_from_j=$S_FROM_J"
+      - name: set env from ref
+        run: echo "DYN=dyn-${GITHUB_REF_NAME//\//-}" >> "$GITHUB_ENV"
+      - name: read dyn
+        run: echo "DIFF::dyn=$DYN / ${{ env.DYN }}"
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: planted failure
+        run: python src/check.py
