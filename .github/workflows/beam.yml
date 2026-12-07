@@ -1,0 +1,192 @@
+name: beam
+on: push
+# Linux only: on Windows setup-beam runs the OTP NSIS installer (otp.exe /S), which can ask
+# for elevation on a UAC host. ImageOS is set on the step: lci sets none (see zi-beam).
+jobs:
+  erlang:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        otp: ['27.1.2', '26.2']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: erl
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        uses: erlef/setup-beam@v1
+        env:
+          ImageOS: ubuntu24
+        with:
+          otp-version: ${{ matrix.otp }}
+          rebar3-version: '3.24.0'
+          install-hex: false
+          install-rebar: false
+      - run: |
+          echo "DIFF::s.otp=${{ steps.s.outputs.otp-version }}"
+          echo "DIFF::s.rebar3=${{ steps.s.outputs.rebar3-version }}"
+          echo "DIFF::s.elixir=${{ steps.s.outputs.elixir-version }}"
+          echo "DIFF::otp_release=$(erl -noshell -eval 'io:put_chars(erlang:system_info(otp_release)), halt().')"
+          echo "DIFF::rebar3_on_path=$(command -v rebar3 >/dev/null && echo yes || echo no)"
+      - id: compile
+        run: rebar3 compile
+      - id: eunit
+        continue-on-error: true
+        run: rebar3 eunit
+      - id: maybe
+        name: erlc maybe (planted error on OTP 26)
+        continue-on-error: true
+        run: erlc -o /tmp bad/maybe_mod.erl
+      - id: halt3
+        continue-on-error: true
+        run: erl -noshell -eval 'halt(3).'
+      - id: esc
+        shell: escript {0}
+        working-directory: .
+        run: |
+          main(_) ->
+              io:format("DIFF::escript=~s~n", [erlang:system_info(otp_release)]),
+              halt(0).
+      - id: escfail
+        continue-on-error: true
+        shell: escript {0}
+        working-directory: .
+        run: |
+          main(_) -> erlang:error(planted).
+      - if: always()
+        working-directory: .
+        run: |
+          echo "DIFF::compile=${{ steps.compile.outcome }}"
+          echo "DIFF::eunit=${{ steps.eunit.outcome }}/${{ steps.eunit.conclusion }}"
+          echo "DIFF::maybe=${{ steps.maybe.outcome }}"
+          echo "DIFF::halt3=${{ steps.halt3.outcome }}"
+          echo "DIFF::esc=${{ steps.esc.outcome }}"
+          echo "DIFF::escfail=${{ steps.escfail.outcome }}"
+
+  elixir:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+        working-directory: ex
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        uses: erlef/setup-beam@v1
+        env:
+          ImageOS: ubuntu24
+        with:
+          otp-version: '27.1.2'
+          elixir-version: '1.17.3'
+          install-hex: false
+          install-rebar: false
+      - run: |
+          echo "DIFF::s.otp=${{ steps.s.outputs.otp-version }}"
+          echo "DIFF::s.elixir=${{ steps.s.outputs.elixir-version }}"
+          echo "DIFF::mix_env=${MIX_ENV:-unset}"
+      - id: werr
+        name: compile --warnings-as-errors (planted)
+        continue-on-error: true
+        run: mix compile --warnings-as-errors
+      - id: pass
+        run: mix test --only pass
+      - id: test
+        continue-on-error: true
+        run: mix test
+      - id: code
+        if: always()
+        continue-on-error: true
+        run: |
+          set +e
+          mix test > /dev/null 2>&1
+          echo "DIFF::mix_test_exit=$?"
+      - id: exs
+        shell: elixir {0}
+        working-directory: .
+        run: |
+          IO.puts("DIFF::exs=" <> System.version())
+      - id: halt
+        continue-on-error: true
+        shell: elixir {0}
+        working-directory: .
+        run: System.halt(5)
+      - id: raise
+        continue-on-error: true
+        shell: elixir {0}
+        working-directory: .
+        run: raise "planted"
+      - if: always()
+        working-directory: .
+        run: |
+          echo "DIFF::werr=${{ steps.werr.outcome }}"
+          echo "DIFF::pass=${{ steps.pass.outcome }}"
+          echo "DIFF::test=${{ steps.test.outcome }}"
+          echo "DIFF::exs=${{ steps.exs.outcome }}"
+          echo "DIFF::halt=${{ steps.halt.outcome }}"
+          echo "DIFF::raise=${{ steps.raise.outcome }}"
+
+  vfile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        uses: erlef/setup-beam@v1
+        env:
+          ImageOS: ubuntu24
+        with:
+          version-file: .tool-versions
+          version-type: strict
+          install-hex: false
+          install-rebar: false
+      - shell: bash
+        run: |
+          echo "DIFF::vf.otp=${{ steps.s.outputs.otp-version }}"
+          echo "DIFF::vf.elixir=${{ steps.s.outputs.elixir-version }}"
+          echo "DIFF::vf.rebar3=${{ steps.s.outputs.rebar3-version }}"
+      - id: both
+        continue-on-error: true
+        uses: erlef/setup-beam@v1
+        env:
+          ImageOS: ubuntu24
+        with:
+          version-file: .tool-versions
+          version-type: strict
+          otp-version: '27.1.2'
+      - if: always()
+        shell: bash
+        run: echo "DIFF::vf.both=${{ steps.both.outcome }}"
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: erlef/setup-beam@v1
+        env:
+          ImageOS: ubuntu24
+        with:
+          otp-version: '27.1.2'
+          elixir-version: '1.17.3'
+          install-hex: false
+          install-rebar: false
+      - working-directory: ex
+        run: mix test
+      - run: echo "DIFF::not_reached=1"
