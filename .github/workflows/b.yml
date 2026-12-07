@@ -1,0 +1,35 @@
+name: zz-cache-b
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  j1:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p o && echo b > o/who.txt
+      - uses: actions/cache/save@v4
+        with:
+          path: o
+          key: zzc-b-${{ runner.os }}-${{ github.sha }}
+  j2:
+    needs: j1
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: wait for the other workflow
+        run: sleep 40
+      - name: restore the cache of the other workflow
+        id: other
+        uses: actions/cache/restore@v4
+        with:
+          path: o
+          key: zzc-a-${{ runner.os }}-${{ github.sha }}
+      - run: echo "DIFF::b_other_hit=${{ steps.other.outputs.cache-hit }} who=$(cat o/who.txt 2>/dev/null)"
