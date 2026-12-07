@@ -1,0 +1,73 @@
+name: ci
+on: push
+env:
+  PYTHONUTF8: '1'
+  # WSL host network: node's default 250 ms connect attempt times out on Cloudflare hosts
+  NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: pdm
+        uses: pdm-project/setup-pdm@v4
+        with:
+          python-version: '3.12'
+          version: 2.22.3
+          cache: false
+      - run: |
+          echo "DIFF::out_python_version=${{ steps.pdm.outputs.python-version }}"
+          echo "DIFF::out_pdm_version=${{ steps.pdm.outputs.pdm-version }}"
+          echo "DIFF::out_cache_hit=${{ steps.pdm.outputs.cache-hit }}"
+          echo "DIFF::out_python_path_set=${{ steps.pdm.outputs.python-path != '' }}"
+          echo "DIFF::pdm_version=$(pdm --version | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
+          echo "DIFF::python_minor=$(python -c 'import sys;print("%d.%d" % sys.version_info[:2])')"
+          echo "DIFF::python_eq_out=$(python -c 'import sys,os;print(os.path.normcase(os.path.realpath(sys.executable)) == os.path.normcase(os.path.realpath(r"${{ steps.pdm.outputs.python-path }}")))')"
+          echo "DIFF::pdm_env_vars=$(env | grep -oE '^PDM_[A-Z_]+' | sort | tr '\n' ',')"
+          echo "DIFF::python_location_set=$( [ -n "$pythonLocation" ] && echo yes || echo no)"
+      - run: pdm lock
+      - run: pdm install --frozen-lockfile
+      - run: |
+          echo "DIFF::venv=$(pdm venv --path in-project >/dev/null 2>&1 && echo in-project || echo none)"
+          echo "DIFF::pdm_python_file=$( [ -f .pdm-python ] && echo yes || echo no)"
+      - run: pdm run hello
+      - run: pdm run envcheck
+      - id: bad
+        continue-on-error: true
+        run: pdm run bad
+      - if: always()
+        run: echo "DIFF::bad_outcome=${{ steps.bad.outcome }}"
+      - name: lock check after adding a dependency (planted stale lock)
+        id: stale
+        continue-on-error: true
+        run: |
+          sed -i 's/dependencies = \["python-slugify>=8"\]/dependencies = ["python-slugify>=8", "six"]/' pyproject.toml
+          pdm lock --check
+      - if: always()
+        run: echo "DIFF::stale_outcome=${{ steps.stale.outcome }}"
+
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: pdm
+        uses: pdm-project/setup-pdm@v4
+        with:
+          python-version: '3.12'
+          version: 2.22.3
+          cache: false
+      - run: pdm install
+      - id: t
+        run: pdm run pytest -rf 2>&1 | tee t.log; exit ${PIPESTATUS[0]}
+      - name: parse pytest output
+        if: always()
+        run: |
+          echo "DIFF::t_outcome=${{ steps.t.outcome }}"
+          echo "DIFF::t_summary=$(grep -E '^=+ .*(passed|failed|error).* =+$' t.log | tail -1 | sed -E 's/ in [0-9.]+s.*//; s/=+ //')"
+          echo "DIFF::t_failed=$(grep -E '^FAILED ' t.log | sed -E 's/^FAILED ([^ ]+).*/\1/' | sort | tr '\n' ',')"
