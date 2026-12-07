@@ -1,0 +1,64 @@
+name: xp-ctx
+run-name: q ${{ inputs.case || 'push' }}
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      case: {type: string, default: xp-ctx}
+      w: {type: string, default: wv}
+      t: {type: number, default: 5}
+      coe: {type: boolean, default: true}
+      dir: {type: string, default: sub}
+env:
+  WF: ${{ inputs.w }}|${{ toJSON(inputs.t) }}|${{ toJSON(inputs.coe) }}
+concurrency:
+  group: xp-ctx-${{ inputs.case }}-${{ github.sha }}-${{ inputs.w }}
+  cancel-in-progress: false
+jobs:
+  show:
+    name: show-${{ inputs.w }}-${{ matrix.os }}
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.t || 7 }}
+    continue-on-error: ${{ inputs.coe || false }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.dir || 'sub' }}
+    env:
+      JOB: ${{ inputs.w }}|${{ github.event.inputs.t }}
+    outputs:
+      o: ${{ steps.s.outputs.o }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        name: step ${{ inputs.w }}
+        if: inputs.coe || github.event_name == 'push'
+        shell: bash
+        env:
+          STEP: ${{ inputs.t }}|${{ inputs.coe }}
+        run: |
+          echo "DIFF::wf=$WF"
+          echo "DIFF::job=$JOB"
+          echo "DIFF::step=$STEP"
+          echo "DIFF::pwd=$(basename "$PWD")"
+          echo "o=${{ inputs.w }}-${{ inputs.t }}" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/echo
+        with:
+          v: ${{ inputs.w }}-${{ inputs.t }}-${{ inputs.coe }}
+  after:
+    needs: show
+    if: ${{ inputs.coe || github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          O: ${{ needs.show.outputs.o }}
+        run: echo "DIFF::needs_o=$O"
+  red:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::red=${{ inputs.w }}"
+          exit 3
