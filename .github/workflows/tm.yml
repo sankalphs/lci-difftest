@@ -1,0 +1,22 @@
+name: xf-comp-tm
+on: push
+jobs:
+  tm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        continue-on-error: true
+        uses: ./.github/actions/tmcomp
+      - if: always()
+        shell: bash
+        run: |
+          e=$(( $(date +%s) - $(cat "$RUNNER_TEMP/tm_t0" 2>/dev/null || date +%s) )); echo "raw=$e"
+          if [ $e -lt 75 ]; then b=lt75; else b=ge75; fi
+          echo "DIFF::tm_elapsed=$b"
+          echo "DIFF::tm_c=${{ steps.c.outcome }}/${{ steps.c.conclusion }}"
