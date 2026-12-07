@@ -1,0 +1,29 @@
+name: min-post-path
+on: push
+jobs:
+  save:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    env: {P: a}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf a b && mkdir a b && echo A > a/f.txt && echo B > b/f.txt
+      - uses: actions/cache@v4
+        with: {key: 'yc-mp-${{ github.run_id }}-${{ matrix.os }}', path: '${{ env.P }}'}
+      - run: echo "P=b" >> "$GITHUB_ENV"
+  check:
+    needs: save
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf a b
+      - id: ra
+        uses: actions/cache/restore@v4
+        with: {key: 'yc-mp-${{ github.run_id }}-${{ matrix.os }}', path: a}
+      - id: rb
+        uses: actions/cache/restore@v4
+        with: {key: 'yc-mp-${{ github.run_id }}-${{ matrix.os }}', path: b}
+      - run: |
+          echo "DIFF::a=${{ steps.ra.outputs.cache-hit }}|$(cat a/f.txt 2>/dev/null || echo none)"
+          echo "DIFF::b=${{ steps.rb.outputs.cache-hit }}|$(cat b/f.txt 2>/dev/null || echo none)"
