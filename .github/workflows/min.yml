@@ -1,0 +1,37 @@
+name: yh-min-ref
+on: push
+jobs:
+  ref:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: |
+          echo "short=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          echo "ubranch=$(echo "$GITHUB_REF_NAME" | tr a-z A-Z)" >> "$GITHUB_OUTPUT"
+      - {id: short, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ steps.s.outputs.short }}"}}
+      - {id: ubranch, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ steps.s.outputs.ubranch }}"}}
+      - {id: head, continue-on-error: true, uses: actions/checkout@v4, with: {ref: HEAD}}
+      - {id: peel, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ github.sha }}^{commit}"}}
+      - {id: token, continue-on-error: true, uses: actions/checkout@v4, with: {token: "${{ secrets.YH_UNSET_PAT }}"}}
+      - {id: server, continue-on-error: true, uses: actions/checkout@v4, with: {github-server-url: "https://example.invalid"}}
+      - if: always()
+        run: |
+          echo "DIFF::short=${{ steps.short.outcome }}"
+          echo "DIFF::ubranch=${{ steps.ubranch.outcome }}"
+          echo "DIFF::head=${{ steps.head.outcome }}"
+          echo "DIFF::peel=${{ steps.peel.outcome }}"
+          echo "DIFF::token=${{ steps.token.outcome }}"
+          echo "DIFF::server=${{ steps.server.outcome }}"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::ok=yes"
