@@ -1,0 +1,31 @@
+name: XE crlf
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  crlf:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: line endings
+        run: |
+          echo "DIFF::dirty_start=$(git status --porcelain | wc -l | tr -d ' ')"
+          echo "DIFF::cr_plain=$(tr -cd '\r' < plain.sh | wc -c | tr -d ' ')"
+          echo "DIFF::cr_lf=$(tr -cd '\r' < lf.sh | wc -c | tr -d ' ')"
+          echo "DIFF::cr_conf=$(tr -cd '\r' < conf.txt | wc -c | tr -d ' ')"
+          echo "DIFF::hash_conf=${{ hashFiles('conf.txt') }}"
+          echo "DIFF::cfg_autocrlf=$(git config core.autocrlf)"
+      - name: run lf script
+        run: ./lf.sh
+      - name: run plain script
+        run: ./plain.sh
+      - name: source conf
+        run: |
+          . ./conf.txt
+          echo "DIFF::conf_a=[$a]"
+          test "$a" = 1

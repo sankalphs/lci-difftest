@@ -1,0 +1,112 @@
+name: XE fs
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  fs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: xe-fs-${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: modes and links
+        run: |
+          echo "DIFF::dirty_start=$(git status --porcelain | wc -l | tr -d ' ')"
+          echo "DIFF::x_run=$(test -x run.sh && echo y || echo n)"
+          echo "DIFF::x_data=$(test -x data.txt && echo y || echo n)"
+          echo "DIFF::x_tool=$(test -x sub/tool.sh && echo y || echo n)"
+          echo "DIFF::is_link=$(test -L link.txt && echo y || echo n)"
+          echo "DIFF::link=$(cat link.txt)"
+          echo "DIFF::link2=$(cat sub/link2.txt)"
+          echo "DIFF::idx_modes=$(git ls-files -s | awk '{print $1}' | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
+          echo "DIFF::cfg_filemode=$(git config core.filemode)"
+          echo "DIFF::cfg_symlinks=$(git config core.symlinks)"
+          echo "DIFF::cfg_ignorecase=$(git config core.ignorecase)"
+          ./run.sh
+          sub/tool.sh
+      - name: hashFiles
+        run: |
+          echo "DIFF::hash_txt=${{ hashFiles('**/*.txt') }}"
+          echo "DIFF::hash_sh=${{ hashFiles('**/*.sh') }}"
+          echo "DIFF::hash_link=${{ hashFiles('link.txt') }}"
+      - name: chmod in a step
+        run: |
+          chmod -x run.sh
+          echo "DIFF::x_run_minus=$(test -x run.sh && echo y || echo n)"
+          chmod +x data.txt
+          echo "DIFF::x_data_plus=$(test -x data.txt && echo y || echo n)"
+          echo "DIFF::dirty_chmod=$(git status --porcelain | wc -l | tr -d ' ')"
+          chmod +x run.sh
+          chmod -x data.txt
+          echo "DIFF::dirty_revert=$(git status --porcelain | wc -l | tr -d ' ')"
+          printf '#!/bin/sh\necho "DIFF::new_sh=ran"\n' > new.sh
+          echo "DIFF::x_new=$(test -x new.sh && echo y || echo n)"
+          chmod +x new.sh
+          ./new.sh
+          rm new.sh
+      - name: make outputs
+        run: |
+          mkdir -p cdir adir
+          printf '#!/bin/sh\necho hi\n' > cdir/exec.sh; chmod 755 cdir/exec.sh
+          printf 'p\n' > cdir/plain.txt; chmod 644 cdir/plain.txt
+          ln -s plain.txt cdir/l.txt
+          cp cdir/exec.sh cdir/plain.txt adir/; ln -s plain.txt adir/l.txt
+          echo "DIFF::c_made=$(stat -c %a cdir/exec.sh cdir/plain.txt | tr '\n' ',')"
+      - uses: actions/cache/save@v4
+        with:
+          path: cdir
+          key: xe-fs-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xe-fs-${{ runner.os }}
+          path: adir
+      - name: clean outputs
+        run: rm -rf cdir adir
+  restore:
+    needs: fs
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: c
+        with:
+          path: cdir
+          key: xe-fs-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: xe-fs-${{ runner.os }}
+          path: adir
+      - name: check
+        run: |
+          echo "DIFF::c_hit=${{ steps.c.outputs.cache-hit }}"
+          echo "DIFF::c_modes=$(stat -c %a cdir/exec.sh cdir/plain.txt | tr '\n' ',')"
+          echo "DIFF::c_link=$(test -L cdir/l.txt && echo y || echo n)"
+          echo "DIFF::a_modes=$(stat -c %a adir/exec.sh adir/plain.txt | tr '\n' ',')"
+          echo "DIFF::a_link=$(test -L adir/l.txt && echo y || echo n)"
+          echo "DIFF::a_files=$(ls adir | tr '\n' ',')"
+          rm -rf cdir adir
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::planted=1"
+          exit 3
+  noexec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: run a 100644 script
+        run: ./noexec.sh
+      - name: after
+        if: always()
+        run: echo "DIFF::noexec_after=1"
