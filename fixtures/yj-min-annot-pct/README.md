@@ -1,0 +1,1 @@
+# yj-min-annot-pct
