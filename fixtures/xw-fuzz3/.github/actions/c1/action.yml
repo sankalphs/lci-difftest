@@ -1,0 +1,57 @@
+name: c1
+inputs:
+  tag: {required: true}
+outputs:
+  o: {description: o, value: "${{ steps.i0.outputs.v }}"}
+  last: {description: l, value: "${{ steps.i5.outcome }}"}
+runs:
+  using: composite
+  steps:
+    - id: i0
+      shell: bash
+      env:
+        JS: ${{ job.status }}
+        S: ${{ toJSON(steps) }}
+      run: |
+        echo "DIFF::${{ inputs.tag }}.i0=ran|$JS|$(printf '%s' "$S" | tr -d ' \n\r')"
+        echo "v=x" >> "$GITHUB_OUTPUT"
+    - id: i1
+      if: 'steps.i0.conclusion == ''success'''
+      shell: bash
+      env:
+        JS: ${{ job.status }}
+        S: ${{ toJSON(steps) }}
+      run: |
+        echo "DIFF::${{ inputs.tag }}.i1=ran|$JS|$(printf '%s' "$S" | tr -d ' \n\r')"
+        echo "v=x" >> "$GITHUB_OUTPUT"
+        exit 1
+    - id: i2
+      if: 'failure() || steps.i0.outcome == ''failure'''
+      continue-on-error: true
+      uses: ./.github/actions/n-succ
+      with:
+        tag: ${{ inputs.tag }}.i2
+        status: ${{ job.status }}
+        steps: ${{ toJSON(steps) }}
+        fail: 'true'
+        postfail: 'true'
+    - id: i3
+      if: 'steps.i2.conclusion == ''success'''
+      uses: ./.github/actions/c0
+      with:
+        tag: ${{ inputs.tag }}.i3
+    - id: i4
+      if: 'failure()'
+      uses: ./.github/actions/c0
+      with:
+        tag: ${{ inputs.tag }}.i4
+    - id: i5
+      if: 'failure()'
+      shell: bash
+      env:
+        JS: ${{ job.status }}
+        S: ${{ toJSON(steps) }}
+      run: |
+        echo "DIFF::${{ inputs.tag }}.i5=ran|$JS|$(printf '%s' "$S" | tr -d ' \n\r')"
+        echo "v=x" >> "$GITHUB_OUTPUT"
+        exit 1

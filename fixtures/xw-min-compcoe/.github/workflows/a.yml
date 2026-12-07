@@ -1,0 +1,49 @@
+name: compcoe
+on: push
+env:
+  XW: '1'
+jobs:
+  c:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        case: [comp_steps, comp_inner_steps, comp_true, comp_env, comp_job, node_steps, run_steps]
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s1
+        run: echo s1 passes
+      - id: t
+        if: matrix.case == 'comp_steps'
+        continue-on-error: ${{ steps.s1.conclusion == 'success' }}
+        uses: ./.github/actions/cf
+      - id: t2
+        if: matrix.case == 'comp_inner_steps'
+        continue-on-error: ${{ steps.s1.conclusion == 'success' }}
+        uses: ./.github/actions/cfi
+      - id: t3
+        if: matrix.case == 'comp_true'
+        continue-on-error: ${{ true }}
+        uses: ./.github/actions/cf
+      - id: t4
+        if: matrix.case == 'comp_env'
+        continue-on-error: ${{ env.XW == '1' }}
+        uses: ./.github/actions/cf
+      - id: t5
+        if: matrix.case == 'comp_job'
+        continue-on-error: ${{ job.status == 'success' }}
+        uses: ./.github/actions/cf
+      - id: t6
+        if: matrix.case == 'node_steps'
+        continue-on-error: ${{ steps.s1.conclusion == 'success' }}
+        uses: ./.github/actions/nf
+      - id: t7
+        if: matrix.case == 'run_steps'
+        continue-on-error: ${{ steps.s1.conclusion == 'success' }}
+        run: exit 1
+      - if: always()
+        env:
+          S: ${{ toJSON(steps) }}
+        run: echo "DIFF::${{ matrix.case }}=${{ job.status }}|$(printf '%s' "$S" | tr -d ' \n\r' | sed 's/"outputs":{[^}]*},//g')"
