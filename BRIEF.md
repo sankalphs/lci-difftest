@@ -137,6 +137,7 @@ Tool cache: ZD added node 12.22.12 on both hosts.
 #168 paths on forced push (merge base); #169 root file HEAD empties head_commit; #170 new branch at known commit runs paths workflows; #171 invalid paths patterns not refused, \a matches a; #172 (low) new branch two lines diff base by date.
 Comments: #99 (setup-java v4 deprecation warning not made by shim), #44 (real VM crash left 0-byte cache entry).
 #173 call secrets mapping secrets.X empty; #174 masks not trimmed; #175 call-passed secrets not masked; #176 (low) unread-secret job output dropped. Comment on #99 (skip-output and empty add-mask warnings).
+#177 --event-file real PR payload (opened null merge sha, synchronize old merge). Comment on #171 (branches patterns too). pull_request_target cannot run (not filed; GitHub blocks it by default since 2026-12-02).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
