@@ -1,0 +1,43 @@
+name: c2
+inputs:
+  tag: {required: true}
+outputs:
+  o: {description: o, value: "${{ steps.i0.outputs.v }}"}
+  last: {description: l, value: "${{ steps.i4.outcome }}"}
+runs:
+  using: composite
+  steps:
+    - id: i0
+      shell: bash
+      env:
+        JS: ${{ job.status }}
+        S: ${{ toJSON(steps) }}
+      run: |
+        echo "DIFF::${{ inputs.tag }}.i0=ran|$JS|$(printf '%s' "$S" | tr -d ' \n\r')"
+        echo "v=x" >> "$GITHUB_OUTPUT"
+    - id: i1
+      if: 'job.status == ''failure'''
+      continue-on-error: true
+      uses: ./.github/actions/c0
+      with:
+        tag: ${{ inputs.tag }}.i1
+    - id: i2
+      uses: ./.github/actions/c1
+      with:
+        tag: ${{ inputs.tag }}.i2
+    - id: i3
+      if: 'steps.i0.conclusion == ''success'''
+      uses: ./.github/actions/n-succ
+      with:
+        tag: ${{ inputs.tag }}.i3
+        status: ${{ job.status }}
+        steps: ${{ toJSON(steps) }}
+        fail: 'true'
+    - id: i4
+      if: 'success()'
+      uses: ./.github/actions/n-fail
+      with:
+        tag: ${{ inputs.tag }}.i4
+        status: ${{ job.status }}
+        steps: ${{ toJSON(steps) }}
+        fail: 'false'
