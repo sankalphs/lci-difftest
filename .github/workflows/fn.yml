@@ -1,0 +1,380 @@
+name: fn
+on: push
+env:
+  DOC: "{\"n\":5,\"s\":\"Hello\",\"z\":null,\"t\":true,\"arr\":[1,\"two\",null,true,{\"k\":\"v\"}],\"obj\":{\"Key\":\"val\",\"a-b\":1,\"a.b\":2,\"\":3,\"*\":4,\"0\":5,\"1.5\":6,\"true\":7,\"null\":8,\"a b\":9},\"objs\":[{\"name\":\"x\",\"v\":1},{\"name\":\"y\"},{\"Name\":\"z\",\"v\":[1,2]}],\"nested\":{\"p\":{\"q\":{\"r\":[10,20]}}},\"f\":0.30000000000000004,\"fl\":[1.0,2.50,1e21,1e-7]}"
+  DOCBIG: "{\"big\":12345678901234567890,\"i64\":9223372036854775807,\"p53\":9007199254740993}"
+  DOC2: "two"
+  EMPTY: ""
+jobs:
+  fn:
+    name: fn (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: o
+        shell: bash
+        run: printf "Val=1\nLower=2\n" >> "$GITHUB_OUTPUT"
+      - name: F000-F011
+        if: always()
+        shell: bash
+        env:
+          XD_F000: "${{ toJSON(contains('Hello', 'ELL')) }}"
+          XD_F001: "${{ toJSON(contains('abc', '')) }}"
+          XD_F002: "${{ toJSON(contains('', '')) }}"
+          XD_F003: "${{ toJSON(contains(123, 2)) }}"
+          XD_F004: "${{ toJSON(contains(1.5, '.')) }}"
+          XD_F005: "${{ toJSON(contains(true, 'ru')) }}"
+          XD_F006: "${{ toJSON(contains(null, '')) }}"
+          XD_F007: "${{ toJSON(contains(null, 'null')) }}"
+          XD_F008: "${{ toJSON(contains(fromJSON('[1,2]'), '1')) }}"
+          XD_F009: "${{ toJSON(contains(fromJSON('[\"A\"]'), 'a')) }}"
+          XD_F010: "${{ toJSON(contains(fromJSON('[null]'), null)) }}"
+          XD_F011: "${{ toJSON(contains(fromJSON('[null]'), '')) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F012-F023
+        if: always()
+        shell: bash
+        env:
+          XD_F012: "${{ toJSON(contains(fromJSON('[[1]]'), fromJSON('[1]'))) }}"
+          XD_F013: "${{ toJSON(contains(fromJSON('{\"a\":1}'), 'a')) }}"
+          XD_F014: "${{ toJSON(contains(fromJSON('[true]'), 'true')) }}"
+          XD_F015: "${{ toJSON(contains(fromJSON('[1]'), true)) }}"
+          XD_F016: "${{ toJSON(contains(fromJSON('[0]'), '')) }}"
+          XD_F017: "${{ toJSON(contains(fromJSON('[\"1.0\"]'), 1)) }}"
+          XD_F018: "${{ toJSON(contains(fromJSON('[\" 1 \"]'), 1)) }}"
+          XD_F019: "${{ toJSON(contains(fromJSON('[\"0x1\"]'), 1)) }}"
+          XD_F020: "${{ toJSON(contains(fromJSON('[]'), '')) }}"
+          XD_F021: "${{ toJSON(contains(fromJSON('[\"\"]'), null)) }}"
+          XD_F022: "${{ toJSON(contains(fromJSON('[\"\"]'), false)) }}"
+          XD_F023: "${{ toJSON(contains(fromJSON('[false]'), 0)) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F024-F035
+        if: always()
+        shell: bash
+        env:
+          XD_F024: "${{ toJSON(contains(fromJSON('[\"a\",\"b\"]'), 'ab')) }}"
+          XD_F025: "${{ toJSON(contains('Array', fromJSON('[]'))) }}"
+          XD_F026: "${{ toJSON(contains('xObjectx', fromJSON('{}'))) }}"
+          XD_F027: "${{ toJSON(contains(fromJSON('[1.5]'), '1.50')) }}"
+          XD_F028: "${{ toJSON(contains(1e21, 'E+21')) }}"
+          XD_F029: "${{ toJSON(contains(0.1, '0.1')) }}"
+          XD_F030: "${{ toJSON(contains('İ', 'i')) }}"
+          XD_F031: "${{ toJSON(contains('ß', 's')) }}"
+          XD_F032: "${{ toJSON(contains('Straße', 'SSE')) }}"
+          XD_F033: "${{ toJSON(contains('ǅ', 'ǆ')) }}"
+          XD_F034: "${{ toJSON(contains('K', 'k')) }}"
+          XD_F035: "${{ toJSON(contains(fromJSON(env.DOC).arr, 'TWO')) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F036-F047
+        if: always()
+        shell: bash
+        env:
+          XD_F036: "${{ toJSON(contains(fromJSON(env.DOC).arr, fromJSON(env.DOC).arr[4])) }}"
+          XD_F037: "${{ toJSON(contains(fromJSON(env.DOC).objs.*.name, 'z')) }}"
+          XD_F038: "${{ toJSON(startsWith('Hello','he')) }}"
+          XD_F039: "${{ toJSON(startsWith('', '')) }}"
+          XD_F040: "${{ toJSON(startsWith('a', '')) }}"
+          XD_F041: "${{ toJSON(startsWith(10, 1)) }}"
+          XD_F042: "${{ toJSON(startsWith(null, '')) }}"
+          XD_F043: "${{ toJSON(startsWith(true, 'T')) }}"
+          XD_F044: "${{ toJSON(endsWith(1.50, '5')) }}"
+          XD_F045: "${{ toJSON(endsWith(true, 'E')) }}"
+          XD_F046: "${{ toJSON(startsWith(fromJSON('[1]'), '')) }}"
+          XD_F047: "${{ toJSON(startsWith(fromJSON('[1]'), 'Arr')) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F048-F059
+        if: always()
+        shell: bash
+        env:
+          XD_F048: "${{ toJSON(endsWith('a', fromJSON('{}'))) }}"
+          XD_F049: "${{ toJSON(startsWith('Object', fromJSON('{}'))) }}"
+          XD_F050: "${{ toJSON(endsWith(1e21, '21')) }}"
+          XD_F051: "${{ toJSON(startsWith(-1, '-')) }}"
+          XD_F052: "${{ toJSON(endsWith('é', 'É')) }}"
+          XD_F053: "${{ toJSON(startsWith('ǅx', 'Ǆ')) }}"
+          XD_F054: "${{ toJSON(format('{0}', 1.0)) }}"
+          XD_F055: "${{ toJSON(format('{0}', 0.1)) }}"
+          XD_F056: "${{ toJSON(format('{0}{1}{0}', 'a', 'b')) }}"
+          XD_F057: "${{ toJSON(format('{{0}}', 1)) }}"
+          XD_F058: "${{ toJSON(format('{{{0}}}', 1)) }}"
+          XD_F059: "${{ toJSON(format('}}{{')) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F060-F071
+        if: always()
+        shell: bash
+        env:
+          XD_F060: "${{ toJSON(format('{0}', null)) }}"
+          XD_F061: "${{ toJSON(format('{0}', true)) }}"
+          XD_F062: "${{ toJSON(format('{0}', fromJSON('[1]'))) }}"
+          XD_F063: "${{ toJSON(format('{0}', fromJSON('{}'))) }}"
+          XD_F064: "${{ toJSON(format('{0}', 1e21)) }}"
+          XD_F065: "${{ toJSON(format('{0}', 123456789012345678)) }}"
+          XD_F066: "${{ toJSON(format('{0}', -0.0)) }}"
+          XD_F067: "${{ toJSON(format('a')) }}"
+          XD_F068: "${{ toJSON(format('', 1)) }}"
+          XD_F069: "${{ toJSON(format('{0}', '{1}', 'x')) }}"
+          XD_F070: "${{ toJSON(format(1, 2)) }}"
+          XD_F071: "${{ toJSON(format(1.5)) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F072-F083
+        if: always()
+        shell: bash
+        env:
+          XD_F072: "${{ toJSON(format(true)) }}"
+          XD_F073: "${{ toJSON(format(null)) }}"
+          XD_F074: "${{ toJSON(format('{0}', 'x''y')) }}"
+          XD_F075: "${{ toJSON(format('{0}', fromJSON(env.DOC).f)) }}"
+          XD_F076: "${{ toJSON(format('{0}', 1e-7)) }}"
+          XD_F077: "${{ toJSON(format('{0}', 0.000001)) }}"
+          XD_F078: "${{ toJSON(format('{0}', 2147483648)) }}"
+          XD_F079: "${{ toJSON(format('{0}', 0xFF)) }}"
+          XD_F080: "${{ toJSON(format('{0}', 1e15)) }}"
+          XD_F081: "${{ toJSON(format('{0}', 1e16)) }}"
+          XD_F082: "${{ toJSON(format('{0}', 9007199254740993)) }}"
+          XD_F083: "${{ toJSON(format('{0}', 1.7976931348623157e308)) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F084-F095
+        if: always()
+        shell: bash
+        env:
+          XD_F084: "${{ toJSON(format('{0}', 5e-324)) }}"
+          XD_F085: "${{ toJSON(format('{0}', fromJSON('1e300'))) }}"
+          XD_F086: "${{ toJSON(format('{0}', fromJSON(env.DOC).fl[3])) }}"
+          XD_F087: "${{ toJSON(format('{0}', fromJSON(env.DOC).objs.*.name)) }}"
+          XD_F088: "${{ toJSON(format('{0}{1}{2}{3}{4}{5}{6}{7}{8}{9}{10}', 0,1,2,3,4,5,6,7,8,9,'X')) }}"
+          XD_F089: "${{ toJSON(format('{00}', 'a')) }}"
+          XD_F090: "${{ toJSON(format('{1}{0}', 'a', 'b')) }}"
+          XD_F091: "${{ toJSON(format('{0}', 'a', 'unused')) }}"
+          XD_F092: "${{ toJSON(FORMAT('{0}', 1)) }}"
+          XD_F093: "${{ toJSON(format('{0}', format('{0}', '{0}'))) }}"
+          XD_F094: "${{ toJSON(format('x{0}', 'y') == 'XY') }}"
+          XD_F095: "${{ toJSON(join(fromJSON('[1,2]'))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F096-F107
+        if: always()
+        shell: bash
+        env:
+          XD_F096: "${{ toJSON(join(fromJSON('[1,2]'), '')) }}"
+          XD_F097: "${{ toJSON(join('abc', '-')) }}"
+          XD_F098: "${{ toJSON(join(1, '-')) }}"
+          XD_F099: "${{ toJSON(join(null, '-')) }}"
+          XD_F100: "${{ toJSON(join(fromJSON('[[1,2],3]'))) }}"
+          XD_F101: "${{ toJSON(join(fromJSON('[null,true,1.5]'), '|')) }}"
+          XD_F102: "${{ toJSON(join(fromJSON('[]'))) }}"
+          XD_F103: "${{ toJSON(join(fromJSON('{\"a\":1}'))) }}"
+          XD_F104: "${{ toJSON(join(fromJSON('[1,2]'), null)) }}"
+          XD_F105: "${{ toJSON(join(fromJSON('[1,2]'), 1)) }}"
+          XD_F106: "${{ toJSON(join(fromJSON('[1,2]'), true)) }}"
+          XD_F107: "${{ toJSON(join(fromJSON('[1,2]'), fromJSON('[0]'))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F108-F119
+        if: always()
+        shell: bash
+        env:
+          XD_F108: "${{ toJSON(join(fromJSON('[1,2]'), 1.5)) }}"
+          XD_F109: "${{ toJSON(join(fromJSON('[1e21,0.1,-0.0]'), ' ')) }}"
+          XD_F110: "${{ toJSON(join(fromJSON('[{},[]]'))) }}"
+          XD_F111: "${{ toJSON(join(true)) }}"
+          XD_F112: "${{ toJSON(join(1.5)) }}"
+          XD_F113: "${{ toJSON(join(fromJSON('[\"a\"]'), 'zz')) }}"
+          XD_F114: "${{ toJSON(join(fromJSON('[\"\"]'), 'x')) }}"
+          XD_F115: "${{ toJSON(join(fromJSON('[\"\",\"\"]'), 'x')) }}"
+          XD_F116: "${{ toJSON(join(fromJSON(env.DOC).objs.*.v)) }}"
+          XD_F117: "${{ toJSON(JOIN(fromJSON('[1,2]'), '-')) }}"
+          XD_F118: "${{ toJSON(toJSON(1.0)) }}"
+          XD_F119: "${{ toJSON(toJSON(1e21)) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F120-F131
+        if: always()
+        shell: bash
+        env:
+          XD_F120: "${{ toJSON(toJSON(0.1)) }}"
+          XD_F121: "${{ toJSON(toJSON(-0.0)) }}"
+          XD_F122: "${{ toJSON(toJSON('a\"b\\\\c')) }}"
+          XD_F123: "${{ toJSON(toJSON('<>&')) }}"
+          XD_F124: "${{ toJSON(toJSON(fromJSON('{\"b\":1,\"a\":2}'))) }}"
+          XD_F125: "${{ toJSON(toJSON(fromJSON('{\"a\":{\"b\":[1,{\"c\":null}]}}'))) }}"
+          XD_F126: "${{ toJSON(toJSON(fromJSON('[]'))) }}"
+          XD_F127: "${{ toJSON(toJSON(fromJSON('{}'))) }}"
+          XD_F128: "${{ toJSON(toJSON(fromJSON('[[]]'))) }}"
+          XD_F129: "${{ toJSON(toJSON(fromJSON('[{}]'))) }}"
+          XD_F130: "${{ toJSON(toJSON(fromJSON('[{},[],null]'))) }}"
+          XD_F131: "${{ toJSON(toJSON(true)) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F132-F143
+        if: always()
+        shell: bash
+        env:
+          XD_F132: "${{ toJSON(toJSON(null)) }}"
+          XD_F133: "${{ toJSON(toJSON(toJSON('a'))) }}"
+          XD_F134: "${{ toJSON(toJSON(fromJSON('1.10'))) }}"
+          XD_F135: "${{ toJSON(toJSON(fromJSON('1e2'))) }}"
+          XD_F136: "${{ toJSON(toJSON(fromJSON('0.30000000000000004'))) }}"
+          XD_F137: "${{ toJSON(toJSON(fromJSON('-1.5e-10'))) }}"
+          XD_F138: "${{ toJSON(toJSON(fromJSON('\"a\\/b\"'))) }}"
+          XD_F139: "${{ toJSON(toJSON(fromJSON('[1.0, 2.50]'))) }}"
+          XD_F140: "${{ toJSON(toJSON(fromJSON('{\"a\":0.1}').a)) }}"
+          XD_F141: "${{ toJSON(toJSON(fromJSON(env.DOC).fl)) }}"
+          XD_F142: "${{ toJSON(toJSON(fromJSON(env.DOC).obj)) }}"
+          XD_F143: "${{ toJSON(toJSON(fromJSON(env.DOC).arr)) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F144-F155
+        if: always()
+        shell: bash
+        env:
+          XD_F144: "${{ toJSON(toJSON(fromJSON(env.DOC).nested)) }}"
+          XD_F145: "${{ toJSON(toJSON(fromJSON('\"\\t\\b\\f\\r\\n\"'))) }}"
+          XD_F146: "${{ toJSON(toJSON(fromJSON('\"\\u0000\"'))) }}"
+          XD_F147: "${{ toJSON(toJSON('''')) }}"
+          XD_F148: "${{ toJSON(toJSON('\\u')) }}"
+          XD_F149: "${{ toJSON(toJSON(1e-7)) }}"
+          XD_F150: "${{ toJSON(toJSON(123456789012345678)) }}"
+          XD_F151: "${{ toJSON(toJSON(2147483648)) }}"
+          XD_F152: "${{ toJSON(toJSON(fromJSON('1E+2'))) }}"
+          XD_F153: "${{ toJSON(toJSON(fromJSON('{\"a\":1,\"A\":2}'))) }}"
+          XD_F154: "${{ toJSON(toJSON(fromJSON('{\"A\":1,\"a\":2,\"b\":3}'))) }}"
+          XD_F155: "${{ toJSON(toJSON(fromJSON('[\"<\"]'))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F156-F168
+        if: always()
+        shell: bash
+        env:
+          XD_F156: "${{ toJSON(tojson(1)) }}"
+          XD_F157: "${{ toJSON(TOJSON(fromJSON('[1]'))) }}"
+          XD_F158: "${{ toJSON(toJson(null)) }}"
+          XD_F159: "${{ toJSON(fromJSON(' 1 ')) }}"
+          XD_F161: "${{ toJSON(fromJSON('{\"a\":1,\"a\":2}').a) }}"
+          XD_F162: "${{ toJSON(fromJSON('1E2')) }}"
+          XD_F163: "${{ toJSON(fromJSON('true')) }}"
+          XD_F164: "${{ toJSON(fromJSON('\"x\"')) }}"
+          XD_F165: "${{ toJSON(fromJSON('null')) }}"
+          XD_F166: "${{ toJSON(fromJSON('[1,]')) }}"
+          XD_F167: "${{ toJSON(fromJSON(1)) }}"
+          XD_F168: "${{ toJSON(fromJSON(true)) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F169-F181
+        if: always()
+        shell: bash
+        env:
+          XD_F169: "${{ toJSON(fromJSON(1.5)) }}"
+          XD_F170: "${{ toJSON(fromJSON('1.0') == 1) }}"
+          XD_F171: "${{ toJSON(fromJSON('{\"A\":1,\"a\":2}').a) }}"
+          XD_F172: "${{ toJSON(fromJSON('{\"a\":{\"b\":1},\"a\":{\"c\":2}}').a) }}"
+          XD_F174: "${{ toJSON(fromJSON('\"\\u00e9\"') == 'É') }}"
+          XD_F175: "${{ toJSON(FROMJSON('1')) }}"
+          XD_F176: "${{ toJSON(fromjson('[2]')[0]) }}"
+          XD_F177: "${{ toJSON(fromJSON(toJSON(fromJSON(env.DOC).obj)).key) }}"
+          XD_F178: "${{ toJSON(fromJSON(format('[{0}]', 5))[0]) }}"
+          XD_F179: "${{ toJSON(fromJSON(join(fromJSON('[1,2]'), ',')) == 1) }}"
+          XD_F180: "${{ toJSON(fromJSON(fromJSON('\"1\"'))) }}"
+          XD_F181: "${{ toJSON(fromJSON(fromJSON('\"[3]\"'))[0]) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: F182-F186
+        if: always()
+        shell: bash
+        env:
+          XD_F182: "${{ toJSON(hashFiles('nope-xd/**')) }}"
+          XD_F183: "${{ toJSON(hashFiles('**/nothing-xd')) }}"
+          XD_F184: "${{ toJSON(hashFiles('nope-xd', 'nope2-xd')) }}"
+          XD_F185: "${{ toJSON(hashFiles('NOPE-XD')) }}"
+          XD_F186: "${{ toJSON(hashFiles('.github/workflows/*.yml') != '') }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done

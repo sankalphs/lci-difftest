@@ -1,0 +1,88 @@
+name: interp
+on: push
+env:
+  DOC: "{\"n\":5,\"s\":\"Hello\",\"z\":null,\"t\":true,\"arr\":[1,\"two\",null,true,{\"k\":\"v\"}],\"obj\":{\"Key\":\"val\",\"a-b\":1,\"a.b\":2,\"\":3,\"*\":4,\"0\":5,\"1.5\":6,\"true\":7,\"null\":8,\"a b\":9},\"objs\":[{\"name\":\"x\",\"v\":1},{\"name\":\"y\"},{\"Name\":\"z\",\"v\":[1,2]}],\"nested\":{\"p\":{\"q\":{\"r\":[10,20]}}},\"f\":0.30000000000000004,\"fl\":[1.0,2.50,1e21,1e-7]}"
+  DOCBIG: "{\"big\":12345678901234567890,\"i64\":9223372036854775807,\"p53\":9007199254740993}"
+  DOC2: "two"
+  EMPTY: ""
+jobs:
+  interp:
+    name: interp (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: o
+        shell: bash
+        run: printf "Val=1\nLower=2\n" >> "$GITHUB_OUTPUT"
+      - name: I000-I011
+        if: always()
+        shell: bash
+        env:
+          XD_I000: "v-${{ 1.5 }}"
+          XD_I001: "v-${{ 1e21 }}"
+          XD_I002: "v-${{ -0.0 }}"
+          XD_I003: "v-${{ fromJSON('1.0') }}"
+          XD_I004: "v-${{ 0.1 }}"
+          XD_I005: "v-${{ fromJSON('0.30000000000000004') }}"
+          XD_I006: "v-${{ 1e-7 }}"
+          XD_I007: "v-${{ 123456789012345678 }}"
+          XD_I008: "v-${{ 2147483648 }}"
+          XD_I009: "v-${{ 0x7FFFFFFF }}"
+          XD_I010: "v-${{ fromJSON('1e300') }}"
+          XD_I011: "v-${{ true }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: I012-I023
+        if: always()
+        shell: bash
+        env:
+          XD_I012: "v-${{ null }}"
+          XD_I013: "v-${{ false }}"
+          XD_I014: "v-${{ fromJSON('[1]') }}"
+          XD_I015: "v-${{ fromJSON('{\"a\":1}') }}"
+          XD_I016: "v-${{ fromJSON(env.DOC).objs.*.name }}"
+          XD_I017: "v-${{ 0.000001 }}"
+          XD_I018: "v-${{ 1e15 }}"
+          XD_I019: "v-${{ 1e16 }}"
+          XD_I020: "v-${{ 5e-324 }}"
+          XD_I021: "v-${{ fromJSON('-1.5e-10') }}"
+          XD_I022: "v-${{ 'a''b' }}"
+          XD_I023: "v-${{ fromJSON(env.DOC).f }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: I024-W008
+        if: always()
+        shell: bash
+        env:
+          XD_I024: "v-${{ 1.7976931348623157e308 }}"
+          XD_I025: "v-${{ fromJSON('2.50') }}"
+          XD_I026: "v-${{ fromJSON('12345678901234567') }}"
+          XD_W000: "${{ 1.5 }}"
+          XD_W001: "${{ 1e21 }}"
+          XD_W002: "${{ fromJSON('1.0') }}"
+          XD_W003: "${{ true }}"
+          XD_W004: "${{ false }}"
+          XD_W005: "${{ 0 }}"
+          XD_W006: "${{ 0.1 }}"
+          XD_W007: "${{ fromJSON('2.50') }}"
+          XD_W008: "${{ 'x' }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
