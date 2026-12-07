@@ -1,0 +1,78 @@
+name: vars
+on: push
+jobs:
+  pass:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::pass=ok"
+  # planted: the job fails when it runs; GitHub runs it because the repo variable is set
+  gated:
+    if: vars.YO_FLAG == 'true'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::gated=ran"
+      - run: exit 3
+  notgated:
+    if: vars.YO_FLAG != 'true'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::notgated=ran"
+  # planted: fails when the variable is empty
+  reads:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      N: ${{ vars.YO_NAME }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::name=$N"
+      - run: test -n "$N"
+  missing:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::missing=[${{ vars.YO_NOPE }}]"
+  envjob:
+    environment: yo-env
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::shared=${{ vars.YO_SHARED }}"
+      - run: echo "DIFF::ev=${{ vars.YO_EV }}"
+  envif:
+    environment: yo-env
+    if: vars.YO_EV == 'env-only'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::envif=ran"
+  envobj:
+    environment:
+      name: yo-env
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      S: ${{ vars.YO_SHARED }}
+    steps:
+      - run: echo "DIFF::envobj_shared=${{ env.S }}"
