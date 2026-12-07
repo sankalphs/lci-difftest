@@ -1,0 +1,117 @@
+name: xo-cachepath
+on: push
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python mk.py
+      - id: c1
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          key: xo-c1-${{ runner.os }}-${{ github.sha }}
+          path: |
+            t/*/
+      - id: c2
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          key: xo-c2-${{ runner.os }}-${{ github.sha }}
+          path: |
+            t/sp\ ace.txt
+      - id: c3
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          key: xo-c3-${{ runner.os }}-${{ github.sha }}
+          path: |
+            t/a[b.txt
+      - id: c4
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          key: xo-c4-${{ runner.os }}-${{ github.sha }}
+          path: |
+            t/a.txt/
+      - id: c5
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          key: xo-c5-${{ runner.os }}-${{ github.sha }}
+          path: |
+            t/**
+            !t/*/
+      - if: always()
+        run: python outs.py
+        env:
+          STEPS: ${{ toJSON(steps) }}
+  down:
+    needs: up
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -c "import shutil; shutil.rmtree('t', ignore_errors=True)"
+      - id: rc1
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          key: xo-c1-${{ runner.os }}-${{ github.sha }}
+          path: |
+            t/*/
+      - run: python man.py c1 t
+      - run: python -c "import shutil; shutil.rmtree('t', ignore_errors=True)"
+      - id: rc2
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          key: xo-c2-${{ runner.os }}-${{ github.sha }}
+          path: |
+            t/sp\ ace.txt
+      - run: python man.py c2 t
+      - run: python -c "import shutil; shutil.rmtree('t', ignore_errors=True)"
+      - id: rc3
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          key: xo-c3-${{ runner.os }}-${{ github.sha }}
+          path: |
+            t/a[b.txt
+      - run: python man.py c3 t
+      - run: python -c "import shutil; shutil.rmtree('t', ignore_errors=True)"
+      - id: rc4
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          key: xo-c4-${{ runner.os }}-${{ github.sha }}
+          path: |
+            t/a.txt/
+      - run: python man.py c4 t
+      - run: python -c "import shutil; shutil.rmtree('t', ignore_errors=True)"
+      - id: rc5
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          key: xo-c5-${{ runner.os }}-${{ github.sha }}
+          path: |
+            t/**
+            !t/*/
+      - run: python man.py c5 t
+      - run: python -c "import shutil; shutil.rmtree('t', ignore_errors=True)"
+      - if: always()
+        run: python outs.py
+        env:
+          STEPS: ${{ toJSON(steps) }}
