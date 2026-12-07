@@ -1,0 +1,40 @@
+name: symdotdot
+on: push
+jobs:
+  sym:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          mkdir -p sub/deep
+          echo root > WHERE; echo sub > sub/WHERE; echo deep > sub/deep/WHERE
+      - if: runner.os == 'Linux'
+        run: ln -s sub/deep lnk
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: New-Item -ItemType Junction -Path lnk -Target "$env:GITHUB_WORKSPACE\sub\deep" | Out-Null
+      # GitHub passes the path as written; the OS resolves lnk first, then "..".
+      - id: up
+        continue-on-error: true
+        working-directory: lnk/..
+        run: echo "DIFF::lnk_up=$(cat WHERE)"
+      - id: updeep
+        continue-on-error: true
+        working-directory: lnk/../deep
+        run: echo "DIFF::lnk_up_deep=$(cat WHERE)"
+      - id: lnk
+        continue-on-error: true
+        working-directory: lnk
+        run: echo "DIFF::lnk_logical=$(basename "$PWD") physical=$(basename "$(pwd -P)")"
+      - if: always()
+        run: echo "DIFF::outcomes=${{ steps.up.outcome }} ${{ steps.updeep.outcome }} ${{ steps.lnk.outcome }}"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=yes"

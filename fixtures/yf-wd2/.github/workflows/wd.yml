@@ -1,0 +1,337 @@
+name: wd
+on: push
+jobs:
+  wd:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: setup
+        run: |
+          mkdir -p sub/deep "sp ace" üni gone "$RUNNER_TEMP/yfabs"
+          echo root > WHERE; echo sub > sub/WHERE; echo deep > sub/deep/WHERE
+          echo space > "sp ace/WHERE"; echo uni > üni/WHERE; echo afile > afile
+          echo abs > "$RUNNER_TEMP/yfabs/WHERE"
+          echo "YF_WD=sub/deep" >> "$GITHUB_ENV"
+          echo "wd=sub" >> "$GITHUB_OUTPUT"
+          if [ "$RUNNER_OS" = Linux ]; then ln -s sub/deep lnk; fi
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ws = $env:GITHUB_WORKSPACE
+          "YF_LOW=$($ws.Substring(0,1).ToLower() + $ws.Substring(1))\sub" >> $env:GITHUB_ENV
+          "YF_UNC=\\?\$ws\sub" >> $env:GITHUB_ENV
+          "YF_FWD=$($ws.Replace('\','/'))/sub" >> $env:GITHUB_ENV
+          New-Item -ItemType Junction -Path lnk -Target "$ws\sub\deep" | Out-Null
+      - run: mkdir made && echo made > made/WHERE
+      - run: rm -rf gone
+      - {id: c_dot, continue-on-error: true, working-directory: ., run: 'echo "DIFF::c_dot=$(cat WHERE)"'}
+      - {id: c_dotslash, continue-on-error: true, working-directory: ./sub, run: 'echo "DIFF::c_dotslash=$(cat WHERE)"'}
+      - {id: c_trail, continue-on-error: true, working-directory: sub/, run: 'echo "DIFF::c_trail=$(cat WHERE)"'}
+      - {id: c_dotdot, continue-on-error: true, working-directory: sub/deep/.., run: 'echo "DIFF::c_dotdot=$(cat WHERE)"'}
+      - {id: c_dsl, continue-on-error: true, working-directory: sub//deep, run: 'echo "DIFF::c_dsl=$(cat WHERE)"'}
+      - {id: c_space, continue-on-error: true, working-directory: sp ace, run: 'echo "DIFF::c_space=$(cat WHERE)"'}
+      - {id: c_uni, continue-on-error: true, working-directory: üni, run: 'echo "DIFF::c_uni=$(cat WHERE)"'}
+      - {id: c_tilde, continue-on-error: true, working-directory: '~', run: 'echo "DIFF::c_tilde=ran"'}
+      - {id: c_tildex, continue-on-error: true, working-directory: '~/sub', run: 'echo "DIFF::c_tildex=ran"'}
+      - {id: c_missing, continue-on-error: true, working-directory: nope, run: 'echo "DIFF::c_missing=ran"'}
+      - {id: c_file, continue-on-error: true, working-directory: afile, run: 'echo "DIFF::c_file=ran"'}
+      - {id: c_made, continue-on-error: true, working-directory: made, run: 'echo "DIFF::c_made=$(cat WHERE)"'}
+      - {id: c_gone, continue-on-error: true, working-directory: gone, run: 'echo "DIFF::c_gone=ran"'}
+      - {id: c_abs, continue-on-error: true, working-directory: '${{ runner.temp }}/yfabs', run: 'echo "DIFF::c_abs=$(cat WHERE)"'}
+      - {id: c_env, continue-on-error: true, working-directory: '${{ env.YF_WD }}', run: 'echo "DIFF::c_env=$(cat WHERE)"'}
+      - {id: c_out, continue-on-error: true, working-directory: '${{ steps.setup.outputs.wd }}', run: 'echo "DIFF::c_out=$(cat WHERE)"'}
+      - {id: c_ws, continue-on-error: true, working-directory: '${{ github.workspace }}/sub', run: 'echo "DIFF::c_ws=$(cat WHERE)"'}
+      - {id: c_up, continue-on-error: true, working-directory: .., run: 'test -d "$(basename "$GITHUB_WORKSPACE")" && echo "DIFF::c_up=parent"'}
+      - {id: c_lnk, continue-on-error: true, working-directory: lnk, run: 'echo "DIFF::c_lnk=$(cat WHERE) pwd=$(basename "$(pwd)") P=$(basename "$(pwd -P)")"'}
+      - {id: c_lnkup, continue-on-error: true, working-directory: lnk/.., run: 'echo "DIFF::c_lnkup=$(cat WHERE)"'}
+      - {id: c_lnkdeep, continue-on-error: true, working-directory: lnk/../deep, run: 'echo "DIFF::c_lnkdeep=$(cat WHERE)"'}
+      - {id: c_hf, continue-on-error: true, working-directory: sub, run: 'echo "DIFF::c_hf=${{ hashFiles(''WHERE'') == hashFiles(''./WHERE'') && hashFiles(''WHERE'') != hashFiles(''sub/WHERE'') }} sub=${{ hashFiles(''sub/WHERE'') != '''' }}"'}
+      - {id: c_pwsh, continue-on-error: true, working-directory: sub, shell: pwsh, run: 'Write-Output "DIFF::c_pwsh=$(Get-Content WHERE)"'}
+      - {id: c_py, continue-on-error: true, working-directory: sub, shell: python, run: 'print("DIFF::c_py=" + open("WHERE").read().strip())'}
+      - {id: c_sh, continue-on-error: true, working-directory: sub, shell: sh, run: 'echo "DIFF::c_sh=$(cat WHERE)"'}
+      # Windows only
+      - {id: w_bs, if: runner.os == 'Windows', continue-on-error: true, working-directory: 'sub\deep', run: 'echo "DIFF::w_bs=$(cat WHERE)"'}
+      - {id: w_bstrail, if: runner.os == 'Windows', continue-on-error: true, working-directory: 'sub\', run: 'echo "DIFF::w_bstrail=$(cat WHERE)"'}
+      - {id: w_case, if: runner.os == 'Windows', continue-on-error: true, working-directory: SUB, shell: pwsh, run: 'Write-Output "DIFF::w_case=$(Get-Content WHERE) leaf=$(Split-Path -Leaf (Get-Location).Path)"'}
+      - {id: w_low, if: runner.os == 'Windows', continue-on-error: true, working-directory: '${{ env.YF_LOW }}', shell: pwsh, run: '$p = (Get-Location).Path; Write-Output "DIFF::w_low=$(Get-Content WHERE) lower=$($p[0] -cmatch ''[a-z]'')"'}
+      - {id: w_lowcmd, if: runner.os == 'Windows', continue-on-error: true, working-directory: '${{ env.YF_LOW }}', shell: cmd, run: 'python -c "import os; print(''DIFF::w_lowcmd='' + str(os.getcwd()[0].islower()))"'}
+      - {id: w_unc, if: runner.os == 'Windows', continue-on-error: true, working-directory: '${{ env.YF_UNC }}', shell: pwsh, run: 'Write-Output "DIFF::w_unc=$(Get-Content WHERE)"'}
+      - {id: w_fwd, if: runner.os == 'Windows', continue-on-error: true, working-directory: '${{ env.YF_FWD }}', shell: pwsh, run: '$p = (Get-Location).Path; Write-Output "DIFF::w_fwd=$(Get-Content WHERE) fs=$($p.Contains(''/''))"'}
+      - {id: w_dotdotfwd, if: runner.os == 'Windows', continue-on-error: true, working-directory: 'sub/deep/../deep/', shell: pwsh, run: '$p = (Get-Location).Path; Write-Output "DIFF::w_dotdotfwd=$(Get-Content WHERE) dots=$($p.Contains(''..'')) trail=$($p.EndsWith(''\''))"'}
+      - {id: w_trailpwsh, if: runner.os == 'Windows', continue-on-error: true, working-directory: 'sub/', shell: pwsh, run: '$p = (Get-Location).Path; Write-Output "DIFF::w_trailpwsh=$($p.EndsWith(''\'')) $($p.EndsWith(''/''))"'}
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_c_tilde=${{ steps.c_tilde.outcome }}/${{ steps.c_tilde.conclusion }}"
+          echo "DIFF::o_c_tildex=${{ steps.c_tildex.outcome }}"
+          echo "DIFF::o_c_missing=${{ steps.c_missing.outcome }}/${{ steps.c_missing.conclusion }}"
+          echo "DIFF::o_c_file=${{ steps.c_file.outcome }}"
+          echo "DIFF::o_c_gone=${{ steps.c_gone.outcome }}"
+          echo "DIFF::o_c_up=${{ steps.c_up.outcome }}"
+          echo "DIFF::o_c_lnk=${{ steps.c_lnk.outcome }}"
+          echo "DIFF::o_c_lnkup=${{ steps.c_lnkup.outcome }}"
+          echo "DIFF::o_c_lnkdeep=${{ steps.c_lnkdeep.outcome }}"
+          echo "DIFF::o_w_unc=${{ steps.w_unc.outcome }}"
+          echo "DIFF::o_w_bstrail=${{ steps.w_bstrail.outcome }}"
+          echo "DIFF::o_c_abs=${{ steps.c_abs.outcome }}"
+
+  forms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        env:
+          W: ${{ github.workspace }}
+          T: ${{ runner.temp }}
+          TC: ${{ runner.tool_cache }}
+        run: |
+          has() { case "$1" in *"$2"*) echo y;; *) echo n;; esac; }
+          echo "DIFF::f_ws_eq=$([ "$W" = "$GITHUB_WORKSPACE" ] && echo y || echo n)"
+          echo "DIFF::f_ws_bs=$(has "$W" '\') fs=$(has "$W" /)"
+          echo "DIFF::f_ws_trail=$(case "$W" in */|*\\) echo y;; *) echo n;; esac)"
+          echo "DIFF::f_ws_drive=$(echo "$W" | cut -c1-2 | grep -q '^[A-Z]:' && echo upper || (echo "$W" | cut -c1-2 | grep -q '^[a-z]:' && echo lower || echo none))"
+          echo "DIFF::f_tmp_eq=$([ "$T" = "$RUNNER_TEMP" ] && echo y || echo n) bs=$(has "$T" '\') fs=$(has "$T" /)"
+          echo "DIFF::f_tmp_drive=$(echo "$T" | cut -c1-2 | grep -q '^[A-Z]:' && echo upper || echo other)"
+          echo "DIFF::f_tc_eq=$([ "$TC" = "$RUNNER_TOOL_CACHE" ] && echo y || echo n) bs=$(has "$TC" '\') fs=$(has "$TC" /)"
+          echo "DIFF::f_env_bs=$(has "$GITHUB_ENV" '\') fs=$(has "$GITHUB_ENV" /) out=$(has "$GITHUB_OUTPUT" '\')$(has "$GITHUB_OUTPUT" /) path=$(has "$GITHUB_PATH" '\')$(has "$GITHUB_PATH" /) sum=$(has "$GITHUB_STEP_SUMMARY" '\')$(has "$GITHUB_STEP_SUMMARY" /) state=$(has "$GITHUB_STATE" '\')$(has "$GITHUB_STATE" /)"
+          echo "DIFF::f_env_drive=$(echo "$GITHUB_ENV" | cut -c1-2 | grep -q '^[A-Z]:' && echo upper || echo other)"
+          echo "DIFF::f_pwd_form=$(pwd | grep -q '^/[a-z]/' && echo msys || echo other)"
+          echo "DIFF::f_ev=$(has "$GITHUB_EVENT_PATH" '\')$(has "$GITHUB_EVENT_PATH" /) drive=$(echo "$GITHUB_EVENT_PATH" | cut -c1-2 | grep -q '^[A-Z]:' && echo upper || echo other)"
+          echo "DIFF::f_tmp_in_ws=$(case "$T" in "$W"*) echo y;; *) echo n;; esac)"
+          echo "DIFF::f_script_in_tmp=$(case "$(cd "$(dirname "$0")" && pwd -P)" in "$(cd "$T" && pwd -P)"*) echo y;; *) echo n;; esac)"
+      - shell: pwsh
+        run: |
+          $p = (Get-Location).Path
+          Write-Output "DIFF::f_pwsh_cwd_eq=$($p -ceq $env:GITHUB_WORKSPACE)"
+          Write-Output "DIFF::f_pwsh_script_in_tmp=$($PSCommandPath.StartsWith($env:RUNNER_TEMP))"
+          Write-Output "DIFF::f_pwsh_script_ext=$([IO.Path]::GetExtension($PSCommandPath))"
+      - shell: python
+        run: |
+          import os
+          print("DIFF::f_py_cwd_eq=" + str(os.getcwd() == os.environ["GITHUB_WORKSPACE"]))
+          print("DIFF::f_py_file_in_tmp=" + str(os.path.dirname(os.path.abspath(__file__)) == os.path.abspath(os.environ["RUNNER_TEMP"])))
+          print("DIFF::f_py_tmp_exists=" + str(os.path.isdir(os.environ["RUNNER_TEMP"])))
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          python -c "import os; print('DIFF::f_cmd_cwd_eq=' + str(os.getcwd() == os.environ['GITHUB_WORKSPACE']))"
+          echo DIFF::f_cmd_ext=%~x0
+
+  badwd:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: bad
+        shell: bash
+        working-directory: nope
+        run: echo "DIFF::bad_ran=yes"
+      - if: failure()
+        shell: bash
+        run: echo "DIFF::bad_failure_step=yes"
+      - if: always()
+        shell: bash
+        run: echo "DIFF::bad_outcome=${{ steps.bad.outcome }}/${{ steps.bad.conclusion }}"
+
+  prec:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: sub
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: .
+        run: mkdir -p sub/deep && echo root > WHERE && echo sub > sub/WHERE && echo deep > sub/deep/WHERE
+      - {id: p_def, continue-on-error: true, run: 'echo "DIFF::p_def=$(cat WHERE)"'}
+      - {id: p_dot, continue-on-error: true, working-directory: ., run: 'echo "DIFF::p_dot=$(cat WHERE)"'}
+      - {id: p_rel, continue-on-error: true, working-directory: deep, run: 'echo "DIFF::p_rel=$(cat WHERE)"'}
+      - {id: p_ws, continue-on-error: true, working-directory: '${{ github.workspace }}', run: 'echo "DIFF::p_ws=$(cat WHERE)"'}
+      - {id: p_pwsh, continue-on-error: true, shell: pwsh, run: 'Write-Output "DIFF::p_pwsh=$(Get-Content WHERE)"'}
+      - id: p_comp
+        continue-on-error: true
+        uses: ./.github/actions/yfwd
+        with: {k: prec}
+      - if: always()
+        working-directory: .
+        run: echo "DIFF::p_out=${{ steps.p_rel.outcome }} ${{ steps.p_comp.outcome }}"
+
+  usedef:
+    # The default directory does not exist when checkout (a uses: step) runs.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: later
+    steps:
+      - id: co
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - id: comp0
+        continue-on-error: true
+        uses: ./.github/actions/yfwd
+        with: {k: usedef0}
+      - id: mk
+        continue-on-error: true
+        working-directory: .
+        run: mkdir -p later sub && echo later > later/WHERE && echo sub > sub/WHERE && echo root > WHERE
+      - id: u1
+        continue-on-error: true
+        run: echo "DIFF::u1=$(cat WHERE)"
+      - if: always()
+        working-directory: .
+        run: echo "DIFF::u_out=${{ steps.co.outcome }} ${{ steps.comp0.outcome }} ${{ steps.mk.outcome }} ${{ steps.u1.outcome }}"
+
+  defsh:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        sh: [bash, pwsh, sh, cmd, powershell, 'bash -e {0}', '']
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.sh }}
+    steps:
+      - id: s
+        continue-on-error: true
+        run: echo DIFF::defsh_ran=yes
+      - if: always()
+        shell: bash
+        run: echo "DIFF::defsh_out=${{ steps.s.outcome }}"
+
+  defwd:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        d: [sub, './sub/', '.', nope, '']
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.d }}
+    steps:
+      - working-directory: ${{ github.workspace }}
+        run: mkdir -p sub && echo sub > sub/WHERE && echo root > WHERE
+      - id: s
+        continue-on-error: true
+        run: echo "DIFF::defwd=$(cat WHERE)"
+      - if: always()
+        working-directory: ${{ github.workspace }}
+        run: echo "DIFF::defwd_out=${{ steps.s.outcome }}"
+
+  gpath:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p tools sub/tools fk "sp ace bin" trail
+          printf '#!/bin/sh\necho root\n' > tools/mytool
+          printf '#!/bin/sh\necho sub\n' > sub/tools/mytool
+          printf '#!/bin/sh\necho spaced\n' > "sp ace bin/mytool2"
+          printf '#!/bin/sh\necho trail\n' > trail/mytool3
+          chmod +x tools/mytool sub/tools/mytool "sp ace bin/mytool2" trail/mytool3
+          printf '#!/bin/sh\necho "DIFF::gp_python=fake"\n' > fk/python
+          printf '#!/bin/sh\necho "DIFF::gp_bash=fake"\n' > fk/bash
+          printf '@echo DIFF::gp_python=fake\r\n' > fk/python.cmd
+          printf '@echo DIFF::gp_pwsh=fake\r\n' > fk/pwsh.cmd
+          chmod +x fk/python fk/bash
+          if [ "$RUNNER_OS" = Windows ]; then
+            echo tools >> "$GITHUB_PATH"
+            cygpath -w "$PWD/sp ace bin" >> "$GITHUB_PATH"
+            echo "$(cygpath -w "$PWD/trail")\\" >> "$GITHUB_PATH"
+          else
+            echo tools >> "$GITHUB_PATH"
+            echo "$PWD/sp ace bin" >> "$GITHUB_PATH"
+            echo "$PWD/trail/" >> "$GITHUB_PATH"
+          fi
+      - {id: g_root, continue-on-error: true, run: 'echo "DIFF::gp_root=$(mytool 2>&1 | head -c 40)"'}
+      - {id: g_sub, continue-on-error: true, working-directory: sub, run: 'echo "DIFF::gp_sub=$(mytool 2>&1 | head -c 40)"'}
+      - {id: g_space, continue-on-error: true, run: 'echo "DIFF::gp_space=$(mytool2 2>&1 | head -c 40)"'}
+      - {id: g_trail, continue-on-error: true, run: 'echo "DIFF::gp_trail=$(mytool3 2>&1 | head -c 40)"'}
+      - {id: g_pathrel, continue-on-error: true, run: 'echo "DIFF::gp_pathrel=$(echo "$PATH" | tr ":;" "\n\n" | grep -cx tools)"'}
+      - run: echo fk >> "$GITHUB_PATH"
+      - {id: g_py, continue-on-error: true, shell: python, run: 'print("DIFF::gp_python=real")'}
+      - {id: g_pwsh, continue-on-error: true, shell: pwsh, run: 'Write-Output "DIFF::gp_pwsh=real"'}
+      - {id: g_bash, continue-on-error: true, shell: bash, run: 'echo "DIFF::gp_bash=real"'}
+      - {id: g_py_sub, continue-on-error: true, working-directory: sub, shell: python, run: 'print("DIFF::gp_python_sub=real")'}
+      - if: always()
+        shell: sh
+        run: echo "DIFF::gp_out=${{ steps.g_py.outcome }} ${{ steps.g_pwsh.outcome }} ${{ steps.g_bash.outcome }} ${{ steps.g_py_sub.outcome }}"
+
+  shrel:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          mkdir -p tools sub/tools
+          printf '#!/bin/sh\necho "DIFF::shrel_$YF_CASE=root"\n' > tools/myshell
+          printf '#!/bin/sh\necho "DIFF::shrel_$YF_CASE=sub"\n' > sub/tools/myshell
+          printf '@echo DIFF::shrel_%%YF_CASE%%=root\r\n' > tools/myshell.cmd
+          printf '@echo DIFF::shrel_%%YF_CASE%%=sub\r\n' > sub/tools/myshell.cmd
+          chmod +x tools/myshell sub/tools/myshell
+      - {id: r1, continue-on-error: true, env: {YF_CASE: dot}, shell: './tools/myshell {0}', run: 'x'}
+      - {id: r2, continue-on-error: true, env: {YF_CASE: plain}, shell: 'tools/myshell {0}', run: 'x'}
+      - {id: r3, continue-on-error: true, env: {YF_CASE: dot_sub}, working-directory: sub, shell: './tools/myshell {0}', run: 'x'}
+      - {id: r4, continue-on-error: true, env: {YF_CASE: plain_sub}, working-directory: sub, shell: 'tools/myshell {0}', run: 'x'}
+      - if: always()
+        shell: bash
+        run: echo "DIFF::shrel_out=${{ steps.r1.outcome }} ${{ steps.r2.outcome }} ${{ steps.r3.outcome }} ${{ steps.r4.outcome }}"
+
+  comp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: sub
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: .
+        shell: bash
+        run: mkdir -p sub && echo sub > sub/WHERE && echo root > WHERE
+      - id: c
+        uses: ./.github/actions/yfwd
+        with: {k: comp}
+      - if: always()
+        shell: bash
+        working-directory: .
+        run: echo "DIFF::comp_out=${{ steps.c.outcome }}"

@@ -1,0 +1,35 @@
+name: relpath
+on: push
+jobs:
+  relpath:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          mkdir -p fk sub
+          printf '#!/bin/sh\necho "DIFF::python=fake"\n' > fk/python
+          printf '#!/bin/sh\necho "DIFF::bash=fake"\n' > fk/bash
+          printf '@echo DIFF::python=fake\r\n' > fk/python.cmd
+          chmod +x fk/python fk/bash
+          # A relative GITHUB_PATH entry (common: node_modules/.bin, ./bin).
+          echo fk >> "$GITHUB_PATH"
+      - id: py
+        continue-on-error: true
+        shell: python
+        run: print("DIFF::python=real")
+      - id: bash
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: echo "DIFF::bash=real"
+      - id: pysub
+        continue-on-error: true
+        working-directory: sub
+        shell: python
+        run: print("DIFF::python_sub=real")
+      - if: always()
+        shell: sh
+        run: echo "DIFF::outcomes=${{ steps.py.outcome }} ${{ steps.bash.outcome }} ${{ steps.pysub.outcome }}"

@@ -1,0 +1,28 @@
+name: callee
+on:
+  workflow_call:
+    inputs:
+      d: {type: string, required: true}
+      sh: {type: string, required: true}
+jobs:
+  inner:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: ${{ inputs.d }}
+        shell: ${{ inputs.sh }}
+    steps:
+      - working-directory: .
+        shell: bash
+        run: mkdir -p csub && echo csub > csub/WHERE && echo root > WHERE
+      - id: s
+        continue-on-error: true
+        run: echo "DIFF::callee=$(cat WHERE)"
+      - if: always()
+        working-directory: .
+        shell: bash
+        run: echo "DIFF::callee_out=${{ steps.s.outcome }}"
