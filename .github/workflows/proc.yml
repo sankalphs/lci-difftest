@@ -1,0 +1,283 @@
+name: proc
+on: push
+jobs:
+  c:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: trap
+        name: "trap"
+        shell: "bash"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "trap 'echo \"DIFF::trap_t=$?\"; exit 5' EXIT\ntrue"
+      - id: trapE
+        name: "trapE"
+        shell: "bash"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "trap 'echo \"DIFF::trapE_t=$?\"' EXIT\nfalse\necho no"
+      - id: execpy
+        name: "execpy"
+        shell: "bash"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "exec python -c \"import sys; sys.exit(3)\""
+      - id: closeout
+        name: "closeout"
+        shell: "bash"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "echo \"DIFF::closeout_a=1\"\nexec 1>&- 2>&-\nsleep 2\nexit 0"
+      - id: closeout4
+        name: "closeout4"
+        shell: "bash"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "exec >/dev/null 2>&1\nexit 4"
+      - id: notlast
+        name: "notlast"
+        shell: "bash"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "false && true"
+      - id: bang
+        name: "bang"
+        shell: "bash"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "! true\necho \"DIFF::bang_r=$?\""
+      - id: x1000
+        name: "x1000"
+        shell: "bash"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "exit 1000"
+      - id: catin
+        name: "catin"
+        shell: "bash"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "echo \"DIFF::catin=$(cat | wc -c | tr -d ' ')\""
+      - id: readt
+        name: "readt"
+        shell: "bash"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "if read -r -t 2 x; then echo \"DIFF::readt=line\"; else echo \"DIFF::readt=$?\"; fi"
+      - id: shcat
+        name: "shcat"
+        shell: "sh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "echo \"DIFF::shcat=$(cat | wc -c | tr -d ' ')\""
+      - id: pycat
+        name: "pycat"
+        shell: "python"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "import sys\nprint(\"DIFF::pycat=%d\" % len(sys.stdin.read()))"
+      - id: pwcat
+        name: "pwcat"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "$t = [Console]::In.ReadToEnd()\nWrite-Output \"DIFF::pwcat=$($t.Length)\""
+      - id: pwinput
+        name: "pwinput"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "$t = @($input).Count\nWrite-Output \"DIFF::pwinput=$t\""
+      - id: cmdset
+        name: "cmdset"
+        if: "runner.os == 'Windows'"
+        shell: "cmd"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "set /p X=prompt\necho DIFF::cmdset=%ERRORLEVEL%[%X%]"
+      - id: pwnat
+        name: "pwnat"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "$PSNativeCommandUseErrorActionPreference = $true\ngit rev-parse -q --verify nosuchref_xn\nWrite-Output \"DIFF::pwnat=after\""
+      - id: pwcont
+        name: "pwcont"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "$ErrorActionPreference = \"Continue\"\nWrite-Error boom\nWrite-Output \"DIFF::pwcont=after\""
+      - id: pwexit
+        name: "pwexit"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "Write-Output \"DIFF::pwexit=1\"\n[Environment]::Exit(7)"
+      - id: psexit
+        name: "psexit"
+        if: "runner.os == 'Windows'"
+        shell: "powershell"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "Write-Output \"DIFF::psexit=1\"\n[Environment]::Exit(7)"
+      - id: pwshould
+        name: "pwshould"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "$host.SetShouldExit(9)\nWrite-Output \"DIFF::pwshould=after\""
+      - id: psshould
+        name: "psshould"
+        if: "runner.os == 'Windows'"
+        shell: "powershell"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "$host.SetShouldExit(9)\nWrite-Output \"DIFF::psshould=after\""
+      - id: pwfin
+        name: "pwfin"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "try { exit 3 } finally { Write-Output \"DIFF::pwfin=fin\" }"
+      - id: pwlec
+        name: "pwlec"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "git rev-parse -q --verify nosuchref_xn\n$global:LASTEXITCODE = 0"
+      - id: pwlec4
+        name: "pwlec4"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "$global:LASTEXITCODE = 4"
+      - id: pwrm
+        name: "pwrm"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "git rev-parse -q --verify nosuchref_xn\nRemove-Variable LASTEXITCODE -Scope Global"
+      - id: pwret
+        name: "pwret"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "return 5"
+      - id: pwclose
+        name: "pwclose"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "Write-Output \"DIFF::pwclose=1\"\n[Console]::Out.Close()\nexit 0"
+      - id: pwtrap
+        name: "pwtrap"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "trap { Write-Output \"DIFF::pwtrap=trapped\"; continue }\nthrow \"x\"\nWrite-Output \"DIFF::pwtrap_after=1\""
+      - id: pwstderr
+        name: "pwstderr"
+        shell: "pwsh"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "[Console]::Error.WriteLine(\"to stderr\")\nWrite-Output \"DIFF::pwstderr=1\""
+      - id: pswe
+        name: "pswe"
+        if: "runner.os == 'Windows'"
+        shell: "powershell"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "Write-Error boom -ErrorAction Continue\nWrite-Output \"DIFF::pswe=after\""
+      - id: cmdcolor
+        name: "cmdcolor"
+        if: "runner.os == 'Windows'"
+        shell: "cmd"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "color 00"
+      - id: cmdcall
+        name: "cmdcall"
+        if: "runner.os == 'Windows'"
+        shell: "cmd"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "nosuchcmd_xn 2>nul\n(call)"
+      - id: cmdcallf
+        name: "cmdcallf"
+        if: "runner.os == 'Windows'"
+        shell: "cmd"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "(call )\n(call)"
+      - id: cmdexit
+        name: "cmdexit"
+        if: "runner.os == 'Windows'"
+        shell: "cmd"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "nosuchcmd_xn 2>nul\nexit"
+      - id: cmdgoto
+        name: "cmdgoto"
+        if: "runner.os == 'Windows'"
+        shell: "cmd"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "call :f\necho DIFF::cmdgoto=%ERRORLEVEL%\ngoto :eof\n:f\nexit /b 6"
+      - id: pyexit
+        name: "pyexit"
+        shell: "python"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "import os, sys\nsys.stdout.flush()\nos._exit(3)"
+      - id: pyNone
+        name: "pyNone"
+        shell: "python"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "import sys\nsys.exit(None)"
+      - id: pyTrue
+        name: "pyTrue"
+        shell: "python"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "import sys\nsys.exit(True)"
+      - id: pyFloat
+        name: "pyFloat"
+        shell: "python"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "import sys\nsys.exit(3.5)"
+      - id: pyclose
+        name: "pyclose"
+        shell: "python"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "import sys\nprint(\"DIFF::pyclose=1\", flush=True)\nsys.stdout.close()"
+      - id: pyerrw
+        name: "pyerrw"
+        shell: "python"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "import sys\nsys.stderr.write(\"DIFF::pyerrw=1\\n\")"
+      - id: nodeTimer
+        name: "nodeTimer"
+        if: "runner.os == 'Windows'"
+        shell: "node {0}"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "setTimeout(() => { console.log(\"DIFF::nodeTimer=late\"); process.exitCode = 2 }, 1000)"
+      - id: perlDie
+        name: "perlDie"
+        shell: "perl {0}"
+        continue-on-error: true
+        timeout-minutes: 3
+        run: "$! = 0; $? = 0; die \"x\\n\";"
+      - name: report
+        if: always()
+        shell: bash
+        run: "echo \"DIFF::o_trap=${{ steps.trap.outcome }}\"\necho \"DIFF::o_trapE=${{ steps.trapE.outcome }}\"\necho \"DIFF::o_execpy=${{ steps.execpy.outcome }}\"\necho \"DIFF::o_closeout=${{ steps.closeout.outcome }}\"\necho \"DIFF::o_closeout4=${{ steps.closeout4.outcome }}\"\necho \"DIFF::o_notlast=${{ steps.notlast.outcome }}\"\necho \"DIFF::o_bang=${{ steps.bang.outcome }}\"\necho \"DIFF::o_x1000=${{ steps.x1000.outcome }}\"\necho \"DIFF::o_catin=${{ steps.catin.outcome }}\"\necho \"DIFF::o_readt=${{ steps.readt.outcome }}\"\necho \"DIFF::o_shcat=${{ steps.shcat.outcome }}\"\necho \"DIFF::o_pycat=${{ steps.pycat.outcome }}\"\necho \"DIFF::o_pwcat=${{ steps.pwcat.outcome }}\"\necho \"DIFF::o_pwinput=${{ steps.pwinput.outcome }}\"\necho \"DIFF::o_cmdset=${{ steps.cmdset.outcome }}\"\necho \"DIFF::o_pwnat=${{ steps.pwnat.outcome }}\"\necho \"DIFF::o_pwcont=${{ steps.pwcont.outcome }}\"\necho \"DIFF::o_pwexit=${{ steps.pwexit.outcome }}\"\necho \"DIFF::o_psexit=${{ steps.psexit.outcome }}\"\necho \"DIFF::o_pwshould=${{ steps.pwshould.outcome }}\"\necho \"DIFF::o_psshould=${{ steps.psshould.outcome }}\"\necho \"DIFF::o_pwfin=${{ steps.pwfin.outcome }}\"\necho \"DIFF::o_pwlec=${{ steps.pwlec.outcome }}\"\necho \"DIFF::o_pwlec4=${{ steps.pwlec4.outcome }}\"\necho \"DIFF::o_pwrm=${{ steps.pwrm.outcome }}\"\necho \"DIFF::o_pwret=${{ steps.pwret.outcome }}\"\necho \"DIFF::o_pwclose=${{ steps.pwclose.outcome }}\"\necho \"DIFF::o_pwtrap=${{ steps.pwtrap.outcome }}\"\necho \"DIFF::o_pwstderr=${{ steps.pwstderr.outcome }}\"\necho \"DIFF::o_pswe=${{ steps.pswe.outcome }}\"\necho \"DIFF::o_cmdcolor=${{ steps.cmdcolor.outcome }}\"\necho \"DIFF::o_cmdcall=${{ steps.cmdcall.outcome }}\"\necho \"DIFF::o_cmdcallf=${{ steps.cmdcallf.outcome }}\"\necho \"DIFF::o_cmdexit=${{ steps.cmdexit.outcome }}\"\necho \"DIFF::o_cmdgoto=${{ steps.cmdgoto.outcome }}\"\necho \"DIFF::o_pyexit=${{ steps.pyexit.outcome }}\"\necho \"DIFF::o_pyNone=${{ steps.pyNone.outcome }}\"\necho \"DIFF::o_pyTrue=${{ steps.pyTrue.outcome }}\"\necho \"DIFF::o_pyFloat=${{ steps.pyFloat.outcome }}\"\necho \"DIFF::o_pyclose=${{ steps.pyclose.outcome }}\"\necho \"DIFF::o_pyerrw=${{ steps.pyerrw.outcome }}\"\necho \"DIFF::o_nodeTimer=${{ steps.nodeTimer.outcome }}\"\necho \"DIFF::o_perlDie=${{ steps.perlDie.outcome }}\"\n"
