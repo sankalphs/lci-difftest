@@ -1,0 +1,35 @@
+name: xy-min-sharedpipe
+on: push
+jobs:
+  pipe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: a
+        name: stdout fragment, then set-output on stderr
+        run: |
+          printf 'progress...'
+          echo '::set-output name=v::frag' >&2
+          echo done
+      - name: stderr fragment, then add-mask on stdout
+        run: |
+          printf 'note: ' >&2
+          echo '::add-mask::sekrit42'
+          echo >&2
+          echo "DIFF::seen=sekrit42"
+      - name: stdout fragment, then error annotation on stderr
+        run: |
+          printf 'x'
+          echo '::error::frag annotation' >&2
+          echo
+      - run: echo "DIFF::v=${{ steps.a.outputs.v }}"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::planted=yes"; exit 3
