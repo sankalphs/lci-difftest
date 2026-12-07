@@ -1,0 +1,1 @@
+More evidence from differential testing (YT, lci 5b2d0a9, WSL Ubuntu 26.04): setup-perl registers `problem-matcher.json`. On GitHub the planted `perl -c lib5/New.pm` error on 5.38 gives 2 error annotations on lib5/New.pm line 3 ("Perl v5.40.0 required--this is only v5.38.5", "BEGIN failed--compilation aborted"); lci gives none. Another example of a third-party action matcher.

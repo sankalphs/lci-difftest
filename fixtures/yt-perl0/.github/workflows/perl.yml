@@ -1,0 +1,41 @@
+name: perl0
+on: push
+jobs:
+  perl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: '5.40'
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::s.outcome=${{ steps.s.outcome }}"
+          echo "DIFF::s.perl-version=${{ steps.s.outputs.perl-version }}"
+          echo "DIFF::s.perl-hash=${{ steps.s.outputs.perl-hash }}"
+          echo "DIFF::s.cache-hit=${{ steps.s.outputs.cache-hit }}"
+          echo "DIFF::perl_v=$(perl -e 'print $^V')"
+          echo "DIFF::perl_in_tc=$(case "$(command -v perl)" in *hostedtoolcache*) echo yes;; *) echo no;; esac)"
+          echo "DIFF::perl5lib_set=$([ -n "$PERL5LIB" ] && echo yes || echo no)"
+          echo "DIFF::openssl_prefix_tc=$(case "$OPENSSL_PREFIX" in *hostedtoolcache*) echo yes;; *) echo no;; esac)"
+          echo "DIFF::cpanm=$(command -v cpanm >/dev/null && echo yes || echo no)"
+      - name: custom perl shell
+        shell: perl {0}
+        run: |
+          print "DIFF::shell_perl_v=$^V\n";
+          print "DIFF::shell_ext=", ($0 =~ /\.(\w+)$/ ? $1 : "none"), "\n";
+      - id: pass
+        run: prove -l t/01-add.t
+      - id: fail
+        continue-on-error: true
+        run: prove -l t/02-mul.t
+      - if: always()
+        shell: bash
+        run: echo "DIFF::fail=${{ steps.fail.outcome }}/${{ steps.fail.conclusion }}"
