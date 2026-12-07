@@ -1,0 +1,45 @@
+name: xf-min-cancel-signal
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  sig:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: trap
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          f="$RUNNER_TEMP/sig_trap"; : > "$f"; date +%s > "$RUNNER_TEMP/t_trap"
+          trap 'echo int >> "$f"' INT
+          trap 'echo term >> "$f"' TERM
+          for i in $(seq 12); do sleep 10 & wait $!; done
+          echo end >> "$f"
+      - id: fin
+        timeout-minutes: 1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Set-Content "$env:RUNNER_TEMP/sig_fin" ''
+          try { Start-Sleep -Seconds 120 } finally { Add-Content "$env:RUNNER_TEMP/sig_fin" 'finally' }
+      - id: deaf
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          date +%s > "$RUNNER_TEMP/t_deaf"
+          trap '' INT TERM
+          sleep 100
+      - if: always()
+        run: |
+          now=$(date +%s)
+          e=$(( now - $(cat "$RUNNER_TEMP/t_deaf") )); echo "deaf_raw=$e"
+          if [ $e -lt 64 ]; then b=lt64; elif [ $e -lt 72 ]; then b=64to72; elif [ $e -lt 80 ]; then b=72to80; else b=ge80; fi
+          echo "DIFF::deaf_elapsed=$b"
+          echo "DIFF::trap=$(tr '\n' ',' < "$RUNNER_TEMP/sig_trap")"
+          echo "DIFF::finally=$(tr -d '\r' < "$RUNNER_TEMP/sig_fin" | tr '\n' ',')"
+          echo "DIFF::outcomes=${{ steps.trap.outcome }}/${{ steps.fin.outcome }}/${{ steps.deaf.outcome }}"
