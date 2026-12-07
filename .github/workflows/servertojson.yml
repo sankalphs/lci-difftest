@@ -1,0 +1,60 @@
+name: servertojson
+on: push
+jobs:
+  m:
+    name: m (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: ["${{ toJSON('<&>') }}"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          V: ${{ matrix.v }}
+          R: ${{ toJSON('<&>') }}
+        run: |
+          echo "DIFF::matrix_v_${{ runner.os }}=$V"
+          echo "DIFF::step_env_${{ runner.os }}=$R"
+  ifjob:
+    if: toJSON('<&>') == '"<&>"'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ifjob_${{ runner.os }}=ran"
+  coe:
+    continue-on-error: ${{ contains(toJSON('<'), 'u003c') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: exit 1
+  after:
+    needs: coe
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::coe_result_${{ runner.os }}=${{ needs.coe.result }}"
+  nm:
+    name: n-${{ toJSON('<&>') }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::nm_${{ runner.os }}=ran"
