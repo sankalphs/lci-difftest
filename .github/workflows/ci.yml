@@ -1,0 +1,48 @@
+name: xj-min-echo
+on: push
+jobs:
+  echo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: e1
+        id: e1
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.stdout.buffer.write(b'::echo::bogus\n::set-output name=a::1\n')
+          sys.stdout.buffer.flush()
+      - name: e2
+        id: e2
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.stdout.buffer.write(b'::echo::ON\n::set-output name=a::1\n::echo::off\n')
+          sys.stdout.buffer.flush()
+      - name: read
+        if: always()
+        shell: python
+        env:
+          XJR_E1: "${{ steps.e1.outcome }}"
+          XJR_E2: "${{ steps.e2.outcome }}"
+          XJT_E1: "${{ toJSON(steps.e1.outputs) }}"
+        run: |
+          import os, json
+          for k in sorted(os.environ):
+              v = os.environ[k]
+              if k.startswith('XJT_'):
+                  try:
+                      d = json.loads(v)
+                      v = json.dumps(d, sort_keys=True, ensure_ascii=True) if isinstance(d, dict) else json.dumps(d, ensure_ascii=True)
+                  except Exception as e:
+                      v = 'BADJSON ' + json.dumps(v, ensure_ascii=True)
+              elif k.startswith('XJS_'):
+                  v = json.dumps(v, ensure_ascii=True)
+              elif not k.startswith('XJR_'):
+                  continue
+              print('DIFF::%s=%s' % (k[4:], v), flush=True)
