@@ -1,0 +1,33 @@
+name: ci
+on: push
+jobs:
+  web:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - run: |
+          echo "DIFF::root_store_path=$(pnpm store path --silent >/dev/null 2>&1 && echo ok || echo fails)"
+          echo "DIFF::web_store_path=$(cd web && pnpm store path --silent >/dev/null 2>&1 && echo ok || echo fails)"
+          echo "DIFF::web_pnpm=$(cd web && pnpm --version)"
+      - id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - working-directory: web
+        run: pnpm install --frozen-lockfile
+      - working-directory: web
+        run: pnpm test
+      - if: always()
+        run: echo "DIFF::node_outcome=${{ steps.node.outcome }}"
