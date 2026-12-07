@@ -143,6 +143,7 @@ Comments: #99 (setup-java v4 deprecation warning not made by shim), #44 (real VM
 #182 call with: re-evaluated on called scope (+github.job); #183 run-time with: wrong type runs; #184 string input keeps non-string type.
 #185 --event-file pull_request_review payload taken as pull_request; #186 (enh) release/create/delete/issues/issue_comment/label/milestone/pull_request_review events refused.
 #187 leg cache key lacks push range; #188 leg cache toJSON(github) run_attempt not keyed.
+#189 strict os-mismatch skip no gap (green push), + covered legs design q; #190 runs-on group nosuchgroup runs as full match.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

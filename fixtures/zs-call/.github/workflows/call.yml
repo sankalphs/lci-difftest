@@ -1,0 +1,69 @@
+name: call
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  host:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::host=ok"
+  callmac:
+    uses: ./.github/workflows/macjob.yml
+    with:
+      bad: true
+  after_call:
+    needs: callmac
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::after_call=${{ needs.callmac.result }}/${{ needs.callmac.outputs.o }}"
+  onlymac:
+    # include/exclude leave only a macOS leg; planted failure on the real runner
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        exclude:
+          - os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          echo a > f.txt
+          sed -i 's/a/b/' f.txt
+  exprmac:
+    runs-on: ${{ github.event_name == 'push' && 'macos-latest' || 'ubuntu-latest' }}
+    steps:
+      - run: |
+          echo a > f.txt
+          sed -i 's/a/b/' f.txt
+  pick:
+    runs-on: ubuntu-latest
+    outputs:
+      label: ${{ steps.s.outputs.label }}
+    steps:
+      - id: s
+        run: echo "label=macos-latest" >> "$GITHUB_OUTPUT"
+  dynmac:
+    needs: pick
+    runs-on: ${{ needs.pick.outputs.label }}
+    steps:
+      - run: |
+          echo a > f.txt
+          sed -i 's/a/b/' f.txt
+  mixed:
+    # planted: fails only on macOS and arm runners
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          echo "DIFF::mixed=ok"
+          case "$RUNNER_OS/$RUNNER_ARCH" in macOS/*|Linux/ARM64) exit 4;; esac

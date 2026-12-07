@@ -1,0 +1,56 @@
+name: labels
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  lin:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::lin=ok"
+  win:
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::win=ok"
+  mac:
+    # planted: GNU sed syntax; BSD sed on macOS reads 's/a/b/' as the backup suffix and fails
+    runs-on: macos-latest
+    steps:
+      - run: |
+          echo a > f.txt
+          sed -i 's/a/b/' f.txt
+          echo "DIFF::mac=$(cat f.txt)"
+  mac15:
+    runs-on: macos-15
+    outputs:
+      o: ${{ steps.s.outputs.o }}
+    steps:
+      - id: s
+        run: echo "o=from-mac15" >> "$GITHUB_OUTPUT"
+  mac13:
+    runs-on: macos-13
+    steps:
+      - run: echo "DIFF::mac13=ok"
+  uarm:
+    # planted: the script assumes x86_64
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - run: |
+          echo "DIFF::uarm_arch=$(uname -m)"
+          [ "$(uname -m)" = x86_64 ]
+  warm:
+    # planted: the script assumes AMD64
+    runs-on: windows-11-arm
+    steps:
+      - shell: pwsh
+        run: |
+          Write-Output "DIFF::warm_arch=$env:PROCESSOR_ARCHITECTURE"
+          if ($env:PROCESSOR_ARCHITECTURE -ne 'AMD64') { exit 3 }
+  after_mac15:
+    needs: mac15
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::after_mac15_o=${{ needs.mac15.outputs.o }}"
