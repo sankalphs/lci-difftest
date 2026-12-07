@@ -1,0 +1,90 @@
+name: c
+on: push
+jobs:
+  img:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    outputs:
+      v: ${{ steps.o.outputs.v }}
+    steps:
+      - id: o
+        run: |
+          . /etc/os-release
+          echo "DIFF::img_os_id=$ID"
+          echo "DIFF::img_runner_os=${{ runner.os }}"
+          echo "DIFF::img_cid_set=${{ job.container.id != '' }}"
+          echo "DIFF::img_net_set=${{ job.container.network != '' }}"
+          echo "DIFF::img_shell_default=$(basename "$0")"
+          echo "v=$ID" >> "$GITHUB_OUTPUT"
+      - if: always()
+        run: echo "DIFF::img_always=ran"
+
+  map:
+    runs-on: ubuntu-latest
+    container:
+      image: alpine:3.20
+      env:
+        FOO: bar
+      ports:
+        - 8080
+      volumes:
+        - /tmp:/hosttmp
+      options: --cpus 1
+    steps:
+      - run: |
+          echo "DIFF::map_foo=$FOO"
+          test -d /hosttmp && echo "DIFF::map_vol=yes" || echo "DIFF::map_vol=no"
+      - name: planted failure in container
+        run: exit 3
+      - if: always()
+        run: echo "DIFF::map_always=ran"
+
+  expr:
+    strategy:
+      fail-fast: false
+      matrix:
+        img: ['alpine:3.20', '']
+    runs-on: ubuntu-latest
+    container: ${{ matrix.img }}
+    steps:
+      - run: |
+          . /etc/os-release
+          echo "DIFF::expr_${{ matrix.img != '' && 'img' || 'host' }}_os=$ID"
+
+  win:
+    runs-on: windows-latest
+    container: alpine:3.20
+    steps:
+      - run: echo "DIFF::win_ran=yes"
+        shell: bash
+
+  after:
+    needs: [img, map]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::after_img=${{ needs.img.result }}"
+          echo "DIFF::after_map=${{ needs.map.result }}"
+          echo "DIFF::after_v=${{ needs.img.outputs.v }}"
+
+  dep:
+    needs: img
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::dep_ran=yes"
+
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::ok_ran=yes"
+        shell: bash
+
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 2

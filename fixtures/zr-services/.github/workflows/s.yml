@@ -1,0 +1,83 @@
+name: s
+on: push
+jobs:
+  svc:
+    runs-on: ubuntu-latest
+    services:
+      web:
+        image: nginx:alpine
+        ports: ['8080:80']
+        options: >-
+          --health-cmd "wget -q -O /dev/null http://localhost/ || exit 1"
+          --health-interval 2s --health-timeout 2s --health-retries 15
+      eph:
+        image: nginx:alpine
+        ports: ['80']
+    steps:
+      - run: echo "DIFF::svc_http=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)"
+      - run: |
+          echo "DIFF::svc_port_fixed=${{ job.services.web.ports['80'] }}"
+          echo "DIFF::svc_eph_set=${{ job.services.eph.ports['80'] != '' }}"
+          echo "DIFF::svc_id_set=${{ job.services.web.id != '' }}"
+          echo "DIFF::svc_net_set=${{ job.services.web.network != '' }}"
+      - if: always()
+        run: echo "DIFF::svc_always=ran"
+
+  svcbad:
+    runs-on: ubuntu-latest
+    services:
+      web:
+        image: nginx:alpine
+        ports: ['8081:80']
+    steps:
+      - name: planted failure (wrong port)
+        run: curl -sf http://localhost:9999/
+
+  svccont:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    services:
+      web:
+        image: nginx:alpine
+    steps:
+      - run: echo "DIFF::svccont_http=$(wget -q -O - http://web/ >/dev/null && echo ok || echo fail)"
+
+  svcexpr:
+    strategy:
+      fail-fast: false
+      matrix:
+        svc: ['nginx:alpine', '']
+    runs-on: ubuntu-latest
+    services:
+      web:
+        image: ${{ matrix.svc }}
+    steps:
+      - run: echo "DIFF::svcexpr_${{ matrix.svc != '' && 'on' || 'off' }}=ran"
+
+  winsvc:
+    runs-on: windows-latest
+    services:
+      web:
+        image: nginx:alpine
+    steps:
+      - run: echo "DIFF::winsvc_ran=yes"
+        shell: bash
+
+  after:
+    needs: [svc, svcbad]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::after_svc=${{ needs.svc.result }}"
+          echo "DIFF::after_svcbad=${{ needs.svcbad.result }}"
+
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::ok_ran=yes"
+        shell: bash

@@ -1,0 +1,73 @@
+name: d
+on: push
+jobs:
+  dstep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker://alpine:3.20
+        with:
+          args: echo DIFF::dargs=hi
+      - id: e
+        uses: docker://alpine:3.20
+        with:
+          entrypoint: /bin/sh
+          args: -c "echo made > made.txt"
+      - if: always()
+        run: |
+          echo "DIFF::e_outcome=${{ steps.e.outcome }}"
+          test -f made.txt && echo "DIFF::made=yes" || echo "DIFF::made=no"
+      - name: planted failure after docker step
+        run: test -f made.txt && exit 5 || exit 0
+      - if: always()
+        run: echo "DIFF::dstep_end=ran"
+
+  dlocal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: df
+        uses: ./act-df
+        with:
+          who: local
+      - run: echo "DIFF::df_out=${{ steps.df.outputs.x }}"
+      - uses: ./act-img
+      - uses: ./act-only-df
+      - id: c
+        uses: ./act-comp
+      - if: always()
+        run: echo "DIFF::comp_out=${{ steps.c.outputs.y }} outcome=${{ steps.c.outcome }}"
+
+  dremote:
+    runs-on: ubuntu-latest
+    steps:
+      - id: df
+        uses: sankalphs/lci-difftest/act-df@fx/zr-dockerstep
+        with:
+          who: remote
+      - run: echo "DIFF::rdf_out=${{ steps.df.outputs.x }}"
+      - uses: sankalphs/lci-difftest/act-img@fx/zr-dockerstep
+      - id: c
+        uses: sankalphs/lci-difftest/act-comp@fx/zr-dockerstep
+      - if: always()
+        run: echo "DIFF::rcomp_out=${{ steps.c.outputs.y }}"
+
+  dwin:
+    runs-on: windows-latest
+    steps:
+      - uses: docker://alpine:3.20
+        with:
+          args: echo hi
+      - if: always()
+        run: echo "DIFF::dwin_after=ran"
+        shell: bash
+
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::ok_ran=yes"
+        shell: bash
