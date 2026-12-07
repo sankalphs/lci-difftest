@@ -1,0 +1,39 @@
+name: xj-min-sumdir
+on: push
+jobs:
+  sumdir:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: u1
+        id: u1
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          p = os.environ['GITHUB_STEP_SUMMARY']
+          os.remove(p)
+          os.mkdir(p)
+      - name: read
+        if: always()
+        shell: python
+        env:
+          XJR_U1: "${{ steps.u1.outcome }}"
+        run: |
+          import os, json
+          for k in sorted(os.environ):
+              v = os.environ[k]
+              if k.startswith('XJT_'):
+                  try:
+                      d = json.loads(v)
+                      v = json.dumps(d, sort_keys=True, ensure_ascii=True) if isinstance(d, dict) else json.dumps(d, ensure_ascii=True)
+                  except Exception as e:
+                      v = 'BADJSON ' + json.dumps(v, ensure_ascii=True)
+              elif k.startswith('XJS_'):
+                  v = json.dumps(v, ensure_ascii=True)
+              elif not k.startswith('XJR_'):
+                  continue
+              print('DIFF::%s=%s' % (k[4:], v), flush=True)
