@@ -1,0 +1,45 @@
+name: ctxfilter
+on: push
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      a: ${{ steps.w.outputs.a }}
+      b: ${{ steps.w.outputs.b }}
+    steps:
+      - id: w
+        shell: bash
+        run: printf 'a=1\nb=2\n' >> "$GITHUB_OUTPUT"
+  q:
+    needs: p
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: x
+        shell: bash
+        run: printf 'a=1\nb=2\n' >> "$GITHUB_OUTPUT"
+      - id: y
+        shell: bash
+        run: printf 'c=3\n' >> "$GITHUB_OUTPUT"
+      - shell: bash
+        env:
+          STEPS_FLAT: ${{ join(steps.*.outputs.*, ',') }}
+          NEEDS_FLAT: ${{ join(needs.*.outputs.*, ',') }}
+          STEPS_HAS: ${{ contains(steps.*.outputs.*, '3') }}
+          STEP_STAR: ${{ toJSON(steps.y.*) }}
+          NEED_STAR: ${{ toJSON(needs.p.*) }}
+          NEEDS_IDX: ${{ toJSON(needs.*.result[0]) }}
+          STEPS_IDX: ${{ toJSON(steps.*.outcome[0]) }}
+          RUNNER_HAS: ${{ contains(runner.*, runner.os) }}
+          JSON_FLAT: ${{ join(fromJSON('[{"o":{"a":"1","b":"2"}},{"o":{"c":"3"}}]').*.o.*, ',') }}
+        run: |
+          for k in STEPS_FLAT NEEDS_FLAT STEPS_HAS STEP_STAR NEED_STAR NEEDS_IDX STEPS_IDX RUNNER_HAS JSON_FLAT; do
+            echo "DIFF::$k=$(printf %s "${!k}" | tr -d '\n ')"
+          done
