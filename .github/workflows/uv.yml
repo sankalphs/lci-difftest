@@ -1,0 +1,51 @@
+name: uv-v5-venv
+on: push
+jobs:
+  v5:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+      - name: env
+        run: |
+          echo "DIFF::venv_set=$( [ -n "$VIRTUAL_ENV" ] && echo yes || echo no)"
+          echo "DIFF::venv_dir=$( [ -d .venv ] && echo yes || echo no)"
+          echo "DIFF::venv_name=$(basename "${VIRTUAL_ENV:-none}")"
+          echo "DIFF::uv_python=${UV_PYTHON:-unset}"
+      - name: uv pip install without --system
+        id: pip
+        continue-on-error: true
+        run: uv pip install "iniconfig==2.0.0"
+      - name: python sees the package
+        id: imp
+        continue-on-error: true
+        run: python -c "import iniconfig, sys; print('DIFF::in_venv=' + str(sys.prefix != sys.base_prefix))"
+      - if: always()
+        run: echo "DIFF::o=pip:${{ steps.pip.outcome }} imp:${{ steps.imp.outcome }}"
+  v6-control:
+    # setup-uv v6: python-version alone does not activate (activate-environment defaults to false)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+      - run: |
+          echo "DIFF::venv_set=$( [ -n "$VIRTUAL_ENV" ] && echo yes || echo no)"
+          echo "DIFF::venv_dir=$( [ -d .venv ] && echo yes || echo no)"
