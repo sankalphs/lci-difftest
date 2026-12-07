@@ -1,0 +1,36 @@
+name: flatten
+on: push
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    outputs:
+      a: ${{ steps.w.outputs.a }}
+      b: ${{ steps.w.outputs.b }}
+    steps:
+      - id: w
+        shell: bash
+        run: printf 'a=1\nb=2\n' >> "$GITHUB_OUTPUT"
+  q:
+    needs: p
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: x
+        shell: bash
+        run: printf 'a=1\nb=2\n' >> "$GITHUB_OUTPUT"
+      - id: y
+        shell: bash
+        run: printf 'c=3\n' >> "$GITHUB_OUTPUT"
+      - shell: bash
+        env:
+          STEPS: ${{ toJSON(steps.*.outputs.*) }}
+          NEEDS: ${{ toJSON(needs.*.outputs.*) }}
+          STEPS_JOIN: ${{ join(steps.*.outputs.*, ',') }}
+          NEEDS_JOIN: ${{ join(needs.*.outputs.*, ',') }}
+          HAS: ${{ contains(steps.*.outputs.*, '3') }}
+          JSON: ${{ toJSON(fromJSON('[{"o":{"a":"1","b":"2"}},{"o":{"c":"3"}}]').*.o.*) }}
+        run: |
+          for k in STEPS NEEDS STEPS_JOIN NEEDS_JOIN HAS JSON; do echo "DIFF::$k=$(printf %s "${!k}" | tr -d '\n ')"; done
