@@ -1,0 +1,1 @@
+yc-cache-post: actions/cache post-step save rules (continue-on-error, env-based path, composite, job-level continue-on-error) and empty key/path inputs. Keys carry github.run_id, so the run does not depend on earlier runs.

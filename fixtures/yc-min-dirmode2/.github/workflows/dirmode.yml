@@ -1,0 +1,26 @@
+name: min-dirmode2
+on: push
+jobs:
+  save:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: |
+          rm -rf d && mkdir -p d/priv d/ro d/open && echo x > d/priv/f.txt && echo y > d/ro/f.txt && echo z > d/open/f.txt
+          chmod 700 d/priv; chmod 555 d/ro; chmod 777 d/open; chmod 750 d
+      - uses: actions/cache/save@v4
+        with: {key: 'yc-md2-${{ github.run_id }}-${{ matrix.os }}', path: d}
+  check:
+    needs: save
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: chmod -R u+w d 2>/dev/null || true; rm -rf d
+      - id: r
+        uses: actions/cache/restore@v4
+        with: {key: 'yc-md2-${{ github.run_id }}-${{ matrix.os }}', path: d}
+      - run: |
+          echo "DIFF::hit=${{ steps.r.outputs.cache-hit }}"
+          if [ "$RUNNER_OS" = Linux ]; then echo "DIFF::modes=$(stat -c '%n:%a' d d/priv d/ro d/open | tr '\n' ' ')"; fi
