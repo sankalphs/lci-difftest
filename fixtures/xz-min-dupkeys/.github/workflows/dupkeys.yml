@@ -1,0 +1,25 @@
+name: dupkeys
+on: push
+env:
+  D1: '{"a":1,"A":2,"a":3}'
+  D2: '{"A":1,"a":2,"A":3}'
+  D3: '{"x":{"a":1,"A":2,"a":3}}'
+jobs:
+  dup:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          V1: ${{ fromJSON(env.D1).a }}
+          V2: ${{ fromJSON(env.D2).a }}
+          J1: ${{ toJSON(fromJSON(env.D1)) }}
+          J2: ${{ toJSON(fromJSON(env.D2)) }}
+          J3: ${{ toJSON(fromJSON(env.D3).x) }}
+          SIMPLE: ${{ fromJSON('{"a":1,"A":2}').a }}
+          EXACT: ${{ fromJSON('{"a":1,"a":2}').a }}
+        run: |
+          for k in V1 V2 J1 J2 J3 SIMPLE EXACT; do echo "DIFF::$k=$(printf %s "${!k}" | tr -d '\n ')"; done
