@@ -1,0 +1,227 @@
+name: ya ctx
+run-name: q ${{ inputs.case || github.event_name }}
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      case:
+        type: string
+        default: d
+      flag:
+        type: boolean
+        default: false
+      n:
+        type: number
+        default: 3
+      ch:
+        type: choice
+        options: [a, b]
+        default: a
+env:
+  WFV: w
+jobs:
+  ctx:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      JV: j
+    steps:
+      - name: first
+        shell: bash
+        env:
+          X_steps_first: ${{ toJSON(steps) }}
+          X_needs_none: ${{ toJSON(needs) }}
+          X_inputs: ${{ toJSON(inputs) }}
+          X_ev_inputs: ${{ toJSON(github.event.inputs) }}
+          X_vars: ${{ toJSON(vars) }}
+          X_env_json: ${{ toJSON(env) }}
+          X_env_ws: ${{ env.GITHUB_WORKSPACE }}
+          X_env_ci: ${{ env.CI }}
+          X_env_home: ${{ env.HOME }}
+          X_env_path_empty: ${{ env.PATH == '' }}
+        run: |
+          for v in X_steps_first X_needs_none X_inputs X_ev_inputs X_vars X_env_json X_env_ws X_env_ci X_env_home X_env_path_empty; do
+            printf 'DIFF::first.%s=%s\n' "$v" "$(printf '%s' "${!v}" | tr -d '\r\n ')"
+          done
+          echo "sum=$GITHUB_STEP_SUMMARY" >> "$GITHUB_OUTPUT"
+          echo "envf=$GITHUB_ENV" >> "$GITHUB_OUTPUT"
+          echo "outf=$GITHUB_OUTPUT" >> "$GITHUB_OUTPUT"
+        id: first
+      - uses: actions/checkout@v4
+      - id: ok
+        shell: bash
+        run: echo "o=1" >> "$GITHUB_OUTPUT"
+      - id: bad
+        continue-on-error: true
+        shell: bash
+        run: exit 3
+      - id: sk
+        if: false
+        run: echo never
+      - name: shapes
+        shell: bash
+        env:
+          J_GITHUB: ${{ toJSON(github) }}
+          J_RUNNER: ${{ toJSON(runner) }}
+          J_JOB: ${{ toJSON(job) }}
+          J_STRATEGY: ${{ toJSON(strategy) }}
+          J_STEPS: ${{ toJSON(steps) }}
+          J_EVENT: ${{ toJSON(github.event) }}
+          J_INPUTS: ${{ toJSON(inputs) }}
+          X_attempt_eq_num: ${{ github.run_attempt == 1 }}
+          X_attempt_eq_str: ${{ github.run_attempt == '1' }}
+          X_attempt_json: ${{ toJSON(github.run_attempt) }}
+          X_runnum_gt0: ${{ github.run_number > 0 }}
+          X_runnum_isstr: ${{ startsWith(toJSON(github.run_number), '"') }}
+          X_runid_isstr: ${{ startsWith(toJSON(github.run_id), '"') }}
+          X_actorid_isstr: ${{ startsWith(toJSON(github.actor_id), '"') }}
+          X_repoid_isstr: ${{ startsWith(toJSON(github.repository_id), '"') }}
+          X_ownerid_isstr: ${{ startsWith(toJSON(github.repository_owner_id), '"') }}
+          X_runnum_fromjson: ${{ fromJSON(github.run_number) > 0 }}
+          X_runnum_fmt_eq: ${{ github.run_number == format('{0}', github.run_number) }}
+          X_repoid_eq_event: ${{ github.repository_id == github.event.repository.id }}
+          X_refprot_json: ${{ toJSON(github.ref_protected) }}
+          X_refprot_eq_false: ${{ github.ref_protected == false }}
+          X_refprot_eq_strfalse: ${{ github.ref_protected == 'false' }}
+          X_refprot_not: ${{ !github.ref_protected }}
+          X_contains_ref: ${{ contains(github.ref, 'refs/heads/fx/') }}
+          X_contains_ref_ci: ${{ contains(github.ref, 'REFS/HEADS') }}
+          X_fmt: ${{ format('{0}-{1}-{2}-{3}', github.event_name, github.ref_type, github.run_attempt, github.ref_protected) }}
+          X_case1: ${{ GitHub.Event_Name }}
+          X_case2: ${{ github['EVENT_NAME'] }}
+          X_case3: ${{ RUNNER.OS }}
+          X_case4: ${{ Job.Status }}
+          X_case5: ${{ github.event.HEAD_COMMIT.ID == github.sha }}
+          X_case6: ${{ Strategy.Job-Total }}
+          X_case7: ${{ Steps.OK.Outputs.O }}
+          X_case8: ${{ steps.BAD.outcome }}
+          X_num_prop: ${{ toJSON(github.run_number.foo) }}
+          X_nope_steps: ${{ toJSON(steps.nope) }}
+          X_nope_runner: ${{ toJSON(runner.nope) }}
+          X_nope_strategy: ${{ toJSON(strategy.nope) }}
+          X_nope_needs: ${{ toJSON(needs.nope) }}
+          X_nope_inputs: ${{ toJSON(inputs.nope) }}
+          X_nope_vars: ${{ toJSON(vars.nope) }}
+          X_nope_env: ${{ toJSON(env.nope) }}
+          X_nope_event: ${{ toJSON(github.event.nope) }}
+          X_nope_steps_out: ${{ toJSON(steps.ok.outputs.nope) }}
+          X_nope_steps_prop: ${{ toJSON(steps.ok.nope) }}
+          X_nope_secrets: ${{ toJSON(secrets.NOPE) }}
+          X_runner_debug: ${{ toJSON(runner.debug) }}
+          X_steps_sk: ${{ toJSON(steps.sk) }}
+          X_steps_bad: ${{ steps.bad.outcome }}/${{ steps.bad.conclusion }}
+          X_job_status: ${{ job.status }}
+          X_ev_before_zero: ${{ github.event.before == '0000000000000000000000000000000000000000' }}
+          X_ev_after_sha: ${{ github.event.after == github.sha }}
+          X_ev_created_json: ${{ toJSON(github.event.created) }}
+          X_ev_deleted_json: ${{ toJSON(github.event.deleted) }}
+          X_ev_base_ref_json: ${{ toJSON(github.event.base_ref) }}
+          X_ev_ref_eq: ${{ github.event.ref == github.ref }}
+          X_ev_workflow: ${{ github.event.workflow }}
+          X_ev_hc_distinct: ${{ toJSON(github.event.head_commit.distinct) }}
+          X_ev_hc_tree_isstr: ${{ startsWith(toJSON(github.event.head_commit.tree_id), '"') }}
+          X_ev_hc_author_keys: ${{ join(fromJSON('["name","email","username"]'), ',') }}
+          X_ev_hc_author_has_user: ${{ github.event.head_commit.author.username != '' }}
+          X_ev_hc_committer_has_user: ${{ github.event.head_commit.committer.username != '' }}
+          X_ev_pusher_name_eq_actor: ${{ github.event.pusher.name == github.actor }}
+          X_ev_compare_has_url: ${{ startsWith(github.event.compare, github.server_url) }}
+          X_ev_commits_len_gt0: ${{ github.event.commits[0].id != '' }}
+          X_wf_ref_eq_ctx: ${{ github.workflow_ref == format('{0}/.github/workflows/ya.yml@{1}', github.repository, github.ref) }}
+          X_wf_sha_eq_sha: ${{ github.workflow_sha == github.sha }}
+          X_action: ${{ github.action }}
+          X_action_path_json: ${{ toJSON(github.action_path) }}
+          X_action_ref_json: ${{ toJSON(github.action_ref) }}
+          X_action_repo_json: ${{ toJSON(github.action_repository) }}
+          X_sum_ne: ${{ steps.first.outputs.sum != '' }}
+          X_matrix_os: ${{ matrix.os }}
+        run: python ctx.py ctx
+      - name: perstep
+        shell: bash
+        env:
+          S1: ${{ steps.first.outputs.sum }}
+          E1: ${{ steps.first.outputs.envf }}
+          O1: ${{ steps.first.outputs.outf }}
+        run: |
+          echo "DIFF::per.sum_distinct=$([ "$S1" != "$GITHUB_STEP_SUMMARY" ] && echo y || echo n)"
+          echo "DIFF::per.env_distinct=$([ "$E1" != "$GITHUB_ENV" ] && echo y || echo n)"
+          echo "DIFF::per.out_distinct=$([ "$O1" != "$GITHUB_OUTPUT" ] && echo y || echo n)"
+          echo "DIFF::per.sum1_exists=$([ -e "$S1" ] && echo y || echo n)"
+          echo "DIFF::per.env1_exists=$([ -e "$E1" ] && echo y || echo n)"
+          echo "DIFF::per.ws_bash_shape=$(case "$GITHUB_WORKSPACE" in /*) echo posix;; [A-Za-z]:\\*) echo win;; *) echo other;; esac)"
+          echo "DIFF::per.pwd_shape=$(case "$PWD" in /[a-z]/*) echo msys;; /*) echo posix;; *) echo other;; esac)"
+          echo "DIFF::per.home_set=${HOME:+y}"
+          echo "DIFF::per.tmp_shape=$(case "${TMPDIR:-unset}" in unset) echo unset;; /*) echo posix;; *) echo other;; esac)"
+      - name: pwsh view
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::pw.ws_shape=$(if ($env:GITHUB_WORKSPACE -match '^[A-Za-z]:\\') {'win'} elseif ($env:GITHUB_WORKSPACE.StartsWith('/')) {'posix'} else {'other'})"
+          Write-Output "DIFF::pw.cwd_eq_ws=$((Get-Location).Path -eq $env:GITHUB_WORKSPACE)"
+          Write-Output "DIFF::pw.ci=$env:CI"
+          Write-Output "DIFF::pw.runner_os=$env:RUNNER_OS"
+          Write-Output "DIFF::pw.temp_eq=$($env:RUNNER_TEMP -eq '${{ runner.temp }}')"
+      - name: always status
+        if: always()
+        shell: bash
+        run: echo "DIFF::fin.job_status=${{ job.status }} steps=${{ steps.bad.outcome }}/${{ steps.bad.conclusion }}"
+
+  jif:
+    if: github.run_attempt == 1 && github.ref_protected == false && contains(github.ref, 'refs/') && github.run_number > 0
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::jif=ran"
+        shell: bash
+
+  a:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      o: x
+      empty: ''
+      num: ${{ github.run_attempt }}
+    steps:
+      - run: echo ok
+        shell: bash
+  f:
+    continue-on-error: true
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      o: y
+    steps:
+      - run: exit 1
+        shell: bash
+      - if: always()
+        shell: bash
+        run: echo "DIFF::f.job_status=${{ job.status }}"
+  s:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo never
+  c:
+    needs: [a, f, s]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        env:
+          J_NEEDS: ${{ toJSON(needs) }}
+          X_a_num_json: ${{ toJSON(needs.a.outputs.num) }}
+          X_a_empty_json: ${{ toJSON(needs.a.outputs.empty) }}
+          X_a_nope_json: ${{ toJSON(needs.a.outputs.nope) }}
+          X_s_outputs: ${{ toJSON(needs.s.outputs) }}
+          X_f_result: ${{ needs.f.result }}
+        run: python ctx.py c

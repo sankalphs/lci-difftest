@@ -1,0 +1,52 @@
+name: ya min filter
+on: push
+jobs:
+  a:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      x: one
+    steps:
+      - id: s1
+        shell: bash
+        run: echo "v=1" >> "$GITHUB_OUTPUT"
+      - id: s2
+        shell: bash
+        run: echo none
+      - shell: bash
+        env:
+          FA: ${{ join(fromJSON('[{"a":1},{"b":2},{"a":3}]').*.a, '+') }}
+          FB: ${{ toJSON(fromJSON('[{"a":1},{"b":2}]').*.a) }}
+          FC: ${{ toJSON(fromJSON('[{"a":null},{"b":2}]').*.a) }}
+          FD: ${{ toJSON(fromJSON('{"x":{"a":1},"y":{"b":2}}').*.a) }}
+          FE: ${{ toJSON(fromJSON('[{"o":{"v":1}},{"o":{}},{"p":1}]').*.o.v) }}
+          FF: ${{ toJSON(fromJSON('[1,"s",{"a":2},[3]]').*.a) }}
+          FG: ${{ toJSON(fromJSON('[{"b":2}]').*.a) }}
+          FH: ${{ join(steps.*.outputs.v, '+') }}
+          FI: ${{ toJSON(steps.*.outputs.v) }}
+          FJ: ${{ toJSON(fromJSON('[[1,2],{"a":1}]').*[0]) }}
+          FK: ${{ toJSON(fromJSON('[{"a":{"b":1}},{"a":2}]').*.a.b) }}
+          FL: ${{ toJSON(fromJSON('{"x":{"a":1},"y":{"b":2}}').*.*) }}
+        run: |
+          for v in FA FB FC FD FE FF FG FH FI FJ FK FL; do printf 'DIFF::%s=%s\n' "$v" "$(printf '%s' "${!v}" | tr -d '\r\n ')"; done
+  b:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo b
+        shell: bash
+  c:
+    needs: [a, b]
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo 'DIFF::NA=${{ join(needs.*.outputs.x, '+') }}'
+          echo 'DIFF::NB=${{ contains(needs.*.outputs.x, '') }}'

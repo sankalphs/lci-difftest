@@ -1,0 +1,101 @@
+name: ya filt
+on: push
+jobs:
+  a:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      x: ${{ steps.s1.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s1
+        shell: bash
+        run: echo "v=1" >> "$GITHUB_OUTPUT"
+      - id: s2
+        continue-on-error: true
+        shell: bash
+        run: exit 1
+      - id: s3
+        if: false
+        run: echo no
+      - shell: bash
+        env:
+          F01: ${{ contains(steps.*.outcome, 'failure') }}
+          F02: ${{ contains(steps.*.conclusion, 'failure') }}
+          F03: ${{ contains(steps.*.outcome, 'skipped') }}
+          F04: ${{ join(steps.*.outputs.v, '+') }}
+          F05: ${{ toJSON(steps.*.outputs.nope) }}
+          F06: ${{ github.event.commits[0].id == github.sha }}
+          F07: ${{ contains(github.event.commits.*.id, github.sha) }}
+          F08: ${{ join(github.event.commits.*.distinct, ',') }}
+          F09: ${{ github['event']['head_commit']['id'] == github.sha }}
+          F10: ${{ fromJSON(toJSON(github)).sha == github.sha }}
+          F11: ${{ fromJSON(toJSON(github)).run_number == github.run_number }}
+          F12: ${{ toJSON(fromJSON(toJSON(runner)).os) }}
+          F13: ${{ github.event.created == 'true' }}
+          F14: ${{ github.event.commits && 'arr' || 'no' }}
+          F15: ${{ github.event.head_commit && 'obj' || 'no' }}
+          F16: ${{ toJSON(github.event.head_commit.distinct) }}
+          F17: ${{ github.run_attempt < 2 }}
+          F18: ${{ github.run_attempt == '1.0' }}
+          F19: ${{ github.run_attempt == ' 1 ' }}
+          F20: ${{ github.run_attempt == 1.0 }}
+          F21: ${{ github.run_attempt == true }}
+          F22: ${{ strategy.job-index == '0' || strategy.job-index == '1' }}
+          F23: ${{ toJSON(strategy.job-total) }}
+          F24: ${{ strategy.job-total == '2' }}
+          F25: ${{ strategy['fail-fast'] }}
+          F26: ${{ toJSON(strategy.fail-fast) }}
+          F27: ${{ strategy.fail-fast == 'true' }}
+          F28: ${{ job.status == 'SUCCESS' }}
+          F29: ${{ steps.s2.outcome == 'FAILURE' }}
+          F30: ${{ runner.os == 'linux' || runner.os == 'WINDOWS' }}
+          F31: ${{ github.ref_name == github.head_ref }}
+          F32: ${{ github.base_ref == null }}
+          F33: ${{ github.head_ref == null }}
+          F34: ${{ toJSON(github.event.base_ref) }}
+          F35: ${{ github.event.base_ref == null }}
+          F36: ${{ github.event.before != github.event.after }}
+          F37: ${{ toJSON(matrix.*) }}
+          F38: ${{ contains(toJSON(github.event.pusher), 'name') }}
+          F39: ${{ github.event.repository.full_name == github.repository }}
+          F40: ${{ github.event.repository.name }}
+          F41: ${{ github.event.repository.owner.login == github.repository_owner }}
+          F42: ${{ github.event.repository.default_branch }}
+          F43: ${{ toJSON(github.event.repository.fork) }}
+          F44: ${{ github.event.repository.html_url == format('{0}/{1}', github.server_url, github.repository) }}
+          F45: ${{ github.event.repository.clone_url == format('{0}/{1}.git', github.server_url, github.repository) }}
+          F46: ${{ github.event.ref == format('refs/heads/{0}', github.ref_name) }}
+          F47: ${{ github.event.compare != '' }}
+          F48: ${{ github.event.head_commit.url == format('{0}/{1}/commit/{2}', github.server_url, github.repository, github.sha) }}
+          F49: ${{ github.event.commits[0].url == github.event.head_commit.url }}
+          F50: ${{ toJSON(github.event.head_commit.message) }}
+          F51: ${{ github.event.head_commit.author.email }}
+          F52: ${{ github.event.head_commit.author.name }}
+          F53: ${{ github.event.head_commit.committer.email }}
+          F54: ${{ github.event.repository.private }}
+          F55: ${{ github.event.repository.visibility }}
+          F56: ${{ toJSON(github.event.repository.id) == format('{0}', github.repository_id) }}
+          F57: ${{ github.event.head_commit.tree_id != '' }}
+          F58: ${{ startsWith(github.event.head_commit.timestamp, '20') }}
+          F59: ${{ github.event.repository.url == format('{0}/repos/{1}', github.api_url, github.repository) }}
+          F60: ${{ github.event.repository.master_branch }}
+        run: |
+          for i in $(seq -w 1 60); do v="F$i"; printf 'DIFF::%s=%s\n' "$v" "$(printf '%s' "${!v}" | tr -d '\r\n ')"; done
+          echo "DIFF::tree_eq=$([ "${{ github.event.head_commit.tree_id }}" = "$(git rev-parse 'HEAD^{tree}' 2>/dev/null)" ] && echo y || echo n)"
+  b:
+    needs: a
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::n1=${{ contains(needs.*.result, 'success') }}"
+          echo "DIFF::n2=${{ join(needs.*.outputs.x, ',') }}"
+          echo "DIFF::n3=${{ needs.a.outputs.x == 1 }}"
+          echo "DIFF::n4=${{ toJSON(needs.a.outputs.x) }}"

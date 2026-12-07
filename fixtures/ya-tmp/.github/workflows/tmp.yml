@@ -1,0 +1,37 @@
+name: ya tmp
+on: push
+jobs:
+  w:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: list at start
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          echo "DIFF::w.start_entries=$(ls -A | grep -v -E '^(_runner_file_commands|_lci|_github_home)$' | sort | tr '\n' ',')"
+          echo "leak-from-w" > "$RUNNER_TEMP/ya-leak.txt"
+          mkdir -p "$RUNNER_TEMP/ya-dir" && echo x > "$RUNNER_TEMP/ya-dir/f"
+          echo "DIFF::w.wrote=$(cat "$RUNNER_TEMP/ya-leak.txt")"
+      - name: same job sees it
+        shell: bash
+        run: echo "DIFF::w.same_job=$(cat "$RUNNER_TEMP/ya-leak.txt" 2>/dev/null || echo none)"
+  r:
+    needs: w
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: next job
+        shell: bash
+        run: |
+          echo "DIFF::r.leak=$(cat "$RUNNER_TEMP/ya-leak.txt" 2>/dev/null || echo none)"
+          echo "DIFF::r.dir=$([ -e "$RUNNER_TEMP/ya-dir" ] && echo yes || echo no)"
+          cd "$RUNNER_TEMP"
+          echo "DIFF::r.start_entries=$(ls -A | grep -v -E '^(_runner_file_commands|_lci|_github_home)$' | sort | tr '\n' ',')"
+      - name: pwsh view
+        shell: pwsh
+        run: Write-Output "DIFF::r.pw_leak=$(Test-Path (Join-Path $env:RUNNER_TEMP 'ya-leak.txt'))"
