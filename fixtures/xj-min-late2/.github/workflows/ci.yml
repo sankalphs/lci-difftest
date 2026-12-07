@@ -1,0 +1,71 @@
+name: xj-min-late2
+on: push
+jobs:
+  late2:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: t0
+        id: t0
+        shell: python
+        run: |
+          import time, os
+          open(os.path.join(os.environ['RUNNER_TEMP'], 't0'), 'w').write(str(time.time()))
+      - name: l10
+        id: l10
+        continue-on-error: true
+        shell: python
+        run: |
+          import subprocess, sys, time
+          t0 = time.time()
+          subprocess.Popen([sys.executable, '-c', "import time, sys; time.sleep(10); sys.stdout.write('::set-output name=late::v\\nDIFF::late10_child=printed\\n'); sys.stdout.flush()"])
+          print('DIFF::late10_parent=exit', flush=True)
+      - name: t1
+        id: t1
+        shell: python
+        run: |
+          import time, os
+          d = time.time() - float(open(os.path.join(os.environ['RUNNER_TEMP'], 't0')).read())
+          print('DIFF::l10_step_waited_9s=%s' % (d > 9), flush=True)
+          open(os.path.join(os.environ['RUNNER_TEMP'], 't0'), 'w').write(str(time.time()))
+      - name: l40
+        id: l40
+        continue-on-error: true
+        shell: python
+        run: |
+          import subprocess, sys, time
+          t0 = time.time()
+          subprocess.Popen([sys.executable, '-c', "import time, sys; time.sleep(40); sys.stdout.write('::set-output name=late::v\\nDIFF::late40_child=printed\\n'); sys.stdout.flush()"])
+          print('DIFF::late40_parent=exit', flush=True)
+      - name: t2
+        id: t2
+        shell: python
+        run: |
+          import time, os
+          d = time.time() - float(open(os.path.join(os.environ['RUNNER_TEMP'], 't0')).read())
+          print('DIFF::l40_step_waited_39s=%s' % (d > 39), flush=True)
+          time.sleep(45)
+      - name: read
+        if: always()
+        shell: python
+        env:
+          XJT_L10: "${{ toJSON(steps.l10.outputs) }}"
+          XJT_L40: "${{ toJSON(steps.l40.outputs) }}"
+        run: |
+          import os, json
+          for k in sorted(os.environ):
+              v = os.environ[k]
+              if k.startswith('XJT_'):
+                  try:
+                      d = json.loads(v)
+                      v = json.dumps(d, sort_keys=True, ensure_ascii=True) if isinstance(d, dict) else json.dumps(d, ensure_ascii=True)
+                  except Exception as e:
+                      v = 'BADJSON ' + json.dumps(v, ensure_ascii=True)
+              elif k.startswith('XJS_'):
+                  v = json.dumps(v, ensure_ascii=True)
+              elif not k.startswith('XJR_'):
+                  continue
+              print('DIFF::%s=%s' % (k[4:], v), flush=True)

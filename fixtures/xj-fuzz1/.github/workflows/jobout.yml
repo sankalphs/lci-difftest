@@ -1,0 +1,131 @@
+name: xj-jobout
+on: push
+jobs:
+  src:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      a: ${{ steps.ok.outputs.v }}
+      miss: ${{ steps.nope.outputs.v }}
+      fail: ${{ steps.bad.outputs.v }}
+      skip: ${{ steps.sk.outputs.v }}
+      upper: ${{ steps.ok.outputs.V }}
+      v2: ${{ steps.ok.outputs.v2 }}
+      lit: plain
+      num: ${{ 1 }}
+      bool: ${{ true }}
+      json: ${{ toJSON(steps.ok.outputs) }}
+      multi: ${{ steps.ok.outputs.j }}
+      Mixed: mixedcase
+      empty: ''
+      oc: ${{ steps.bad.outcome }}-${{ steps.sk.outcome }}
+      a-b: dash
+      nul: ${{ null }}
+    steps:
+      - name: ok
+        id: ok
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write(b'v=ok\nV2=up\nj<<E\nl1\nl2\nE\n')
+      - name: bad
+        id: bad
+        continue-on-error: true
+        shell: python
+        run: |
+          import os, sys
+          open(os.environ['GITHUB_OUTPUT'],'a').write('v=badval\n')
+          sys.exit(2)
+      - name: sk
+        id: sk
+        if: false
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write(b'v=s\n')
+  use:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    needs: src
+    steps:
+      - name: read
+        if: always()
+        shell: python
+        env:
+          XJT_ALL: "${{ toJSON(needs.src.outputs) }}"
+          XJS_MIXED: "${{ needs.src.outputs.mixed }}"
+          XJS_AB: "${{ needs.src.outputs['a-b'] }}"
+          XJS_A: "${{ needs.src.outputs.A }}"
+          XJR_RES: "${{ needs.src.result }}"
+          XJS_NONE: "${{ needs.src.outputs.none }}"
+        run: |
+          import os, json
+          for k in sorted(os.environ):
+              v = os.environ[k]
+              if k.startswith('XJT_'):
+                  try:
+                      d = json.loads(v)
+                      v = json.dumps(d, sort_keys=True, ensure_ascii=True) if isinstance(d, dict) else json.dumps(d, ensure_ascii=True)
+                  except Exception as e:
+                      v = 'BADJSON ' + json.dumps(v, ensure_ascii=True)
+              elif k.startswith('XJS_'):
+                  v = json.dumps(v, ensure_ascii=True)
+              elif not k.startswith('XJR_'):
+                  continue
+              print('DIFF::%s=%s' % (k[4:], v), flush=True)
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      v: ${{ steps.w.outputs.v }}
+    steps:
+      - name: w
+        id: w
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_OUTPUT'], 'ab').write(b'v=before\n')
+      - name: planted
+        shell: python
+        run: |
+          import sys
+          sys.exit(1)
+  afterred:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    needs: red
+    if: always()
+    steps:
+      - name: read
+        if: always()
+        shell: python
+        env:
+          XJT_RED: "${{ toJSON(needs.red.outputs) }}"
+          XJR_REDRES: "${{ needs.red.result }}"
+        run: |
+          import os, json
+          for k in sorted(os.environ):
+              v = os.environ[k]
+              if k.startswith('XJT_'):
+                  try:
+                      d = json.loads(v)
+                      v = json.dumps(d, sort_keys=True, ensure_ascii=True) if isinstance(d, dict) else json.dumps(d, ensure_ascii=True)
+                  except Exception as e:
+                      v = 'BADJSON ' + json.dumps(v, ensure_ascii=True)
+              elif k.startswith('XJS_'):
+                  v = json.dumps(v, ensure_ascii=True)
+              elif not k.startswith('XJR_'):
+                  continue
+              print('DIFF::%s=%s' % (k[4:], v), flush=True)
