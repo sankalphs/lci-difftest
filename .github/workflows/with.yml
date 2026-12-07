@@ -1,0 +1,175 @@
+name: with
+on: push
+jobs:
+  with:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      o00: ${{ 1.0 }}
+      o01: ${{ 1e21 }}
+      o02: ${{ fromJSON('0.1') }}
+      o03: ${{ true }}
+      o04: ${{ null }}
+      o05: 1.0
+      o06: ${{ 2.50 }}
+      o07: ${{ fromJSON('1e-7') }}
+      o08: ${{ steps.o.outputs.n }}
+      o09: ${{ fromJSON(steps.o.outputs.n) }}
+      o10: ${{ fromJSON(steps.o.outputs.n) == 1 }}
+      o11: ${{ steps.o.outputs.n == 1 }}
+      o12: ${{ steps.o.outputs.h == 16 }}
+      o13: ${{ steps.o.outputs.h }}
+      o14: ${{ fromJSON(steps.o.outputs.big) }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: o
+        run: |
+          echo "n=1.0" >> "$GITHUB_OUTPUT"
+          echo "h=0x10" >> "$GITHUB_OUTPUT"
+          echo "big=12345678901234567890" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/echo
+        with:
+          k: "00"
+          v: ${{ 1.0 }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "01"
+          v: ${{ 1e21 }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "02"
+          v: ${{ fromJSON('0.1') }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "03"
+          v: ${{ true }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "04"
+          v: ${{ null }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "05"
+          v: 1.0
+      - uses: ./.github/actions/echo
+        with:
+          k: "06"
+          v: 0x10
+      - uses: ./.github/actions/echo
+        with:
+          k: "07"
+          v: yes
+      - uses: ./.github/actions/echo
+        with:
+          k: "08"
+          v: ~
+      - uses: ./.github/actions/echo
+        with:
+          k: "09"
+          v: ${{ fromJSON('1.0') }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "10"
+          v: ${{ 0.30000000000000004 }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "11"
+          v: ${{ 123456789012345678 }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "12"
+          v: x${{ 1.0 }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "13"
+          v: ${{ 1.0 }}${{ true }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "14"
+          v: ${{ fromJSON('1e-7') }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "15"
+          v: ${{ 'a' && 2.50 }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "16"
+          v: ${{ '' }}
+      - uses: ./.github/actions/echo
+        with:
+          k: "17"
+          v: ''
+      - uses: ./.github/actions/echo
+        with:
+          k: "18"
+          v: 1e3
+      - uses: ./.github/actions/echo
+        with:
+          k: "19"
+          v: .5
+  use:
+    needs: with
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          echo "DIFF::JO00=[${{ needs.with.outputs.o00 }}]|${{ toJSON(needs.with.outputs.o00) }}"
+          echo "DIFF::JO01=[${{ needs.with.outputs.o01 }}]|${{ toJSON(needs.with.outputs.o01) }}"
+          echo "DIFF::JO02=[${{ needs.with.outputs.o02 }}]|${{ toJSON(needs.with.outputs.o02) }}"
+          echo "DIFF::JO03=[${{ needs.with.outputs.o03 }}]|${{ toJSON(needs.with.outputs.o03) }}"
+          echo "DIFF::JO04=[${{ needs.with.outputs.o04 }}]|${{ toJSON(needs.with.outputs.o04) }}"
+          echo "DIFF::JO05=[${{ needs.with.outputs.o05 }}]|${{ toJSON(needs.with.outputs.o05) }}"
+          echo "DIFF::JO06=[${{ needs.with.outputs.o06 }}]|${{ toJSON(needs.with.outputs.o06) }}"
+          echo "DIFF::JO07=[${{ needs.with.outputs.o07 }}]|${{ toJSON(needs.with.outputs.o07) }}"
+          echo "DIFF::JO08=[${{ needs.with.outputs.o08 }}]|${{ toJSON(needs.with.outputs.o08) }}"
+          echo "DIFF::JO09=[${{ needs.with.outputs.o09 }}]|${{ toJSON(needs.with.outputs.o09) }}"
+          echo "DIFF::JO10=[${{ needs.with.outputs.o10 }}]|${{ toJSON(needs.with.outputs.o10) }}"
+          echo "DIFF::JO11=[${{ needs.with.outputs.o11 }}]|${{ toJSON(needs.with.outputs.o11) }}"
+          echo "DIFF::JO12=[${{ needs.with.outputs.o12 }}]|${{ toJSON(needs.with.outputs.o12) }}"
+          echo "DIFF::JO13=[${{ needs.with.outputs.o13 }}]|${{ toJSON(needs.with.outputs.o13) }}"
+          echo "DIFF::JO14=[${{ needs.with.outputs.o14 }}]|${{ toJSON(needs.with.outputs.o14) }}"
+  gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - if: ('0x10' == 16) && (' 1 ' == 1)
+        run: echo "DIFF::GATE1=hit"
+      - if: ('1e3' == 1000) && ('' == 0) && (null == 0)
+        run: echo "DIFF::GATE2=hit"
+      - if: ('a' < 'B')
+        run: echo "DIFF::GATE3=hit"
+      - name: planted wrong-format check
+        env:
+          V: ${{ fromJSON('1.0') }}
+        run: |
+          echo "DIFF::GATE4=$V"
+          [ "$V" = "1.0" ] || { echo "version lost its .0"; exit 1; }
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::OK=${{ 1 == 1.0 }}"
