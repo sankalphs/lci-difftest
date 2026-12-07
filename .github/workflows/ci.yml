@@ -1,0 +1,89 @@
+name: ci
+on: push
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: install the SDK into a temp dir (not Program Files)
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/xtdotnet" >> "$GITHUB_ENV"
+      - id: sd
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - run: |
+          echo "DIFF::cache_hit=${{ steps.sd.outputs.cache-hit }}"
+          echo "DIFF::sdk_band=$(dotnet --version | cut -d. -f1-2)"
+          echo "DIFF::dotnet_root_set=${DOTNET_ROOT:+yes}"
+          echo "DIFF::dotnet_in_install_dir=$(case "$(command -v dotnet)" in *xtdotnet*) echo yes;; *) echo no;; esac)"
+          echo "DIFF::nuget_packages_env=${NUGET_PACKAGES:+set}"
+      - run: dotnet restore --locked-mode
+      - run: dotnet build --no-restore -c Release
+      - name: tests that pass
+        run: dotnet test --no-build -c Release --filter "FullyQualifiedName!~SplitKeepsCents"
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: install the SDK into a temp dir (not Program Files)
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/xtdotnet" >> "$GITHUB_ENV"
+      - id: sd
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - id: t
+        run: dotnet test 2>&1 | tee t.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::t_outcome=${{ steps.t.outcome }}"
+          echo "DIFF::t_summary=$(grep -oE '(Failed|Passed)! +- Failed: +[0-9]+, Passed: +[0-9]+, Skipped: +[0-9]+, Total: +[0-9]+' t.log | tr -s ' ')"
+          echo "DIFF::t_failed=$(grep -oE '^ *Failed [A-Za-z.]+' t.log | sed 's/^ *Failed //' | sort -u | tr '\n' ',')"
+
+  format:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: install the SDK into a temp dir (not Program Files)
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/xtdotnet" >> "$GITHUB_ENV"
+      - id: sd
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - id: f
+        run: dotnet format --verify-no-changes -v diag 2>&1 | tee f.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::f_outcome=${{ steps.f.outcome }}"
+          echo "DIFF::f_ids=$(grep -oE '(WHITESPACE|IDE[0-9]{4})' f.log | sort -u | tr '\n' ',')"
