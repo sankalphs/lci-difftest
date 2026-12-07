@@ -1,0 +1,31 @@
+name: xy-min-badutf8-cmd
+on: push
+jobs:
+  bad:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: a
+        name: cp1252 byte in a stdout set-output
+        run: printf '::set-output name=v::caf\xe9\n'
+      - id: b
+        name: cut UTF-8 sequence in a stdout set-output
+        run: printf '::set-output name=v::x\xe2\x82\n'
+      - name: add-mask of invalid bytes, then other invalid bytes
+        run: |
+          printf '::add-mask::\xfe\xfd\n'
+          printf 'DIFF::seen=q\xfc\xfbq\n'
+      - run: |
+          h() { printf '%s' "$1" | od -An -tx1 | tr -d ' \n'; }
+          echo "DIFF::a=$(h '${{ steps.a.outputs.v }}')"
+          echo "DIFF::b=$(h '${{ steps.b.outputs.v }}')"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::planted=yes"; exit 3
