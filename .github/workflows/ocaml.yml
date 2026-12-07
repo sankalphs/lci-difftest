@@ -1,0 +1,81 @@
+name: ocaml
+on: push
+# Linux only. System OCaml + dune from apt (setup-ocaml runs sudo apt-get, #208 on WSL).
+jobs:
+  ocaml:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: ensure ocaml
+        run: |
+          if ! command -v dune >/dev/null; then
+            sudo apt-get update -q >/dev/null
+            sudo apt-get install -y -q --no-install-recommends ocaml ocaml-dune >/dev/null
+          fi
+          echo "DIFF::ocaml_major=$(ocamlc -version | cut -d. -f1)"
+          echo "DIFF::dune_major=$(dune --version | cut -d. -f1)"
+      - id: build
+        run: dune build ./lib ./test/test_calc.exe
+      - id: test
+        continue-on-error: true
+        run: dune test
+      - id: bad
+        name: build bad (planted type error)
+        continue-on-error: true
+        run: dune build ./bad/bad.exe
+      - id: script
+        shell: ocaml {0}
+        run: |
+          let () = print_endline ("DIFF::script=" ^ string_of_int (List.length [1; 2; 3]))
+      - id: script_exit
+        continue-on-error: true
+        shell: ocaml {0}
+        run: |
+          let () = exit 3
+      - id: script_exn
+        continue-on-error: true
+        shell: ocaml {0}
+        run: |
+          let () = failwith "planted"
+      - id: script_type
+        continue-on-error: true
+        shell: ocaml {0}
+        run: |
+          let x : int = "planted"
+          let () = print_endline "DIFF::script_type_after=reached"
+      - if: always()
+        run: |
+          echo "DIFF::build=${{ steps.build.outcome }}"
+          echo "DIFF::test=${{ steps.test.outcome }}/${{ steps.test.conclusion }}"
+          echo "DIFF::bad=${{ steps.bad.outcome }}"
+          echo "DIFF::script_exit=${{ steps.script_exit.outcome }}"
+          echo "DIFF::script_exn=${{ steps.script_exn.outcome }}"
+          echo "DIFF::script_type=${{ steps.script_type.outcome }}"
+          echo "DIFF::build_dir=$([ -d _build/default/lib ] && echo yes || echo no)"
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: ensure ocaml
+        shell: bash
+        run: |
+          if ! command -v dune >/dev/null; then
+            sudo apt-get update -q >/dev/null
+            sudo apt-get install -y -q --no-install-recommends ocaml ocaml-dune >/dev/null
+          fi
+      - run: dune test
+      - run: echo "DIFF::not_reached=1"
