@@ -1,0 +1,31 @@
+name: t
+on: push
+jobs:
+  t:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        c: [py_pyproject, node_package]
+    steps:
+      - uses: actions/checkout@v4
+      - id: py_pyproject
+        if: matrix.c == 'py_pyproject'
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: "py/pyproject.toml"
+      - id: node_package
+        if: matrix.c == 'node_package'
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: "node/package.json"
+      - shell: bash
+        env:
+          OUTCOME: ${{ steps[matrix.c].outcome }}
+          OUT: ${{ steps[matrix.c].outputs['node-version'] }}
+        run: |
+          echo "DIFF::outcome=$OUTCOME"
+          echo "DIFF::node_pinned=$([ "$OUT" = v20.18.0 ] && echo yes || echo no)"
