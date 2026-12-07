@@ -1,0 +1,45 @@
+name: black
+on: push
+jobs:
+  t:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        c: [bad, srcempty, outfile, pyproj]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.4"
+      - id: bad
+        if: matrix.c == 'bad'
+        continue-on-error: true
+        uses: psf/black@26.12.0
+      - id: srcempty
+        if: matrix.c == 'srcempty'
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with:
+          src: ""
+      - id: outfile
+        if: matrix.c == 'outfile'
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with:
+          output-file: "black-out.txt"
+          options: "--check"
+      - id: pyproj
+        if: matrix.c == 'pyproj'
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with:
+          use_pyproject: "true"
+      - shell: bash
+        env:
+          OUTCOME: ${{ steps[matrix.c].outcome }}
+          OUT: ${{ steps[matrix.c].outputs['x'] }}
+        run: |
+          echo "DIFF::outcome=$OUTCOME"
+          echo "DIFF::outfile=$([ -f black-out.txt ] && echo yes || echo no)"
