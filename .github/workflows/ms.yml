@@ -1,0 +1,29 @@
+on: push
+jobs:
+  streams:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "::add-matcher::.github/m/ok.json"
+      - run: echo "OKM src/out.c:3: from stdout"
+      - run: echo "OKM src/err.c:4: from stderr" >&2
+      - id: noowner
+        continue-on-error: true
+        run: echo "::add-matcher::.github/m/noowner.json"
+      - if: always()
+        run: echo "DIFF::noowner=${{ steps.noowner.outcome }}"
+
+  java:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - run: |
+          echo "src/A.java:3: error: ';' expected"
+          echo 'Exception in thread "main" java.lang.RuntimeException: boom'
+          printf '\tat A.main(A.java:3)\n'
+          echo "DIFF::java=done"
