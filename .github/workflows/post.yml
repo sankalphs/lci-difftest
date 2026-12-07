@@ -1,0 +1,161 @@
+name: post
+on: push
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: yc-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+      P2: p2a
+      EMPTY: ''
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: make files
+        run: |
+          rm -rf p1 p2a p2b p3 p4
+          mkdir -p p1 p2a p2b p3 p4
+          echo one > p1/f.txt; echo a > p2a/f.txt; echo b > p2b/f.txt; echo three > p3/f.txt; echo four > p4/f.txt
+      # c1: fail-on-cache-miss fails the step; continue-on-error keeps the job green. Does the post step save?
+      - id: c1
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          key: ${{ env.K }}-c1
+          path: p1
+          fail-on-cache-miss: true
+      # c2: path from env; env changes after the step. Which path does the post step save?
+      - id: c2
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          key: ${{ env.K }}-c2
+          path: ${{ env.P2 }}
+      - run: echo "P2=p2b" >> "$GITHUB_ENV"
+      # c3: a later step fails with continue-on-error: the job passes, so the post step saves.
+      - id: c3
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          key: ${{ env.K }}-c3
+          path: p3
+      - id: boom
+        continue-on-error: true
+        run: exit 3
+      # c4: actions/cache inside a local composite action.
+      - id: c4
+        continue-on-error: true
+        uses: ./.github/actions/cachec
+        with:
+          key: ${{ env.K }}-c4
+      # e1-e5: empty key or path.
+      - id: e1
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.EMPTY }}
+          path: p1
+      - id: e2
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-e2
+          path: ${{ env.EMPTY }}
+      - id: e3
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.EMPTY }}
+          path: p1
+      - id: e4
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-e4
+          path: ${{ env.EMPTY }}
+      - id: e5
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          key: ${{ env.K }}-e5
+          path: ${{ env.EMPTY }}
+      - name: report
+        run: |
+          echo "DIFF::c1=${{ steps.c1.outcome }}|${{ steps.c1.outputs.cache-hit }}"
+          echo "DIFF::c2=${{ steps.c2.outcome }}|${{ steps.c2.outputs.cache-hit }}"
+          echo "DIFF::c3=${{ steps.c3.outcome }}|${{ steps.c3.outputs.cache-hit }}"
+          echo "DIFF::c4=${{ steps.c4.outcome }}"
+          echo "DIFF::e1=${{ steps.e1.outcome }}"
+          echo "DIFF::e2=${{ steps.e2.outcome }}"
+          echo "DIFF::e3=${{ steps.e3.outcome }}"
+          echo "DIFF::e4=${{ steps.e4.outcome }}"
+          echo "DIFF::e5=${{ steps.e5.outcome }}"
+
+  # c5: job-level continue-on-error; a step fails, so job.status is failure: no post save.
+  fail:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    env:
+      K: yc-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: rm -rf p5 && mkdir p5 && echo five > p5/f.txt
+      - uses: actions/cache@v4
+        with:
+          key: ${{ env.K }}-c5
+          path: p5
+      - run: exit 4
+
+  check:
+    needs: [save, fail]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: yc-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: rm -rf p1 p2a p2b p3 p4 p5
+      - id: r1
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-c1', path: p1}
+      - id: r2a
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-c2', path: p2a}
+      - id: r2b
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-c2', path: p2b}
+      - id: r3
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-c3', path: p3}
+      - id: r4
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-c4', path: p4}
+      - id: r5
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-c5', path: p5}
+      - name: report
+        run: |
+          f() { cat "$1" 2>/dev/null || echo none; }
+          echo "DIFF::r1=${{ steps.r1.outputs.cache-hit }}|$(f p1/f.txt)"
+          echo "DIFF::r2a=${{ steps.r2a.outputs.cache-hit }}|$(f p2a/f.txt)"
+          echo "DIFF::r2b=${{ steps.r2b.outputs.cache-hit }}|$(f p2b/f.txt)"
+          echo "DIFF::r3=${{ steps.r3.outputs.cache-hit }}|$(f p3/f.txt)"
+          echo "DIFF::r4=${{ steps.r4.outputs.cache-hit }}|$(f p4/f.txt)"
+          echo "DIFF::r5=${{ steps.r5.outputs.cache-hit }}|$(f p5/f.txt)"
