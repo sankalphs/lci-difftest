@@ -1,0 +1,304 @@
+name: ye-jobres
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  jcf_l:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: python src/check.py
+      - if: always()
+        run: echo "DIFF::jcf_l_status=${{ job.status }}"
+  jct_l:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    timeout-minutes: 1
+    steps:
+      - run: sleep 100
+      - if: always()
+        run: echo "DIFF::jct_l_status=${{ job.status }}"
+  jcx_l:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ github.ref_name != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python src/check.py
+  src_l:
+    runs-on: ubuntu-latest
+    outputs:
+      t: ${{ steps.o.outputs.t }}
+    steps:
+      - id: o
+        run: echo "t=1" >> "$GITHUB_OUTPUT"
+  jtn_l:
+    needs: src_l
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.src_l.outputs.t) }}
+    steps:
+      - run: sleep 100; echo "DIFF::jtn_l_end=1"
+      - if: cancelled()
+        run: echo "DIFF::jtn_l_cancelled=1"
+  call_l:
+    uses: ./.github/workflows/called.yml
+    with:
+      t: 1
+      os: ubuntu-latest
+      tag: call_l
+  a_l:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python src/check.py
+  b_l:
+    needs: a_l
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::b_l=ran"
+  calways_l:
+    needs: b_l
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::calways_l=${{ needs.b_l.result }}/${{ job.status }}"
+  cfailure_l:
+    needs: b_l
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::cfailure_l=${{ needs.b_l.result }}/${{ job.status }}"
+  ccancelled_l:
+    needs: b_l
+    if: cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ccancelled_l=${{ needs.b_l.result }}/${{ job.status }}"
+  csuccess_l:
+    needs: b_l
+    if: success()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::csuccess_l=${{ needs.b_l.result }}/${{ job.status }}"
+  cnotcancelled_l:
+    needs: b_l
+    if: '!cancelled()'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::cnotcancelled_l=${{ needs.b_l.result }}/${{ job.status }}"
+  djcfdflt_l:
+    needs: jcf_l
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::djcfdflt_l=${{ needs.jcf_l.result }}"
+  djcffailure_l:
+    needs: jcf_l
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::djcffailure_l=${{ needs.jcf_l.result }}"
+  djcfcancelled_l:
+    needs: jcf_l
+    if: cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::djcfcancelled_l=${{ needs.jcf_l.result }}"
+  djctdflt_l:
+    needs: jct_l
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::djctdflt_l=${{ needs.jct_l.result }}"
+  djctfailure_l:
+    needs: jct_l
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::djctfailure_l=${{ needs.jct_l.result }}"
+  djctcancelled_l:
+    needs: jct_l
+    if: cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::djctcancelled_l=${{ needs.jct_l.result }}"
+  djcxdflt_l:
+    needs: jcx_l
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::djcxdflt_l=${{ needs.jcx_l.result }}"
+  djcxfailure_l:
+    needs: jcx_l
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::djcxfailure_l=${{ needs.jcx_l.result }}"
+  djcxcancelled_l:
+    needs: jcx_l
+    if: cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::djcxcancelled_l=${{ needs.jcx_l.result }}"
+  rep_l:
+    needs: [jcf_l, jct_l, jcx_l, jtn_l, call_l, a_l, b_l]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::rep_l_jcf=${{ needs.jcf_l.result }}"
+          echo "DIFF::rep_l_jct=${{ needs.jct_l.result }}"
+          echo "DIFF::rep_l_jcx=${{ needs.jcx_l.result }}"
+          echo "DIFF::rep_l_jtn=${{ needs.jtn_l.result }}"
+          echo "DIFF::rep_l_call=${{ needs.call_l.result }}"
+          echo "DIFF::rep_l_a=${{ needs.a_l.result }}"
+          echo "DIFF::rep_l_b=${{ needs.b_l.result }}"
+          echo "DIFF::rep_l_status=${{ job.status }}"
+          echo "DIFF::rep_l_anyfail=${{ contains(needs.*.result, 'failure') }}/${{ contains(needs.*.result, 'cancelled') }}"
+  jcf_w:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - run: python src/check.py
+      - if: always()
+        run: echo "DIFF::jcf_w_status=${{ job.status }}"
+  jct_w:
+    runs-on: windows-latest
+    continue-on-error: true
+    timeout-minutes: 1
+    steps:
+      - run: sleep 100
+      - if: always()
+        run: echo "DIFF::jct_w_status=${{ job.status }}"
+  jcx_w:
+    runs-on: windows-latest
+    continue-on-error: ${{ github.ref_name != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python src/check.py
+  src_w:
+    runs-on: windows-latest
+    outputs:
+      t: ${{ steps.o.outputs.t }}
+    steps:
+      - id: o
+        run: echo "t=1" >> "$GITHUB_OUTPUT"
+  jtn_w:
+    needs: src_w
+    runs-on: windows-latest
+    timeout-minutes: ${{ fromJSON(needs.src_w.outputs.t) }}
+    steps:
+      - run: sleep 100; echo "DIFF::jtn_w_end=1"
+      - if: cancelled()
+        run: echo "DIFF::jtn_w_cancelled=1"
+  call_w:
+    uses: ./.github/workflows/called.yml
+    with:
+      t: 1
+      os: windows-latest
+      tag: call_w
+  a_w:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python src/check.py
+  b_w:
+    needs: a_w
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::b_w=ran"
+  calways_w:
+    needs: b_w
+    if: always()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::calways_w=${{ needs.b_w.result }}/${{ job.status }}"
+  cfailure_w:
+    needs: b_w
+    if: failure()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::cfailure_w=${{ needs.b_w.result }}/${{ job.status }}"
+  ccancelled_w:
+    needs: b_w
+    if: cancelled()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::ccancelled_w=${{ needs.b_w.result }}/${{ job.status }}"
+  csuccess_w:
+    needs: b_w
+    if: success()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::csuccess_w=${{ needs.b_w.result }}/${{ job.status }}"
+  cnotcancelled_w:
+    needs: b_w
+    if: '!cancelled()'
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::cnotcancelled_w=${{ needs.b_w.result }}/${{ job.status }}"
+  djcfdflt_w:
+    needs: jcf_w
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::djcfdflt_w=${{ needs.jcf_w.result }}"
+  djcffailure_w:
+    needs: jcf_w
+    if: failure()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::djcffailure_w=${{ needs.jcf_w.result }}"
+  djcfcancelled_w:
+    needs: jcf_w
+    if: cancelled()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::djcfcancelled_w=${{ needs.jcf_w.result }}"
+  djctdflt_w:
+    needs: jct_w
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::djctdflt_w=${{ needs.jct_w.result }}"
+  djctfailure_w:
+    needs: jct_w
+    if: failure()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::djctfailure_w=${{ needs.jct_w.result }}"
+  djctcancelled_w:
+    needs: jct_w
+    if: cancelled()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::djctcancelled_w=${{ needs.jct_w.result }}"
+  djcxdflt_w:
+    needs: jcx_w
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::djcxdflt_w=${{ needs.jcx_w.result }}"
+  djcxfailure_w:
+    needs: jcx_w
+    if: failure()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::djcxfailure_w=${{ needs.jcx_w.result }}"
+  djcxcancelled_w:
+    needs: jcx_w
+    if: cancelled()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::djcxcancelled_w=${{ needs.jcx_w.result }}"
+  rep_w:
+    needs: [jcf_w, jct_w, jcx_w, jtn_w, call_w, a_w, b_w]
+    if: always()
+    runs-on: windows-latest
+    steps:
+      - run: |
+          echo "DIFF::rep_w_jcf=${{ needs.jcf_w.result }}"
+          echo "DIFF::rep_w_jct=${{ needs.jct_w.result }}"
+          echo "DIFF::rep_w_jcx=${{ needs.jcx_w.result }}"
+          echo "DIFF::rep_w_jtn=${{ needs.jtn_w.result }}"
+          echo "DIFF::rep_w_call=${{ needs.call_w.result }}"
+          echo "DIFF::rep_w_a=${{ needs.a_w.result }}"
+          echo "DIFF::rep_w_b=${{ needs.b_w.result }}"
+          echo "DIFF::rep_w_status=${{ job.status }}"
+          echo "DIFF::rep_w_anyfail=${{ contains(needs.*.result, 'failure') }}/${{ contains(needs.*.result, 'cancelled') }}"
