@@ -1,0 +1,150 @@
+name: perl
+on: push
+jobs:
+  versions:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        perl: ['5.38', '5.40']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: ${{ matrix.perl }}
+      - shell: bash
+        run: |
+          echo "DIFF::s.perl-version=${{ steps.s.outputs.perl-version }}"
+          echo "DIFF::s.perl-hash=${{ steps.s.outputs.perl-hash }}"
+          echo "DIFF::s.cache-hit=${{ steps.s.outputs.cache-hit }}"
+      - id: compile
+        name: compile (planted error on 5.38)
+        continue-on-error: true
+        run: perl -c lib5/New.pm
+      - shell: bash
+        run: echo "DIFF::compile=${{ steps.compile.outcome }}/${{ steps.compile.conclusion }}"
+      - id: prove
+        continue-on-error: true
+        run: prove -l t
+      - shell: bash
+        run: echo "DIFF::prove=${{ steps.prove.outcome }}"
+
+  vfile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version-file: .perl-version
+      - shell: perl {0}
+        run: |
+          print "DIFF::vfile.out=${{ steps.s.outputs.perl-version }}\n";
+          printf "DIFF::vfile.run=%vd\n", $^V;
+
+  modules:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        cache: ['true', 'false']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: '5.40'
+          install-modules-with: cpanm
+          install-modules-args: --notest
+          install-modules: |
+            Data::Dumper::Concise
+          enable-modules-cache: ${{ matrix.cache }}
+          working-directory: sub
+      - shell: bash
+        run: |
+          echo "DIFF::mod.outcome=${{ steps.s.outcome }}"
+          echo "DIFF::mod.cache-hit=${{ steps.s.outputs.cache-hit }}"
+          echo "DIFF::mod.local_dir=$([ -d sub/local ] && echo yes || echo no)"
+          echo "DIFF::mod.perl5lib_local=$(case "$PERL5LIB" in *local*) echo yes;; *) echo no;; esac)"
+      - id: use
+        continue-on-error: true
+        shell: perl {0}
+        working-directory: sub
+        run: |
+          use Try::Tiny;
+          use Data::Dumper::Concise;
+          print "DIFF::mod.use=ok\n";
+
+  exits:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - id: s
+        uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: '5.40'
+      - id: e3
+        continue-on-error: true
+        shell: perl {0}
+        run: exit 3
+      - id: e256
+        continue-on-error: true
+        shell: perl {0}
+        run: exit 256
+      - id: die
+        continue-on-error: true
+        shell: perl {0}
+        run: die "planted\n"
+      - id: errno
+        continue-on-error: true
+        shell: perl {0}
+        run: |
+          open(my $f, '<', 'no-such-file') or die "cannot open: $!\n";
+      - id: warn
+        shell: perl {0}
+        run: |
+          use warnings;
+          warn "only a warning\n";
+          print STDERR "DIFF::stderr_line=seen\n";
+      - id: argv
+        shell: perl -w {0} --
+        run: |
+          print "DIFF::argc=", scalar(@ARGV), "\n";
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::e3=${{ steps.e3.outcome }}"
+          echo "DIFF::e256=${{ steps.e256.outcome }}"
+          echo "DIFF::die=${{ steps.die.outcome }}"
+          echo "DIFF::errno=${{ steps.errno.outcome }}"
+          echo "DIFF::warn=${{ steps.warn.outcome }}"
+          echo "DIFF::argv=${{ steps.argv.outcome }}"
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: '5.40'
+      - run: prove -l t/02-mul.t
+      - run: echo "DIFF::not_reached=1"
