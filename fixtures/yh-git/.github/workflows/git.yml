@@ -1,0 +1,122 @@
+name: yh-git
+on:
+  push:
+    branches: ['fx/**']
+jobs:
+  depth:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp state.sh "$RUNNER_TEMP/state.sh"
+      - run: bash "$RUNNER_TEMP/state.sh" dflt
+      - {id: d0, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: 0}}
+      - run: bash "$RUNNER_TEMP/state.sh" d0
+      - {id: d2, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: " 2 "}}
+      - run: bash "$RUNNER_TEMP/state.sh" d2
+      - {id: d29, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: "2.9"}}
+      - run: bash "$RUNNER_TEMP/state.sh" d29
+      - {id: dhex, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: "0x2"}}
+      - run: bash "$RUNNER_TEMP/state.sh" dhex
+      - {id: dbin, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: "0b10"}}
+      - run: bash "$RUNNER_TEMP/state.sh" dbin
+      - {id: dexp, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: "2e0"}}
+      - run: bash "$RUNNER_TEMP/state.sh" dexp
+      - {id: dinf, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: "Infinity"}}
+      - run: bash "$RUNNER_TEMP/state.sh" dinf
+      - {id: dneg, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: "-1"}}
+      - run: bash "$RUNNER_TEMP/state.sh" dneg
+      - {id: dabc, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: "abc"}}
+      - run: bash "$RUNNER_TEMP/state.sh" dabc
+      - {id: d5, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: 5}}
+      - run: bash "$RUNNER_TEMP/state.sh" d5
+      - {id: d1t, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: 1, fetch-tags: true}}
+      - run: bash "$RUNNER_TEMP/state.sh" d1t
+      - {id: d2t, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: 2, fetch-tags: true}}
+      - run: bash "$RUNNER_TEMP/state.sh" d2t
+      - {id: tagref, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: 0, ref: "${{ github.ref_name }}"}}
+      - run: bash "$RUNNER_TEMP/state.sh" tagref
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_d0=${{ steps.d0.outcome }} o_d2=${{ steps.d2.outcome }} o_d29=${{ steps.d29.outcome }}"
+          echo "DIFF::o_dhex=${{ steps.dhex.outcome }} o_dbin=${{ steps.dbin.outcome }} o_dexp=${{ steps.dexp.outcome }}"
+          echo "DIFF::o_dinf=${{ steps.dinf.outcome }} o_dneg=${{ steps.dneg.outcome }} o_dabc=${{ steps.dabc.outcome }}"
+          echo "DIFF::o_d5=${{ steps.d5.outcome }} o_d1t=${{ steps.d1t.outcome }} o_d2t=${{ steps.d2t.outcome }} o_tagref=${{ steps.tagref.outcome }}"
+
+  paths:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        run: |
+          cp state.sh "$RUNNER_TEMP/state.sh"
+          echo "base=$(basename "$GITHUB_WORKSPACE")" >> "$GITHUB_OUTPUT"
+      - {id: pdot, continue-on-error: true, uses: actions/checkout@v4, with: {path: ./}}
+      - {id: psub, continue-on-error: true, uses: actions/checkout@v4, with: {path: sub}}
+      - {if: always(), run: bash "$RUNNER_TEMP/state.sh" p_sub sub}
+      - {id: pnest, continue-on-error: true, uses: actions/checkout@v4, with: {path: a/b/c, fetch-depth: 0}}
+      - {if: always(), run: bash "$RUNNER_TEMP/state.sh" p_abc a/b/c}
+      - {id: pdots, continue-on-error: true, uses: actions/checkout@v4, with: {path: ./x/../y}}
+      - {if: always(), run: 'bash "$RUNNER_TEMP/state.sh" p_y y; echo "DIFF::p_x_exists=$([ -e x ] && echo yes || echo no)"'}
+      - {id: pup, continue-on-error: true, uses: actions/checkout@v4, with: {path: ..}}
+      - {id: pupin, continue-on-error: true, uses: actions/checkout@v4, with: {path: "../${{ steps.b.outputs.base }}/z"}}
+      - {if: always(), run: bash "$RUNNER_TEMP/state.sh" p_z z}
+      - {id: pabs, continue-on-error: true, uses: actions/checkout@v4, with: {path: "${{ github.workspace }}/abs"}}
+      - {if: always(), run: bash "$RUNNER_TEMP/state.sh" p_abs abs}
+      - name: report
+        if: always()
+        run: |
+          bash "$RUNNER_TEMP/state.sh" p_root .
+          echo "DIFF::o_psub=${{ steps.psub.outcome }} o_pnest=${{ steps.pnest.outcome }} o_pdots=${{ steps.pdots.outcome }}"
+          echo "DIFF::o_pup=${{ steps.pup.outcome }} o_pupin=${{ steps.pupin.outcome }} o_pabs=${{ steps.pabs.outcome }} o_pdot=${{ steps.pdot.outcome }}"
+
+  safe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: after default checkout
+        run: |
+          echo "DIFF::safe_dflt=$(git config --global --get-all safe.directory | grep -c -F -i "$(basename "$GITHUB_WORKSPACE")" || true)"
+          echo "DIFF::extraheader_v4=$(git config --local --name-only --get-regexp 'extraheader' | wc -l | tr -d ' ')"
+      - uses: actions/checkout@v4
+        with: {set-safe-directory: false, persist-credentials: false, show-progress: false, clean: false}
+      - name: after no-safe checkout
+        run: |
+          echo "DIFF::safe_off=$(git config --global --get-all safe.directory | grep -c -F -i "$(basename "$GITHUB_WORKSPACE")" || true)"
+          echo "DIFF::extraheader_off=$(git config --local --name-only --get-regexp 'extraheader' | wc -l | tr -d ' ')"
+
+  bug:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: version check (planted bug)
+        shell: bash
+        run: |
+          v=$(cat VERSION)
+          echo "DIFF::version=$v"
+          [ "$v" = "1.2.0" ] || { echo "VERSION $v is not the tagged 1.2.0"; exit 3; }

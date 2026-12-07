@@ -1,0 +1,115 @@
+name: yh-ref
+on: push
+jobs:
+  refs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        id: co0
+      - id: s
+        run: |
+          echo "short7=${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+          echo "short12=${GITHUB_SHA:0:12}" >> "$GITHUB_OUTPUT"
+          echo "upper40=$(echo "$GITHUB_SHA" | tr a-f A-F)" >> "$GITHUB_OUTPUT"
+          echo "ubranch=$(echo "$GITHUB_REF_NAME" | tr a-z A-Z)" >> "$GITHUB_OUTPUT"
+      - {id: short7, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ steps.s.outputs.short7 }}"}}
+      - {id: short12, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ steps.s.outputs.short12 }}"}}
+      - {id: upper40, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ steps.s.outputs.upper40 }}"}}
+      - {id: ubranch, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ steps.s.outputs.ubranch }}"}}
+      - {id: urefheads, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "refs/heads/${{ steps.s.outputs.ubranch }}"}}
+      - {id: head, continue-on-error: true, uses: actions/checkout@v4, with: {ref: HEAD}}
+      - {id: at, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "@"}}
+      - {id: shapeel, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ github.sha }}^{commit}"}}
+      - {id: tilde0, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ github.ref_name }}~0"}}
+      - {id: refsheadsbr, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ github.ref }}"}}
+      - {id: branch, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ github.ref_name }}"}}
+      - {id: nosuch, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "refs/tags/yh-no-such-tag"}}
+      - {id: tokmiss, continue-on-error: true, uses: actions/checkout@v4, with: {token: "${{ secrets.YH_NO_SUCH_SECRET }}"}}
+      - {id: tokempty, continue-on-error: true, uses: actions/checkout@v4, with: {token: ""}}
+      - {id: server, continue-on-error: true, uses: actions/checkout@v4, with: {github-server-url: "https://example.invalid"}}
+      - {id: fullsha, continue-on-error: true, uses: actions/checkout@v4, with: {ref: "${{ github.sha }}"}}
+      - name: report
+        if: always()
+        env:
+          SHA: ${{ github.sha }}
+          R: >-
+            short7=${{ steps.short7.outcome }}/${{ steps.short7.outputs.ref != '' }}
+            short12=${{ steps.short12.outcome }}
+            upper40=${{ steps.upper40.outcome }}
+            ubranch=${{ steps.ubranch.outcome }}
+            urefheads=${{ steps.urefheads.outcome }}
+            head=${{ steps.head.outcome }}
+            at=${{ steps.at.outcome }}
+            shapeel=${{ steps.shapeel.outcome }}
+            tilde0=${{ steps.tilde0.outcome }}
+            refsheadsbr=${{ steps.refsheadsbr.outcome }}
+            branch=${{ steps.branch.outcome }}
+            nosuch=${{ steps.nosuch.outcome }}
+            tokmiss=${{ steps.tokmiss.outcome }}
+            tokempty=${{ steps.tokempty.outcome }}
+            server=${{ steps.server.outcome }}
+            fullsha=${{ steps.fullsha.outcome }}
+          OUT: >-
+            co0_ref=${{ steps.co0.outputs.ref }}
+            co0_commit=${{ steps.co0.outputs.commit == github.sha }}
+            branch_ref=${{ steps.branch.outputs.ref }}
+            branch_commit=${{ steps.branch.outputs.commit == github.sha }}
+            refsheadsbr_ref=${{ steps.refsheadsbr.outputs.ref }}
+            fullsha_ref=${{ steps.fullsha.outputs.ref }}
+            fullsha_commit=${{ steps.fullsha.outputs.commit == github.sha }}
+            upper40_ref=${{ steps.upper40.outputs.ref == steps.s.outputs.upper40 }}
+            upper40_commit=${{ steps.upper40.outputs.commit == github.sha }}
+        run: |
+          for kv in $R; do echo "DIFF::outcome_$kv"; done
+          for kv in $OUT; do echo "DIFF::out_$kv"; done
+          echo "DIFF::head_is_sha=$([ "$(git rev-parse HEAD)" = "$SHA" ] && echo yes || echo no)"
+
+  outv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [v5, v6, v7]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - {id: d, uses: "actions/checkout@v4"}
+      - name: v
+        shell: bash
+        run: echo "matrix v ${{ matrix.v }}"
+      - {id: d5, if: matrix.v == 'v5', uses: actions/checkout@v5}
+      - {id: d6, if: matrix.v == 'v6', uses: actions/checkout@v6}
+      - {id: d7, if: matrix.v == 'v7', uses: actions/checkout@v7}
+      - {id: b5, if: matrix.v == 'v5', uses: actions/checkout@v5, with: {ref: "${{ github.ref_name }}"}}
+      - {id: b6, if: matrix.v == 'v6', uses: actions/checkout@v6, with: {ref: "${{ github.ref_name }}"}}
+      - {id: b7, if: matrix.v == 'v7', uses: actions/checkout@v7, with: {ref: "${{ github.ref_name }}"}}
+      - {id: s5, if: matrix.v == 'v5', uses: actions/checkout@v5, with: {ref: "${{ github.sha }}"}}
+      - {id: s6, if: matrix.v == 'v6', uses: actions/checkout@v6, with: {ref: "${{ github.sha }}"}}
+      - {id: s7, if: matrix.v == 'v7', uses: actions/checkout@v7, with: {ref: "${{ github.sha }}"}}
+      - name: report
+        shell: bash
+        run: |
+          echo "DIFF::${{ matrix.v }}_default_ref=${{ steps.d5.outputs.ref }}${{ steps.d6.outputs.ref }}${{ steps.d7.outputs.ref }}"
+          echo "DIFF::${{ matrix.v }}_default_commit=${{ (steps.d5.outputs.commit || steps.d6.outputs.commit || steps.d7.outputs.commit) == github.sha }}"
+          echo "DIFF::${{ matrix.v }}_branch_ref=${{ steps.b5.outputs.ref }}${{ steps.b6.outputs.ref }}${{ steps.b7.outputs.ref }}"
+          echo "DIFF::${{ matrix.v }}_sha_ref_empty=${{ (steps.s5.outputs.ref || steps.s6.outputs.ref || steps.s7.outputs.ref) == '' }}"
+          echo "DIFF::${{ matrix.v }}_sha_commit=${{ (steps.s5.outputs.commit || steps.s6.outputs.commit || steps.s7.outputs.commit) == github.sha }}"
+          echo "DIFF::${{ matrix.v }}_abbrev=$(git rev-parse --abbrev-ref HEAD | sed 's#^fx/.*#BRANCH#')"
+
+  bug:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: unit test (planted bug)
+        shell: bash
+        run: python3 calc_test.py || python calc_test.py
