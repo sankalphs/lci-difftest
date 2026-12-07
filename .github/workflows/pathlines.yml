@@ -1,0 +1,60 @@
+name: min-pathlines
+on: push
+jobs:
+  save:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf '#h' n x && mkdir '#h' n x && echo hash > '#h/a.txt' && echo plain > n/b.txt && echo bang > x/c.txt
+      - uses: actions/cache/save@v4
+        with:
+          key: yc-ml-${{ github.run_id }}-${{ matrix.os }}-hash
+          path: |
+            #h
+            n
+      - uses: actions/cache/save@v4
+        with: {key: 'yc-ml-${{ github.run_id }}-${{ matrix.os }}-bang', path: '!!x'}
+      - id: uh
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: yc-ml-hash-${{ matrix.os }}
+          path: |
+            #h
+            n
+      - id: ub
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: {name: 'yc-ml-bang-${{ matrix.os }}', path: '!!x'}
+      - run: echo "DIFF::upload=${{ steps.uh.outcome }}|${{ steps.ub.outcome }}"
+  check:
+    needs: save
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf '#h' n x art
+      - id: rh
+        uses: actions/cache/restore@v4
+        with:
+          key: yc-ml-${{ github.run_id }}-${{ matrix.os }}-hash
+          path: |
+            #h
+            n
+      - id: rb
+        uses: actions/cache/restore@v4
+        with: {key: 'yc-ml-${{ github.run_id }}-${{ matrix.os }}-bang', path: '!!x'}
+      - id: dh
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {name: 'yc-ml-hash-${{ matrix.os }}', path: art/h}
+      - id: db
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {name: 'yc-ml-bang-${{ matrix.os }}', path: art/b}
+      - run: |
+          echo "DIFF::cache_hash=${{ steps.rh.outputs.cache-hit }}|hash:$(cat '#h/a.txt' 2>/dev/null || echo none)|plain:$(cat n/b.txt 2>/dev/null || echo none)"
+          echo "DIFF::cache_bang=${{ steps.rb.outputs.cache-hit }}|$(cat x/c.txt 2>/dev/null || echo none)"
+          echo "DIFF::art_hash=${{ steps.dh.outcome }}|$(cd art/h 2>/dev/null && find . -type f | sort | tr '\n' ' ')"
+          echo "DIFF::art_bang=${{ steps.db.outcome }}|$(cd art/b 2>/dev/null && find . -type f | sort | tr '\n' ' ')"
