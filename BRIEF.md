@@ -150,6 +150,7 @@ Comments: #99 (setup-java v4 deprecation warning not made by shim), #44 (real VM
 #201 artifacts shared across workflows of one run.
 #202 default step name raw ${{ }}; #203 annotation caps; #204 (low) name edge cases. Comment on #49 (job name expr fails stops run).
 #205 called job permissions over caller grant runs green; #206 remote call refused by GitHub only a gap (ok true); #207 (low) toJSON unknown github/job key "" vs null.
+XC regression sweep (88 old fixtures on 5b2d0a9): no regressions, no fixed issues. Repo now has ~19 tags: fixtures that read tags differ from old GitHub runs.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
