@@ -1,0 +1,1 @@
+More evidence from differential testing (YM, lci 5b2d0a9, Windows and WSL): the runner warnings `File path must be specified.` (`::add-matcher::` with no path) and `Either an owner name or a file path must be specified in ##[remove-matcher] command.` are missing in lci (`ym-matchcmd`, run [47836485463](https://github.com/sankalphs/lci-difftest/actions/runs/47836485463)). Minor.

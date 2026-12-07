@@ -1,0 +1,114 @@
+name: src
+on: push
+jobs:
+  comp:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/comp
+      - run: for i in 1 2 3; do echo "::notice::job-after-$i"; done
+
+  node:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/nd
+      - run: echo "::notice::node-job-step"
+        shell: bash
+
+  fail:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - id: coe
+        continue-on-error: true
+        run: |
+          echo "::error::fail-coe"
+          exit 1
+      - run: |
+          echo "::error::fail-main"
+          exit 1
+      - if: always()
+        run: echo "::notice::fail-always"
+      - run: echo "::notice::fail-never"
+
+  dup:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: |
+          echo "::warning file=src/a.c,line=1::dup-w"
+          echo "::warning file=src/a.c,line=1::dup-w"
+          echo "::notice::dup-n"
+          echo "::notice::dup-n"
+          echo "::notice title=t::dup-n"
+      - run: |
+          echo "::notice::dup-n"
+          echo "::warning file=src/a.c,line=1::dup-w"
+          echo "DIFF::dup=done"
+
+  shells:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: pwsh
+        run: Write-Output "::warning title=pw::pwsh-msg"
+      - shell: python
+        run: print("::warning title=py::py-msg")
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: echo ::warning title=cm::cmd-msg
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: Write-Output "::warning title=ps::ps-msg"
+      - shell: bash
+        run: printf '::warning title=cr::cr-msg\r\n'
+
+  paths:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          W="$GITHUB_WORKSPACE"
+          echo "::notice file=$W::p01"
+          echo "::notice file=$W/::p02"
+          echo "::notice file=$W/./src/a.c,line=1::p03"
+          echo "::notice file=$W/src/../src/a.c,line=2::p04"
+          echo "::notice file=$W/../outside.c,line=3::p05"
+          echo "::notice file=$W//src/a.c,line=4::p06"
+          echo "::notice file=$W/src/a.c,line=5::p07"
+          echo "::notice file=${W}x/a.c,line=6::p08"
+      - run: |
+          W="$GITHUB_WORKSPACE"
+          F="${W//\\//}"
+          echo "::notice file=$F/src/a.c,line=7::p09"
+          echo "::notice file=${W^^}/src/a.c,line=8::p10"
+          echo "::notice file=${W,,}/src/a.c,line=8::p10b"
+          echo "::notice file=$RUNNER_TEMP/t.c,line=9::p11"
+          echo "::notice file=src/./a.c,line=10::p12"
+          echo "::notice file=$W/src/a.c/,line=11::p13"
+          echo "::notice file=$W/src,line=12::p14"
+
+  mask:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - run: |
+          echo "::add-mask::12345"
+          echo "::add-mask::secretdir"
+          echo "::add-mask::ttl"
+          echo "::add-mask::b.txt,line"
+      - run: |
+          echo "::error file=a.txt,line=12345::mk1"
+          echo "::warning file=secretdir/a.c,line=2::mk2"
+          echo "::notice title=ttl::mk3"
+          echo "::notice title=x ttl y,file=a.txt::mk4 ttl"
+          echo "::notice file=b.txt,line=4::mk5"

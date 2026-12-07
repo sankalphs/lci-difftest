@@ -1,0 +1,3 @@
+More evidence from differential testing (YM, lci 5b2d0a9, Windows and WSL): (more GitHub evidence, `fixtures/ym-matchsrc2`, run https://github.com/sankalphs/lci-difftest/actions/runs/47838424556, lci 0 annotations on both hosts): a custom matcher fires on a stdout line and on a stderr line alike (`error` "from stdout", "from stderr"; GitHub drops the file because `src/out.c` does not exist, path `.github`), and `actions/setup-java@v4` registers a matcher that turns a Java stack trace (`Exception in thread "main" java.lang.RuntimeException: boom` + `\tat A.main(A.java:3)`) into an `error` "boom". A javac-style line (`src/A.java:3: error: ';' expected`) makes no annotation on GitHub.
+
+Also: #356 (invalid matcher files pass in lci; GitHub fails the step).
