@@ -1,0 +1,110 @@
+name: ci
+on: push
+env:
+  FORCE_COLOR: '0'
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+jobs:
+  lint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: enable corepack (into a temp dir, not the node dir)
+        run: |
+          d="$RUNNER_TEMP/corepack-bin"
+          mkdir -p "$d"
+          corepack enable --install-directory "$d"
+          echo "$d" >> "$GITHUB_PATH"
+      - id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+      - run: |
+          echo "DIFF::yarn_version=$(yarn --version)"
+          echo "DIFF::cache_hit=${{ steps.node.outputs.cache-hit }}"
+          echo "DIFF::node_linker=$(yarn config get nodeLinker)"
+      - run: yarn install --immutable
+      - run: echo "DIFF::pnp_file=$(test -f .pnp.cjs && echo yes || echo no)"
+      - run: yarn lint
+      - run: echo "DIFF::node_modules=$(test -d node_modules && echo has || echo none)"
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: enable corepack (into a temp dir, not the node dir)
+        run: |
+          d="$RUNNER_TEMP/corepack-bin"
+          mkdir -p "$d"
+          corepack enable --install-directory "$d"
+          echo "$d" >> "$GITHUB_PATH"
+      - id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+      - run: yarn install --immutable
+      - id: t
+        run: yarn test 2>&1 | tee t.log; exit ${PIPESTATUS[0]}
+      - name: parse test output
+        if: always()
+        run: |
+          echo "DIFF::t_outcome=${{ steps.t.outcome }}"
+          echo "DIFF::t_pass=$(grep -oE '# pass [0-9]+' t.log | awk '{s+=$3} END {print s+0}')"
+          echo "DIFF::t_fail=$(grep -oE '# fail [0-9]+' t.log | awk '{s+=$3} END {print s+0}')"
+          echo "DIFF::t_failed=$(grep -oE 'not ok [0-9]+ - [A-Za-z0-9 _-]+' t.log | sed 's/not ok [0-9]* - //' | sort -u | tr '\n' ',')"
+
+  immutable:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: enable corepack (into a temp dir, not the node dir)
+        run: |
+          d="$RUNNER_TEMP/corepack-bin"
+          mkdir -p "$d"
+          corepack enable --install-directory "$d"
+          echo "$d" >> "$GITHUB_PATH"
+      - id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+      - name: change a dependency without updating yarn.lock
+        run: node -e "const f='package.json',j=JSON.parse(require('fs').readFileSync(f));j.dependencies.ms='2.1.2';require('fs').writeFileSync(f,JSON.stringify(j,null,2))"
+      - id: install
+        name: yarn install on CI (immutable by default on CI)
+        run: yarn install 2>&1 | tee install.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::immutable_outcome=${{ steps.install.outcome }}"
+          echo "DIFF::immutable_code=$(grep -oE 'YN[0-9]{4}' install.log | sort -u | tr '\n' ',')"
