@@ -1,0 +1,31 @@
+name: slowcomp
+description: composite with a slow inner step
+inputs:
+  tag: {description: tag, required: true}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: echo "DIFF::${{ inputs.tag }}_c1=ran"
+    - id: cslow
+      shell: bash
+      run: |
+        f="$RUNNER_TEMP/xf_trap_${{ inputs.tag }}"
+        : > "$f"
+        trap 'echo int >> "$f"' INT
+        trap 'echo term >> "$f"' TERM
+        for i in $(seq 12); do sleep 10 & wait $!; done
+        echo end >> "$f"
+    - shell: bash
+      run: echo "DIFF::${{ inputs.tag }}_c_default=ran"
+    - if: always()
+      shell: bash
+      run: |
+        echo "DIFF::${{ inputs.tag }}_c_always=${{ steps.cslow.outcome }}/${{ steps.cslow.conclusion }}"
+        echo "DIFF::${{ inputs.tag }}_c_jobstatus=${{ job.status }}"
+    - if: failure()
+      shell: bash
+      run: echo "DIFF::${{ inputs.tag }}_c_failure=ran"
+    - if: cancelled()
+      shell: bash
+      run: echo "DIFF::${{ inputs.tag }}_c_cancelled=ran"
