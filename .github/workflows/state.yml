@@ -1,0 +1,48 @@
+name: xj-state
+on: push
+jobs:
+  state:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: st
+        continue-on-error: true
+        uses: ./.github/actions/st
+        with:
+          tag: t1
+      - id: comp
+        if: always()
+        uses: ./.github/actions/comp
+        with:
+          i: given
+      - name: read
+        if: always()
+        shell: python
+        env:
+          XJT_ST: "${{ toJSON(steps.st.outputs) }}"
+          XJT_COMP: "${{ toJSON(steps.comp.outputs) }}"
+          XJS_COMPO6: "${{ steps.comp.outputs.o6 }}"
+          XJS_COMPO1U: "${{ steps.comp.outputs.O1 }}"
+          XJS_COMPNM: "${{ steps.comp.outputs.notmapped }}"
+          XJS_COMPCMD: "${{ steps.comp.outputs.cmdout }}"
+          XJR_COMPOC: "${{ steps.comp.outcome }}"
+          XJR_STOC: "${{ steps.st.outcome }}"
+        run: |
+          import os, json
+          for k in sorted(os.environ):
+              v = os.environ[k]
+              if k.startswith('XJT_'):
+                  try:
+                      d = json.loads(v)
+                      v = json.dumps(d, sort_keys=True, ensure_ascii=True) if isinstance(d, dict) else json.dumps(d, ensure_ascii=True)
+                  except Exception as e:
+                      v = 'BADJSON ' + json.dumps(v, ensure_ascii=True)
+              elif k.startswith('XJS_'):
+                  v = json.dumps(v, ensure_ascii=True)
+              elif not k.startswith('XJR_'):
+                  continue
+              print('DIFF::%s=%s' % (k[4:], v), flush=True)
