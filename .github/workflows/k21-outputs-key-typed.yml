@@ -1,0 +1,36 @@
+name: k21
+on: push
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    outputs:
+      0x10: hexkey
+      1.50: floatkey
+    steps:
+      - run: echo s
+  t:
+    needs: s
+    runs-on: ubuntu-latest
+    env:
+      X_O: ${{ toJSON(needs.s.outputs) }}
+    steps:
+      - shell: python
+        env:
+          XRJ: ${{ toJSON(env) }}
+          XRM: ${{ toJSON(matrix) }}
+        run: |
+          import hashlib, json, os, re
+          c = 'k21'
+          def s(k):
+              return re.sub(r'[^A-Za-z0-9_.-]', lambda m: '_x%X_' % ord(m.group()), k)
+          def p(k, v):
+              t = json.dumps(v, sort_keys=True)
+              if len(t) > 3000:
+                  t = 'len%d:sha%s' % (len(t), hashlib.sha256(t.encode()).hexdigest()[:16])
+              print('DIFF::' + c + '.' + k + '=' + t)
+          for k, v in sorted(json.loads(os.environ['XRJ']).items()):
+              p('e.' + s(k), v)
+          m = json.loads(os.environ['XRM'])
+          if m:
+              p('m', m)
+          p('ran', 1)
