@@ -141,6 +141,7 @@ Comments: #99 (setup-java v4 deprecation warning not made by shim), #44 (real VM
 #178 skip:needs-unsupported no gap (green push); #179 container/services/docker on windows-latest acceptable gap; #180 (low) matrix image unsupported. Comment on #162 (service without image). WSL: never run git init in $HOME; quote variables for the right shell.
 #181 setup-uv@v5 python-version no .venv activation. Comment on #57 (setup-uv v6 post-step cache path). Do not re-publish a fixture branch with an orphan force-push (GitHub started no run): rename the fixture instead.
 #182 call with: re-evaluated on called scope (+github.job); #183 run-time with: wrong type runs; #184 string input keeps non-string type.
+#185 --event-file pull_request_review payload taken as pull_request; #186 (enh) release/create/delete/issues/issue_comment/label/milestone/pull_request_review events refused.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
