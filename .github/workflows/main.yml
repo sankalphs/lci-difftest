@@ -1,0 +1,53 @@
+name: main
+on: push
+env:
+  MAIN_E: me
+jobs:
+  pre:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.s.outputs.v }}
+      num: ${{ steps.s.outputs.num }}
+      flag: ${{ steps.s.outputs.flag }}
+    steps:
+      - id: s
+        run: |
+          echo "v=V1" >> "$GITHUB_OUTPUT"
+          echo "num=7" >> "$GITHUB_OUTPUT"
+          echo "flag=true" >> "$GITHUB_OUTPUT"
+  # with: values that read inputs (empty on push): applied once on GitHub
+  lit:
+    uses: ./.github/workflows/leaf.yml
+    with:
+      s: x-${{ inputs.s }}-${{ inputs.n }}
+      n: 3
+      b: true
+  # with: values that read needs (run time)
+  late:
+    needs: pre
+    if: needs.pre.outputs.v == 'V1'
+    uses: ./.github/workflows/leaf.yml
+    with:
+      s: ${{ needs.pre.outputs.v }}-${{ inputs.s }}
+      n: ${{ fromJSON(needs.pre.outputs.num) }}
+      b: ${{ needs.pre.outputs.flag == 'true' }}
+  lw:
+    uses: ./.github/workflows/lw.yml
+  after:
+    needs: [lit, late, lw]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          echo "DIFF::lit_same=${{ needs.lit.outputs.same }}"
+          echo "DIFF::late_r=${{ needs.late.result }}"
+          echo "DIFF::late_same=${{ needs.late.outputs.same }}"
+          echo "DIFF::lw_o=${{ needs.lw.outputs.o }}"
+          echo "DIFF::lw_first=${{ needs.lw.outputs.first }}"
+          echo "DIFF::lw_second=${{ needs.lw.outputs.second }}"
