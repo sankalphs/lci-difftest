@@ -1,0 +1,61 @@
+name: dirty
+on: push
+jobs:
+  files:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: markers
+        run: |
+          echo "DIFF::mod=$(cat mod.txt)"
+          echo "DIFF::new=$(cat new.txt 2>/dev/null || echo missing)"
+          echo "DIFF::gone=$(test -e gone.txt && echo present || echo absent)"
+          echo "DIFF::uni=$(cat ünï.txt 2>/dev/null || echo missing)"
+          echo "DIFF::keep=$(cat build/keep.txt 2>/dev/null || echo missing)"
+          echo "DIFF::gitmodules_lines=$(grep -c path .gitmodules)"
+          python3 -c "import sys; print('DIFF::crlf_same_blob=%d' % open('data.crlf','rb').read().count(b'\r\n'))" 2>/dev/null || python -c "print('DIFF::crlf_same_blob=%d' % open('data.crlf','rb').read().count(b'\r\n'))"
+          python3 -c "print('DIFF::crlf_changed_blob=%d' % open('data2.crlf','rb').read().count(b'\r\n'))" 2>/dev/null || python -c "print('DIFF::crlf_changed_blob=%d' % open('data2.crlf','rb').read().count(b'\r\n'))"
+      - name: exec bit
+        if: runner.os == 'Linux'
+        run: |
+          echo "DIFF::toolx=$(test -x tool.sh && echo x || echo nox)"
+          ./tool.sh
+      - name: planted - data.crlf must have CRLF line ends
+        run: |
+          python3 -c "import sys; sys.exit(0 if b'\r\n' in open('data.crlf','rb').read() else 1)" 2>/dev/null || python -c "import sys; sys.exit(0 if b'\r\n' in open('data.crlf','rb').read() else 1)"
+  sub:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: markers
+        run: |
+          echo "DIFF::lib=$(cat lib/VERSION 2>/dev/null || echo missing)"
+          echo "DIFF::lib_head=$(git -C lib rev-parse --short=10 HEAD 2>/dev/null || echo none)"
+          echo "DIFF::newsub=$(cat newsub/VERSION 2>/dev/null || echo missing)"
+          echo "DIFF::sub_status=$(git submodule status | cut -c1-11 | tr '\n' ' ')"
+      - name: planted - lib must be version 2
+        run: test "$(cat lib/VERSION)" = 2
+      - name: planted - newsub must be present
+        run: test -f newsub/VERSION
+  bug:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "planted failure, both sides"
+          exit 3

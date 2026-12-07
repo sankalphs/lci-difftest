@@ -1,0 +1,74 @@
+name: dirty2
+on: push
+jobs:
+  types:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: markers
+        run: |
+          echo "DIFF::t1=$(test -d t1 && echo dir:$(cat t1/x.txt) || echo file:$(cat t1))"
+          echo "DIFF::t2=$(test -d t2 && echo dir || echo file:$(cat t2))"
+          echo "DIFF::old=$(test -e old && echo exists:$(ls -A old | wc -l | tr -d ' ') || echo absent)"
+          echo "DIFF::gitmodules=$(test -e .gitmodules && echo present || echo absent)"
+      - name: links and modes
+        if: runner.os == 'Linux'
+        run: |
+          echo "DIFF::t3=$(test -L t3 && echo link:$(readlink t3) || echo file:$(cat t3))"
+          echo "DIFF::t4=$(test -L t4 && echo link:$(readlink t4) || echo file)"
+          echo "DIFF::nox=$(test -x nox.sh && echo x || echo nox)"
+      - name: planted - removed submodule dir must be gone
+        run: test ! -e old/VERSION
+      - name: planted - nox.sh has no x bit
+        if: runner.os == 'Linux'
+        run: ./nox.sh
+  again:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: edit overlay files
+        run: |
+          echo changed > mod.txt
+          rm new.txt
+          echo junk > junk.txt
+      - uses: actions/checkout@v4
+      - name: after second checkout
+        run: |
+          echo "DIFF::c2_mod=$(cat mod.txt)"
+          echo "DIFF::c2_new=$(cat new.txt 2>/dev/null || echo missing)"
+          echo "DIFF::c2_junk=$(cat junk.txt 2>/dev/null || echo missing)"
+          echo changed > mod.txt
+          rm new.txt
+          echo junk > junk.txt
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: after clean false
+        run: |
+          echo "DIFF::c3_mod=$(cat mod.txt)"
+          echo "DIFF::c3_new=$(cat new.txt 2>/dev/null || echo missing)"
+          echo "DIFF::c3_junk=$(cat junk.txt 2>/dev/null || echo missing)"
+      - uses: actions/checkout@v4
+        with:
+          path: copy
+      - name: second copy
+        run: |
+          echo "DIFF::copy_mod=$(cat copy/mod.txt)"
+          echo "DIFF::copy_new=$(cat copy/new.txt 2>/dev/null || echo missing)"
+          echo "DIFF::top_mod=$(cat mod.txt 2>/dev/null || echo missing)"

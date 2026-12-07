@@ -1,0 +1,54 @@
+name: modes
+on: push
+jobs:
+  modes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: line ends
+        run: |
+          for f in a.auto b.bin c.lf d.crlfattr e.notext f.none g.crlfblob.notext; do
+            n=$(tr -cd '\r' < "$f" | wc -c | tr -d ' ')
+            echo "DIFF::cr_$f=$n"
+          done
+          echo "DIFF::ls_files_eol=$(git ls-files --eol -- '*.auto' '*.bin' '*.lf' '*.crlfattr' '*.notext' '*.none' | awk '{print $1"/"$2}' | tr '\n' ' ')"
+      - name: git state
+        run: |
+          echo "DIFF::status_lines=$(git status --porcelain --untracked-files=all | wc -l | tr -d ' ')"
+          echo "DIFF::status=$(git status --porcelain --untracked-files=all | tr '\n' '|')"
+          echo "DIFF::branch=$(git branch --show-current)"
+          echo "DIFF::head_is_sha=$(test "$(git rev-parse HEAD)" = "$GITHUB_SHA" && echo yes || echo no)"
+          echo "DIFF::stash=$(git stash list | wc -l | tr -d ' ')"
+      - name: names
+        run: |
+          python3 -c "import os; print('DIFF::names=' + ascii(sorted(os.listdir('names'))))" 2>/dev/null || python -c "import os; print('DIFF::names=' + ascii(sorted(os.listdir('names'))))"
+          echo "DIFF::ls_names=$(git -c core.quotepath=true ls-files names | tr '\n' ' ')"
+          echo "DIFF::nfd_read=$(cat names/$(printf 'e\xcc\x81').txt 2>/dev/null || echo missing)"
+          echo "DIFF::nfc_read=$(cat names/$(printf '\xc3\xa9').txt 2>/dev/null || echo missing)"
+      - name: exec bits
+        if: runner.os == 'Linux'
+        run: |
+          echo "DIFF::stage_tool=$(git ls-files -s tool.sh | cut -c1-6)"
+          echo "DIFF::x_tool=$(test -x tool.sh && echo x || echo nox)"
+          echo "DIFF::x_nox=$(test -x nox.sh && echo x || echo nox)"
+          echo "DIFF::mode_dir=$(stat -c %a sub)"
+          echo "DIFF::mode_tool=$(stat -c %a tool.sh)"
+          echo "DIFF::mode_nox=$(stat -c %a nox.sh)"
+          ./tool.sh
+      - name: planted - script without the x bit
+        if: runner.os == 'Linux'
+        run: ./nox.sh
+      - name: planted - auto file must be LF
+        run: test "$(tr -cd '\r' < a.auto | wc -c | tr -d ' ')" = 0
+      - name: lint-like - generated file check
+        run: |
+          echo build > out.gen
+          git status --porcelain --untracked-files=all
+          test -z "$(git status --porcelain --untracked-files=no)"
