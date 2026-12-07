@@ -1,0 +1,46 @@
+name: cc
+description: d
+inputs:
+  x: {description: x, default: dx}
+outputs:
+  o1: {description: o, value: '${{ steps.s1.outputs.v }}'}
+  o2: {description: o, value: '${{ steps.s1.outputs.v }}-${{ inputs.x }}-${{ steps.nope.outputs.v }}'}
+  o3: {description: o, value: '${{ steps.n.outputs.k }}|${{ steps.n.outputs.k_main }}|${{ steps.n.outputs.k_post }}'}
+  o4: {description: o, value: '${{ steps.skipped.outcome }}|${{ steps.bad.outcome }}|${{ steps.bad.conclusion }}'}
+  o5: {description: o, value: '${{ env.CE }}|${{ env.JOBE }}|${{ env.CALLE }}'}
+  o6: {description: o, value: '${{ steps.late.outputs.v }}'}
+runs:
+  using: composite
+  steps:
+    - id: s1
+      shell: bash
+      run: echo "v=one" >> "$GITHUB_OUTPUT"
+    - id: n
+      uses: ./.github/actions/ps
+      with: {tag: cn}
+      env: {CE: fromstep}
+    - id: skipped
+      if: inputs.x == 'never'
+      shell: bash
+      run: echo no
+    - id: bad
+      continue-on-error: true
+      shell: bash
+      run: exit 3
+    - if: failure()
+      shell: bash
+      run: echo "DIFF::cc_failure_step=ran"
+    - if: success()
+      shell: bash
+      run: echo "DIFF::cc_success_step=ran"
+    - shell: bash
+      working-directory: sub
+      run: echo "DIFF::cc_wd=$(basename "$PWD")"
+    - shell: bash
+      env: {CE: stepenv}
+      run: echo "DIFF::cc_env=$CE|$JOBE|$CALLE"
+    - shell: bash
+      run: echo "CE=fromenvfile" >> "$GITHUB_ENV"
+    - id: late
+      shell: bash
+      run: echo "DIFF::cc_ce_after=$CE" && echo "v=$CE" >> "$GITHUB_OUTPUT"
