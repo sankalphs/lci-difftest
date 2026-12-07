@@ -148,6 +148,7 @@ Comments: #99 (setup-java v4 deprecation warning not made by shim), #44 (real VM
 #194 shared github.run_id across workflows (false red); #195 wf+job same group deadlock; #196 called workflow concurrency ignored; #197 (low) --parallel 1 no note.
 #198 pre hook not run under plan-time if; #199 post order (registration); #200 (low) composite inner posts as separate steps.
 #201 artifacts shared across workflows of one run.
+#202 default step name raw ${{ }}; #203 annotation caps; #204 (low) name edge cases. Comment on #49 (job name expr fails stops run).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
