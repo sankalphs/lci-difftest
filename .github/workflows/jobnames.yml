@@ -1,0 +1,96 @@
+run-name: rn ${{ github.event_name }} ${{ github.ref_name }}
+on: push
+jobs:
+  mx:
+    strategy:
+      fail-fast: false
+      matrix:
+        b: [2]
+        os: [ubuntu-latest, windows-latest]
+        a: ['x, y', 'p(q)']
+        include:
+          - a: 'x, y'
+            inc: z
+          - c: only
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::mx=${{ matrix.a }}${{ matrix.c }}"
+        shell: bash
+  vals:
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [true, 1.50, 0x10, 'LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL-end']
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::vals=${{ matrix.v }}"
+  longname:
+    name: NNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNN-end
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::longname=1"
+  ex:
+    name: ex ${{ matrix.os }} ${{ strategy.job-index }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::ex=1"
+  d1:
+    name: same
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d1=1"
+  d2:
+    name: same
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 4
+  prod:
+    runs-on: ubuntu-latest
+    outputs:
+      x: ${{ steps.p.outputs.x }}
+    steps:
+      - id: p
+        run: echo "x=val" >> "$GITHUB_OUTPUT"
+  nd:
+    name: nd ${{ needs.prod.outputs.x }} ${{ needs.prod.result }}
+    needs: prod
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::nd=1"
+  prodfail:
+    runs-on: ubuntu-latest
+    outputs:
+      x: ${{ steps.p.outputs.x }}
+    steps:
+      - id: p
+        run: echo "x=pf" >> "$GITHUB_OUTPUT"
+      - run: exit 5
+  ndf:
+    name: ndf ${{ needs.prodfail.outputs.x }} ${{ needs.prodfail.result }}
+    needs: prodfail
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ndf=1"
+  nds:
+    name: nds ${{ needs.prodfail.outputs.x }} ${{ needs.prodfail.result }}
+    needs: prodfail
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::nds=1"
+  call:
+    uses: ./.github/workflows/called.yml
+    with:
+      x: hi
+  callnamed:
+    name: CN ${{ github.event_name }}
+    uses: ./.github/workflows/called.yml
+    with:
+      x: there
+  callnest:
+    uses: ./.github/workflows/mid.yml
