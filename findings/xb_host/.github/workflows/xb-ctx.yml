@@ -1,0 +1,75 @@
+name: xb-ctx
+on:
+  workflow_call:
+    inputs:
+      os: {type: string, required: true}
+      tag: {type: string, required: true}
+      s: {type: string, default: d}
+      n: {type: number, default: 1}
+      b: {type: boolean, default: false}
+    secrets:
+      s1: {required: false}
+    outputs:
+      out1:
+        value: ${{ jobs.ctx.outputs.o }}
+jobs:
+  ctx:
+    runs-on: ${{ inputs.os }}
+    outputs:
+      o: ${{ steps.o.outputs.v }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          t='${{ inputs.tag }}'
+          echo "DIFF::${t}_repo=${{ github.repository }}"
+          echo "DIFF::${t}_wf_ref=${{ github.workflow_ref }}"
+          echo "DIFF::${t}_env_wf_ref=$GITHUB_WORKFLOW_REF"
+          echo "DIFF::${t}_workflow=${{ github.workflow }}"
+          echo "DIFF::${t}_env_workflow=$GITHUB_WORKFLOW"
+          echo "DIFF::${t}_job=${{ github.job }}"
+          echo "DIFF::${t}_sha=${{ github.sha }}"
+          echo "DIFF::${t}_wf_sha=${{ github.workflow_sha }}"
+          echo "DIFF::${t}_env_wf_sha=$GITHUB_WORKFLOW_SHA"
+          echo "DIFF::${t}_jwsha=${{ github.job_workflow_sha }}"
+          echo "DIFF::${t}_jwsha_json=${{ toJSON(github.job_workflow_sha) }}"
+          echo "DIFF::${t}_event=${{ github.event_name }}"
+          echo "DIFF::${t}_in_s=${{ toJSON(inputs.s) }}"
+          echo "DIFF::${t}_in_n=${{ toJSON(inputs.n) }}"
+          echo "DIFF::${t}_in_b=${{ toJSON(inputs.b) }}"
+          echo "DIFF::${t}_secret_set=${{ secrets.s1 != '' }}"
+          echo "DIFF::${t}_ver=v2"
+      - uses: actions/checkout@v4
+      - run: |
+          t='${{ inputs.tag }}'
+          echo "DIFF::${t}_who=$(cat who.txt)"
+          if [ "$(git rev-parse HEAD)" = "${{ github.sha }}" ]; then echo "DIFF::${t}_head_is_sha=yes"; else echo "DIFF::${t}_head_is_sha=no"; fi
+      - uses: ./.github/actions/x
+        with:
+          tag: ${{ inputs.tag }}
+      - id: ho
+        continue-on-error: true
+        uses: ./.github/actions/hostonly
+      - id: o
+        run: |
+          echo "DIFF::${{ inputs.tag }}_hostonly_outcome=${{ steps.ho.outcome }}"
+          echo "v=out-${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+  strat:
+    runs-on: ${{ inputs.os }}
+    strategy:
+      matrix:
+        k: [a, b]
+    steps:
+      - shell: bash
+        run: echo "DIFF::${{ inputs.tag }}_strat_${{ matrix.k }}=${{ strategy.job-total }}"
+  nest-local:
+    uses: ./.github/workflows/xb-leaf.yml
+    with:
+      os: ${{ inputs.os }}
+      tag: ${{ inputs.tag }}-nl
+  nest-remote:
+    uses: sankalphs/lci-difftest/.github/workflows/xb-leaf.yml@xb-host
+    with:
+      os: ${{ inputs.os }}
+      tag: ${{ inputs.tag }}-nr
