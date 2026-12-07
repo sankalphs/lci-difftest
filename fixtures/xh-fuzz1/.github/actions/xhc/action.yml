@@ -1,0 +1,61 @@
+name: xhc
+description: env levels inside a composite
+inputs:
+  v: { description: v }
+  vs: { description: vs }
+  vj: { description: vj }
+outputs:
+  o: { description: o, value: "${{ env.CG }}" }
+runs:
+  using: composite
+  steps:
+    - shell: python
+      env:
+        "P_JGS": "c"
+        "CSTEP": "c"
+        "CREF": ${{ env.CS }}
+      run: |
+        import os, json, hashlib, sys
+        def E(v):
+            if v is None: return 'unset'
+            if len(v) > 100: return 'len%d_%s' % (len(v), hashlib.sha256(v.encode('utf-8', 'surrogatepass')).hexdigest()[:10])
+            return json.dumps(v)
+        def P(k, v): print('DIFF::%s=%s' % (k, v), flush=True)
+        def G(n): return os.environ.get(n)
+        def J(t): return json.loads(t)
+        def C(v, user='xhuser'):
+            if v is None: return 'unset'
+            if v == user: return 'user'
+            if v == '': return 'empty'
+            return 'other'
+        P('cin_v', E(J(r'''${{ toJSON(inputs.v) }}''')))
+        P('cin_vs', E(J(r'''${{ toJSON(inputs.vs) }}''')))
+        P('cin_vj', E(J(r'''${{ toJSON(inputs.vj) }}''')))
+        for k in ('P_GS', 'P_S', 'P_WJGS', 'P_JGS', 'CS', 'CSTEP', 'P_W'):
+            P('c1_' + k, E(G(k)))
+        P('c1c_P_GS', E(J(r'''${{ toJSON(env.P_GS) }}''')))
+        P('c1c_P_JGS', E(J(r'''${{ toJSON(env.P_JGS) }}''')))
+        P('c1c_CS', E(J(r'''${{ toJSON(env.CS) }}''')))
+        P('c1c_CSTEP', E(J(r'''${{ toJSON(env.CSTEP) }}''')))
+        with open(os.environ['GITHUB_ENV'], 'a') as f:
+            f.write('CG=c1\nP_W=cg\nP_GS=cg\nCS=cg\n')
+    - shell: python
+      run: |
+        import os, json, hashlib, sys
+        def E(v):
+            if v is None: return 'unset'
+            if len(v) > 100: return 'len%d_%s' % (len(v), hashlib.sha256(v.encode('utf-8', 'surrogatepass')).hexdigest()[:10])
+            return json.dumps(v)
+        def P(k, v): print('DIFF::%s=%s' % (k, v), flush=True)
+        def G(n): return os.environ.get(n)
+        def J(t): return json.loads(t)
+        def C(v, user='xhuser'):
+            if v is None: return 'unset'
+            if v == user: return 'user'
+            if v == '': return 'empty'
+            return 'other'
+        for k in ('CG', 'P_W', 'P_GS', 'CS', 'CSTEP', 'CREF'):
+            P('c2_' + k, E(G(k)))
+        P('c2c_CG', E(J(r'''${{ toJSON(env.CG) }}''')))
+        P('c2c_P_GS', E(J(r'''${{ toJSON(env.P_GS) }}''')))
+        P('c2c_CS', E(J(r'''${{ toJSON(env.CS) }}''')))

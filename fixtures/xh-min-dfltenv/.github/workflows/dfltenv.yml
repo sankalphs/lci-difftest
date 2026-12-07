@@ -1,0 +1,32 @@
+name: dfltenv
+on: push
+jobs:
+  dflt:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    env:
+      WD: .
+      SH: bash
+    defaults:
+      run:
+        working-directory: ${{ env.WD }}
+        shell: ${{ env.SH }}
+    steps:
+      - run: |
+          mkdir -p sub
+          echo "WD=sub" >> "$GITHUB_ENV"
+          echo "DIFF::s1_dir=$(basename "$PWD" | sed 's/^sub$/sub/;t;s/.*/workspace/')"
+      - run: echo "DIFF::s2_dir_after_github_env=$(basename "$PWD" | sed 's/^sub$/sub/;t;s/.*/workspace/')"
+      - env:
+          WD: sub
+        run: echo "DIFF::s3_dir_step_env=$(basename "$PWD" | sed 's/^sub$/sub/;t;s/.*/workspace/')"
+      - id: py
+        continue-on-error: true
+        env:
+          SH: python
+        run: print("DIFF::s4_shell=python")
+      - run: echo "DIFF::s4_outcome=${{ steps.py.outcome }}"
+  green:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::green=ok"
