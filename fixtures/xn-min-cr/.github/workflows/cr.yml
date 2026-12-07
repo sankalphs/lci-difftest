@@ -1,0 +1,46 @@
+name: cr
+on: push
+env:
+  CR: "\r"
+jobs:
+  cr:
+    runs-on: ubuntu-latest
+    steps:
+      - id: lit
+        continue-on-error: true
+        run: "x=abc\r\necho \"DIFF::lit=$(printf %s \"$x\" | od -An -tx1 | tr -d ' \\n')\""
+      - id: expr
+        continue-on-error: true
+        run: |
+          x=abc${{ env.CR }}
+          echo "DIFF::expr=$(printf %s "$x" | od -An -tx1 | tr -d ' \n')"
+      - id: fail
+        continue-on-error: true
+        run: |
+          set -u${{ env.CR }}
+          echo "DIFF::fail_reached=yes"
+      - id: sh
+        continue-on-error: true
+        shell: sh
+        run: "cd .\r\necho DIFF::sh_reached=yes"
+      - id: crs
+        continue-on-error: true
+        run: |
+          : ${{ env.CR }}
+          echo "DIFF::crs=$(tr -cd '\r' < "$0" | wc -c)"
+      - if: always()
+        run: |
+          echo "DIFF::o_lit=${{ steps.lit.outcome }}"
+          echo "DIFF::o_expr=${{ steps.expr.outcome }}"
+          echo "DIFF::o_fail=${{ steps.fail.outcome }}"
+          echo "DIFF::o_sh=${{ steps.sh.outcome }}"
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -u${{ env.CR }}
+          echo "DIFF::red_reached=yes"
+  green:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::green=ok"

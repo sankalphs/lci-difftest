@@ -1,0 +1,52 @@
+name: crlf
+on: push
+jobs:
+  c:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: Kbash
+        continue-on-error: true
+        shell: bash
+        run: |
+          x="line1
+          line2"
+          echo "DIFF::Kbash=$(printf %s "$x" | od -An -tx1 | tr -d ' \n')"
+          echo "DIFF::Kbash_crs=$(tr -cd '\r' < "$0" | wc -c | tr -d ' ')"
+      - id: Kpwsh
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $x = "line1
+          line2"
+          Write-Output ("DIFF::Kpwsh=" + (([Text.Encoding]::UTF8.GetBytes($x) | ForEach-Object { $_.ToString("x2") }) -join ""))
+      - id: Kpy
+        continue-on-error: true
+        shell: python
+        run: >
+          print("DIFF::Kpy=" +
+          "folded")
+      - id: Kq
+        continue-on-error: true
+        shell: bash
+        run: "echo \"DIFF::Kq=$(printf %s 'a
+          b' | od -An -tx1 | tr -d ' \\n')\""
+      - id: Kcmd
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: |
+          set X=1
+          echo DIFF::Kcmd=%X%
+      - name: report
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_Kbash=${{ steps.Kbash.outcome }}"
+          echo "DIFF::o_Kpwsh=${{ steps.Kpwsh.outcome }}"
+          echo "DIFF::o_Kpy=${{ steps.Kpy.outcome }}"
+          echo "DIFF::o_Kq=${{ steps.Kq.outcome }}"
+          echo "DIFF::o_Kcmd=${{ steps.Kcmd.outcome }}"
