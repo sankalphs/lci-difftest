@@ -1,0 +1,34 @@
+name: mxbig
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    outputs:
+      m: ${{ steps.p.outputs.m }}
+    steps:
+      - id: p
+        shell: python
+        run: |
+          import json, os
+          m = {'v': ['A' + 'b' * 119998 + 'Z'], 'os': ['ubuntu-latest', 'windows-latest']}
+          open(os.environ['GITHUB_OUTPUT'], 'a').write('m=' + json.dumps(m) + '\n')
+  b:
+    needs: [a]
+    name: mxb-${{ matrix.os }}
+    strategy:
+      matrix: ${{ fromJSON(needs.a.outputs.m) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: python
+        env:
+          V: ${{ matrix.v }}
+        run: |
+          import os
+          v = os.environ['V']
+          print('DIFF::mxval_len=%d %s %s' % (len(v), v[0], v[-1]))
+  c:
+    needs: [b]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::b_result=${{ needs.b.result }}"
