@@ -1,0 +1,79 @@
+name: shellpath
+on: push
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: build fake shells and put them first on PATH
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force fakebin | Out-Null
+          go build -o fakebin/bash.exe fake/main.go
+          foreach ($n in 'sh', 'pwsh', 'python', 'cmd') { Copy-Item fakebin/bash.exe "fakebin/$n.exe" }
+          (Resolve-Path fakebin).Path | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      - continue-on-error: true
+        shell: bash
+        run: echo "DIFF::real_bash=yes"
+      - continue-on-error: true
+        shell: bash -e {0}
+        run: echo "DIFF::real_bashT=yes"
+      - continue-on-error: true
+        shell: sh
+        run: echo "DIFF::real_sh=yes"
+      - continue-on-error: true
+        shell: pwsh
+        run: Write-Output "DIFF::real_pwsh=yes"
+      - continue-on-error: true
+        shell: python
+        run: print("DIFF::real_python=yes")
+      - continue-on-error: true
+        shell: cmd
+        run: echo DIFF::real_cmd=yes
+  lin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: fake shells first on PATH
+        run: |
+          mkdir -p fakebin
+          for n in bash sh pwsh python; do
+            printf '#!/bin/sh\necho "DIFF::fake_%s=$#"\n' "$n" > "fakebin/$n"
+            chmod +x "fakebin/$n"
+          done
+          echo "$PWD/fakebin" >> "$GITHUB_PATH"
+      - continue-on-error: true
+        shell: bash
+        run: echo "DIFF::real_bash=yes"
+      - continue-on-error: true
+        shell: sh
+        run: echo "DIFF::real_sh=yes"
+      - continue-on-error: true
+        shell: pwsh
+        run: Write-Output "DIFF::real_pwsh=yes"
+      - continue-on-error: true
+        shell: python
+        run: print("DIFF::real_python=yes")
+  comspec:
+    runs-on: windows-latest
+    steps:
+      - id: envkey
+        continue-on-error: true
+        shell: cmd
+        env:
+          ComSpec: C:\Windows\System32\nope-xn.exe
+        run: echo DIFF::comspec_env=ran
+      - shell: pwsh
+        run: '"ComSpec=C:\Windows\System32\nope-xn.exe" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV'
+      - id: ghenv
+        continue-on-error: true
+        shell: cmd
+        run: echo DIFF::comspec_ghenv=ran
+      - if: always()
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::o_envkey=${{ steps.envkey.outcome }}"
+          Write-Output "DIFF::o_ghenv=${{ steps.ghenv.outcome }}"
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 3
