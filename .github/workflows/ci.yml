@@ -1,0 +1,46 @@
+name: ci
+on: push
+jobs:
+  nocache:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PIP_NO_CACHE_DIR: '1'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: py
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: echo "DIFF::after_setup=reached"
+      - if: always()
+        run: |
+          echo "DIFF::py_outcome=${{ steps.py.outcome }}"
+          echo "DIFF::pip_cache_dir=$(python -m pip cache dir >/dev/null 2>&1 && echo works || echo fails)"
+
+  control:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: py
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - if: always()
+        run: echo "DIFF::py_outcome=${{ steps.py.outcome }}"
