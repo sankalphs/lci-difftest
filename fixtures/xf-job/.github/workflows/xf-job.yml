@@ -1,0 +1,93 @@
+name: xf-job
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  jt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/pa
+      - uses: ./.github/actions/ps
+      - uses: ./.github/actions/pf
+      - uses: ./.github/actions/pc
+      - id: slow
+        run: |
+          f="$RUNNER_TEMP/xf_trap_jt"
+          : > "$f"
+          date +%s > "$RUNNER_TEMP/xf_t0_jt"
+          trap 'echo int >> "$f"' INT
+          trap 'echo term >> "$f"' TERM
+          trap 'echo hup >> "$f"' HUP
+          for i in $(seq 12); do sleep 10 & wait $!; done
+          echo end >> "$f"
+      - name: default
+        id: dflt
+        run: echo "DIFF::jt_default=ran"
+      - name: on failure
+        if: failure()
+        run: echo "DIFF::jt_failure=ran"
+      - name: on cancelled
+        if: cancelled()
+        run: echo "DIFF::jt_cancelled=ran"
+      - name: not cancelled
+        if: '!cancelled()'
+        run: echo "DIFF::jt_notcancelled=ran"
+      - name: success or failure
+        if: success() || failure()
+        run: echo "DIFF::jt_succ_or_fail=ran"
+      - id: rep
+        if: always()
+        run: |
+          echo "DIFF::jt_outcome=${{ steps.slow.outcome }}/${{ steps.slow.conclusion }}"
+          echo "DIFF::jt_status=${{ job.status }}"
+          echo "DIFF::jt_is_cancelled=${{ steps.slow.outcome == 'cancelled' }}"
+          echo "DIFF::jt_is_success=${{ steps.slow.outcome == 'success' }}"
+          echo "DIFF::jt_default_step=${{ steps.dflt.outcome }}"
+          f="$RUNNER_TEMP/xf_trap_jt"
+          echo "DIFF::jt_trap=$(tr '\n' ',' < "$f" 2>/dev/null)"
+          e=$(( $(date +%s) - $(cat "$RUNNER_TEMP/xf_t0_jt") ))
+          if [ $e -lt 55 ]; then b=lt55; elif [ $e -lt 64 ]; then b=55to64; elif [ $e -lt 80 ]; then b=64to80; else b=ge80; fi
+          echo "DIFF::jt_elapsed=$b"
+          echo "elapsed_raw=$e"
+      - id: rep2
+        if: always()
+        run: echo "DIFF::jt_rep_outcome=${{ steps.rep.outcome }}"
+      - name: posts so far
+        if: always()
+        run: echo "DIFF::posts_before_end=$(cat "$RUNNER_TEMP/xf_posts_jt" 2>/dev/null | tr '\n' ',')"
+  jt_agg:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    needs: jt
+    if: always()
+    steps:
+      - run: |
+          echo "DIFF::agg_jt=${{ needs.jt.result }}"
+          echo "DIFF::agg_has_cancelled=${{ contains(needs.*.result, 'cancelled') }}"
+  jt_dep:
+    needs: jt
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::jt_dep=ran"
+  jt_onfail:
+    needs: jt
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::jt_onfail=ran"
+  jt_oncancel:
+    needs: jt
+    if: cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::jt_oncancel=ran"

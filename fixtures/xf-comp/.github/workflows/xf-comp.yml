@@ -1,0 +1,57 @@
+name: xf-comp
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  cst:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        timeout-minutes: 1
+        uses: ./.github/actions/slowcomp
+        with:
+          tag: cst
+      - id: rep
+        if: always()
+        run: |
+          echo "DIFF::cst_outcome=${{ steps.c.outcome }}/${{ steps.c.conclusion }}"
+          echo "DIFF::cst_status=${{ job.status }}"
+          echo "DIFF::cst_trap=$(tr '\n' ',' < "$RUNNER_TEMP/xf_trap_cst" 2>/dev/null)"
+  cjt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        uses: ./.github/actions/slowcomp
+        with:
+          tag: cjt
+      - id: rep
+        if: always()
+        run: |
+          echo "DIFF::cjt_outcome=${{ steps.c.outcome }}/${{ steps.c.conclusion }}"
+          echo "DIFF::cjt_status=${{ job.status }}"
+          echo "DIFF::cjt_trap=$(tr '\n' ',' < "$RUNNER_TEMP/xf_trap_cjt" 2>/dev/null)"
+  agg:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    needs: [cst, cjt]
+    if: always()
+    steps:
+      - run: |
+          echo "DIFF::r_cst=${{ needs.cst.result }}"
+          echo "DIFF::r_cjt=${{ needs.cjt.result }}"

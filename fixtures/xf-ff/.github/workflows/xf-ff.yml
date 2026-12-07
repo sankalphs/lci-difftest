@@ -1,0 +1,116 @@
+name: xf-ff
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  ffl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      matrix:
+        k: [fail, slow]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/pa
+      - uses: ./.github/actions/ps
+      - uses: ./.github/actions/pf
+      - uses: ./.github/actions/pc
+      - id: s
+        run: |
+          if [ "${{ matrix.k }}" = fail ]; then sleep 45; echo "DIFF::ff_failed=1"; exit 1; fi
+          f="$RUNNER_TEMP/xf_trap_ff"
+          : > "$f"
+          date +%s > "$RUNNER_TEMP/xf_t0_ff"
+          trap 'echo int >> "$f"' INT
+          trap 'echo term >> "$f"' TERM
+          trap 'echo hup >> "$f"' HUP
+          for i in $(seq 12); do sleep 10 & wait $!; done
+          echo end >> "$f"
+      - name: default
+        id: dflt
+        run: echo "DIFF::ff_default=ran"
+      - name: on failure
+        if: failure()
+        run: echo "DIFF::ff_failure=ran"
+      - name: on cancelled
+        if: cancelled()
+        run: echo "DIFF::ff_cancelled=ran"
+      - name: not cancelled
+        if: '!cancelled()'
+        run: echo "DIFF::ff_notcancelled=ran"
+      - name: success or failure
+        if: success() || failure()
+        run: echo "DIFF::ff_succ_or_fail=ran"
+      - id: rep
+        if: always()
+        run: |
+          echo "DIFF::ff_outcome=${{ steps.s.outcome }}/${{ steps.s.conclusion }}"
+          echo "DIFF::ff_status=${{ job.status }}"
+          if [ "${{ matrix.k }}" = slow ]; then
+          echo "DIFF::ff_trap=$(tr '\n' ',' < "$RUNNER_TEMP/xf_trap_ff" 2>/dev/null)"
+          fi
+      - name: posts so far
+        if: always()
+        run: echo "DIFF::posts_before_end=$(cat "$RUNNER_TEMP/xf_posts_ffl" 2>/dev/null | tr '\n' ',')"
+  ffl_agg:
+    needs: ffl
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::agg_ff=${{ needs.ffl.result }}"
+  ffw:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    strategy:
+      matrix:
+        k: [fail, slow]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/pa
+      - uses: ./.github/actions/ps
+      - uses: ./.github/actions/pf
+      - uses: ./.github/actions/pc
+      - id: s
+        run: |
+          if [ "${{ matrix.k }}" = fail ]; then sleep 45; echo "DIFF::ff_failed=1"; exit 1; fi
+          f="$RUNNER_TEMP/xf_trap_ff"
+          : > "$f"
+          date +%s > "$RUNNER_TEMP/xf_t0_ff"
+          trap 'echo int >> "$f"' INT
+          trap 'echo term >> "$f"' TERM
+          trap 'echo hup >> "$f"' HUP
+          for i in $(seq 12); do sleep 10 & wait $!; done
+          echo end >> "$f"
+      - name: default
+        id: dflt
+        run: echo "DIFF::ff_default=ran"
+      - name: on failure
+        if: failure()
+        run: echo "DIFF::ff_failure=ran"
+      - name: on cancelled
+        if: cancelled()
+        run: echo "DIFF::ff_cancelled=ran"
+      - name: not cancelled
+        if: '!cancelled()'
+        run: echo "DIFF::ff_notcancelled=ran"
+      - name: success or failure
+        if: success() || failure()
+        run: echo "DIFF::ff_succ_or_fail=ran"
+      - id: rep
+        if: always()
+        run: |
+          echo "DIFF::ff_outcome=${{ steps.s.outcome }}/${{ steps.s.conclusion }}"
+          echo "DIFF::ff_status=${{ job.status }}"
+          if [ "${{ matrix.k }}" = slow ]; then
+          echo "DIFF::ff_trap=$(tr '\n' ',' < "$RUNNER_TEMP/xf_trap_ff" 2>/dev/null)"
+          fi
+      - name: posts so far
+        if: always()
+        run: echo "DIFF::posts_before_end=$(cat "$RUNNER_TEMP/xf_posts_ffw" 2>/dev/null | tr '\n' ',')"
+  ffw_agg:
+    needs: ffw
+    if: always()
+    runs-on: windows-latest
+    steps:
+      - run: echo "DIFF::agg_ff=${{ needs.ffw.result }}"

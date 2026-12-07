@@ -1,0 +1,1 @@
+More literals: GitHub evaluates `Infinity`, `-Infinity` and `NaN` in expressions; lci 5b2d0a9 refuses them (fixture `xd-fuzz1` / `xd-load1` in sankalphs/lci-difftest, see findings/xd.md "Known issues seen again").

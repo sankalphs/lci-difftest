@@ -1,0 +1,116 @@
+name: xf-step
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  st:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/pa
+      - uses: ./.github/actions/ps
+      - uses: ./.github/actions/pf
+      - uses: ./.github/actions/pc
+      - id: slow
+        timeout-minutes: 1
+        run: |
+          f="$RUNNER_TEMP/xf_trap_st"
+          : > "$f"
+          date +%s > "$RUNNER_TEMP/xf_t0_st"
+          trap 'echo int >> "$f"' INT
+          trap 'echo term >> "$f"' TERM
+          trap 'echo hup >> "$f"' HUP
+          for i in $(seq 12); do sleep 10 & wait $!; done
+          echo end >> "$f"
+      - id: rep
+        if: always()
+        run: |
+          echo "DIFF::st_outcome=${{ steps.slow.outcome }}/${{ steps.slow.conclusion }}"
+          echo "DIFF::st_status=${{ job.status }}"
+          echo "DIFF::st_is_cancelled=${{ steps.slow.outcome == 'cancelled' }}"
+          f="$RUNNER_TEMP/xf_trap_st"
+          echo "DIFF::st_trap=$(tr '\n' ',' < "$f" 2>/dev/null)"
+          e=$(( $(date +%s) - $(cat "$RUNNER_TEMP/xf_t0_st") ))
+          if [ $e -lt 55 ]; then b=lt55; elif [ $e -lt 64 ]; then b=55to64; elif [ $e -lt 80 ]; then b=64to80; else b=ge80; fi
+          echo "DIFF::st_elapsed=$b"
+          echo "elapsed_raw=$e"
+      - name: default
+        id: dflt
+        run: echo "DIFF::st_default=ran"
+      - name: on failure
+        if: failure()
+        run: echo "DIFF::st_failure=ran"
+      - name: on cancelled
+        if: cancelled()
+        run: echo "DIFF::st_cancelled=ran"
+      - name: not cancelled
+        if: '!cancelled()'
+        run: echo "DIFF::st_notcancelled=ran"
+      - name: success or failure
+        if: success() || failure()
+        run: echo "DIFF::st_succ_or_fail=ran"
+  st_coe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/pa
+      - uses: ./.github/actions/ps
+      - uses: ./.github/actions/pf
+      - uses: ./.github/actions/pc
+      - id: slow
+        timeout-minutes: 1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Get-Date -UFormat %s | Set-Content "$env:RUNNER_TEMP/xf_t0_coe"
+          Set-Content "$env:RUNNER_TEMP/xf_trap_coe" ''
+          try { Start-Sleep -Seconds 120 } finally { Add-Content "$env:RUNNER_TEMP/xf_trap_coe" 'finally' }
+          Add-Content "$env:RUNNER_TEMP/xf_trap_coe" 'end'
+      - id: rep
+        run: |
+          echo "DIFF::coe_outcome=${{ steps.slow.outcome }}/${{ steps.slow.conclusion }}"
+          echo "DIFF::coe_status=${{ job.status }}"
+          echo "DIFF::coe_trap=$(tr -d '\r' < "$RUNNER_TEMP/xf_trap_coe" | tr '\n' ',')"
+          t0=$(tr -d '\r' < "$RUNNER_TEMP/xf_t0_coe"); t0=${t0%%.*}
+          e=$(( $(date +%s) - t0 ))
+          if [ $e -lt 55 ]; then b=lt55; elif [ $e -lt 64 ]; then b=55to64; elif [ $e -lt 80 ]; then b=64to80; else b=ge80; fi
+          echo "DIFF::coe_elapsed=$b"
+          echo "elapsed_raw=$e"
+      - name: default
+        id: dflt
+        run: echo "DIFF::coe_default=ran"
+      - name: on failure
+        if: failure()
+        run: echo "DIFF::coe_failure=ran"
+      - name: on cancelled
+        if: cancelled()
+        run: echo "DIFF::coe_cancelled=ran"
+      - name: not cancelled
+        if: '!cancelled()'
+        run: echo "DIFF::coe_notcancelled=ran"
+      - name: success or failure
+        if: success() || failure()
+        run: echo "DIFF::coe_succ_or_fail=ran"
+  agg:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    needs: [st, st_coe]
+    if: always()
+    steps:
+      - run: |
+          echo "DIFF::agg_st=${{ needs.st.result }}"
+          echo "DIFF::agg_coe=${{ needs.st_coe.result }}"

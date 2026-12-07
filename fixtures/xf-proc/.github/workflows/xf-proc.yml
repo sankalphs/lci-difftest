@@ -1,0 +1,94 @@
+name: xf-proc
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  pt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - name: start background processes
+        run: |
+          date +%s > "$RUNNER_TEMP/xf_t0_bg"
+          nohup sleep 291 > /dev/null 2>&1 &
+          ( trap '' TERM INT HUP; exec sleep 292 ) > /dev/null 2>&1 &
+          sleep 25 &
+          echo started
+      - name: bg step length
+        run: |
+          e=$(( $(date +%s) - $(cat "$RUNNER_TEMP/xf_t0_bg") ))
+          echo "elapsed_raw=$e"
+          [ $e -lt 20 ] && echo "DIFF::bg_step_quick=1" || echo "DIFF::bg_step_quick=0"
+      - name: start-process (pwsh)
+        shell: pwsh
+        run: |
+          Start-Process -FilePath pwsh -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 293'
+          Start-Sleep -Seconds 3
+      - name: control
+        shell: pwsh
+        run: |
+          $ctl = Start-Process -FilePath pwsh -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 299' -PassThru
+          Start-Sleep -Seconds 3
+          function Alive($n) {
+            if ($IsLinux) { $out = & pgrep -f "(sleep|Start-Sleep -Seconds) $n"; return [int][bool]$out }
+            $p = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "(sleep(\.exe)?`"?\s+$n)|(Start-Sleep -Seconds $n)" }
+            return [int][bool]$p
+          }
+          Write-Output "DIFF::ctl_alive=$(Alive 299)"
+          Write-Output "DIFF::bg_nohup=$(Alive 291)"
+          Write-Output "DIFF::bg_ignore=$(Alive 292)"
+          Write-Output "DIFF::bg_startproc=$(Alive 293)"
+          $global:LASTEXITCODE = 0
+          Stop-Process -Id $ctl.Id -Force
+      - id: slow
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          ( trap '' TERM INT HUP; exec sleep 294 ) > /dev/null 2>&1 &
+          trap '' TERM INT HUP
+          sleep 100
+      - name: after timeout
+        if: always()
+        shell: pwsh
+        run: |
+          function Alive($n) {
+            if ($IsLinux) { $out = & pgrep -f "(sleep|Start-Sleep -Seconds) $n"; return [int][bool]$out }
+            $p = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "(sleep(\.exe)?`"?\s+$n)|(Start-Sleep -Seconds $n)" }
+            return [int][bool]$p
+          }
+          Write-Output "DIFF::after_bg_nohup=$(Alive 291)"
+          Write-Output "DIFF::after_bg_ignore=$(Alive 292)"
+          Write-Output "DIFF::after_bg_startproc=$(Alive 293)"
+          $global:LASTEXITCODE = 0
+          Write-Output "DIFF::slow=${{ steps.slow.outcome }}/${{ steps.slow.conclusion }}"
+  pt_after:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    needs: pt
+    if: always()
+    steps:
+      - name: leftovers of pt
+        shell: pwsh
+        run: |
+          $ctl = Start-Process -FilePath pwsh -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 298' -PassThru
+          Start-Sleep -Seconds 3
+          function Alive($n) {
+            if ($IsLinux) { $out = & pgrep -f "(sleep|Start-Sleep -Seconds) $n"; return [int][bool]$out }
+            $p = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "(sleep(\.exe)?`"?\s+$n)|(Start-Sleep -Seconds $n)" }
+            return [int][bool]$p
+          }
+          Write-Output "DIFF::next_ctl=$(Alive 298)"
+          Write-Output "DIFF::next_nohup=$(Alive 291)"
+          Write-Output "DIFF::next_ignore=$(Alive 292)"
+          Write-Output "DIFF::next_startproc=$(Alive 293)"
+          Write-Output "DIFF::next_slowchild=$(Alive 294)"
+          $global:LASTEXITCODE = 0
+          Stop-Process -Id $ctl.Id -Force

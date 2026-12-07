@@ -1,0 +1,88 @@
+name: xf-order
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  fail_then_to:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 1
+    steps:
+      - run: exit 3
+      - id: cleanup
+        if: always()
+        run: |
+          f="$RUNNER_TEMP/xf_trap_ft"
+          : > "$f"
+          date +%s > "$RUNNER_TEMP/xf_t0_ft"
+          trap 'echo int >> "$f"' INT
+          trap 'echo term >> "$f"' TERM
+          trap 'echo hup >> "$f"' HUP
+          for i in $(seq 12); do sleep 10 & wait $!; done
+          echo end >> "$f"
+      - id: rep
+        if: always()
+        run: |
+          echo "DIFF::ft_cleanup=${{ steps.cleanup.outcome }}/${{ steps.cleanup.conclusion }}"
+          echo "DIFF::ft_status=${{ job.status }}"
+          f="$RUNNER_TEMP/xf_trap_ft"
+          echo "DIFF::ft_trap=$(tr '\n' ',' < "$f" 2>/dev/null)"
+          e=$(( $(date +%s) - $(cat "$RUNNER_TEMP/xf_t0_ft") ))
+          if [ $e -lt 55 ]; then b=lt55; elif [ $e -lt 64 ]; then b=55to64; elif [ $e -lt 80 ]; then b=64to80; else b=ge80; fi
+          echo "DIFF::ft_elapsed=$b"
+          echo "elapsed_raw=$e"
+  to_then_fail:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 1
+    steps:
+      - run: sleep 100
+      - id: bad
+        if: always()
+        run: exit 4
+      - id: rep
+        if: always()
+        run: |
+          echo "DIFF::tf_bad=${{ steps.bad.outcome }}"
+          echo "DIFF::tf_status=${{ job.status }}"
+  long_cleanup:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 1
+    steps:
+      - run: sleep 100
+      - id: lc
+        if: always()
+        run: |
+          date +%s > "$RUNNER_TEMP/xf_t0_lc"
+          sleep 30
+          echo "DIFF::lc_done=1"
+      - if: always()
+        run: |
+          echo "DIFF::lc_outcome=${{ steps.lc.outcome }}"
+          e=$(( $(date +%s) - $(cat "$RUNNER_TEMP/xf_t0_lc") ))
+          echo "elapsed_raw=$e"
+          [ $e -ge 28 ] && echo "DIFF::lc_full=1" || echo "DIFF::lc_full=0"
+  agg:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    needs: [fail_then_to, to_then_fail, long_cleanup]
+    if: always()
+    steps:
+      - run: |
+          echo "DIFF::r_ft=${{ needs.fail_then_to.result }}"
+          echo "DIFF::r_tf=${{ needs.to_then_fail.result }}"
+          echo "DIFF::r_lc=${{ needs.long_cleanup.result }}"
