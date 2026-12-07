@@ -154,6 +154,7 @@ XC regression sweep (88 old fixtures on 5b2d0a9): no regressions, no fixed issue
 #208 Linux /dev/tty SIGTTIN hang; #209 (enh) steps write global ~/.gitconfig. Note: diff.relative=true was in global git config on both hosts 2026-12-07 01:13-02:15 UTC. WSL has no jq: actions that apt-get via sudo hang (#208); avoid them.
 #210 (enh) WSL /mnt repo no exec-bit warning; #211 (low) Windows+WSL lci on one repo do not share concurrency locks.
 #212 compare operators right-assoc; #213 hashFiles text in operand skips rewrites; #214 (low) paren filter index, runtime parse refused. Comments #65, #82. #215 cancel kills at once (no SIGINT); #216 always() step cancelled by job timeout; #217 (low) composite job.status after timeout. Comment #36.
+#218 push refspec plans current branch; #219 skip_jobs not a gap; #220 change+restore during push undetected; #221 skip-worktree deleted file clean; #222 refspec src moves during run; #223 (low) ignored .lci.yml accept_skips; #224 (design) --event status text; #225 (low) shallow clone isolated legs fail. Push-gate (XG) is covered.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
