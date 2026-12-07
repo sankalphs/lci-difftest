@@ -1,0 +1,57 @@
+on: push
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: python mk.py
+      - name: q01
+        id: q01
+        if: always() && runner.os == 'Linux'
+        continue-on-error: true
+        env:
+          XS_Q01: "${{ hashFiles('p/ok.txt') }}"
+        run: python pr.py
+      - name: q02
+        id: q02
+        if: always() && runner.os == 'Linux'
+        continue-on-error: true
+        env:
+          XS_Q02: "${{ hashFiles('p/**') }}"
+        run: python pr.py
+      - name: q03
+        id: q03
+        if: always() && runner.os == 'Linux'
+        continue-on-error: true
+        env:
+          XS_Q03: "${{ hashFiles('p/perm/x.txt') }}"
+        run: python pr.py
+      - name: q04
+        id: q04
+        if: always() && runner.os == 'Linux'
+        continue-on-error: true
+        env:
+          XS_Q04: "${{ hashFiles('**/ok.txt') }}"
+        run: python pr.py
+      - name: restore
+        if: always() && runner.os == 'Linux'
+        run: chmod -R 755 p
+      - name: outcomes all
+        if: always()
+        env:
+          XS_O_Q01: ${{ steps.q01.outcome }}
+          XS_O_Q02: ${{ steps.q02.outcome }}
+          XS_O_Q03: ${{ steps.q03.outcome }}
+          XS_O_Q04: ${{ steps.q04.outcome }}
+        run: python pr.py
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 6

@@ -1,0 +1,113 @@
+on: push
+jobs:
+  ctx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: if before the file exists
+        if: hashFiles('gen/x.txt') != ''
+        run: echo "DIFF::if0=ran"
+      - run: mkdir -p gen t && printf 'gen/x.txt\n' > gen/x.txt && printf 't/a.txt\n' > t/a.txt && printf 't/b.txt\n' > t/b.txt
+      - name: if after the file exists
+        if: hashFiles('gen/x.txt') != ''
+        run: echo "DIFF::if1=ran"
+      - name: if truthy string
+        if: hashFiles('t/a.txt')
+        run: echo "DIFF::if2=ran"
+      - name: if empty
+        if: hashFiles('t/none.txt')
+        run: echo "DIFF::if3=ran"
+      - name: if with negation only
+        if: hashFiles('!t/a.txt') == ''
+        run: echo "DIFF::if4=ran"
+      - name: h1
+        env:
+          XS_CH1: ${{ hashFiles('gen/x.txt') }}
+        run: python pr.py
+      - run: printf 'changed\n' > gen/x.txt
+      - name: h2
+        env:
+          XS_CH2: ${{ hashFiles('gen/x.txt') }}
+        run: python pr.py
+      - name: wd
+        working-directory: t
+        env:
+          XS_WD1: ${{ hashFiles('a.txt') }}
+          XS_WD2: ${{ hashFiles('t/a.txt') }}
+        run: python ../pr.py
+      - name: comp
+        uses: ./.github/actions/ec
+        with:
+          v: ${{ hashFiles('t/*.txt') }}
+      - name: cache
+        id: c1
+        uses: actions/cache@v4
+        with:
+          path: t/a.txt
+          key: xs-ctx-${{ runner.os }}-${{ github.sha }}-${{ hashFiles('t/**', 'gen/**') }}
+      - name: restore lookup
+        id: r1
+        uses: actions/cache/restore@v4
+        with:
+          path: t/a.txt
+          key: xs-ctx-${{ runner.os }}-${{ github.sha }}-${{ hashFiles('t/**', 'gen/**') }}
+          restore-keys: xs-ctx-${{ runner.os }}-${{ github.sha }}-
+          lookup-only: true
+      - name: save
+        id: s1
+        uses: actions/cache/save@v4
+        with:
+          path: t/b.txt
+          key: xs-ctxs-${{ runner.os }}-${{ github.sha }}-${{ hashFiles('t/b.txt') }}
+      - name: outs
+        env:
+          XS_C1_HIT: ${{ steps.c1.outputs.cache-hit }}
+          XS_R1_HIT: ${{ steps.r1.outputs.cache-hit }}
+          XS_R1_PK: ${{ steps.r1.outputs.cache-primary-key }}
+          XS_R1_MK: ${{ steps.r1.outputs.cache-matched-key }}
+          XS_KEYHASH: ${{ hashFiles('t/**', 'gen/**') }}
+        run: python pr.py
+  later:
+    needs: ctx
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p t && printf 't/b.txt\n' > t/b.txt
+        shell: bash
+      - name: restore saved
+        id: r2
+        uses: actions/cache/restore@v4
+        with:
+          path: t/b.txt
+          key: xs-ctxs-${{ runner.os }}-${{ github.sha }}-${{ hashFiles('t/b.txt') }}
+      - name: restore prefix
+        id: r3
+        uses: actions/cache/restore@v4
+        with:
+          path: t/a.txt
+          key: xs-ctx-${{ runner.os }}-${{ github.sha }}-nomatch
+          restore-keys: |
+            xs-ctx-${{ runner.os }}-${{ github.sha }}-
+      - name: outs
+        env:
+          XS_R2_HIT: ${{ steps.r2.outputs.cache-hit }}
+          XS_R2_MK: ${{ steps.r2.outputs.cache-matched-key }}
+          XS_R3_HIT: ${{ steps.r3.outputs.cache-hit }}
+          XS_R3_MK_SET: ${{ steps.r3.outputs.cache-matched-key != '' }}
+          XS_R3_FILE: ${{ hashFiles('t/a.txt') }}
+        run: python pr.py
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 5
