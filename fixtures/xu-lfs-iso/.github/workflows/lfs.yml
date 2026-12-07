@@ -1,0 +1,43 @@
+name: lfs
+on: push
+jobs:
+  nolfs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: show
+        shell: bash
+        run: |
+          echo "DIFF::nolfs_sha=$(sha256sum data/blob.txt | cut -c1-16)"
+          echo "DIFF::nolfs_size=$(wc -c < data/blob.txt | tr -d ' ')"
+          echo "DIFF::nolfs_head=$(head -c 24 data/blob.txt | tr -c 'a-z0-9' '_')"
+          echo "DIFF::nolfs_plain=$(cat plain.txt)"
+          echo "DIFF::nolfs_status=$(git status --porcelain | wc -l | tr -d ' ')"
+      - name: test reads the real content
+        shell: bash
+        run: grep -q '^real lfs content' data/blob.txt
+  withlfs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - name: show
+        shell: bash
+        run: |
+          echo "DIFF::withlfs_sha=$(sha256sum data/blob.txt | cut -c1-16)"
+          echo "DIFF::withlfs_size=$(wc -c < data/blob.txt | tr -d ' ')"
+          echo "DIFF::withlfs_head=$(head -c 24 data/blob.txt | tr -c 'a-z0-9' '_')"
+          echo "DIFF::withlfs_plain=$(cat plain.txt)"
+          echo "DIFF::withlfs_status=$(git status --porcelain | wc -l | tr -d ' ')"
+      - name: test reads the real content
+        shell: bash
+        run: grep -q '^real lfs content' data/blob.txt

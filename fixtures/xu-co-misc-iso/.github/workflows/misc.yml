@@ -1,0 +1,33 @@
+name: misc
+on: push
+jobs:
+  misc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: attrs
+        shell: bash
+        run: |
+          echo "DIFF::u16_sha=$(sha256sum enc/u16.txt | cut -c1-16)"
+          echo "DIFF::u16_size=$(wc -c < enc/u16.txt | tr -d ' ')"
+          echo "DIFF::ident=$(head -1 enc/ident.txt | tr -c 'A-Za-z0-9:$ ' '_')"
+          echo "DIFF::crlf_size=$(wc -c < enc/crlf.txt | tr -d ' ')"
+          echo "DIFF::status=$(git status --porcelain | wc -l | tr -d ' ')"
+          echo "DIFF::extraheader=$(git config --get-all http.https://github.com/.extraheader | wc -l | tr -d ' ')"
+      - name: push dry-run without persisted credentials
+        id: dry
+        continue-on-error: true
+        shell: bash
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+          GCM_INTERACTIVE: never
+          GIT_ASKPASS: ''
+        run: git push --dry-run origin HEAD:refs/heads/xu-dry-never-pushed
+      - shell: bash
+        run: echo "DIFF::dry=${{ steps.dry.outcome }}"

@@ -1,0 +1,116 @@
+name: opts
+on: push
+jobs:
+  tree:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: tree
+        run: |
+          echo "DIFF::link_is_link=$(test -L lnk && echo yes || echo no)"
+          echo "DIFF::link_text=$(cat lnk | tr -c 'A-Za-z0-9./' '_')"
+          echo "DIFF::dirlink=$(test -d dlnk && echo dir || echo notdir)"
+          echo "DIFF::exec_x=$(test -x tool.sh && echo yes || echo no)"
+          echo "DIFF::modes=$(git ls-files -s tool.sh lnk plain.txt | cut -c1-6 | tr '\n' ' ')"
+          echo "DIFF::symlinks_cfg=$(git config --get core.symlinks || echo unset)"
+          echo "DIFF::filemode_cfg=$(git config --get core.filemode || echo unset)"
+          echo "DIFF::status=$(git status --porcelain | tr '\n' '|')"
+          echo "DIFF::export_ignored=$(test -f exp/skip.txt && echo present || echo absent)"
+      - name: run the tool (planted exit 3)
+        id: tool
+        continue-on-error: true
+        run: ./tool.sh
+      - run: echo "DIFF::tool=${{ steps.tool.outcome }}"
+  sparse:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: src
+      - name: sparse
+        run: |
+          echo "DIFF::sp_src=$(test -f src/a.txt && echo yes || echo no)"
+          echo "DIFF::sp_docs=$(test -f docs/d.txt && echo yes || echo no)"
+          echo "DIFF::sp_root=$(test -f plain.txt && echo yes || echo no)"
+          echo "DIFF::sp_list=$(git sparse-checkout list 2>&1 | tr '\n' '|')"
+          echo "DIFF::sp_cfg=$(git config --get core.sparseCheckout || echo unset)"
+          echo "DIFF::sp_status=$(git status --porcelain | wc -l | tr -d ' ')"
+      - name: docs must not be there (planted fail when they are)
+        run: test ! -e docs/d.txt
+  sparse_nocone:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            docs/d.txt
+          sparse-checkout-cone-mode: false
+      - name: sparse no cone
+        run: |
+          echo "DIFF::nc_docs=$(test -f docs/d.txt && echo yes || echo no)"
+          echo "DIFF::nc_root=$(test -f plain.txt && echo yes || echo no)"
+          echo "DIFF::nc_src=$(test -f src/a.txt && echo yes || echo no)"
+  twice:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: dirty the tree
+        run: |
+          echo untracked > u.txt
+          echo changed >> plain.txt
+          mkdir -p newdir && echo n > newdir/n.txt
+      - uses: actions/checkout@v4
+      - name: after second checkout (clean true)
+        run: |
+          echo "DIFF::c1_untracked=$(test -f u.txt && echo yes || echo no)"
+          echo "DIFF::c1_newdir=$(test -d newdir && echo yes || echo no)"
+          echo "DIFF::c1_plain=$(tail -1 plain.txt)"
+      - name: dirty again
+        run: |
+          echo untracked > u.txt
+          echo changed >> plain.txt
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: after third checkout (clean false)
+        run: |
+          echo "DIFF::c2_untracked=$(test -f u.txt && echo yes || echo no)"
+          echo "DIFF::c2_plain=$(tail -1 plain.txt)"
+  sub:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: submodule
+        run: |
+          echo "DIFF::sub_brief=$(test -f ext/BRIEF.md && echo yes || echo no)"
+          echo "DIFF::sub_head=$(git -C ext rev-parse HEAD 2>/dev/null | cut -c1-12)"
+          echo "DIFF::sub_status=$(git submodule status | cut -c1-13)"
+      - name: needs the submodule (planted fail when missing)
+        run: test -f ext/harness/difftest.py
