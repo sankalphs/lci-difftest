@@ -1,0 +1,41 @@
+name: yu-min-exprmem
+on: push
+jobs:
+  mem:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: p
+        shell: python
+        run: |
+          import os
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              for name, n in (('k500', 500000), ('m1', 1000000), ('m2', 2000000), ('m4', 4000000)):
+                  f.write(name + '=A' + 'b' * (n - 2) + 'Z\n')
+      - id: r500
+        if: always()
+        shell: bash
+        run: echo "DIFF::run_k500=${{ endsWith(steps.p.outputs.k500, 'bZ') }}"
+      - id: r1
+        if: always()
+        shell: bash
+        run: echo "DIFF::run_m1=${{ endsWith(steps.p.outputs.m1, 'bZ') }}"
+      - id: r2
+        if: always()
+        shell: bash
+        run: echo "DIFF::run_m2=${{ endsWith(steps.p.outputs.m2, 'bZ') }}"
+      - id: r4
+        if: always()
+        shell: bash
+        run: echo "DIFF::run_m4=${{ endsWith(steps.p.outputs.m4, 'bZ') }}"
+      - id: i4
+        if: always() && endsWith(steps.p.outputs.m4, 'bZ')
+        shell: bash
+        run: echo "DIFF::if_m4=ran"
+      - if: always()
+        shell: bash
+        run: echo "DIFF::outcomes=${{ steps.r500.outcome }} ${{ steps.r1.outcome }} ${{ steps.r2.outcome }} ${{ steps.r4.outcome }} ${{ steps.i4.outcome }}"
