@@ -1,0 +1,63 @@
+name: xj-min-cr
+on: push
+jobs:
+  cr:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: c1
+        id: c1
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.stdout.buffer.write(b'::set-output name=a::x\ry\n')
+          sys.stdout.buffer.flush()
+      - name: c2
+        id: c2
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.stdout.buffer.write(b'progress 50%\r::set-output name=b::v\n')
+          sys.stdout.buffer.flush()
+      - name: c3
+        id: c3
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.stdout.buffer.write(b'::add-mask::xjcra\rxjcrb\nDIFF::cr_masked=xjcrb\n')
+          sys.stdout.buffer.flush()
+      - name: c4
+        id: c4
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.stdout.buffer.write(b'::warning::xjcr-ann\rtail\n')
+          sys.stdout.buffer.flush()
+      - name: read
+        if: always()
+        shell: python
+        env:
+          XJT_C1: "${{ toJSON(steps.c1.outputs) }}"
+          XJT_C2: "${{ toJSON(steps.c2.outputs) }}"
+        run: |
+          import os, json
+          for k in sorted(os.environ):
+              v = os.environ[k]
+              if k.startswith('XJT_'):
+                  try:
+                      d = json.loads(v)
+                      v = json.dumps(d, sort_keys=True, ensure_ascii=True) if isinstance(d, dict) else json.dumps(d, ensure_ascii=True)
+                  except Exception as e:
+                      v = 'BADJSON ' + json.dumps(v, ensure_ascii=True)
+              elif k.startswith('XJS_'):
+                  v = json.dumps(v, ensure_ascii=True)
+              elif not k.startswith('XJR_'):
+                  continue
+              print('DIFF::%s=%s' % (k[4:], v), flush=True)
