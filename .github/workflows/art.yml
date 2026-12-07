@@ -1,0 +1,48 @@
+name: xo-min-zipname
+on: push
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python mk.py
+      - id: z1
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-z1-${{ runner.os }}"
+          retention-days: 1
+          path: tw
+      - if: always()
+        run: python outs.py
+        env:
+          STEPS: ${{ toJSON(steps) }}
+  down:
+    needs: up
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - id: dz1
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-z1-${{ runner.os }}"
+          path: "dl/z1"
+      - run: python man.py dl dl
+      - if: always()
+        run: python outs.py
+        env:
+          STEPS: ${{ toJSON(steps) }}
