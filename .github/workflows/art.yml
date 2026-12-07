@@ -1,0 +1,97 @@
+name: xo-min-emptyin
+on: push
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python mk.py
+      - id: m1
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: ""
+          retention-days: 1
+          path: t/a.txt
+      - id: m2
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-m2-${{ runner.os }}"
+          retention-days: 1
+          if-no-files-found: ""
+          path: t/a.txt
+      - id: m3
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-m3-${{ runner.os }}"
+          retention-days: 1
+          include-hidden-files: ""
+          path: t/a.txt
+      - id: m4
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-m4-${{ runner.os }}"
+          retention-days: 1
+          overwrite: ""
+          path: t/a.txt
+      - if: always()
+        run: python outs.py
+        env:
+          STEPS: ${{ toJSON(steps) }}
+  down:
+    needs: up
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - id: dm1
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: "artifact"
+          path: "dl/m1"
+      - id: dm2
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-m2-${{ runner.os }}"
+          path: "dl/m2"
+      - id: dm3
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-m3-${{ runner.os }}"
+          path: "dl/m3"
+      - id: dm4
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-m4-${{ runner.os }}"
+          path: "dl/m4"
+      - id: dmm
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-m2-${{ runner.os }}"
+          merge-multiple: ""
+          path: "dl/mm"
+      - run: python man.py dl dl
+      - if: always()
+        run: python outs.py
+        env:
+          STEPS: ${{ toJSON(steps) }}
