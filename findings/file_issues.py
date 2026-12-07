@@ -17,7 +17,7 @@ filed = json.load(open(FILED)) if os.path.exists(FILED) else {}
 for it in json.load(open(sys.argv[1], encoding='utf-8')):
     if it['key'] in filed:
         print('skip', it['key'], filed[it['key']]); continue
-    body = it['body'] + REPRO.format(fx=it['fx'])
+    body = it['body'] + (it['repro'] if 'repro' in it else REPRO.format(fx=it['fx']))
     with tempfile.NamedTemporaryFile('w', delete=False, suffix='.md', encoding='utf-8') as f:
         f.write(body)
     url = subprocess.run(['gh', 'issue', 'create', '-R', 'sankalphs/lci', '--title', it['title'], '--label', it.get('label', 'bug'),
