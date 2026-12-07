@@ -1,0 +1,62 @@
+name: m
+on: push
+jobs:
+  call:
+    uses: ./.github/workflows/called.yml
+  aftercall:
+    needs: call
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::aftercall_result=${{ needs.call.result }}"
+          echo "DIFF::aftercall_v=${{ needs.call.outputs.v }}"
+
+  compdf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        uses: ./act-comp-df
+      - if: always()
+        run: echo "DIFF::compdf_z=${{ steps.c.outputs.z }}"
+
+  appeared:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p gen
+          printf 'name: gen\nruns:\n  using: docker\n  image: docker://alpine:3.20\n  args: [sh, -c, "echo DIFF::gen_ran=yes"]\n' > gen/action.yml
+      - uses: ./gen
+      - if: always()
+        run: echo "DIFF::appeared_end=ran"
+
+  mx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    container: alpine:3.20
+    steps:
+      - run: echo "DIFF::mx_ran=yes"
+
+  mxstep:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: docker://alpine:3.20
+        with:
+          args: echo DIFF::mxstep_docker=ran
+      - if: always()
+        run: echo "DIFF::mxstep_after=ran"
+        shell: bash
+
+  failnotify:
+    needs: mx
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::failnotify=ran"
