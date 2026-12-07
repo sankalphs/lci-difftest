@@ -1,0 +1,58 @@
+name: xf-min-always-running
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  jt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 1
+    steps:
+      - id: cl
+        if: always()
+        run: |
+          sleep 80
+          echo end > "$RUNNER_TEMP/jt_cl"
+      - if: always()
+        run: |
+          echo "DIFF::jt_cl=${{ steps.cl.outcome }}/${{ steps.cl.conclusion }}"
+          echo "DIFF::jt_cl_file=$(cat "$RUNNER_TEMP/jt_cl" 2>/dev/null)"
+          echo "DIFF::jt_status=${{ job.status }}"
+  ffl:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        k: [fail, slow]
+    steps:
+      - if: matrix.k == 'fail'
+        run: sleep 20; exit 1
+      - id: cl
+        if: always() && matrix.k == 'slow'
+        run: |
+          sleep 60
+          echo end > "$RUNNER_TEMP/ff_cl"
+      - if: always() && matrix.k == 'slow'
+        run: |
+          echo "DIFF::ff_cl=${{ steps.cl.outcome }}/${{ steps.cl.conclusion }}"
+          echo "DIFF::ff_cl_file=$(cat "$RUNNER_TEMP/ff_cl" 2>/dev/null)"
+  ffw:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        k: [fail, slow]
+    steps:
+      - if: matrix.k == 'fail'
+        run: sleep 20; exit 1
+      - id: cl
+        if: always() && matrix.k == 'slow'
+        run: |
+          sleep 60
+          echo end > "$RUNNER_TEMP/ff_cl"
+      - if: always() && matrix.k == 'slow'
+        run: |
+          echo "DIFF::ff_cl=${{ steps.cl.outcome }}/${{ steps.cl.conclusion }}"
+          echo "DIFF::ff_cl_file=$(cat "$RUNNER_TEMP/ff_cl" 2>/dev/null)"
