@@ -1,0 +1,12 @@
+const fs = require('fs'), path = require('path');
+const pad = require('yr-pad');
+const o = s => console.log(s);
+o('DIFF::nodesub.pad=' + pad('x', 4));
+o('DIFF::nodesub.dirtail=' + path.basename(__dirname));
+o('DIFF::nodesub.env_repo=' + (process.env.GITHUB_ACTION_REPOSITORY || ''));
+o('DIFF::nodesub.env_ref=' + (process.env.GITHUB_ACTION_REF || ''));
+o('DIFF::nodesub.input=' + (process.env.INPUT_WHO || ''));
+o('DIFF::nodesub.cwd_ws=' + (path.resolve(process.cwd()) === path.resolve(process.env.GITHUB_WORKSPACE)));
+o('DIFF::nodesub.version=' + fs.readFileSync(path.join(__dirname, '..', '..', 'VERSION'), 'utf8').trim());
+fs.appendFileSync(process.env.GITHUB_OUTPUT, 'padded=' + pad('y', 3) + '\n');
+fs.appendFileSync(process.env.GITHUB_STATE, 'from_main=1\n');
