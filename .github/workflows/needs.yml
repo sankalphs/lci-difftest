@@ -1,0 +1,97 @@
+name: needs
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  host:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::host=ok"
+  macbad:
+    # planted: BSD sed fails on GNU syntax (only on a real macOS runner)
+    runs-on: macos-latest
+    steps:
+      - run: |
+          echo a > f.txt
+          sed -i 's/a/b/' f.txt
+  macok:
+    runs-on: macos-latest
+    outputs:
+      o: ${{ steps.s.outputs.o }}
+    steps:
+      - id: s
+        run: echo "o=mac-out" >> "$GITHUB_OUTPUT"
+  maccoe:
+    runs-on: macos-latest
+    continue-on-error: true
+    outputs:
+      o: ${{ steps.s.outputs.o }}
+    steps:
+      - id: s
+        run: echo "o=coe-out" >> "$GITHUB_OUTPUT"
+      - run: |
+          echo a > f.txt
+          sed -i 's/a/b/' f.txt
+  # aggregator 1: fails only when a need failed (alls-green style that allows skips)
+  agg_nofail:
+    needs: [host, macbad, macok]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::agg_nofail=${{ join(needs.*.result, ',') }}"
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+  # aggregator 2: every need must be success
+  agg_allok:
+    needs: [macok, maccoe]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::agg_allok=${{ needs.macok.result }},${{ needs.maccoe.result }}"
+      - if: needs.macok.result != 'success' || needs.maccoe.result != 'success'
+        run: exit 1
+  on_failure:
+    needs: macbad
+    if: failure()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::on_failure=ran"
+  on_skipped:
+    needs: macok
+    if: needs.macok.result == 'skipped'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::on_skipped=ran"
+  plain_after:
+    needs: [macok, maccoe]
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::plain_after=${{ needs.macok.outputs.o }},${{ needs.maccoe.outputs.o }}"
+  always_out:
+    needs: macok
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::always_out=[${{ needs.macok.outputs.o }}]"
