@@ -1,0 +1,37 @@
+name: t
+on: push
+jobs:
+  t:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        c: [tool_versions_comment, package_key_case, nvmrc_comment]
+    steps:
+      - uses: actions/checkout@v4
+      - id: tool_versions_comment
+        if: matrix.c == 'tool_versions_comment'
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: "tv/.tool-versions"
+      - id: package_key_case
+        if: matrix.c == 'package_key_case'
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: "case/package.json"
+      - id: nvmrc_comment
+        if: matrix.c == 'nvmrc_comment'
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: "nvmrc/.nvmrc"
+      - shell: bash
+        env:
+          OUTCOME: ${{ steps[matrix.c].outcome }}
+          OUT: ${{ steps[matrix.c].outputs['node-version'] }}
+        run: |
+          echo "DIFF::outcome=$OUTCOME"
+          echo "DIFF::pinned=$([ "$OUT" = v20.18.0 ] && echo yes || echo no)"
