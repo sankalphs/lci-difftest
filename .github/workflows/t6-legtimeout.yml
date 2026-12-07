@@ -1,0 +1,61 @@
+name: t6-legtimeout
+on: push
+jobs:
+  # Leg 1 times out (cancelled), leg 2 passes.
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.v == 1 && 1 || 5 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [1, 2]
+    outputs:
+      x: ${{ steps.s.outputs.x }}
+    steps:
+      - id: s
+        run: echo "x=${{ matrix.v }}" >> "$GITHUB_OUTPUT"
+      - run: if [ "${{ matrix.v }}" = 1 ]; then sleep 100; fi
+  always_:
+    needs: m
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::t6.always.result=${{ needs.m.result }}"
+          echo "DIFF::t6.always.x=[${{ needs.m.outputs.x }}]"
+  failure_:
+    needs: m
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t6.failure=ran"
+  cancelled_:
+    needs: m
+    if: cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t6.cancelled=ran"
+  notcancelled_:
+    needs: m
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t6.notcancelled=ran"
+  # transitive: a job after an always() job after the cancelled matrix.
+  next_default:
+    needs: always_
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t6.next_default=ran"
+  next_failure:
+    needs: always_
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t6.next_failure=ran"
+  next_notcancelled:
+    needs: always_
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t6.next_notcancelled=ran"

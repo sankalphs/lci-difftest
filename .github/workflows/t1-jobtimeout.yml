@@ -1,0 +1,96 @@
+name: t1-jobtimeout
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs:
+      o: ${{ steps.s1.outputs.o }}
+      lit: literal
+      st: ${{ job.status }}
+    steps:
+      - id: s1
+        run: echo "o=early" >> "$GITHUB_OUTPUT"
+      - id: slow
+        run: sleep 100
+      - if: always()
+        run: echo "DIFF::t1.a.always=ran:${{ job.status }}:${{ steps.slow.outcome }}"
+      - if: cancelled()
+        run: echo "DIFF::t1.a.cancelled=ran"
+      - if: failure()
+        run: echo "DIFF::t1.a.failure=ran"
+  b:
+    needs: a
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t1.b=ran"
+  c_always:
+    needs: a
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::t1.c.result=${{ needs.a.result }}"
+          echo "DIFF::t1.c.o=[${{ needs.a.outputs.o }}]"
+          echo "DIFF::t1.c.lit=[${{ needs.a.outputs.lit }}]"
+          echo "DIFF::t1.c.st=[${{ needs.a.outputs.st }}]"
+          echo "DIFF::t1.c.status=${{ job.status }}"
+  d_failure:
+    needs: a
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t1.d=ran"
+  e_cancelled:
+    needs: a
+    if: cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t1.e=ran"
+  f_notcancelled:
+    needs: a
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t1.f=ran"
+  g_success:
+    needs: a
+    if: success()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t1.g=ran"
+  h_rescancel:
+    needs: a
+    if: ${{ needs.a.result == 'cancelled' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t1.h=ran"
+  i_always_b:
+    needs: b
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t1.i.result=${{ needs.b.result }}"
+  j_failure_b:
+    needs: b
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t1.j=ran"
+  k_cancelled_b:
+    needs: b
+    if: cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t1.k=ran"
+  l_contains:
+    needs: [a, b]
+    if: ${{ always() && contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t1.l=ran:${{ join(needs.*.result, ',') }}"
+  m_notcancelled_b:
+    needs: f_notcancelled
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t1.m=ran"

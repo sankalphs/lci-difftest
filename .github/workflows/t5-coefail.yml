@@ -1,0 +1,61 @@
+name: t5-coefail
+on: push
+jobs:
+  # Only continue-on-error jobs fail: GitHub run result and dependants.
+  bad:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    outputs:
+      o: ${{ steps.s.outputs.o }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: echo "o=fromBad" >> "$GITHUB_OUTPUT"
+      - run: bash tests/check.sh 2
+  good:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/check.sh 1
+  deploy:
+    needs: [bad, good]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t5.deploy=ran:${{ needs.bad.result }}:${{ needs.bad.outputs.o }}"
+  cleanup_on_failure:
+    needs: deploy
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t5.cleanup=ran"
+  # A skipped job in the middle of a chain.
+  mid:
+    needs: good
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    outputs:
+      o: mid
+    steps:
+      - run: echo never
+  tail_default:
+    needs: mid
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t5.tail_default=ran"
+  tail_skipped:
+    needs: mid
+    if: ${{ needs.mid.result == 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t5.tail_skipped=ran"
+  tail_always:
+    needs: mid
+    if: ${{ always() && needs.mid.result == 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t5.tail_always=ran:[${{ needs.mid.outputs.o }}]"
+  tail2:
+    needs: tail_always
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t5.tail2=ran"

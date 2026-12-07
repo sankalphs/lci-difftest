@@ -1,0 +1,51 @@
+name: t3-steps
+on: push
+jobs:
+  steptimeout:
+    runs-on: ubuntu-latest
+    steps:
+      - id: slow
+        timeout-minutes: 1
+        run: sleep 100
+      - if: cancelled()
+        run: echo "DIFF::t3.st.cancelled=ran"
+      - if: failure()
+        run: echo "DIFF::t3.st.failure=ran:${{ job.status }}:${{ steps.slow.outcome }}/${{ steps.slow.conclusion }}"
+      - if: ${{ !cancelled() }}
+        run: echo "DIFF::t3.st.notcancelled=ran"
+      - if: success()
+        run: echo "DIFF::t3.st.success=ran"
+  coetimeout:
+    runs-on: ubuntu-latest
+    steps:
+      - id: slow
+        timeout-minutes: 1
+        continue-on-error: true
+        run: sleep 100
+      - run: echo "DIFF::t3.ct.next=ran:${{ job.status }}:${{ steps.slow.outcome }}/${{ steps.slow.conclusion }}"
+      - if: failure()
+        run: echo "DIFF::t3.ct.failure=ran"
+      - if: cancelled()
+        run: echo "DIFF::t3.ct.cancelled=ran"
+  alwaysfail:
+    runs-on: ubuntu-latest
+    steps:
+      - id: a
+        if: always()
+        run: exit 3
+      - if: success()
+        run: echo "DIFF::t3.af.success=ran"
+      - id: f
+        if: failure()
+        continue-on-error: true
+        run: exit 4
+      - if: failure()
+        run: echo "DIFF::t3.af.failure2=ran:${{ steps.f.outcome }}/${{ steps.f.conclusion }}"
+      - if: ${{ always() && steps.f.outcome == 'failure' }}
+        run: echo "DIFF::t3.af.fout=ran:${{ job.status }}"
+  after_steps:
+    needs: [steptimeout, coetimeout, alwaysfail]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t3.after=${{ needs.steptimeout.result }},${{ needs.coetimeout.result }},${{ needs.alwaysfail.result }}"
