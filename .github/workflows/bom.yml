@@ -1,0 +1,43 @@
+name: xy-min-streambom
+on: push
+jobs:
+  bom:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: u8
+        name: UTF-8 BOM first on stdout
+        run: printf '\xef\xbb\xbf::set-output name=v::bom8\n'
+      - id: u8err
+        name: UTF-8 BOM first on stderr
+        run: printf '\xef\xbb\xbf::set-output name=v::bom8err\n' >&2
+      - id: file
+        name: cat a UTF-8 file with a BOM
+        run: cat out-bom.txt
+      - id: u16
+        name: UTF-16LE with BOM on stdout
+        run: python -c "import os; os.write(1, b'\xff\xfe' + '::set-output name=v::u16\n'.encode('utf-16-le'))"
+      - id: ps5
+        name: Windows PowerShell with a UTF-8 console encoding
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          [Console]::OutputEncoding = [Text.Encoding]::UTF8
+          [Console]::Out.WriteLine('::set-output name=v::ps5')
+      - run: |
+          echo "DIFF::u8=${{ steps.u8.outputs.v }}"
+          echo "DIFF::u8err=${{ steps.u8err.outputs.v }}"
+          echo "DIFF::file=${{ steps.file.outputs.v }}"
+          echo "DIFF::u16=${{ steps.u16.outputs.v }}"
+          echo "DIFF::ps5=${{ steps.ps5.outputs.v }}"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::planted=yes"; exit 3
