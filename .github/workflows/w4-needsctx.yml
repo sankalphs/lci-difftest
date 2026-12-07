@@ -1,0 +1,57 @@
+name: w4-needsctx
+on: push
+jobs:
+  Build_A:
+    runs-on: ubuntu-latest
+    outputs:
+      Art: built
+    steps:
+      - run: echo "DIFF::w4.build=ran"
+  test_b:
+    needs: build_a
+    runs-on: ubuntu-latest
+    outputs:
+      t: tested
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::w4.b.res=${{ needs.BUILD_A.result }}:${{ needs.build_a.result }}"
+          echo "DIFF::w4.b.art=[${{ needs.build_a.outputs.art }}][${{ needs.Build_A.outputs.ART }}]"
+          bash tests/check.sh 2
+  # needs only test_b: the grandparent is not in its needs context.
+  report:
+    needs: test_b
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::w4.r.len=${{ join(needs.*.result, ',') }}"
+  notsucc:
+    needs: test_b
+    if: ${{ !success() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::w4.notsucc=ran"
+  succorfail:
+    needs: test_b
+    if: success() || failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::w4.succorfail=ran"
+  # A job with no needs: needs.* is empty.
+  lone:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::w4.lone=[${{ join(needs.*.result, ',') }}]:${{ toJSON(needs) }}"
+  # deploy must be skipped: its grandparent test_b failed through an always() job.
+  deploy:
+    needs: report
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::w4.deploy=ran"
+  notify:
+    needs: report
+    if: ${{ failure() && needs.report.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::w4.notify=ran"
