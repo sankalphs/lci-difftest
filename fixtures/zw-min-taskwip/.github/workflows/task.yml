@@ -1,0 +1,39 @@
+name: task
+on: push
+jobs:
+  # Commit message lint through toJSON(github): fails on a WIP commit.
+  lint:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        env:
+          CTX: ${{ toJSON(github) }}
+        run: python -c "import json,os,sys; m=json.loads(os.environ['CTX'])['event']['head_commit']['message'].lower(); print('DIFF::wip=' + str('wip' in m)); sys.exit('wip' in m)"
+  # The checkout commit output as a job output.
+  sha:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    outputs:
+      sha: ${{ steps.co.outputs.commit }}
+    steps:
+      - id: co
+        uses: actions/checkout@v4
+      - shell: bash
+        run: echo "DIFF::co_commit_set=${{ steps.co.outputs.commit != '' }}"
+  usesha:
+    needs: sha
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::needs_sha_is_head=${{ needs.sha.outputs.sha == github.sha }}"
+          test "${{ needs.sha.outputs.sha }}" = "${{ github.sha }}"
