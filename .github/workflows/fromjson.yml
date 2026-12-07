@@ -1,0 +1,96 @@
+name: fromjson
+on: push
+env:
+  S: "Hello"
+  N: "42"
+  F: "1.50"
+  E: ""
+  J: "[\"a\",\"B\",1,null,true]"
+  O: "{\"b\":1,\"A\":2}"
+  T: "x{0}y"
+  TB: "{0:x}"
+  SP: " 1 "
+  HX: "0x10"
+  NEG: "-1"
+  BIGS: "12345678901234567890"
+  TRU: "true"
+  NUL: "null"
+  ARRS: "[[1,2],{\"a\":1},null,true,1.5,1e21,\"s\"]"
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    outputs:
+      s: ${{ steps.w.outputs.s }}
+      n: ${{ steps.w.outputs.n }}
+      j: ${{ steps.w.outputs.j }}
+    steps:
+      - id: w
+        shell: bash
+        run: printf '%s\n' "s=Hello" "n=42" "j=[\"x\",2]" >> "$GITHUB_OUTPUT"
+  m:
+    name: m
+    needs: p
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        n: [42]
+        f: [1.5]
+        b: [true]
+        z: [0]
+        s: [Hello]
+        t: ['x{0}y']
+        arr: [[1, "x", null, true]]
+        obj: [{k: v, N: 2}]
+        neg: [-1]
+        fl: [0.1]
+    steps:
+      - id: o
+        shell: bash
+        env:
+          OUTS: "s=Hello\nn=42\nf=1.50\ne=\nj=[\"a\",\"B\",1,null,true]\no={\"b\":1,\"A\":2}\nt=x{0}y\nsp= 1 \nhx=0x10\nMixed=MiXed\n"
+        run: printf %s "$OUTS" >> "$GITHUB_OUTPUT"
+      - name: F000-F028
+        if: always()
+        shell: bash
+        env:
+          ZD_F000: "${{ toJSON(fromJSON(env.N)) }}"
+          ZD_F001: "${{ toJSON(fromJSON(env.F)) }}"
+          ZD_F002: "${{ toJSON(fromJSON(env.J)) }}"
+          ZD_F003: "${{ toJSON(fromJSON(env.O)) }}"
+          ZD_F004: "${{ toJSON(fromJSON(env.TRU)) }}"
+          ZD_F005: "${{ toJSON(fromJSON(env.NUL)) }}"
+          ZD_F006: "${{ toJSON(fromJSON(env.SP)) }}"
+          ZD_F007: "${{ toJSON(fromJSON(env.NEG)) }}"
+          ZD_F008: "${{ toJSON(fromJSON(env.BIGS)) }}"
+          ZD_F009: "${{ toJSON(fromJSON(env.ARRS)) }}"
+          ZD_F010: "${{ toJSON(fromJSON(steps.o.outputs.n)) }}"
+          ZD_F011: "${{ toJSON(fromJSON(steps.o.outputs.j)) }}"
+          ZD_F012: "${{ toJSON(fromJSON(steps.o.outputs.o)) }}"
+          ZD_F013: "${{ toJSON(fromJSON(steps.o.outputs.sp)) }}"
+          ZD_F014: "${{ toJSON(fromJSON(matrix.n)) }}"
+          ZD_F015: "${{ toJSON(fromJSON(matrix.f)) }}"
+          ZD_F016: "${{ toJSON(fromJSON(matrix.b)) }}"
+          ZD_F017: "${{ toJSON(fromJSON(matrix.z)) }}"
+          ZD_F018: "${{ toJSON(fromJSON(matrix.neg)) }}"
+          ZD_F019: "${{ toJSON(fromJSON(matrix.fl)) }}"
+          ZD_F020: "${{ toJSON(fromJSON(needs.p.outputs.j)) }}"
+          ZD_F021: "${{ toJSON(fromJSON(needs.p.outputs.n)) }}"
+          ZD_F022: "${{ toJSON(fromJSON(github.event.forced)) }}"
+          ZD_F023: "${{ toJSON(fromJSON(strategy.job-index)) }}"
+          ZD_F024: "${{ toJSON(fromJSON(strategy.fail-fast)) }}"
+          ZD_F025: "${{ toJSON(fromJSON(true)) }}"
+          ZD_F026: "${{ toJSON(fromJSON(1.5)) }}"
+          ZD_F027: "${{ toJSON(fromJSON(0)) }}"
+          ZD_F028: "${{ toJSON(fromJSON(-1)) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^Z[DHK]_' | sort); do
+            v="${!k}"
+            if [[ $k == ZH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')";
+            elif [[ $k == ZK_* ]]; then v="$(printf %s "$v" | { grep -oE '^  "[^"]+"' || true; } | tr -d ' "' | sort | paste -sd, -)";
+            else v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#Z?_}" "$v"
+          done
+      - name: after
+        if: always()
+        shell: bash
+        run: echo "DIFF::after_fromjson=ok"
