@@ -1,0 +1,46 @@
+on: push
+jobs:
+  j:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: env error with continue-on-error
+        id: a
+        continue-on-error: true
+        env:
+          X: ${{ fromJSON('not json') }}
+        run: echo "DIFF::a_ran=1"
+      - name: next 1
+        run: echo "DIFF::next1=ran"
+      - name: hashFiles error with continue-on-error
+        id: b
+        continue-on-error: true
+        env:
+          X: ${{ hashFiles('a/../b') }}
+        run: echo "DIFF::b_ran=1"
+      - name: with error with continue-on-error
+        id: c
+        continue-on-error: true
+        uses: ./.github/actions/a
+        with:
+          v: ${{ fromJSON('not json') }}
+      - name: next 2
+        run: echo "DIFF::next2=ran"
+      - name: outcomes
+        if: always()
+        run: echo "DIFF::o=${{ steps.a.outcome }}/${{ steps.a.conclusion }}/${{ steps.b.outcome }}/${{ steps.b.conclusion }}/${{ steps.c.outcome }}/${{ steps.c.conclusion }}/${{ job.status }}"
+  after:
+    needs: j
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after=ran"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 2
