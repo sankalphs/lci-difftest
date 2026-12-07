@@ -1,0 +1,64 @@
+name: xf-jobproc
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  jp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 1
+    steps:
+      - run: |
+          nohup sleep 281 > /dev/null 2>&1 &
+          ( trap '' TERM INT HUP; exec sleep 282 ) > /dev/null 2>&1 &
+      - shell: pwsh
+        run: Start-Process -FilePath pwsh -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 283'
+      - run: |
+          ( trap '' TERM INT HUP; exec sleep 284 ) > /dev/null 2>&1 &
+          trap '' TERM INT HUP
+          sleep 100
+      - name: in cleanup
+        if: always()
+        shell: pwsh
+        run: |
+          function Alive($n) {
+            if ($IsLinux) { $out = & pgrep -f "(sleep|Start-Sleep -Seconds) $n"; return [int][bool]$out }
+            $p = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "(sleep(\.exe)?`"?\s+$n)|(Start-Sleep -Seconds $n)" }
+            return [int][bool]$p
+          }
+          Write-Output "DIFF::cl_nohup=$(Alive 281)"
+          Write-Output "DIFF::cl_ignore=$(Alive 282)"
+          Write-Output "DIFF::cl_startproc=$(Alive 283)"
+          Write-Output "DIFF::cl_slowchild=$(Alive 284)"
+          $global:LASTEXITCODE = 0
+
+  jp_after:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    needs: jp
+    if: always()
+    steps:
+      - shell: pwsh
+        run: |
+          $ctl = Start-Process -FilePath pwsh -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 288' -PassThru
+          Start-Sleep -Seconds 3
+          function Alive($n) {
+            if ($IsLinux) { $out = & pgrep -f "(sleep|Start-Sleep -Seconds) $n"; return [int][bool]$out }
+            $p = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match "(sleep(\.exe)?`"?\s+$n)|(Start-Sleep -Seconds $n)" }
+            return [int][bool]$p
+          }
+          Write-Output "DIFF::next_ctl=$(Alive 288)"
+          Write-Output "DIFF::next_nohup=$(Alive 281)"
+          Write-Output "DIFF::next_ignore=$(Alive 282)"
+          Write-Output "DIFF::next_startproc=$(Alive 283)"
+          Write-Output "DIFF::next_slowchild=$(Alive 284)"
+          $global:LASTEXITCODE = 0
+          Stop-Process -Id $ctl.Id -Force
+          Write-Output "DIFF::jp_result=${{ needs.jp.result }}"
