@@ -1,0 +1,33 @@
+name: min-home
+on: push
+jobs:
+  # The save job moves HOME into the workspace; the restore job keeps the runner HOME.
+  save:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    env:
+      HOME: ${{ github.workspace }}/fakehome
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: |
+          rm -rf fakehome && mkdir -p fakehome/yc-h && echo fake > fakehome/yc-h/f.txt
+          if [ -n "$USERPROFILE" ]; then rm -rf "$USERPROFILE/yc-h"; mkdir -p "$USERPROFILE/yc-h"; echo real > "$USERPROFILE/yc-h/f.txt"; fi
+      - uses: actions/cache/save@v4
+        with: {key: 'yc-mh-${{ github.run_id }}-${{ matrix.os }}', path: ~/yc-h}
+  check:
+    needs: save
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: |
+          rm -rf fakehome ~/yc-h
+          if [ -n "$USERPROFILE" ]; then rm -rf "$USERPROFILE/yc-h"; fi
+      - id: r
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: 'yc-mh-${{ github.run_id }}-${{ matrix.os }}', path: ~/yc-h}
+      - run: |
+          g() { cat "$1" 2>/dev/null || echo none; }
+          echo "DIFF::restore=${{ steps.r.outcome }}|${{ steps.r.outputs.cache-hit }}"
+          echo "DIFF::files=home:$(g ~/yc-h/f.txt)|ws:$(g fakehome/yc-h/f.txt)"
