@@ -1,0 +1,97 @@
+name: lang2
+on: push
+jobs:
+  fileout:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: '5.40'
+      - id: w
+        name: perl writes file commands in text mode (CRLF on Windows)
+        shell: perl {0}
+        run: |
+          open(my $o, '>>', $ENV{GITHUB_OUTPUT}) or die;
+          print $o "one=v1\n";
+          print $o "multi<<EOT\nl1\nl2\nEOT\n";
+          close $o;
+          open(my $e, '>>', $ENV{GITHUB_ENV}) or die;
+          print $e "YT_ENV=e1\n";
+          print $e "YT_ML<<EOT\nm1\nm2\nEOT\n";
+          close $e;
+          open(my $s, '>>', $ENV{GITHUB_STEP_SUMMARY}) or die;
+          print $s "# perl summary\n";
+          close $s;
+      - shell: bash
+        env:
+          ONE: ${{ steps.w.outputs.one }}
+          MULTI: ${{ steps.w.outputs.multi }}
+        run: |
+          echo "DIFF::one_len=${#ONE}"
+          echo "DIFF::one_hex=$(printf '%s' "$ONE" | od -An -tx1 | tr -d ' \n')"
+          echo "DIFF::multi_hex=$(printf '%s' "$MULTI" | od -An -tx1 | tr -d ' \n')"
+          echo "DIFF::env_hex=$(printf '%s' "$YT_ENV" | od -An -tx1 | tr -d ' \n')"
+          echo "DIFF::ml_hex=$(printf '%s' "$YT_ML" | od -An -tx1 | tr -d ' \n')"
+      - name: binmode output
+        id: b
+        shell: perl {0}
+        run: |
+          open(my $o, '>>:raw', $ENV{GITHUB_OUTPUT}) or die;
+          print $o "raw=r1\r\n";
+          print $o "rawml<<EOT\r\nq1\r\nEOT\r\n";
+          close $o;
+      - shell: bash
+        env:
+          RAW: ${{ steps.b.outputs.raw }}
+          RAWML: ${{ steps.b.outputs.rawml }}
+        run: |
+          echo "DIFF::raw_hex=$(printf '%s' "$RAW" | od -An -tx1 | tr -d ' \n')"
+          echo "DIFF::rawml_hex=$(printf '%s' "$RAWML" | od -An -tx1 | tr -d ' \n')"
+
+  lookup:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: '5.38'
+      - shell: pwsh
+        run: |
+          $v = & perl -e 'print $^V'
+          Write-Output "DIFF::pwsh_perl=$v"
+      - shell: perl {0}
+        run: |
+          printf "DIFF::custom_perl=v%vd\n", $^V;
+          print "DIFF::perl5lib_set=", (defined $ENV{PERL5LIB} && length $ENV{PERL5LIB} ? "yes" : "no"), "\n";
+          print "DIFF::path_first_perl=", ((split /[;:]/, $ENV{PATH})[0] =~ /perl/i ? "yes" : "no"), "\n";
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          perl -e "printf qq(DIFF::cmd_perl=v%%vd\n), $^V"
+
+  postif:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        fail: ['yes', 'no']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shogo82148/actions-setup-perl@v1
+        with:
+          perl-version: '5.40'
+      - name: planted failure
+        if: matrix.fail == 'yes'
+        run: prove -l t/02-mul.t
+      - run: prove -l t/01-add.t
