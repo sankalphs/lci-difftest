@@ -1,0 +1,52 @@
+name: junit
+on: push
+jobs:
+  junit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: ok
+        uses: mikepenz/action-junit-report@v5
+        with:
+          report_paths: 'reports/ok/*.xml'
+          annotate_only: true
+          token: not-used
+          fail_on_failure: true
+          include_passed: true
+          detailed_summary: true
+      - id: bad
+        continue-on-error: true
+        uses: mikepenz/action-junit-report@v5
+        with:
+          report_paths: 'reports/bad/**/*.xml'
+          annotate_only: true
+          token: not-used
+          fail_on_failure: true
+          require_tests: true
+      - id: none
+        continue-on-error: true
+        uses: mikepenz/action-junit-report@v5
+        with:
+          report_paths: 'reports/missing/*.xml'
+          annotate_only: true
+          token: not-used
+          require_tests: true
+      - name: show
+        if: always()
+        run: |
+          echo "DIFF::ok=${{ steps.ok.outcome }}|${{ steps.ok.outputs.total }}|${{ steps.ok.outputs.passed }}|${{ steps.ok.outputs.skipped }}|${{ steps.ok.outputs.failed }}"
+          echo "DIFF::bad=${{ steps.bad.outcome }}|${{ steps.bad.outputs.total }}|${{ steps.bad.outputs.passed }}|${{ steps.bad.outputs.skipped }}|${{ steps.bad.outputs.failed }}"
+          echo "DIFF::none=${{ steps.none.outcome }}|${{ steps.none.outputs.total }}|${{ steps.none.outputs.failed }}"
+          echo "DIFF::bad_url_set=${{ steps.bad.outputs.report_url != '' }}"
+      - name: planted red (gate on failures)
+        run: |
+          echo "DIFF::failed=${{ steps.bad.outputs.failed }}"
+          test "${{ steps.bad.outputs.failed }}" = "0"
+

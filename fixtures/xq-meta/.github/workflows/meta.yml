@@ -1,0 +1,97 @@
+name: meta
+on: push
+jobs:
+  meta:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: m1
+        continue-on-error: true
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/example/xq
+          tags: |
+            type=ref,event=branch
+            type=ref,event=tag
+            type=sha
+            type=sha,format=long,prefix=
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=br-{{branch}}
+            type=raw,value=cd-{{commit_date 'YYYYMMDD-HHmm'}}
+            type=match,pattern=xq-v(.*),group=1
+            type=semver,pattern={{version}}
+            type=edge,branch=fx/xq-meta
+            type=raw,value=base-{{base_ref}}
+      - name: show m1
+        if: always()
+        env:
+          P: m1
+          OUTCOME: ${{ steps.m1.outcome }}
+          VERSION: ${{ steps.m1.outputs.version }}
+          TAGS: ${{ steps.m1.outputs.tags }}
+          LABELS: ${{ steps.m1.outputs.labels }}
+          JSON: ${{ steps.m1.outputs.json }}
+        run: if [ "$RUNNER_OS" = Windows ]; then python scripts/show.py; else python3 scripts/show.py; fi
+      - id: m2
+        continue-on-error: true
+        uses: docker/metadata-action@v5
+        with:
+          context: git
+          images: ghcr.io/example/xq
+          tags: |
+            type=ref,event=branch
+            type=sha
+            type=raw,value=cd-{{commit_date 'YYYYMMDD-HHmm'}}
+      - name: show m2
+        if: always()
+        env:
+          P: m2
+          OUTCOME: ${{ steps.m2.outcome }}
+          VERSION: ${{ steps.m2.outputs.version }}
+          TAGS: ${{ steps.m2.outputs.tags }}
+          LABELS: ${{ steps.m2.outputs.labels }}
+        run: if [ "$RUNNER_OS" = Windows ]; then python scripts/show.py; else python3 scripts/show.py; fi
+      - id: m3
+        continue-on-error: true
+        uses: docker/metadata-action@v5
+        with:
+          github-token: ''
+          images: ghcr.io/example/xq
+          tags: type=ref,event=branch
+      - name: show m3
+        if: always()
+        env:
+          P: m3
+          OUTCOME: ${{ steps.m3.outcome }}
+          VERSION: ${{ steps.m3.outputs.version }}
+          TAGS: ${{ steps.m3.outputs.tags }}
+        run: if [ "$RUNNER_OS" = Windows ]; then python scripts/show.py; else python3 scripts/show.py; fi
+      - id: m6
+        continue-on-error: true
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/example/xq
+          tags: |
+            type=ref,event=branch
+            type=sha
+      - name: show m6
+        if: always()
+        env:
+          P: m6
+          OUTCOME: ${{ steps.m6.outcome }}
+          VERSION: ${{ steps.m6.outputs.version }}
+          TAGS: ${{ steps.m6.outputs.tags }}
+          LABELS: ${{ steps.m6.outputs.labels }}
+        run: if [ "$RUNNER_OS" = Windows ]; then python scripts/show.py; else python3 scripts/show.py; fi
+      - name: planted red (latest tag required)
+        env:
+          TAGS: ${{ steps.m1.outputs.tags }}
+        run: |
+          case "$TAGS" in *:latest*) echo "DIFF::has_latest=yes";; *) echo "DIFF::has_latest=no"; exit 4;; esac

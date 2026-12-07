@@ -1,0 +1,119 @@
+name: misc
+on: push
+jobs:
+  vercheck:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: v1
+        continue-on-error: true
+        uses: EndBug/version-check@v2
+      - id: v2
+        continue-on-error: true
+        uses: EndBug/version-check@v2
+        with:
+          diff-search: true
+      - id: v3
+        continue-on-error: true
+        uses: EndBug/version-check@v2
+        with:
+          file-url: https://unpkg.com/left-pad@1.3.0/package.json
+          static-checking: localIsNew
+      - name: show
+        if: always()
+        run: |
+          echo "DIFF::v1=${{ steps.v1.outcome }}|${{ steps.v1.outputs.changed }}|${{ steps.v1.outputs.type }}|${{ steps.v1.outputs.version }}|${{ steps.v1.outputs.commit == github.sha }}"
+          echo "DIFF::v2=${{ steps.v2.outcome }}|${{ steps.v2.outputs.changed }}|${{ steps.v2.outputs.type }}|${{ steps.v2.outputs.version }}|${{ steps.v2.outputs.commit == github.sha }}"
+          echo "DIFF::v3=${{ steps.v3.outcome }}|${{ steps.v3.outputs.changed }}|${{ steps.v3.outputs.type }}|${{ steps.v3.outputs.version }}"
+      - name: planted red (v1 must see a version change)
+        if: steps.v1.outputs.changed != 'true'
+        run: |
+          echo "DIFF::vc_red=yes"
+          exit 3
+
+  junit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: ok
+        uses: mikepenz/action-junit-report@v5
+        with:
+          report_paths: 'reports/ok/*.xml'
+          annotate_only: true
+          fail_on_failure: true
+          include_passed: true
+          detailed_summary: true
+      - id: bad
+        continue-on-error: true
+        uses: mikepenz/action-junit-report@v5
+        with:
+          report_paths: 'reports/bad/**/*.xml'
+          annotate_only: true
+          fail_on_failure: true
+          require_tests: true
+      - id: none
+        continue-on-error: true
+        uses: mikepenz/action-junit-report@v5
+        with:
+          report_paths: 'reports/missing/*.xml'
+          annotate_only: true
+          require_tests: true
+      - name: show
+        if: always()
+        run: |
+          echo "DIFF::ok=${{ steps.ok.outcome }}|${{ steps.ok.outputs.total }}|${{ steps.ok.outputs.passed }}|${{ steps.ok.outputs.skipped }}|${{ steps.ok.outputs.failed }}"
+          echo "DIFF::bad=${{ steps.bad.outcome }}|${{ steps.bad.outputs.total }}|${{ steps.bad.outputs.passed }}|${{ steps.bad.outputs.skipped }}|${{ steps.bad.outputs.failed }}"
+          echo "DIFF::none=${{ steps.none.outcome }}|${{ steps.none.outputs.total }}|${{ steps.none.outputs.failed }}"
+          echo "DIFF::bad_url_set=${{ steps.bad.outputs.report_url != '' }}"
+      - name: planted red (gate on failures)
+        run: |
+          echo "DIFF::failed=${{ steps.bad.outputs.failed }}"
+          test "${{ steps.bad.outputs.failed }}" = "0"
+
+  actionlint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: get
+        run: bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.7/scripts/download-actionlint.bash) 1.7.7
+      - name: show download
+        run: |
+          echo "DIFF::exe_base=$(basename '${{ steps.get.outputs.executable }}')"
+          echo "DIFF::version=$("${{ steps.get.outputs.executable }}" -version | head -1)"
+      - name: lint own workflows
+        run: |
+          "${{ steps.get.outputs.executable }}" -shellcheck= -pyflakes= && echo "DIFF::own=clean"
+      - name: lint good file
+        run: |
+          "${{ steps.get.outputs.executable }}" -shellcheck= -pyflakes= lint/good.yml && echo "DIFF::good=clean"
+      - name: lint bad file (planted red)
+        run: |
+          rc=0
+          out=$("${{ steps.get.outputs.executable }}" -shellcheck= -pyflakes= -format '{{range $e := .}}{{$e.Line}}:{{$e.Kind}};{{end}}' lint/bad.yml) || rc=$?
+          echo "DIFF::bad_kinds=$out"
+          echo "DIFF::bad_rc=$rc"
+          exit $rc
+      - name: cleanup
+        if: always()
+        run: rm -f actionlint actionlint.exe

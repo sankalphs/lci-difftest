@@ -1,0 +1,72 @@
+name: names
+run-name: q ${{ inputs.case || github.ref_name }}
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      case:
+        type: string
+        required: false
+jobs:
+  names:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: bn
+        continue-on-error: true
+        uses: tj-actions/branch-names@v9
+      - name: show branch-names
+        if: always()
+        run: |
+          echo "DIFF::bn_outcome=${{ steps.bn.outcome }}"
+          echo "DIFF::bn_current=${{ steps.bn.outputs.current_branch }}"
+          echo "DIFF::bn_ref=${{ steps.bn.outputs.ref_branch }}"
+          echo "DIFF::bn_base=${{ steps.bn.outputs.base_ref_branch }}"
+          echo "DIFF::bn_head=${{ steps.bn.outputs.head_ref_branch }}"
+          echo "DIFF::bn_tag=${{ steps.bn.outputs.tag }}"
+          echo "DIFF::bn_is_tag=${{ steps.bn.outputs.is_tag }}"
+          echo "DIFF::bn_is_default=${{ steps.bn.outputs.is_default }}"
+          echo "DIFF::bn_default=${{ steps.bn.outputs.default_branch }}"
+      - id: slug
+        continue-on-error: true
+        uses: rlespinasse/github-slug-action@v5
+      - name: show slug
+        if: always()
+        run: |
+          echo "DIFF::slug_outcome=${{ steps.slug.outcome }}"
+          echo "DIFF::slug_ref=${GITHUB_REF_SLUG:-<unset>}"
+          echo "DIFF::slug_ref_url=${GITHUB_REF_SLUG_URL:-<unset>}"
+          echo "DIFF::slug_ref_name=${GITHUB_REF_NAME_SLUG:-<unset>}"
+          echo "DIFF::slug_head_ref=${GITHUB_HEAD_REF_SLUG-<unset>}"
+          echo "DIFF::slug_base_ref=${GITHUB_BASE_REF_SLUG-<unset>}"
+          echo "DIFF::slug_repo=${GITHUB_REPOSITORY_SLUG:-<unset>}"
+          echo "DIFF::slug_repo_name=${GITHUB_REPOSITORY_NAME_PART_SLUG:-<unset>}"
+          echo "DIFF::slug_sha_short=$([ "${GITHUB_SHA_SHORT:-}" = "$(git rev-parse --short=8 HEAD)" ] && echo ok || echo "${GITHUB_SHA_SHORT:-<unset>}")"
+          echo "DIFF::slug_event_ref=${GITHUB_EVENT_REF_SLUG-<unset>}"
+          echo "DIFF::slug_count=$(env | grep -c '_SLUG' || true)"
+      - name: git context
+        run: |
+          echo "DIFF::describe=$(git describe --tags --always 2>&1 | head -1)"
+          echo "DIFF::describe_exact=$(git describe --tags --exact-match 2>/dev/null || echo none)"
+          echo "DIFF::abbrev_head=$(git rev-parse --abbrev-ref HEAD)"
+          echo "DIFF::symbolic=$(git symbolic-ref -q HEAD || echo detached)"
+          echo "DIFF::count=$(git rev-list --count HEAD)"
+          echo "DIFF::msg=$(git log -1 --format=%s)"
+          echo "DIFF::points_at=$(git tag --points-at HEAD | grep '^xq-' | sort | tr '\n' ',')"
+          echo "DIFF::hc_msg=${{ github.event.head_commit.message }}"
+          echo "DIFF::before=${{ github.event.before }}"
+          echo "DIFF::n_commits=${{ github.event.commits && toJSON(github.event.commits[0].id == github.sha) }}"
+          echo "DIFF::base_ref=${{ github.event.base_ref }}"
+      - name: planted red (only tags may release)
+        run: |
+          echo "DIFF::is_tag=${{ steps.bn.outputs.is_tag }}"
+          test "${{ steps.bn.outputs.is_tag }}" = "true"

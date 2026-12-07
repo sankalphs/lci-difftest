@@ -1,0 +1,79 @@
+name: script
+run-name: q ${{ inputs.case || github.ref_name }}
+on:
+  push:
+    tags: ['xq-*']
+  workflow_dispatch:
+    inputs:
+      case:
+        type: string
+        required: false
+jobs:
+  script:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s0
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const r = await github.rest.repos.get(context.repo);
+            console.log(`DIFF::api_default_branch=${r.data.default_branch}`);
+      - id: s1
+        uses: actions/github-script@v7
+        with:
+          github-token: not-used
+          script: |
+            const p = context.payload;
+            const out = (k, v) => console.log(`DIFF::${k}=${v}`);
+            out('eventName', context.eventName);
+            out('ref', context.ref);
+            out('sha_ok', context.sha === process.env.GITHUB_SHA);
+            out('repo', JSON.stringify(context.repo));
+            out('workflow', context.workflow);
+            out('job', context.job);
+            out('payload_keys', Object.keys(p).sort().join(','));
+            out('repo_keys_n', p.repository ? Object.keys(p.repository).length : 'none');
+            out('head_commit', p.head_commit ? (p.head_commit.id === context.sha) + '|' + p.head_commit.message : String(p.head_commit));
+            out('commits_len', p.commits ? p.commits.length : 'none');
+            out('base_ref', p.base_ref);
+            out('created', p.created);
+            out('deleted', p.deleted);
+            out('forced', p.forced);
+            out('before', p.before);
+            out('after_ok', p.after === undefined ? 'undef' : p.after === context.sha);
+            out('compare', p.compare);
+            out('inputs', JSON.stringify(p.inputs));
+            out('ref_payload', p.ref);
+            out('workflow_payload', p.workflow);
+            out('ref_type', process.env.GITHUB_REF_TYPE);
+            out('ref_name', process.env.GITHUB_REF_NAME);
+            out('ref_protected', process.env.GITHUB_REF_PROTECTED);
+            out('pusher_keys', p.pusher ? Object.keys(p.pusher).sort().join(',') : 'none');
+            out('default_branch', p.repository && p.repository.default_branch);
+            return context.eventName;
+      - name: show s0
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::s0=${{ steps.s0.outcome }}"
+          echo "DIFF::s1_result=${{ steps.s1.outputs.result }}"
+      - id: pf
+        continue-on-error: true
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            src:
+              - 'src/**'
+            wf:
+              - '.github/**'
+      - name: show pf
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::pf=${{ steps.pf.outcome }}|${{ steps.pf.outputs.src }}|${{ steps.pf.outputs.wf }}|${{ steps.pf.outputs.changes }}"

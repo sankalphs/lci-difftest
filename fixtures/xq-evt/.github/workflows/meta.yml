@@ -1,0 +1,68 @@
+name: meta
+run-name: q ${{ inputs.case || github.ref_name }}
+on:
+  push:
+    tags: ['xq-*']
+  workflow_dispatch:
+    inputs:
+      case:
+        type: string
+        required: false
+jobs:
+  meta:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: m1
+        continue-on-error: true
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/example/xq
+          tags: |
+            type=ref,event=branch
+            type=ref,event=tag
+            type=sha
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=cd-{{commit_date 'YYYYMMDD-HHmm'}}
+            type=match,pattern=xq-v(.*),group=1
+            type=match,pattern=xq-v(\d+)\.(\d+),group=0
+            type=semver,pattern={{version}}
+            type=pep440,pattern={{version}}
+            type=raw,value=tag-{{tag}}
+            type=raw,value=br-{{branch}}
+      - name: show m1
+        if: always()
+        env:
+          P: m1
+          OUTCOME: ${{ steps.m1.outcome }}
+          VERSION: ${{ steps.m1.outputs.version }}
+          TAGS: ${{ steps.m1.outputs.tags }}
+          LABELS: ${{ steps.m1.outputs.labels }}
+        run: if [ "$RUNNER_OS" = Windows ]; then python scripts/show.py; else python3 scripts/show.py; fi
+      - id: m2
+        continue-on-error: true
+        uses: docker/metadata-action@v5
+        with:
+          context: git
+          images: ghcr.io/example/xq
+          tags: |
+            type=ref,event=branch
+            type=ref,event=tag
+            type=sha
+            type=match,pattern=xq-v(.*),group=1
+      - name: show m2
+        if: always()
+        env:
+          P: m2
+          OUTCOME: ${{ steps.m2.outcome }}
+          VERSION: ${{ steps.m2.outputs.version }}
+          TAGS: ${{ steps.m2.outputs.tags }}
+          LABELS: ${{ steps.m2.outputs.labels }}
+        run: if [ "$RUNNER_OS" = Windows ]; then python scripts/show.py; else python3 scripts/show.py; fi
