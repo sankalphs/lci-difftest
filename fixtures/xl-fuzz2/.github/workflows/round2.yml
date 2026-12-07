@@ -1,0 +1,40 @@
+name: round2
+on: push
+jobs:
+  t:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    env: { XE: job-env }
+    steps:
+      - uses: actions/checkout@v4
+      - id: r_rel
+        uses: ./.github/actions/r_rel
+        continue-on-error: true
+        if: always()
+        env: { XL: "r_rel" }
+      - id: r_gap
+        uses: ./.github/actions/r_gap
+        continue-on-error: true
+        if: always()
+        env: { XL: "r_gap" }
+      - id: r_outnoval
+        uses: ./.github/actions/r_outnoval
+        continue-on-error: true
+        if: always()
+        env: { XL: "r_outnoval" }
+      - id: r_nout
+        uses: ./.github/actions/r_nout
+        continue-on-error: true
+        if: always()
+        env: { XL: "r_nout" }
+      - if: always()
+        shell: bash
+        env: { V: "${{ steps.r_outnoval.outputs.x }}|${{ steps.r_nout.outputs.dec }}|${{ steps.r_nout.outputs.undec }}|${{ toJSON(steps.r_outnoval.outputs) }}" }
+        run: echo "DIFF::r2outs=$V"
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::r_rel.o=${{ steps.r_rel.outcome }}/${{ steps.r_rel.conclusion }}"
+          echo "DIFF::r_gap.o=${{ steps.r_gap.outcome }}/${{ steps.r_gap.conclusion }}"
+          echo "DIFF::r_outnoval.o=${{ steps.r_outnoval.outcome }}/${{ steps.r_outnoval.conclusion }}"
+          echo "DIFF::r_nout.o=${{ steps.r_nout.outcome }}/${{ steps.r_nout.conclusion }}"
