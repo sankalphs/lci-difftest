@@ -1,0 +1,50 @@
+name: t
+on: push
+jobs:
+  t:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        c: [node_check_latest_maybe, node_cache_bogus, py_check_latest_maybe, py_no_version, black_bad]
+    steps:
+      - uses: actions/checkout@v4
+      - id: node_check_latest_maybe
+        if: matrix.c == 'node_check_latest_maybe'
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.18.0"
+          check-latest: "maybe"
+      - id: node_cache_bogus
+        if: matrix.c == 'node_cache_bogus'
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20.18.0"
+          cache: "bogus"
+      - id: py_check_latest_maybe
+        if: matrix.c == 'py_check_latest_maybe'
+        continue-on-error: true
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          check-latest: "maybe"
+      - id: py_no_version
+        if: matrix.c == 'py_no_version'
+        continue-on-error: true
+        uses: actions/setup-python@v5
+      - id: black_bad
+        if: matrix.c == 'black_bad'
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with:
+          src: "bad"
+      - shell: bash
+        env:
+          OUTCOME: ${{ steps[matrix.c].outcome }}
+          OUT: ${{ steps[matrix.c].outputs['python-version'] }}
+        run: |
+          echo "DIFF::outcome=$OUTCOME"
+          echo "DIFF::out_set=$([ -n "$OUT" ] && echo yes || echo no)"
