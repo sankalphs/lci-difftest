@@ -1,0 +1,47 @@
+name: t
+on: push
+jobs:
+  t:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        c: [go_version_comment, tool_versions_go, tool_versions_two, v5_tool_versions]
+    steps:
+      - uses: actions/checkout@v4
+      - id: go_version_comment
+        if: matrix.c == 'go_version_comment'
+        continue-on-error: true
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: "comment/.go-version"
+          cache: false
+      - id: tool_versions_go
+        if: matrix.c == 'tool_versions_go'
+        continue-on-error: true
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: "goname/.tool-versions"
+          cache: false
+      - id: tool_versions_two
+        if: matrix.c == 'tool_versions_two'
+        continue-on-error: true
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: "two/.tool-versions"
+          cache: false
+      - id: v5_tool_versions
+        if: matrix.c == 'v5_tool_versions'
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: "goname/.tool-versions"
+          cache: false
+      - shell: bash
+        env:
+          OUTCOME: ${{ steps[matrix.c].outcome }}
+          OUT: ${{ steps[matrix.c].outputs['go-version'] }}
+        run: |
+          echo "DIFF::outcome=$OUTCOME"
+          echo "DIFF::pinned=$([ "$OUT" = 1.22.12 ] && echo yes || echo no)"
