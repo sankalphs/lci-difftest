@@ -1,0 +1,29 @@
+name: tty
+on: push
+
+jobs:
+  tty:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: open /dev/tty
+        run: |
+          if (exec 3</dev/tty) 2>/dev/null; then echo "DIFF::devtty_open=yes"; else echo "DIFF::devtty_open=no"; fi
+      - name: read /dev/tty (a password prompt does this)
+        id: rd
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          rc=0
+          read -r x < /dev/tty || rc=$?
+          echo "DIFF::read_rc=$rc"
+      - name: outcome
+        env:
+          O: ${{ steps.rd.outcome }}
+        run: echo "DIFF::read_outcome=$O"
