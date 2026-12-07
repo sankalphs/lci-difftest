@@ -1,0 +1,77 @@
+name: ci
+on: push
+env:
+  PYTHONUTF8: '1'
+jobs:
+  lint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: |
+          echo "DIFF::uv_env=$(env | grep -oE '^UV_[A-Z_]+' | grep -v UV_CACHE_DIR | sort | tr '\n' ',')"
+          echo "DIFF::virtual_env=${VIRTUAL_ENV:+set}"
+      - run: uv sync --locked
+      - run: uv run python -c "import sys, xt_core, xt_app; print('DIFF::py=%d.%d' % sys.version_info[:2])"
+      - run: echo "DIFF::dot_venv=$(test -d .venv && echo yes || echo no)"
+      - name: core tests that pass
+        run: uv run --package xt-core pytest packages/core -k "slug or initials"
+      - run: echo "DIFF::installed=$(uv pip list --format=freeze | cut -d= -f1 | tr 'A-Z_' 'a-z-' | sort | tr '\n' ',')"
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - id: t
+        run: uv run --locked pytest -rf 2>&1 | tee t.log; exit ${PIPESTATUS[0]}
+      - name: parse pytest output
+        if: always()
+        run: |
+          echo "DIFF::t_outcome=${{ steps.t.outcome }}"
+          echo "DIFF::t_summary=$(grep -E '^=+ .*(passed|failed|error).* =+$' t.log | tail -1 | sed -E 's/ in [0-9.]+s.*//; s/=+ //')"
+          echo "DIFF::t_failed=$(grep -E '^FAILED ' t.log | sed -E 's/^FAILED ([^ ]+).*/\1/' | sort | tr '\n' ',')"
+
+  stale:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: add a dependency without locking
+        run: python3 -c "p='pyproject.toml';s=open(p).read().replace('dependencies = [\"xt-core\"]','dependencies = [\"xt-core\", \"six\"]');open(p,'w').write(s)" || python -c "p='pyproject.toml';s=open(p).read().replace('dependencies = [\"xt-core\"]','dependencies = [\"xt-core\", \"six\"]');open(p,'w').write(s)"
+      - id: locked
+        run: uv sync --locked 2>&1 | tee locked.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::locked_outcome=${{ steps.locked.outcome }}"
+          echo "DIFF::locked_msg=$(grep -oE 'needs to be updated' locked.log | head -1)"
+      - if: always()
+        id: frozen
+        run: uv sync --frozen
+      - if: always()
+        run: echo "DIFF::frozen_outcome=${{ steps.frozen.outcome }}"
