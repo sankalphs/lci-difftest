@@ -1,0 +1,87 @@
+name: wd3
+on: push
+defaults:
+  run:
+    working-directory: nope-caller
+jobs:
+  call:
+    uses: ./.github/workflows/_callee.yml
+    with: {d: csub, sh: bash}
+
+  names:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: .
+    steps:
+      - run: |
+          mkdir -p sub/deep -- "-x" 'd$x' "a'q"
+          echo root > WHERE; echo sub > sub/WHERE; echo deep > sub/deep/WHERE
+          echo dash > ./-x/WHERE; echo dollar > 'd$x/WHERE'; echo quote > "a'q/WHERE"
+      - {id: n_trsp, continue-on-error: true, working-directory: 'sub ', run: 'echo "DIFF::n_trsp=$(cat WHERE)"'}
+      - {id: n_trdot, continue-on-error: true, working-directory: 'sub.', run: 'echo "DIFF::n_trdot=$(cat WHERE)"'}
+      - {id: n_lead, continue-on-error: true, working-directory: ' sub', run: 'echo "DIFF::n_lead=$(cat WHERE)"'}
+      - {id: n_dotslash, continue-on-error: true, working-directory: './', run: 'echo "DIFF::n_dotslash=$(cat WHERE)"'}
+      - {id: n_mid, continue-on-error: true, working-directory: 'sub/./deep', run: 'echo "DIFF::n_mid=$(cat WHERE)"'}
+      - {id: n_dash, continue-on-error: true, working-directory: '-x', run: 'echo "DIFF::n_dash=$(cat WHERE)"'}
+      - {id: n_dollar, continue-on-error: true, working-directory: 'd$x', run: 'echo "DIFF::n_dollar=$(cat WHERE)"'}
+      - {id: n_quote, continue-on-error: true, working-directory: "a'q", run: 'echo "DIFF::n_quote=$(cat WHERE)"'}
+      - {id: n_home, continue-on-error: true, working-directory: '$HOME', run: 'echo "DIFF::n_home=ran"'}
+      - {id: n_pct, continue-on-error: true, working-directory: '%TEMP%', run: 'echo "DIFF::n_pct=ran"'}
+      - {id: n_envx, continue-on-error: true, working-directory: '${GITHUB_WORKSPACE}', run: 'echo "DIFF::n_envx=ran"'}
+      - if: always()
+        run: |
+          echo "DIFF::o_n=${{ steps.n_trsp.outcome }} ${{ steps.n_trdot.outcome }} ${{ steps.n_lead.outcome }} ${{ steps.n_dash.outcome }} ${{ steps.n_dollar.outcome }} ${{ steps.n_quote.outcome }}"
+          echo "DIFF::o_n2=${{ steps.n_home.outcome }} ${{ steps.n_pct.outcome }} ${{ steps.n_envx.outcome }} ${{ steps.n_mid.outcome }} ${{ steps.n_dotslash.outcome }}"
+
+  jobexpr:
+    needs: names
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        d: [j0]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ matrix.d }}${{ strategy.job-index }}
+    steps:
+      - working-directory: .
+        run: mkdir -p j00 j01 && echo j00 > j00/WHERE && echo j01 > j01/WHERE
+      - id: s
+        continue-on-error: true
+        run: echo "DIFF::jobexpr=$(cat WHERE)"
+      - if: always()
+        working-directory: .
+        run: echo "DIFF::jobexpr_out=${{ steps.s.outcome }}"
+
+  copath:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: co2}
+      - id: s
+        continue-on-error: true
+        shell: bash
+        working-directory: co2
+        run: test -f README.md && echo "DIFF::copath=found"
+      - if: always()
+        shell: bash
+        run: echo "DIFF::copath_out=${{ steps.s.outcome }}"
+
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        working-directory: /nonexistent-yf
+        run: echo "DIFF::planted=ran"
