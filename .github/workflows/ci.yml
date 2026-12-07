@@ -1,0 +1,90 @@
+name: ci
+on: push
+env:
+  FORCE_COLOR: '0'
+  TURBO_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: echo "DIFF::cache_hit=${{ steps.node.outputs.cache-hit }}"
+      - run: npm ci
+      - id: b
+        run: npx turbo run lint build --force 2>&1 | tee b.log; exit ${PIPESTATUS[0]}
+      - run: echo "DIFF::lint_build_tasks=$(grep -E 'Tasks:' b.log | tr -s ' ')"
+
+  turbo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: echo "DIFF::turbo=$(npx turbo --version)"
+      - id: build
+        run: npx turbo run build --force 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
+      - run: echo "DIFF::build_tasks=$(grep -E 'Tasks:' build.log | tr -s ' ')"
+      - id: util
+        name: test util only
+        run: npx turbo run test --force --filter=@xt/util 2>&1 | tee util.log; exit ${PIPESTATUS[0]}
+      - id: web
+        name: test web and its dependencies
+        run: npx turbo run test --force --filter=@xt/web... --continue 2>&1 | tee web.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::util_tasks=$(grep -E 'Tasks:' util.log | tr -s ' ')"
+          echo "DIFF::web_outcome=${{ steps.web.outcome }}"
+          echo "DIFF::web_tasks=$(grep -E 'Tasks:' web.log | tr -s ' ')"
+          echo "DIFF::web_failed=$(grep -E 'Failed:' web.log | tr -s ' ')"
+          echo "DIFF::notok=$(grep -oE 'not ok [0-9]+ - [A-Za-z ]+' web.log | sed 's/not ok [0-9]* - //' | sort -u | tr '\n' ',')"
+
+  workspaces:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx turbo run build
+      - name: npm test in one workspace
+        run: npm test -w @xt/util
+      - id: all
+        name: npm test in every workspace
+        run: npm test --workspaces --if-present 2>&1 | tee all.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::ws_outcome=${{ steps.all.outcome }}"
+          echo "DIFF::ws_pass=$(grep -oE '# pass [0-9]+' all.log | awk '{s+=$3} END {print s+0}')"
+          echo "DIFF::ws_fail=$(grep -oE '# fail [0-9]+' all.log | awk '{s+=$3} END {print s+0}')"
