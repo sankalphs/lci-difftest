@@ -1,0 +1,88 @@
+name: ci
+on: push
+env:
+  FORCE_COLOR: '0'
+jobs:
+  lint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        id: pnpm
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: |
+          echo "DIFF::pnpm_version=$(pnpm --version)"
+          echo "DIFF::node_major=$(node -p 'process.versions.node.split(".")[0]')"
+          echo "DIFF::cache_hit=${{ steps.node.outputs.cache-hit }}"
+          echo "DIFF::pnpm_home_set=${PNPM_HOME:+yes}"
+          echo "DIFF::pnpm_bin_dest_set=${{ steps.pnpm.outputs.bin_dest != '' }}"
+          echo "DIFF::ci=$CI"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: echo "DIFF::store_exists=$(test -d "$(pnpm store path --silent)" && echo yes || echo no)"
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install
+      - name: core only
+        run: pnpm --filter @xt/core test
+      - id: dependents
+        name: core and its dependents
+        run: pnpm --filter '...@xt/core' --no-bail test 2>&1 | tee dependents.log; exit ${PIPESTATUS[0]}
+      - name: parse test output
+        if: always()
+        run: |
+          echo "DIFF::dependents_outcome=${{ steps.dependents.outcome }}"
+          echo "DIFF::dependents_pass=$(grep -oE '# pass [0-9]+' dependents.log | awk '{s+=$3} END {print s+0}')"
+          echo "DIFF::dependents_fail=$(grep -oE '# fail [0-9]+' dependents.log | awk '{s+=$3} END {print s+0}')"
+          echo "DIFF::dependents_failed=$(grep -oE 'not ok [0-9]+ - [A-Za-z0-9 _-]+' dependents.log | sed 's/not ok [0-9]* - //' | sort -u | tr '\n' ',')"
+
+  frozen:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: add a dependency without updating the lockfile
+        run: node -e "const f='packages/app/package.json',j=require('./'+f);j.dependencies.ms='2.1.2';require('fs').writeFileSync(f,JSON.stringify(j,null,2))"
+      - id: install
+        name: plain pnpm install on CI (frozen by default)
+        run: pnpm install 2>&1 | tee install.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::frozen_outcome=${{ steps.install.outcome }}"
+          echo "DIFF::frozen_code=$(grep -oE 'ERR_PNPM_[A-Z_]+' install.log | head -1)"

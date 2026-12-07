@@ -1,0 +1,49 @@
+name: ci
+on: push
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+jobs:
+  backend:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::backend=ok"
+
+  website:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: enable corepack (temp dir)
+        run: |
+          d="$RUNNER_TEMP/corepack-bin"
+          mkdir -p "$d"
+          corepack enable --install-directory "$d"
+          echo "$d" >> "$GITHUB_PATH"
+      - name: yarn in the root and in website
+        run: |
+          echo "DIFF::root_yarn=$(yarn --version >/dev/null 2>&1 && echo ok || echo fails)"
+          echo "DIFF::website_yarn=$(cd website && yarn --version)"
+      - id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+          cache-dependency-path: website/yarn.lock
+      - if: always()
+        run: echo "DIFF::setup_cache_outcome=${{ steps.node.outcome }}"
+      - working-directory: website
+        run: yarn install --immutable

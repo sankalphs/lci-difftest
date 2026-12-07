@@ -1,0 +1,91 @@
+name: ci
+on: push
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: |
+          echo "DIFF::go_minor=$(go env GOVERSION | cut -d. -f1-2)"
+          echo "DIFF::cache_hit=${{ steps.go.outputs.cache-hit }}"
+          echo "DIFF::goflags=$(go env GOFLAGS)"
+          echo "DIFF::gotoolchain=$(go env GOTOOLCHAIN)"
+      - name: pure build
+        env:
+          CGO_ENABLED: '0'
+        run: go run ./cmd/app
+      - run: go vet ./...
+      - name: tests that pass
+        run: go test -run 'TestMean|TestMedianOdd' ./...
+
+  lint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - id: lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.1.6
+      - if: always()
+        run: echo "DIFF::lint_outcome=${{ steps.lint.outcome }}"
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - id: t
+        run: go test -count=1 ./... 2>&1 | tee t.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::t_outcome=${{ steps.t.outcome }}"
+          echo "DIFF::t_failed=$(grep -oE -- '--- FAIL: [A-Za-z]+' t.log | sed 's/--- FAIL: //' | sort | tr '\n' ',')"
+          echo "DIFF::t_pkgs=$(grep -E '^(ok|FAIL|\?) ' t.log | awk '{print $1":"$2}' | sort | tr '\n' ',')"
+
+  race:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: echo "DIFF::cgo=$(go env CGO_ENABLED)"
+      - run: go run ./cmd/app
+      - id: r
+        run: go test -race -count=1 -run TestCounter ./internal/stats 2>&1 | tee r.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::race_outcome=${{ steps.r.outcome }}"
+          echo "DIFF::race_seen=$(grep -c 'WARNING: DATA RACE' r.log | awk '{print ($1>0)?"yes":"no"}')"
+          echo "DIFF::race_msg=$(grep -oE 'race detected during execution of test' r.log | head -1)"

@@ -1,0 +1,72 @@
+name: ci
+on: push
+env:
+  PYTHONUTF8: '1'
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install hatch
+      - run: echo "DIFF::project_version=$(hatch version)"
+      - run: hatch build
+      - run: echo "DIFF::dist=$(ls dist | sort | tr '\n' ',')"
+      - name: tests that pass
+        run: hatch test -- -k "slug or initials"
+      - run: echo "DIFF::envs=$(hatch env show --json | python -c 'import json,sys; print(",".join(sorted(json.load(sys.stdin))))')"
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install hatch
+      - id: t
+        run: hatch test -- -rf 2>&1 | tee t.log; exit ${PIPESTATUS[0]}
+      - name: parse pytest output
+        if: always()
+        run: |
+          echo "DIFF::t_outcome=${{ steps.t.outcome }}"
+          echo "DIFF::t_summary=$(grep -E '^=+ .*(passed|failed|error).* =+$' t.log | tail -1 | sed -E 's/ in [0-9.]+s.*//; s/=+ //')"
+          echo "DIFF::t_failed=$(grep -E '^FAILED ' t.log | sed -E 's/^FAILED ([^ ]+).*/\1/' | sort | tr '\n' ',')"
+
+  fmt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install hatch
+      - id: f
+        run: hatch fmt --check 2>&1 | tee f.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::fmt_outcome=${{ steps.f.outcome }}"
+          echo "DIFF::fmt_codes=$(grep -oE '\b[A-Z]+[0-9]{3,4}\b' f.log | sort -u | tr '\n' ',')"

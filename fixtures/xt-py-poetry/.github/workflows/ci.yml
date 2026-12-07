@@ -1,0 +1,69 @@
+name: ci
+on: push
+env:
+  POETRY_VIRTUALENVS_IN_PROJECT: 'true'
+  PYTHONUTF8: '1'
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install "poetry>=2,<3"
+      - id: py
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: poetry
+      - run: |
+          echo "DIFF::cache_hit=${{ steps.py.outputs.cache-hit }}"
+          echo "DIFF::poetry_major=$(poetry --version | grep -oE '[0-9]+' | head -1)"
+      - run: poetry check --lock
+      - run: poetry install --no-interaction
+      - run: |
+          p="$(poetry env info -p)"
+          echo "DIFF::env_in_project=$(case "$p" in "$PWD"*|"$(pwd -W 2>/dev/null)"*) echo yes;; *) echo "no";; esac)"
+          echo "DIFF::env_name=$(basename "$p")"
+      - run: poetry run python -c "import slugify, textkit; print('DIFF::slug=' + slugify.slugify('Hi There'))"
+      - name: poetry sync keeps only locked packages
+        run: poetry sync --no-interaction
+      - run: echo "DIFF::poetry_after_sync=$(poetry --version >/dev/null 2>&1 && echo works || echo broken)"
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install "poetry>=2,<3"
+      - id: py
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: poetry
+      - run: poetry install --no-interaction
+      - id: t
+        run: poetry run pytest -rf 2>&1 | tee t.log; exit ${PIPESTATUS[0]}
+      - name: parse pytest output
+        if: always()
+        run: |
+          echo "DIFF::t_outcome=${{ steps.t.outcome }}"
+          echo "DIFF::t_summary=$(grep -E '^=+ .*(passed|failed|error).* =+$' t.log | tail -1 | sed -E 's/ in [0-9.]+s.*//; s/=+ //')"
+          echo "DIFF::t_failed=$(grep -E '^FAILED ' t.log | sed -E 's/^FAILED ([^ ]+).*/\1/' | sort | tr '\n' ',')"
