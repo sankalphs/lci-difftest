@@ -1,0 +1,178 @@
+name: sec
+on: push
+jobs:
+  out:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      YJ_PLAIN: ${{ secrets.YJ_PLAIN }}
+      YJ_SPACE: ${{ secrets.YJ_SPACE }}
+      YJ_QUOTE: ${{ secrets.YJ_QUOTE }}
+      YJ_DOLLAR: ${{ secrets.YJ_DOLLAR }}
+      YJ_BSL: ${{ secrets.YJ_BSL }}
+      YJ_LAT: ${{ secrets.YJ_LAT }}
+      YJ_CJK: ${{ secrets.YJ_CJK }}
+      YJ_MULTI: ${{ secrets.YJ_MULTI }}
+      YJ_JSON: ${{ secrets.YJ_JSON }}
+      YJ_SUB: ${{ secrets.YJ_SUB }}
+      YJ_CRLF: ${{ secrets.YJ_CRLF }}
+      YJ_PCT: ${{ secrets.YJ_PCT }}
+      YJ_ESC: ${{ secrets.YJ_ESC }}
+      YJ_HPAT: ${{ secrets.YJ_HPAT }}
+      YJ_FMT: ${{ secrets.YJ_FMT }}
+    outputs:
+      o_plain: ${{ steps.o.outputs.plain }}
+      o_lat: ${{ steps.o.outputs.lat }}
+      o_ml: ${{ steps.o.outputs.ml }}
+      o_sppart: ${{ steps.o.outputs.sppart }}
+    steps:
+      - name: lens
+        shell: python
+        run: |
+          import hashlib, os
+          for n in ['YJ_PLAIN','YJ_SPACE','YJ_QUOTE','YJ_DOLLAR','YJ_BSL','YJ_LAT','YJ_CJK','YJ_MULTI','YJ_JSON','YJ_SUB','YJ_CRLF','YJ_PCT','YJ_ESC','YJ_HPAT','YJ_FMT']:
+              v = os.environ.get(n, '').encode('utf-8')
+              print('DIFF::len_' + n.lower() + '=' + str(len(v)) + ':' + hashlib.sha256(v).hexdigest()[:10].replace('a', 'g').replace('b', 'h').replace('c', 'i').replace('d', 'r').replace('e', 's').replace('f', 't'))
+      - name: stdout
+        run: |
+          echo "DIFF::o_plain=[$YJ_PLAIN]"
+          echo "DIFF::o_space=[$YJ_SPACE]"
+          echo "DIFF::o_space_part=[${YJ_SPACE% *}]"
+          echo "DIFF::o_quote=[$YJ_QUOTE]"
+          echo "DIFF::o_dollar=[$YJ_DOLLAR]"
+          echo "DIFF::o_bsl=[$YJ_BSL]"
+          echo "DIFF::o_lat=[$YJ_LAT]"
+          echo "DIFF::o_cjk=[$YJ_CJK]"
+          printf 'DIFF::o_multi=[%s]\n' "$YJ_MULTI"
+          echo "DIFF::o_ml2=[$(printf %s "$YJ_MULTI" | sed -n 2p)]"
+          echo "DIFF::o_json=[$YJ_JSON]"
+          echo "DIFF::o_sub=[xx${YJ_SUB}yy]"
+          echo "DIFF::o_cr1=[$(printf %s "$YJ_CRLF" | head -1 | tr -d '\r')]"
+          echo "DIFF::o_cr2=[$(printf %s "$YJ_CRLF" | tail -1)]"
+          echo "DIFF::o_pct=[$YJ_PCT]"
+          echo "DIFF::o_esc=[$YJ_ESC]"
+          echo "DIFF::o_expr=[${{ secrets.YJ_PLAIN }}]"
+      - name: stderr
+        run: |
+          echo "DIFF::e_plain=[$YJ_PLAIN]" >&2
+          echo "DIFF::e_quote=[$YJ_QUOTE]" >&2
+          echo "DIFF::e_lat=[$YJ_LAT]" >&2
+          echo "DIFF::e_cjk=[$YJ_CJK]" >&2
+          printf 'DIFF::e_multi=[%s]\n' "$YJ_MULTI" >&2
+      - name: annotations
+        run: |
+          echo "::error::ann-plain [$YJ_PLAIN]"
+          echo "::warning::ann-quote [$YJ_QUOTE]"
+          echo "::notice::ann-lat [$YJ_LAT] [$YJ_CJK]"
+          echo "::notice::ann-pct [$YJ_PCT]"
+          echo "::notice::ann-multi [${YJ_MULTI//$'\n'/%0A}]"
+          echo "::warning file=f-$YJ_PLAIN.txt,line=1::ann-file"
+          echo "::notice title=t-$YJ_ESC::ann-title"
+      - name: nm [${{ secrets.YJ_QUOTE }}] [${{ secrets.YJ_LAT }}] [${{ secrets.YJ_CJK }}] [${{ secrets.YJ_BSL }}]
+        run: echo "DIFF::named=ok"
+      - id: o
+        name: outputs
+        run: |
+          {
+            echo "plain=$YJ_PLAIN"
+            echo "lat=$YJ_LAT"
+            echo "cjk=$YJ_CJK"
+            echo "quote=$YJ_QUOTE"
+            echo "mlpart=$(printf %s "$YJ_MULTI" | sed -n 2p)"
+            echo "sppart=${YJ_SPACE% *}"
+            echo "ml<<YJEOF"
+            printf '%s\n' "$YJ_MULTI"
+            echo "YJEOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: read outputs
+        env:
+          A: ${{ steps.o.outputs.plain }}
+          B: ${{ steps.o.outputs.lat }}
+          C: ${{ steps.o.outputs.cjk }}
+          D: ${{ steps.o.outputs.quote }}
+          E: ${{ steps.o.outputs.mlpart }}
+          F: ${{ steps.o.outputs.sppart }}
+          G: ${{ steps.o.outputs.ml }}
+        run: |
+          echo "DIFF::so_plain=[$A]"
+          echo "DIFF::so_lat=[$B]"
+          echo "DIFF::so_cjk=[$C]"
+          echo "DIFF::so_quote=[$D]"
+          echo "DIFF::so_mlpart=[$E]"
+          echo "DIFF::so_sppart=[$F]"
+          echo "DIFF::so_ml_len=${#G}"
+      - name: summary
+        run: |
+          {
+            echo "summary plain [$YJ_PLAIN]"
+            echo "summary lat [$YJ_LAT] cjk [$YJ_CJK]"
+            echo "summary quote [$YJ_QUOTE] bsl [$YJ_BSL]"
+            printf 'summary multi [%s]\n' "$YJ_MULTI"
+            echo "summary part [${YJ_SPACE% *}]"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: child env
+        run: |
+          python -c "import os,sys; sys.stdout.buffer.write(('DIFF::c_lat=[' + os.environ['YJ_LAT'] + ']\n').encode('utf-8'))"
+          python -c "import os,sys; sys.stdout.buffer.write(('DIFF::c_cjk=[' + os.environ['YJ_CJK'] + ']\n').encode('utf-8'))"
+          python -c "import os,sys; sys.stdout.buffer.write(('DIFF::c_quote=[' + os.environ['YJ_QUOTE'] + ']\n').encode('utf-8'))"
+          env | grep -c '^YJ_' | sed 's/^/DIFF::c_env_count=/'
+          env | grep '^YJ_PLAIN=' | sed 's/^/DIFF::c_env_line=/'
+  need:
+    needs: out
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::jo_plain_len=$(printf %s '${{ needs.out.outputs.o_plain }}' | wc -c)"
+          echo "DIFF::jo_lat_len=$(printf %s '${{ needs.out.outputs.o_lat }}' | wc -c)"
+          echo "DIFF::jo_ml_len=$(printf %s '${{ needs.out.outputs.o_ml }}' | wc -c)"
+          echo "DIFF::jo_sppart=[${{ needs.out.outputs.o_sppart }}]"
+  win:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      P: ${{ secrets.YJ_PLAIN }}
+      LAT: ${{ secrets.YJ_LAT }}
+      CJK: ${{ secrets.YJ_CJK }}
+    steps:
+      - name: pwsh
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::pw_plain=[$env:P]"
+          Write-Output "DIFF::pw_lat=[$env:LAT]"
+          Write-Output "DIFF::pw_cjk=[$env:CJK]"
+          [Console]::Error.WriteLine("DIFF::pwe_lat=[$env:LAT]")
+      - name: cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          echo DIFF::cmd_plain=[%P%]
+          echo DIFF::cmd_lat=[%LAT%]
+          echo DIFF::cmd_cjk=[%CJK%]
+      - name: python default encoding lat
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          print("DIFF::pyd_lat=[" + os.environ["LAT"] + "]")
+      - name: python default encoding cjk
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          print("DIFF::pyd_cjk=[" + os.environ["CJK"] + "]")
+      - name: bash
+        shell: bash
+        run: echo "DIFF::bash_lat=[$LAT]"
+      - name: pwsh child
+        shell: pwsh
+        run: |
+          python -c "import os; print('DIFF::pwc_lat=[' + os.environ['LAT'] + ']')"
