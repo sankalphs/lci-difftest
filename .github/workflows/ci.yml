@@ -1,0 +1,76 @@
+name: ci
+on: push
+env:
+  CARGO_TERM_COLOR: never
+jobs:
+  fmt-wasm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: tc
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+          targets: wasm32-unknown-unknown
+      - run: |
+          echo "DIFF::tc_name=${{ steps.tc.outputs.name }}"
+          echo "DIFF::wasm_installed=$(rustup target list --installed | grep -c wasm32-unknown-unknown)"
+          echo "DIFF::rustfmt=$(cargo fmt --version >/dev/null 2>&1 && echo yes || echo no)"
+          echo "DIFF::cargo_incremental=$CARGO_INCREMENTAL"
+          echo "DIFF::cargo_term_color=$CARGO_TERM_COLOR"
+          echo "DIFF::rustflags=$RUSTFLAGS"
+      - run: cargo fmt --all --check
+      - run: cargo build --lib --target wasm32-unknown-unknown
+      - run: echo "DIFF::wasm_rlib=$(ls target/wasm32-unknown-unknown/debug/*.rlib | xargs -n1 basename)"
+
+  clippy:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - id: c
+        run: cargo clippy --all-targets -- -D warnings 2>&1 | tee c.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::clippy_outcome=${{ steps.c.outcome }}"
+          echo "DIFF::clippy_lints=$(grep -oE 'clippy::[a-z_]+' c.log | sort -u | tr '\n' ',')"
+
+  nextest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.85
+      - run: echo "DIFF::nextest=$(cargo nextest --version | head -1 | cut -d' ' -f1-2)"
+      - id: n
+        run: cargo nextest run --no-fail-fast 2>&1 | tee n.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::nextest_outcome=${{ steps.n.outcome }}"
+          echo "DIFF::nextest_summary=$(grep -oE '[0-9]+ tests? run: [0-9]+ passed[^)]*' n.log | tail -1 | sed -E 's/ *\(.*//')"
+          echo "DIFF::nextest_failed=$(grep -E '^ +FAIL ' n.log | grep -oE 'geom[: ]+[a-z_:]+' | sort -u | tr '\n' ',')"
