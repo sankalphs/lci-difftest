@@ -1,0 +1,72 @@
+name: yl-dotnet
+on: push
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+  # WSL host network: node's default 250 ms connect attempt times out on Cloudflare hosts
+  NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+jobs:
+  dotnet:
+    name: dotnet ${{ matrix.sdk }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        sdk: ['8.0.x', '9.0.x']
+        include:
+          - {sdk: '8.0.x', tfm: net8.0}
+          - {sdk: '9.0.x', tfm: net9.0}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: install dir
+        run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/yldotnet" >> "$GITHUB_ENV"
+      - id: sd
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ matrix.sdk }}
+      - name: report setup
+        env:
+          V: ${{ steps.sd.outputs.dotnet-version }}
+        run: |
+          echo "DIFF::sdk_major=$(echo "$V" | cut -d. -f1,2)"
+          echo "DIFF::dotnet_root_set=${DOTNET_ROOT:+yes}"
+          echo "DIFF::dotnet_in_install_dir=$(case "$(command -v dotnet)" in *yldotnet*) echo yes;; *) echo no;; esac)"
+          echo "DIFF::cli_major=$(dotnet --version | cut -d. -f1,2)"
+          case ":$PATH:" in *".dotnet/tools"*) echo "DIFF::tools_on_path=yes";; *) echo "DIFF::tools_on_path=no";; esac
+      - id: build
+        name: build (warning)
+        run: dotnet build lib/Lib.csproj -p:TargetFramework=${{ matrix.tfm }} -nologo
+      - id: werror
+        name: build -warnaserror
+        continue-on-error: true
+        run: dotnet build lib/Lib.csproj -p:TargetFramework=${{ matrix.tfm }} -nologo -warnaserror --no-incremental
+      - id: planted
+        name: build planted error
+        continue-on-error: true
+        run: dotnet build lib/Lib.csproj -p:TargetFramework=${{ matrix.tfm }} -nologo -p:DefineConstants=PLANTED --no-incremental
+      - id: test
+        name: test (one failing)
+        continue-on-error: true
+        run: dotnet test tests/Tests.csproj -p:TargetFramework=${{ matrix.tfm }} -nologo
+      - id: testok
+        name: test (filter passing)
+        run: dotnet test tests/Tests.csproj -p:TargetFramework=${{ matrix.tfm }} -nologo --no-build --filter "FullyQualifiedName~Passing"
+      - name: exit codes
+        run: |
+          set +e
+          dotnet build lib/Lib.csproj -p:TargetFramework=${{ matrix.tfm }} -nologo -warnaserror --no-incremental > /dev/null; echo "DIFF::werror_rc=$?"
+          dotnet test tests/Tests.csproj -p:TargetFramework=${{ matrix.tfm }} -nologo --no-build > /dev/null; echo "DIFF::test_rc=$?"
+          dotnet run --project app/App.csproj -p:TargetFramework=${{ matrix.tfm }} -- 9; echo "DIFF::app_rc=$?"
+      - name: report steps
+        run: |
+          echo "DIFF::build=${{ steps.build.outcome }}"
+          echo "DIFF::werror=${{ steps.werror.outcome }}"
+          echo "DIFF::planted=${{ steps.planted.outcome }}"
+          echo "DIFF::test=${{ steps.test.outcome }}"
+          echo "DIFF::testok=${{ steps.testok.outcome }}"

@@ -1,0 +1,83 @@
+name: yl-rubyphp
+on: push
+env:
+  # WSL host network: node's default 250 ms connect attempt times out on Cloudflare hosts
+  NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+jobs:
+  ruby:
+    name: ruby ${{ matrix.ruby }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        ruby: ['3.3', '3.4']
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: rb
+        continue-on-error: true
+        timeout-minutes: 8
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - name: report setup
+        env:
+          O: ${{ steps.rb.outcome }}
+          P: ${{ steps.rb.outputs.ruby-prefix }}
+        run: |
+          echo "DIFF::ruby.outcome=$O"
+          if [ -n "$P" ]; then echo "DIFF::ruby.prefix_set=yes"; else echo "DIFF::ruby.prefix_set=no"; fi
+          echo "prefix=$P"
+      - name: ruby version
+        if: steps.rb.outcome == 'success'
+        run: ruby -e 'puts "DIFF::ruby.minor=#{RUBY_VERSION.split(".")[0,2].join(".")}"'
+      - id: pass
+        if: steps.rb.outcome == 'success'
+        run: bundle exec ruby -Ilib -e 'require "./test/calc_test"' -- -n test_add
+      - id: fail
+        if: steps.rb.outcome == 'success'
+        continue-on-error: true
+        run: bundle exec rake test
+      - name: report tests
+        if: steps.rb.outcome == 'success'
+        run: |
+          echo "DIFF::ruby.pass=${{ steps.pass.outcome }}"
+          echo "DIFF::ruby.fail=${{ steps.fail.outcome }}"
+
+  php:
+    name: php ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.4']
+    steps:
+      - uses: actions/checkout@v4
+      - id: php
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+          tools: none
+      - name: report setup
+        env:
+          O: ${{ steps.php.outcome }}
+          V: ${{ steps.php.outputs.php-version }}
+        run: |
+          echo "DIFF::php.outcome=$O"
+          echo "DIFF::php.version_minor=$(echo "$V" | cut -d. -f1,2)"
+      - name: lint and test
+        if: steps.php.outcome == 'success'
+        run: |
+          set +e
+          php -l php/good.php > /dev/null; echo "DIFF::php.lint_good=$?"
+          php -l php/bad.php > /dev/null 2>&1; echo "DIFF::php.lint_bad=$?"
+          php php/tests.php; echo "DIFF::php.tests_rc=$?"

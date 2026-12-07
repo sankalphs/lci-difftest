@@ -1,0 +1,108 @@
+name: yl-bun
+on: push
+jobs:
+  case:
+    name: case ${{ matrix.c }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        c: [pin, missing, empty, tvnobun, badjson, othername, pmhash, tvcomment, bvcomment, star, eqeq, tildegt, nocachebad, registry, onex, vprefix, pmengines, old]
+        include:
+          - {c: pin, v: '1.4.5'}
+          - {c: missing, f: 'vf/nope/.bun-version'}
+          - {c: empty, f: 'vf/empty/.bun-version'}
+          - {c: tvnobun, f: 'vf/tvnobun/.tool-versions'}
+          - {c: badjson, f: 'vf/badjson/package.json'}
+          - {c: othername, f: 'vf/other/bun.txt'}
+          - {c: pmhash, f: 'vf/pmhash/package.json'}
+          - {c: tvcomment, f: 'vf/tvcomment/.tool-versions'}
+          - {c: bvcomment, f: 'vf/bvcomment/.bun-version'}
+          - {c: star, v: '*'}
+          - {c: eqeq, v: '==1.4.5'}
+          - {c: tildegt, v: '~>1.4'}
+          - {c: nocachebad, v: '1.4.5', nc: 'maybe'}
+          - {c: registry, v: '1.4.5', reg: 'https://registry.example.com/', scope: '@acme'}
+          - {c: onex, v: '1.x'}
+          - {c: vprefix, v: 'v1.4.5'}
+          - {c: pmengines, f: 'vf/pmengines/package.json'}
+          - {c: old, v: '1.3.x'}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: sb
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ matrix.v }}
+          bun-version-file: ${{ matrix.f }}
+          no-cache: ${{ matrix.nc || 'false' }}
+          registry-url: ${{ matrix.reg }}
+          scope: ${{ matrix.scope }}
+      - name: report
+        env:
+          C: ${{ matrix.c }}
+          O: ${{ steps.sb.outcome }}
+          BV: ${{ steps.sb.outputs.bun-version }}
+          BR: ${{ steps.sb.outputs.bun-revision }}
+          DU: ${{ steps.sb.outputs.bun-download-url }}
+          CH: ${{ steps.sb.outputs.cache-hit }}
+          BP: ${{ steps.sb.outputs.bun-path }}
+        run: |
+          echo "DIFF::$C.outcome=$O"
+          echo "DIFF::$C.bun_version=$BV"
+          echo "DIFF::$C.bun_revision=$BR"
+          echo "DIFF::$C.download_url=$DU"
+          echo "DIFF::$C.cache_hit=$CH"
+          if [ -n "$BP" ]; then echo "DIFF::$C.bun_path_set=yes"; else echo "DIFF::$C.bun_path_set=no"; fi
+          echo "DIFF::$C.bun_on_path=$(bun --version 2>/dev/null || echo none)"
+          if [ -f bunfig.toml ]; then
+            echo "DIFF::$C.bunfig=yes"
+            tr -d '\r' < bunfig.toml | sed 's/^/BUNFIG: /'
+            echo "DIFF::$C.bunfig_registry=$(grep -c 'registry.example.com' bunfig.toml)"
+            echo "DIFF::$C.bunfig_acme=$(grep -c 'acme' bunfig.toml)"
+          else
+            echo "DIFF::$C.bunfig=no"
+          fi
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: proj
+    steps:
+      - uses: actions/checkout@v4
+      - id: sb
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: proj/package.json
+      - id: ok
+        run: bun test tests/ok.test.ts
+      - id: bad
+        continue-on-error: true
+        run: bun test tests/bad.test.ts
+      - id: script
+        continue-on-error: true
+        run: bun run fail3
+      - id: rc
+        run: |
+          set +e
+          bun test tests/bad.test.ts > /dev/null 2>&1; echo "DIFF::test.bad_rc=$?"
+          bun run fail3 > /dev/null 2>&1; echo "DIFF::test.fail3_rc=$?"
+          bun -e 'process.exit(7)'; echo "DIFF::test.exit7_rc=$?"
+          bun run src/sum.ts; echo "DIFF::test.sum_rc=$?"
+      - name: report
+        run: |
+          echo "DIFF::test.sb_version=${{ steps.sb.outputs.bun-version }}"
+          echo "DIFF::test.ok=${{ steps.ok.outcome }}"
+          echo "DIFF::test.bad=${{ steps.bad.outcome }}"
+          echo "DIFF::test.script=${{ steps.script.outcome }}"
