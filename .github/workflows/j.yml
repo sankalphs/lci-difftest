@@ -1,0 +1,178 @@
+name: zv-job
+on: push
+jobs:
+  mx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        n: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    concurrency: zv-job-mx-${{ github.ref }}-${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: sleep 20; echo "DIFF::mx_${{ matrix.n }}=done"
+  mxc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        n: [1, 2, 3]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: zv-job-mxc-${{ github.ref }}-${{ matrix.os }}
+      cancel-in-progress: true
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: sleep 20; echo "DIFF::mxc_${{ matrix.n }}=done"
+  hold:
+    concurrency: zv-job-ch-${{ github.ref }}-${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: sleep 75; echo "DIFF::hold=done"
+  gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: sleep 10; echo gate
+  mid:
+    needs: gate
+    concurrency: zv-job-ch-${{ github.ref }}-${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::mid=done"
+  gate2:
+    needs: gate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: sleep 25; echo gate2
+  last:
+    needs: gate2
+    concurrency: zv-job-ch-${{ github.ref }}-${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::last=done"
+  d_default:
+    needs: mid
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::d_default=ran"
+  d_always:
+    needs: mid
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::d_always=${{ needs.mid.result }}"
+  d_cancelled:
+    needs: mid
+    if: cancelled()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::d_cancelled=ran"
+  d_notcancelled:
+    needs: mid
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::d_notcancelled=ran"
+  d_failure:
+    needs: mid
+    if: failure()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::d_failure=ran"
+  agg:
+    needs: [mx, mxc, hold, mid, last]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          echo "DIFF::agg_mx=${{ needs.mx.result }}"
+          echo "DIFF::agg_mxc=${{ needs.mxc.result }}"
+          echo "DIFF::agg_hold=${{ needs.hold.result }}"
+          echo "DIFF::agg_mid=${{ needs.mid.result }}"
+          echo "DIFF::agg_last=${{ needs.last.result }}"
+          echo "DIFF::agg_anycancelled=${{ contains(needs.*.result, 'cancelled') }}"
+          echo "DIFF::agg_cancelled_fn=${{ cancelled() }}"
+          echo "DIFF::agg_success_fn=${{ success() }}"
+          echo "DIFF::agg_failure_fn=${{ failure() }}"
