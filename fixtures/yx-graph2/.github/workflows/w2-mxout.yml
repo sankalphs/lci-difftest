@@ -1,0 +1,62 @@
+name: w2-mxout
+on: push
+jobs:
+  # One at a time, fail-fast false. Leg 2 has job continue-on-error and fails after it set y.
+  # e is set by legs 1-2 and empty in leg 3. only3 is set only by leg 3.
+  m:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.v == 2 }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        v: [1, 2, 3]
+    outputs:
+      x: ${{ steps.s.outputs.x }}
+      y: ${{ steps.s.outputs.y }}
+      e: ${{ matrix.v != 3 && 'set' || '' }}
+      only3: ${{ matrix.v == 3 && 'three' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: |
+          echo "x=${{ matrix.v }}" >> "$GITHUB_OUTPUT"
+          if [ "${{ matrix.v }}" = 2 ]; then echo "y=two" >> "$GITHUB_OUTPUT"; fi
+      - run: bash tests/check.sh "${{ matrix.v }}"
+  r:
+    needs: m
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::w2.r.result=${{ needs.m.result }}"
+          echo "DIFF::w2.r.x=[${{ needs.m.outputs.x }}]"
+          echo "DIFF::w2.r.y=[${{ needs.m.outputs.y }}]"
+          echo "DIFF::w2.r.e=[${{ needs.m.outputs.e }}]"
+          echo "DIFF::w2.r.only3=[${{ needs.m.outputs.only3 }}]"
+  # fail-fast true: leg 2 fails, leg 3 (the only one that sets only3) is cancelled before it starts.
+  ff:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        v: [1, 2, 3]
+    outputs:
+      x: ${{ steps.s.outputs.x }}
+      only3: ${{ matrix.v == 3 && 'three' || '' }}
+      lit: lit
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: echo "x=${{ matrix.v }}" >> "$GITHUB_OUTPUT"
+      - run: bash tests/check.sh "${{ matrix.v }}"
+  rff:
+    needs: ff
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::w2.rff.x=[${{ needs.ff.outputs.x }}]"
+          echo "DIFF::w2.rff.only3=[${{ needs.ff.outputs.only3 }}]"
+          echo "DIFF::w2.rff.lit=[${{ needs.ff.outputs.lit }}]"

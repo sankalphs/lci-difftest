@@ -1,0 +1,75 @@
+name: w1-win
+on: push
+jobs:
+  a:
+    runs-on: windows-latest
+    timeout-minutes: 1
+    outputs:
+      o: ${{ steps.s1.outputs.o }}
+      lit: literal
+    steps:
+      - id: s1
+        shell: pwsh
+        run: Add-Content -Path $env:GITHUB_OUTPUT -Value "o=early"
+      - id: slow
+        shell: pwsh
+        run: Start-Sleep -Seconds 100
+  c_always:
+    needs: a
+    if: always()
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          Write-Output "DIFF::w1.c.result=${{ needs.a.result }}"
+          Write-Output "DIFF::w1.c.o=[${{ needs.a.outputs.o }}]"
+          Write-Output "DIFF::w1.c.lit=[${{ needs.a.outputs.lit }}]"
+  d_failure:
+    needs: a
+    if: failure()
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: Write-Output "DIFF::w1.d=ran"
+  e_cancelled:
+    needs: a
+    if: cancelled()
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: Write-Output "DIFF::w1.e=ran"
+  f_notcancelled:
+    needs: a
+    if: ${{ !cancelled() }}
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: Write-Output "DIFF::w1.f=ran"
+  steptimeout:
+    runs-on: windows-latest
+    steps:
+      - id: slow
+        timeout-minutes: 1
+        shell: pwsh
+        run: Start-Sleep -Seconds 100
+      - if: cancelled()
+        shell: pwsh
+        run: Write-Output "DIFF::w1.st.cancelled=ran"
+      - if: failure()
+        shell: pwsh
+        run: Write-Output "DIFF::w1.st.failure=ran:${{ job.status }}:${{ steps.slow.outcome }}/${{ steps.slow.conclusion }}"
+      - if: ${{ !cancelled() }}
+        shell: pwsh
+        run: Write-Output "DIFF::w1.st.notcancelled=ran"
+  coefail:
+    runs-on: windows-latest
+    continue-on-error: true
+    steps:
+      - shell: cmd
+        run: exit /b 2
+  after:
+    needs: [steptimeout, coefail]
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: Write-Output "DIFF::w1.after=ran:${{ needs.steptimeout.result }}:${{ needs.coefail.result }}"

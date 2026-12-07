@@ -1,0 +1,71 @@
+name: w3-iferr
+on: push
+jobs:
+  src:
+    runs-on: ubuntu-latest
+    outputs:
+      bad: notjson
+      n: '1'
+    steps:
+      - run: echo "DIFF::w3.src=ran"
+  # Run-time job if: error (reads a needs output).
+  b:
+    needs: src
+    if: ${{ fromJSON(needs.src.outputs.bad) == 1 }}
+    runs-on: ubuntu-latest
+    outputs:
+      o: fromB
+    steps:
+      - run: echo "DIFF::w3.b=ran"
+  c_default:
+    needs: b
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::w3.c=ran"
+  d_failure:
+    needs: b
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::w3.d=ran"
+  e_always:
+    needs: b
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::w3.e=${{ needs.b.result }}:[${{ needs.b.outputs.o }}]"
+  # Run-time matrix error (fromJSON of a bad needs output).
+  mx:
+    needs: src
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        v: ${{ fromJSON(needs.src.outputs.bad) }}
+    steps:
+      - run: echo "DIFF::w3.mx=ran"
+  mx_always:
+    needs: mx
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::w3.mx_always=${{ needs.mx.result }}"
+  mx_failure:
+    needs: mx
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::w3.mx_failure=ran"
+  # All steps skipped: job result success.
+  noop:
+    runs-on: ubuntu-latest
+    outputs:
+      o: ${{ steps.x.outputs.v }}-${{ job.status }}
+    steps:
+      - id: x
+        if: ${{ github.event_name == 'pull_request' }}
+        run: echo "v=1" >> "$GITHUB_OUTPUT"
+  noop_next:
+    needs: noop
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::w3.noop_next=${{ needs.noop.result }}:[${{ needs.noop.outputs.o }}]"

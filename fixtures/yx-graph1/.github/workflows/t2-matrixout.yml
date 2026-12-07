@@ -1,0 +1,105 @@
+name: t2-matrixout
+on: push
+jobs:
+  # fail-fast false, one at a time: leg 2 fails after it set its outputs.
+  m:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        v: [1, 2, 3]
+    outputs:
+      x: ${{ steps.s.outputs.x }}
+      y: ${{ steps.s.outputs.y }}
+      z: ${{ steps.s.outputs.z }}
+      w: ${{ matrix.v }}
+      e: ${{ matrix.v == 3 && '' || 'set' }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: |
+          echo "x=${{ matrix.v }}" >> "$GITHUB_OUTPUT"
+          if [ "${{ matrix.v }}" = 1 ]; then echo "y=one" >> "$GITHUB_OUTPUT"; fi
+          if [ "${{ matrix.v }}" = 2 ]; then echo "z=two" >> "$GITHUB_OUTPUT"; fi
+      - run: bash tests/check.sh "${{ matrix.v }}"
+  r:
+    needs: m
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::t2.r.result=${{ needs.m.result }}"
+          echo "DIFF::t2.r.x=[${{ needs.m.outputs.x }}]"
+          echo "DIFF::t2.r.y=[${{ needs.m.outputs.y }}]"
+          echo "DIFF::t2.r.z=[${{ needs.m.outputs.z }}]"
+          echo "DIFF::t2.r.w=[${{ needs.m.outputs.w }}]"
+          echo "DIFF::t2.r.e=[${{ needs.m.outputs.e }}]"
+  # fail-fast true, one at a time: leg 2 fails, leg 3 is cancelled.
+  ff:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        v: [1, 2, 3]
+    outputs:
+      x: ${{ steps.s.outputs.x }}
+      w: ${{ matrix.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: echo "x=${{ matrix.v }}" >> "$GITHUB_OUTPUT"
+      - run: bash tests/check.sh "${{ matrix.v }}"
+  rff:
+    needs: ff
+    if: always()
+    runs-on: ubuntu-latest
+    outputs:
+      seen: ${{ needs.ff.result }}
+    steps:
+      - run: |
+          echo "DIFF::t2.rff.result=${{ needs.ff.result }}"
+          echo "DIFF::t2.rff.x=[${{ needs.ff.outputs.x }}]"
+          echo "DIFF::t2.rff.w=[${{ needs.ff.outputs.w }}]"
+  # after an always() job: grandparent failure is still seen.
+  rff_next:
+    needs: rff
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t2.rff_next=ran"
+  rff_fail:
+    needs: rff
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t2.rff_fail=ran:${{ needs.rff.outputs.seen }}"
+  rff_cancel:
+    needs: rff
+    if: cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::t2.rff_cancel=ran"
+  # job continue-on-error on the failing leg only.
+  coe:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.v == 2 }}
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        v: [1, 2, 3]
+    outputs:
+      x: ${{ steps.s.outputs.x }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: echo "x=${{ matrix.v }}" >> "$GITHUB_OUTPUT"
+      - run: bash tests/check.sh "${{ matrix.v }}"
+  rcoe:
+    needs: coe
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::t2.rcoe.result=${{ needs.coe.result }}"
+          echo "DIFF::t2.rcoe.x=[${{ needs.coe.outputs.x }}]"

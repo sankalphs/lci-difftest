@@ -1,0 +1,42 @@
+name: a
+on: push
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::step0=ran"
+      - run: bash tests/check.sh 2
+      # Step level: run on failure or cancel.
+      - if: ${{ !success() }}
+        run: echo "DIFF::step_notsuccess=ran"
+      - if: success() == false
+        run: echo "DIFF::step_succfalse=ran"
+      - if: failure()
+        run: echo "DIFF::step_failure=ran"
+  # Job level: notify when the tests did not pass.
+  notify:
+    needs: test
+    if: ${{ !success() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::job_notsuccess=ran"
+  notify2:
+    needs: test
+    if: success() != true
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::job_succnottrue=ran"
+  notify3:
+    needs: test
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::job_failure=ran"
