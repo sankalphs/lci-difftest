@@ -1,0 +1,26 @@
+name: min-filedir
+on: push
+jobs:
+  save:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf out && mkdir -p out/sub && echo five > out/sub/f.txt
+      - uses: actions/cache/save@v4
+        with: {key: 'yc-mf-${{ github.run_id }}-${{ matrix.os }}', path: out}
+  check:
+    needs: save
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      # A regular file where the entry has a directory.
+      - run: rm -rf out && mkdir out && echo stale > out/sub
+      - id: r
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: 'yc-mf-${{ github.run_id }}-${{ matrix.os }}', path: out}
+      - run: |
+          if [ -d out/sub ]; then t=dir; elif [ -f out/sub ]; then t=file; else t=none; fi
+          echo "DIFF::restore=${{ steps.r.outcome }}|${{ steps.r.outputs.cache-hit }}|sub:$t|$(cat out/sub/f.txt 2>/dev/null || echo none)"
