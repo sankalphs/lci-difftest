@@ -1,0 +1,46 @@
+name: graph
+on: push
+jobs:
+  slow:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: pwsh
+        run: |
+          Start-Sleep -Seconds 15
+          exit 1
+  skipme:
+    needs: slow
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo never
+  late:
+    needs: skipme
+    if: ${{ failure() }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: pwsh
+        run: Write-Output "DIFF::graph.late.${{ matrix.os }}=ran"
+  call:
+    needs: slow
+    if: ${{ always() }}
+    uses: ./.github/workflows/_win.yml
+  after:
+    needs: call
+    if: ${{ failure() }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: pwsh
+        env:
+          N: ${{ toJSON(needs) }}
+        run: Write-Output ("DIFF::graph.after.${{ matrix.os }}=" + ($env:N -replace "[\r\n]", ""))
