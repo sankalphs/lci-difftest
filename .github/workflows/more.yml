@@ -1,0 +1,137 @@
+name: more
+on: push
+jobs:
+  save:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    env:
+      K: yc-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+      HOME: ${{ github.workspace }}/fakehome
+    defaults: {run: {shell: bash}}
+    steps:
+      - name: make files
+        run: |
+          real="${USERPROFILE:-/nonexistent}"
+          rm -rf fakehome m5 m7 m11a m11b "$RUNNER_TEMP/yc-m4"
+          mkdir -p fakehome/yc-m1 m5/sub m7 m11a m11b "$RUNNER_TEMP/yc-m4"
+          echo fake > fakehome/yc-m1/f.txt
+          if [ -d "$real" ]; then rm -rf "$real/yc-m1"; mkdir -p "$real/yc-m1"; echo real > "$real/yc-m1/f.txt"; fi
+          echo t > "$RUNNER_TEMP/yc-m4/f.txt"
+          echo five > m5/sub/f.txt; echo seven > m7/f.txt; echo A > m11a/f.txt; echo B > m11b/f.txt
+      # m1: ~ with HOME overridden in the job env (Windows: os.homedir() is USERPROFILE)
+      - id: m1
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: {key: '${{ env.K }}-m1', path: ~/yc-m1}
+      # m4: runner.temp path with the native separator
+      - id: m4
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: {key: '${{ env.K }}-m4', path: "${{ runner.temp }}${{ runner.os == 'Windows' && '\\' || '/' }}yc-m4"}
+      - id: m5
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: {key: '${{ env.K }}-m5', path: m5}
+      # m7: lookup-only miss: the post step still saves
+      - id: m7
+        continue-on-error: true
+        uses: actions/cache@v4
+        with: {key: '${{ env.K }}-m7', path: m7, lookup-only: true}
+      # m11: two actions/cache steps, one key, two path lists (two versions)
+      - id: m11a
+        continue-on-error: true
+        uses: actions/cache@v4
+        with: {key: '${{ env.K }}-m11', path: m11a}
+      - id: m11b
+        continue-on-error: true
+        uses: actions/cache@v4
+        with: {key: '${{ env.K }}-m11', path: m11b}
+      - run: echo "DIFF::save=${{ steps.m1.outcome }}|${{ steps.m4.outcome }}|${{ steps.m5.outcome }}|${{ steps.m7.outcome }}|${{ steps.m7.outputs.cache-hit }}|${{ steps.m11a.outcome }}|${{ steps.m11b.outcome }}"
+
+  # m3: save with if: always() after a failed step; the job fails
+  failsave:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    env:
+      K: yc-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf m3 && mkdir m3 && echo three > m3/f.txt
+      - run: exit 2
+      - if: always()
+        uses: actions/cache/save@v4
+        with: {key: '${{ env.K }}-m3', path: m3}
+
+  check:
+    needs: [save, failsave]
+    if: always()
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    env:
+      K: yc-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - name: clean
+        run: |
+          real="${USERPROFILE:-/nonexistent}"
+          rm -rf fakehome m3 m5 m7 m11a m11b "$RUNNER_TEMP/yc-m4" ~/yc-m1
+          [ -d "$real" ] && rm -rf "$real/yc-m1"
+          # m5: a file where the entry has a directory
+          mkdir m5 && echo file > m5/sub
+          true
+      - id: m1
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-m1', path: ~/yc-m1}
+      - id: m2
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-m2
+          path: m2
+          restore-keys: |
+            a1
+            a2
+            a3
+            a4
+            a5
+            a6
+            a7
+            a8
+            a9
+            a10
+      - id: m3
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-m3', path: m3}
+      - id: m4
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-m4', path: "${{ runner.temp }}${{ runner.os == 'Windows' && '\\' || '/' }}yc-m4"}
+      - id: m5
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-m5', path: m5}
+      - id: m7
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-m7', path: m7}
+      - id: m11a
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-m11', path: m11a}
+      - id: m11b
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-m11', path: m11b}
+      - name: report
+        run: |
+          f() { if [ -d "$1" ]; then echo dir; elif [ -f "$1" ]; then cat "$1"; else echo none; fi; }
+          real="${USERPROFILE:-/nonexistent}"
+          echo "DIFF::m1=${{ steps.m1.outcome }}|${{ steps.m1.outputs.cache-hit }}|real:$(f "$real/yc-m1/f.txt")|ws:$(f fakehome/yc-m1/f.txt)|home:$(f ~/yc-m1/f.txt)"
+          echo "DIFF::m2=${{ steps.m2.outcome }}"
+          echo "DIFF::m3=${{ steps.m3.outcome }}|${{ steps.m3.outputs.cache-hit }}|$(f m3/f.txt)"
+          echo "DIFF::m4=${{ steps.m4.outcome }}|${{ steps.m4.outputs.cache-hit }}|$(f "$RUNNER_TEMP/yc-m4/f.txt")"
+          echo "DIFF::m5=${{ steps.m5.outcome }}|${{ steps.m5.outputs.cache-hit }}|sub:$(f m5/sub)|f:$(f m5/sub/f.txt)"
+          echo "DIFF::m7=${{ steps.m7.outcome }}|${{ steps.m7.outputs.cache-hit }}|$(f m7/f.txt)"
+          echo "DIFF::m11=${{ steps.m11a.outputs.cache-hit }}|$(f m11a/f.txt)|${{ steps.m11b.outputs.cache-hit }}|$(f m11b/f.txt)"
