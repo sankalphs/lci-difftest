@@ -1,0 +1,83 @@
+name: status
+on: push
+jobs:
+  a:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      o: ${{ steps.o.outputs.o }}
+    steps:
+      - id: o
+        shell: pwsh
+        run: Add-Content -Path $env:GITHUB_OUTPUT -Value "o=a"
+      - id: p1
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          Write-Output "DIFF::a.${{ matrix.os }}.p1=${{ job.status }}"
+          throw "boom"
+      - id: p2
+        if: ${{ failure() }}
+        shell: pwsh
+        run: Write-Output "DIFF::a.${{ matrix.os }}.p2=ran"
+      - id: c1
+        shell: cmd
+        continue-on-error: true
+        run: |
+          echo DIFF::a.${{ matrix.os }}.c1=${{ job.status }}
+          exit /b 3
+        if: ${{ runner.os == 'Windows' }}
+      - id: b1
+        shell: bash
+        run: |
+          echo "DIFF::a.${{ matrix.os }}.b1=${{ job.status }}|${{ steps.p1.outcome }}/${{ steps.p1.conclusion }}|${{ steps.c1.outcome }}/${{ steps.c1.conclusion }}"
+          exit 2
+      - id: p3
+        if: ${{ failure() && steps.b1.outcome == 'failure' }}
+        shell: pwsh
+        run: Write-Output "DIFF::a.${{ matrix.os }}.p3=${{ job.status }}"
+      - id: p4
+        if: ${{ always() }}
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::a.${{ matrix.os }}.p4=${{ job.status }}|${{ steps.b1.outcome }}/${{ steps.b1.conclusion }}|${{ steps.p2.outcome }}"
+  b:
+    needs: a
+    if: ${{ always() }}
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: pwsh
+        env:
+          N: ${{ toJSON(needs) }}
+        run: |
+          Write-Output ("DIFF::b.${{ matrix.os }}.needs=" + ($env:N -replace "[\r\n]", ""))
+          exit 5
+  c:
+    needs: b
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: pwsh
+        env:
+          N: ${{ toJSON(needs) }}
+        run: Write-Output ("DIFF::c.${{ matrix.os }}.needs=" + ($env:N -replace "[\r\n]", "") + "|${{ failure() }}")
+  d:
+    needs: c
+    if: ${{ failure() }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: pwsh
+        run: Write-Output "DIFF::d.${{ matrix.os }}=ran"
