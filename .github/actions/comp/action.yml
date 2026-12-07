@@ -1,0 +1,30 @@
+name: comp
+description: composite reading paths
+inputs:
+  file:
+    description: file relative to the workspace
+    required: true
+outputs:
+  got:
+    description: read text
+    value: ${{ steps.r.outputs.got }}
+runs:
+  using: composite
+  steps:
+    - id: r
+      shell: bash
+      env:
+        F: ${{ inputs.file }}
+        AP: ${{ github.action_path }}
+      run: |
+        a=$(cat "$GITHUB_ACTION_PATH/inside.txt")
+        b=$(cat "$AP/inside.txt")
+        c=$(cat "$F")
+        echo "got=$a/$b/$c" >> "$GITHUB_OUTPUT"
+    - shell: pwsh
+      run: Write-Output "DIFF::comp_pwsh=$(Get-Content -LiteralPath (Join-Path $env:GITHUB_ACTION_PATH 'inside.txt'))"
+    - shell: bash
+      working-directory: ${{ github.action_path }}
+      run: echo "DIFF::comp_wd=$(cat inside.txt)"
+    - shell: bash
+      run: bash "$GITHUB_ACTION_PATH/helper.sh"

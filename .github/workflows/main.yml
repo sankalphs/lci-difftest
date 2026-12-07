@@ -1,0 +1,229 @@
+name: yq-paths
+on: push
+jobs:
+  paths:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - continue-on-error: true
+        name: hash
+        run: |
+          echo "DIFF::hash_txt=${{ hashFiles('**/*.txt') }}"
+          echo "DIFF::hash_data=${{ hashFiles('data/**') }}"
+          echo "DIFF::hash_lit=${{ hashFiles('data/a.txt') }}"
+          echo "DIFF::hash_dot=${{ hashFiles('./data/sub/*.txt') }}"
+          echo "DIFF::hash_ws=${{ hashFiles(format('{0}/data/a.txt', github.workspace)) }}"
+      - continue-on-error: true
+        name: bash writes
+        id: b
+        env:
+          WS: ${{ github.workspace }}
+        run: |
+          [ "$WS" = "$GITHUB_WORKSPACE" ] && echo "DIFF::bash_ws_expr=yes" || echo "DIFF::bash_ws_expr=no"
+          [ "$(pwd -P)" = "$(cd "$GITHUB_WORKSPACE" && pwd -P)" ] && echo "DIFF::bash_pwd=yes" || echo "DIFF::bash_pwd=no"
+          [ -d "$RUNNER_TEMP" ] && touch "$RUNNER_TEMP/yq.tmp" && echo "DIFF::bash_temp=yes" || echo "DIFF::bash_temp=no"
+          echo "DIFF::bash_cat=$(cat data/a.txt)"
+          echo "$GITHUB_WORKSPACE/tools" >> "$GITHUB_PATH"
+          echo "YQ_DIR=$GITHUB_WORKSPACE/data" >> "$GITHUB_ENV"
+          { echo "YQ_ML<<EOF_YQ"; echo "$GITHUB_WORKSPACE"; echo "line2"; echo "EOF_YQ"; } >> "$GITHUB_ENV"
+          echo "dir=$GITHUB_WORKSPACE/data" >> "$GITHUB_OUTPUT"
+      - continue-on-error: true
+        name: bash reads
+        env:
+          D: ${{ steps.b.outputs.dir }}
+        run: |
+          echo "DIFF::bash_tool=$(yqtool)"
+          echo "DIFF::bash_envdir=$(cat "$YQ_DIR/a.txt")"
+          echo "DIFF::bash_outdir=$(cat "$D/a.txt")"
+          [ "$(printf '%s\n' "$YQ_ML" | head -1)" = "$GITHUB_WORKSPACE" ] && echo "DIFF::bash_ml=yes" || echo "DIFF::bash_ml=no"
+      - continue-on-error: true
+        name: pwsh
+        shell: pwsh
+        run: |
+          $ws = @'
+          ${{ github.workspace }}
+          '@
+          Write-Output "DIFF::pwsh_ws_expr=$($ws.Trim() -eq $env:GITHUB_WORKSPACE)"
+          Write-Output "DIFF::pwsh_loc=$((Get-Location).ProviderPath -eq $env:GITHUB_WORKSPACE)"
+          Write-Output "DIFF::pwsh_cat=$(Get-Content -LiteralPath (Join-Path $env:YQ_DIR 'a.txt'))"
+          Write-Output "DIFF::pwsh_tool=$(yqtool)"
+          Write-Output "DIFF::pwsh_rel=$(Test-Path -LiteralPath 'data/sub/b.txt')"
+      - continue-on-error: true
+        name: python
+        shell: python
+        run: |
+          import os, shutil, subprocess
+          ws = os.environ['GITHUB_WORKSPACE']
+          print('DIFF::py_cwd=%s' % (os.path.realpath(os.getcwd()) == os.path.realpath(ws)))
+          print('DIFF::py_cat=%s' % open(os.path.join(os.environ['YQ_DIR'], 'a.txt')).read().strip())
+          print('DIFF::py_which=%s' % (shutil.which('yqtool') is not None))
+          expr = r'''${{ github.workspace }}'''
+          print('DIFF::py_expr=%s' % (expr == ws))
+      - continue-on-error: true
+        name: sh
+        if: runner.os == 'Linux'
+        shell: sh
+        run: |
+          echo "DIFF::sh_cat=$(cat "$YQ_DIR/a.txt")"
+          echo "DIFF::sh_tool=$(yqtool)"
+      - continue-on-error: true
+        name: cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          if exist "%GITHUB_WORKSPACE%\data\a.txt" (echo DIFF::cmd_exist=yes) else (echo DIFF::cmd_exist=no)
+          if exist "%YQ_DIR%\a.txt" (echo DIFF::cmd_envdir=yes) else (echo DIFF::cmd_envdir=no)
+          if exist data\sub\b.txt (echo DIFF::cmd_rel=yes) else (echo DIFF::cmd_rel=no)
+          call yqtool
+      - continue-on-error: true
+        name: wd relative
+        working-directory: data/sub
+        run: echo "DIFF::wd_rel=$(basename "$PWD"):$(cat b.txt)"
+      - continue-on-error: true
+        name: wd expr
+        working-directory: ${{ github.workspace }}/data
+        run: echo "DIFF::wd_expr=$(basename "$PWD"):$(cat a.txt)"
+      - continue-on-error: true
+        name: wd pwsh
+        working-directory: data
+        shell: pwsh
+        run: Write-Output "DIFF::wd_pwsh=$(Split-Path -Leaf (Get-Location).ProviderPath)"
+      - continue-on-error: true
+        name: composite
+        id: comp
+        uses: ./.github/actions/comp
+        with:
+          file: data/a.txt
+      - continue-on-error: true
+        run: echo "DIFF::comp_out=${{ steps.comp.outputs.got }}"
+      - continue-on-error: true
+        name: node action
+        id: node
+        uses: ./.github/actions/nodeact
+        with:
+          file: data/sub/b.txt
+      - continue-on-error: true
+        name: node results
+        run: |
+          echo "DIFF::node_out=${{ steps.node.outputs.got }}"
+          echo "DIFF::node_env=$(cat "$YQ_NODE/a.txt")"
+          echo "DIFF::node_path=$(yqnode)"
+      - continue-on-error: true
+        name: make cache and artifact
+        run: |
+          mkdir -p cachedir out/deep
+          echo "cached-$RUNNER_OS" > cachedir/c.txt
+          echo "art" > out/deep/r.txt
+          echo "art2" > out/top.txt
+      - continue-on-error: true
+        uses: actions/cache@v4
+        id: cache
+        with:
+          path: cachedir
+          key: yq-${{ runner.os }}-${{ hashFiles('data/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - continue-on-error: true
+        run: echo "DIFF::cache_hit1=${{ steps.cache.outputs.cache-hit }}"
+      - continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: yq-art-${{ runner.os }}
+          path: out/
+      - continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: yq-abs-${{ runner.os }}
+          path: ${{ github.workspace }}/out/top.txt
+
+  after:
+    needs: paths
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - continue-on-error: true
+        uses: actions/cache/restore@v4
+        id: c
+        with:
+          path: cachedir
+          key: yq-${{ runner.os }}-${{ hashFiles('data/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - continue-on-error: true
+        run: |
+          echo "DIFF::cache_hit2=${{ steps.c.outputs.cache-hit }}"
+          echo "DIFF::cache_file=$(cat cachedir/c.txt 2>/dev/null || echo none)"
+      - continue-on-error: true
+        uses: actions/download-artifact@v4
+        id: dl
+        with:
+          name: yq-art-${{ runner.os }}
+          path: dl
+      - continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: yq-abs-${{ runner.os }}
+          path: ${{ github.workspace }}/dl2
+      - continue-on-error: true
+        env:
+          DP: ${{ steps.dl.outputs.download-path }}
+        run: |
+          echo "DIFF::dl_deep=$(cat dl/deep/r.txt 2>/dev/null || echo none)"
+          echo "DIFF::dl_top=$(cat dl/top.txt 2>/dev/null || echo none)"
+          echo "DIFF::dl_abs=$(cat dl2/top.txt 2>/dev/null || echo none)"
+          [ -f "$DP/deep/r.txt" ] && echo "DIFF::dl_path_out=yes" || echo "DIFF::dl_path_out=no"
+
+  call:
+    uses: ./.github/workflows/reuse.yml
+    with:
+      file: data/a.txt
+
+  copath:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: sub dir
+      - continue-on-error: true
+        run: |
+          echo "DIFF::copath_a=$(cat "sub dir/data/a.txt" 2>/dev/null || echo none)"
+          echo "DIFF::copath_hash=${{ hashFiles('sub dir/data/*.txt') }}"
+      - continue-on-error: true
+        uses: ./sub dir/.github/actions/comp
+        id: comp
+        with:
+          file: sub dir/data/a.txt
+      - continue-on-error: true
+        run: echo "DIFF::copath_comp=${{ steps.comp.outputs.got }}"
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: planted failure
+        shell: bash
+        working-directory: data
+        run: |
+          echo "DIFF::planted=$(cat missing.txt 2>&1 | head -c 0)ran"
+          test -f missing.txt
