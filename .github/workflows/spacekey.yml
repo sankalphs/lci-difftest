@@ -1,0 +1,30 @@
+name: spacekey
+on: push
+jobs:
+  j:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    env:
+      "X A": x
+    steps:
+      - shell: python
+        run: |
+          import os, json, hashlib, sys
+          def E(v):
+              if v is None: return 'unset'
+              if len(v) > 100: return 'len%d_%s' % (len(v), hashlib.sha256(v.encode('utf-8', 'surrogatepass')).hexdigest()[:10])
+              return json.dumps(v)
+          def P(k, v): print('DIFF::%s=%s' % (k, v), flush=True)
+          def G(n): return os.environ.get(n)
+          def J(t): return json.loads(t)
+          def C(v, user='xhuser'):
+              if v is None: return 'unset'
+              if v == user: return 'user'
+              if v == '': return 'empty'
+              return 'other'
+          P('spacekey_ran', 'yes')
+          for n in ('XA', 'B', 'X A', 'X=A', 'foo', 'FOO', '-', 'X\tA'):
+              v = G(n)
+              if v is not None:
+                  P('spacekey_v_' + ''.join(c if c.isalnum() else '_' for c in n), E(v))
+          P('spacekey_ctx', E(J(r'''${{ toJSON(env.XA) }}''')))
