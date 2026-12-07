@@ -1,0 +1,31 @@
+name: yu-min-ctl
+on: push
+jobs:
+  ctl:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: p
+        shell: python
+        run: |
+          import sys
+          sys.stdout.buffer.write(b'::set-output name=a::x\x7fy\x01z\x00w\n')
+          sys.stdout.buffer.write(b'::set-output name=b::\x1b[31mred\x1b[0m\n')
+          sys.stdout.buffer.write(b'::set-output name=c::\x85\xa0\n')
+      - shell: python
+        env:
+          A: ${{ steps.p.outputs.a }}
+          B: ${{ steps.p.outputs.b }}
+          C: ${{ steps.p.outputs.c }}
+        run: |
+          import os
+          for k in 'ABC':
+              print(f'DIFF::ord_{k}=' + ' '.join(str(ord(ch)) for ch in os.environ.get(k, '')))
+      - shell: bash
+        run: |
+          echo 'DIFF::len_a=${{ toJSON(steps.p.outputs.a) }}'
+          echo 'DIFF::has_del=${{ contains(toJSON(steps.p.outputs.a), 'u007f') }} ${{ steps.p.outputs.a == 'xy' }}'
