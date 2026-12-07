@@ -1,0 +1,141 @@
+name: chg
+on:
+  push:
+    branches: ['fx/**']
+
+jobs:
+  detect:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        depth: [1, 0]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: ${{ matrix.depth }}
+      - name: payload inputs
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER_OK: ${{ github.event.after == github.sha }}
+          CREATED: ${{ github.event.created }}
+          FORCED: ${{ github.event.forced }}
+          DEFB: ${{ github.event.repository.default_branch }}
+        run: |
+          echo "DIFF::before=$BEFORE"
+          echo "DIFF::after_ok=$AFTER_OK"
+          echo "DIFF::created=$CREATED"
+          echo "DIFF::forced=$FORCED"
+          echo "DIFF::default_branch=$DEFB"
+
+      # paths-filter, default base (= default branch main, unrelated history)
+      - id: pf_def
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
+        with:
+          list-files: shell
+          filters: |
+            data: 'data/**'
+            new: 'data/new.txt'
+            del: 'data/del.txt'
+            mod: 'data/mod.txt'
+            deep: 'data/sub/**'
+            side: 'data/side.txt'
+            keep: 'data/keep.txt'
+            src: 'src/**'
+            added:
+              - added: 'data/**'
+            deleted:
+              - deleted: 'data/**'
+            modified:
+              - modified: 'data/**'
+      # base = this branch: compares against github.event.before
+      - id: pf_before
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
+        with:
+          base: ${{ github.ref_name }}
+          list-files: shell
+          filters: |
+            data: 'data/**'
+            new: 'data/new.txt'
+            del: 'data/del.txt'
+            mod: 'data/mod.txt'
+            deep: 'data/sub/**'
+            side: 'data/side.txt'
+            keep: 'data/keep.txt'
+            src: 'src/**'
+            added:
+              - added: 'data/**'
+            deleted:
+              - deleted: 'data/**'
+            modified:
+              - modified: 'data/**'
+      # base = fx/<name>-base (c0): a real merge base
+      - id: pf_base
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3
+        with:
+          base: ${{ github.ref_name }}-base
+          list-files: shell
+          filters: |
+            data: 'data/**'
+            new: 'data/new.txt'
+            del: 'data/del.txt'
+            mod: 'data/mod.txt'
+            deep: 'data/sub/**'
+            side: 'data/side.txt'
+            keep: 'data/keep.txt'
+            src: 'src/**'
+            added:
+              - added: 'data/**'
+            deleted:
+              - deleted: 'data/**'
+            modified:
+              - modified: 'data/**'
+      - name: paths-filter outputs
+        env:
+          D: ${{ toJSON(steps.pf_def.outputs) }}
+          B: ${{ toJSON(steps.pf_before.outputs) }}
+          M: ${{ toJSON(steps.pf_base.outputs) }}
+          PY: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
+        run: |
+          for k in D B M; do
+            $PY -c "import json,os,sys; o=json.loads(os.environ[sys.argv[1]]); [print(f'DIFF::pf_{sys.argv[1]}_{k}={o[k]}') for k in sorted(o) if k.startswith(('changes','data','added','deleted','modified','src','side','keep'))]" "$k"
+          done
+
+      # tj-actions/changed-files v47.0.6 (patched; CVE-2025-30066 affected <= 45.0.7)
+      - id: cf
+        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
+        with:
+          files: data/**
+      - id: cf_all
+        uses: tj-actions/changed-files@9426d40962ed5378910ee2e21d5f8c6fcbf2dd96 # v47.0.6
+        with:
+          json: true
+          escape_json: false
+      - name: changed-files outputs
+        env:
+          ANY: ${{ steps.cf.outputs.any_changed }}
+          ALL: ${{ steps.cf.outputs.all_changed_files }}
+          ADDED: ${{ steps.cf.outputs.added_files }}
+          DELETED: ${{ steps.cf.outputs.deleted_files }}
+          MODIFIED: ${{ steps.cf.outputs.modified_files }}
+          COUNT: ${{ steps.cf.outputs.all_changed_files_count }}
+          ALLJ: ${{ steps.cf_all.outputs.all_changed_and_modified_files }}
+          ANYD: ${{ steps.cf_all.outputs.any_deleted }}
+        run: |
+          echo "DIFF::cf_any=$ANY"
+          echo "DIFF::cf_all=$ALL"
+          echo "DIFF::cf_added=$ADDED"
+          echo "DIFF::cf_deleted=$DELETED"
+          echo "DIFF::cf_modified=$MODIFIED"
+          echo "DIFF::cf_count=$COUNT"
+          echo "DIFF::cf_allj=$ALLJ"
+          echo "DIFF::cf_any_deleted=$ANYD"
+      - name: planted gate (red when data/del.txt was deleted)
+        if: steps.cf.outputs.any_deleted == 'true'
+        run: |
+          echo "DIFF::gate=deleted"
+          exit 3

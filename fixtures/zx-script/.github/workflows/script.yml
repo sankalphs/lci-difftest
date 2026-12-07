@@ -1,0 +1,197 @@
+name: script
+on: push
+
+jobs:
+  ctx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: ctx
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          github-token: dummy-not-used
+          script: |
+            const path = require('path');
+            const out = (k, v) => console.log(`DIFF::${k}=${v}`);
+            const p = context.payload;
+            out('sha_eq', context.sha === process.env.GITHUB_SHA);
+            out('ref', context.ref);
+            out('event', context.eventName);
+            out('workflow', context.workflow);
+            out('job', context.job);
+            out('action', context.action);
+            out('actor_set', !!context.actor);
+            out('repo', `${context.repo.owner}/${context.repo.repo}`);
+            out('runNumber_type', typeof context.runNumber);
+            out('runId_type', typeof context.runId);
+            out('runAttempt', context.runAttempt);
+            out('serverUrl', context.serverUrl);
+            out('apiUrl', context.apiUrl);
+            out('graphqlUrl', context.graphqlUrl);
+            out('issue', JSON.stringify(context.issue));
+            out('p_before_zero', p.before === '0'.repeat(40));
+            out('p_after_eq', p.after === context.sha);
+            out('p_created', p.created);
+            out('p_deleted', p.deleted);
+            out('p_forced', p.forced);
+            out('p_ref', p.ref);
+            out('p_base_ref', p.base_ref);
+            out('p_head_msg', p.head_commit && p.head_commit.message);
+            out('p_head_id_eq', p.head_commit && p.head_commit.id === context.sha);
+            out('p_repo_full', p.repository && p.repository.full_name);
+            out('p_repo_name', p.repository && p.repository.name);
+            out('p_repo_owner', p.repository && p.repository.owner && p.repository.owner.login);
+            out('p_repo_default', p.repository && p.repository.default_branch);
+            out('p_repo_private', p.repository && p.repository.private);
+            out('p_commits_len', p.commits && p.commits.length);
+            out('p_sender_type', p.sender && p.sender.type);
+            out('cwd_rel', path.relative(process.env.GITHUB_WORKSPACE, process.cwd()) || '.');
+            out('helper', require('./scripts/helper.js').greet('zx'));
+            const g = await glob.create('scripts/**/*.js\nsite/*.txt');
+            out('glob', (await g.glob()).map(f => path.relative(process.cwd(), f).split(path.sep).join('/')).sort().join(','));
+            out('which_git', !!(await io.which('git', false)));
+            const r = await exec.getExecOutput('git', ['log', '-1', '--format=%s'], {silent: true});
+            out('exec_out', r.stdout.trim() + '|' + r.exitCode);
+            out('node_major', process.versions.node.split('.')[0]);
+            out('input_retries', core.getInput('retries'));
+            out('input_encoding', core.getInput('result-encoding'));
+            core.setOutput('plain', 'hello');
+            core.setOutput('obj', {a: 1, b: [true, null]});
+            core.setOutput('multi', 'line1\nline2');
+            core.exportVariable('ZX_MULTI', 'a\nb\nc');
+            core.exportVariable('ZX_OBJ', {k: 'v'});
+            const bin = path.join(process.env.RUNNER_TEMP, 'zxbin');
+            core.addPath(bin);
+            core.notice('notice from script', {title: 'ZX notice', file: 'README.md', startLine: 2});
+            core.warning('warning from script');
+            core.error('error annotation, step still passes');
+            core.debug('debug line');
+            await core.summary
+              .addHeading('ZX summary')
+              .addTable([[{data: 'k', header: true}, {data: 'v', header: true}], ['a', '1']])
+              .addCodeBlock('x = 1', 'python')
+              .write();
+            return {answer: 42, list: ['x', 'y']};
+      - name: read outputs
+        env:
+          RESULT: ${{ steps.ctx.outputs.result }}
+          PLAIN: ${{ steps.ctx.outputs.plain }}
+          OBJ: ${{ steps.ctx.outputs.obj }}
+          MULTI: ${{ steps.ctx.outputs.multi }}
+          ANSWER: ${{ fromJSON(steps.ctx.outputs.result).answer }}
+        run: |
+          echo "DIFF::result=$RESULT"
+          echo "DIFF::answer=$ANSWER"
+          echo "DIFF::plain=$PLAIN"
+          echo "DIFF::obj=$OBJ"
+          echo "DIFF::multi=$(printf '%s' "$MULTI" | tr '\n' '|')"
+          echo "DIFF::zx_multi=$(printf '%s' "$ZX_MULTI" | tr '\n' '|')"
+          echo "DIFF::zx_obj=$ZX_OBJ"
+          echo "DIFF::path_has_zxbin=$(echo "$PATH" | tr ':;' '\n\n' | grep -c zxbin)"
+          echo "DIFF::path_first_zxbin=$(echo "$PATH" | tr ':;' '\n\n' | head -1 | grep -c zxbin)"
+      - id: str
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          github-token: dummy-not-used
+          result-encoding: string
+          script: return ['a', 'b'].join('-')
+      - id: undef
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          github-token: dummy-not-used
+          script: console.log('no return')
+      - id: nul
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          github-token: dummy-not-used
+          result-encoding: string
+          script: return null
+      - name: encodings
+        env:
+          STR: ${{ steps.str.outputs.result }}
+          UNDEF: ${{ steps.undef.outputs.result }}
+          UNDEF_NULL: ${{ steps.undef.outputs.result == null }}
+          NUL: ${{ steps.nul.outputs.result }}
+        run: |
+          echo "DIFF::str=$STR"
+          echo "DIFF::undef=[$UNDEF]"
+          echo "DIFF::undef_null=$UNDEF_NULL"
+          echo "DIFF::nul=[$NUL]"
+      # planted failures
+      - id: thrown
+        continue-on-error: true
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          github-token: dummy-not-used
+          script: |
+            core.setOutput('before_throw', 'yes');
+            throw new Error('planted boom');
+      - id: setfailed
+        continue-on-error: true
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          github-token: dummy-not-used
+          script: |
+            core.setFailed('planted setFailed');
+            core.setOutput('after_fail', 'still-runs');
+            return 'ret-after-fail';
+      - id: syntax
+        continue-on-error: true
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          github-token: dummy-not-used
+          script: const x = ;
+      - name: failure outcomes
+        env:
+          T: ${{ steps.thrown.outcome }}/${{ steps.thrown.conclusion }}/${{ steps.thrown.outputs.before_throw }}/${{ steps.thrown.outputs.result }}
+          F: ${{ steps.setfailed.outcome }}/${{ steps.setfailed.conclusion }}/${{ steps.setfailed.outputs.after_fail }}/${{ steps.setfailed.outputs.result }}
+          S: ${{ steps.syntax.outcome }}/${{ steps.syntax.conclusion }}
+        run: |
+          echo "DIFF::thrown=$T"
+          echo "DIFF::setfailed=$F"
+          echo "DIFF::syntax=$S"
+
+  api:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: bad
+        continue-on-error: true
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          github-token: dummy-not-used
+          retries: 0
+          script: |
+            try {
+              const r = await github.rest.repos.get({owner: context.repo.owner, repo: context.repo.repo});
+              console.log(`DIFF::api_status=${r.status}`);
+            } catch (e) {
+              console.log(`DIFF::api_status=${e.status}`);
+              console.log(`DIFF::api_msg=${e.message.split(' - ')[0]}`);
+              throw e;
+            }
+      - shell: bash
+        env:
+          O: ${{ steps.bad.outcome }}
+        run: echo "DIFF::api_outcome=$O"
+      - id: deftok
+        continue-on-error: true
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
+        with:
+          script: |
+            const r = await github.rest.repos.get({owner: context.repo.owner, repo: context.repo.repo});
+            console.log(`DIFF_INFO deftok_status=${r.status}`);
+      - shell: bash
+        env:
+          O: ${{ steps.deftok.outcome }}
+        run: echo "DIFF::deftok_outcome=$O"
