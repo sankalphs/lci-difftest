@@ -1,0 +1,23 @@
+name: min-post-coe
+on: push
+jobs:
+  save:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf p1 && mkdir p1 && echo one > p1/f.txt
+      - uses: actions/cache@v4
+        continue-on-error: true
+        with: {key: 'yc-mc-${{ github.run_id }}-${{ matrix.os }}', path: p1, fail-on-cache-miss: true}
+  check:
+    needs: save
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf p1
+      - id: r
+        uses: actions/cache/restore@v4
+        with: {key: 'yc-mc-${{ github.run_id }}-${{ matrix.os }}', path: p1}
+      - run: echo "DIFF::hit=${{ steps.r.outputs.cache-hit }}|$(cat p1/f.txt 2>/dev/null || echo none)"
