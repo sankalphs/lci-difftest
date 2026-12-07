@@ -1,0 +1,50 @@
+name: ya min filter2
+on: push
+jobs:
+  a:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      x: one
+    steps:
+      - id: s1
+        shell: bash
+        run: echo "v=1" >> "$GITHUB_OUTPUT"
+      - id: s2
+        shell: bash
+        run: echo none
+      - shell: bash
+        env:
+          P1: ${{ toJSON(steps.*.outputs.v) }}
+          P2: ${{ join(steps.*.outputs.v, '+') }}
+          P3: ${{ toJSON(steps.*.nope) }}
+          P4: ${{ toJSON(steps.*.outputs.*) }}
+          P5: ${{ toJSON(fromJSON(toJSON(steps)).*.outputs.v) }}
+          P6: ${{ contains(steps.*.outputs.v, '') }}
+          P7: ${{ toJSON(steps.*.outputs) }}
+        run: for v in P1 P2 P3 P4 P5 P6 P7; do printf 'DIFF::%s=%s\n' $v "$(printf '%s' "${!v}" | tr -d '\r\n ')"; done
+  b:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo b
+        shell: bash
+  c:
+    needs: [a, b]
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          N1: ${{ toJSON(needs.*.outputs.x) }}
+          N2: ${{ join(needs.*.outputs.x, '+') }}
+          N3: ${{ contains(needs.*.outputs.x, '') }}
+          N4: ${{ toJSON(needs.*.outputs.*) }}
+          N5: ${{ toJSON(needs.*.nope) }}
+        run: for v in N1 N2 N3 N4 N5; do printf 'DIFF::%s=%s\n' $v "$(printf '%s' "${!v}" | tr -d '\r\n ')"; done
