@@ -1,0 +1,87 @@
+name: main
+on: push
+jobs:
+  pre:
+    runs-on: ubuntu-latest
+    outputs:
+      num: ${{ steps.s.outputs.num }}
+      flag: ${{ steps.s.outputs.flag }}
+      obj: ${{ steps.s.outputs.obj }}
+      sp: ${{ steps.s.outputs.sp }}
+    steps:
+      - id: s
+        run: |
+          echo "num=7" >> "$GITHUB_OUTPUT"
+          echo "flag=true" >> "$GITHUB_OUTPUT"
+          echo 'obj={"a":1}' >> "$GITHUB_OUTPUT"
+          echo "sp= 8 " >> "$GITHUB_OUTPUT"
+  num_str:
+    needs: pre
+    uses: ./.github/workflows/t.yml
+    with:
+      n: ${{ needs.pre.outputs.num }}
+  num_sp:
+    needs: pre
+    uses: ./.github/workflows/t.yml
+    with:
+      n: ${{ needs.pre.outputs.sp }}
+  bool_str:
+    needs: pre
+    uses: ./.github/workflows/t.yml
+    with:
+      b: ${{ needs.pre.outputs.flag }}
+  str_num:
+    needs: pre
+    uses: ./.github/workflows/t.yml
+    with:
+      s: ${{ fromJSON(needs.pre.outputs.num) }}
+  str_bool:
+    needs: pre
+    uses: ./.github/workflows/t.yml
+    with:
+      s: ${{ needs.pre.outputs.flag == 'true' }}
+  str_obj:
+    needs: pre
+    uses: ./.github/workflows/t.yml
+    with:
+      s: ${{ fromJSON(needs.pre.outputs.obj) }}
+  num_missing:
+    needs: pre
+    uses: ./.github/workflows/t.yml
+    with:
+      n: ${{ needs.pre.outputs.missing }}
+  bool_missing:
+    needs: pre
+    uses: ./.github/workflows/t.yml
+    with:
+      b: ${{ needs.pre.outputs.missing }}
+  str_missing:
+    needs: pre
+    uses: ./.github/workflows/t.yml
+    with:
+      s: ${{ needs.pre.outputs.missing }}
+  num_float:
+    needs: pre
+    uses: ./.github/workflows/t.yml
+    with:
+      n: ${{ fromJSON('1.50') }}
+  after:
+    needs: [num_str, num_sp, bool_str, str_num, str_bool, str_obj, num_missing, bool_missing, str_missing, num_float]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::r_num_str=${{ needs.num_str.result }}"
+          echo "DIFF::r_num_sp=${{ needs.num_sp.result }}"
+          echo "DIFF::r_bool_str=${{ needs.bool_str.result }}"
+          echo "DIFF::r_str_num=${{ needs.str_num.result }}"
+          echo "DIFF::r_str_bool=${{ needs.str_bool.result }}"
+          echo "DIFF::r_str_obj=${{ needs.str_obj.result }}"
+          echo "DIFF::r_num_missing=${{ needs.num_missing.result }}"
+          echo "DIFF::r_bool_missing=${{ needs.bool_missing.result }}"
+          echo "DIFF::r_str_missing=${{ needs.str_missing.result }}"
+          echo "DIFF::r_num_float=${{ needs.num_float.result }}"
