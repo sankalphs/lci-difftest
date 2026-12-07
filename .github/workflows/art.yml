@@ -1,0 +1,74 @@
+name: xo-min-bracket
+on: push
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - run: python mk.py
+      - id: b1
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-b1-${{ runner.os }}"
+          retention-days: 1
+          path: t/a[b.txt
+      - id: b2
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-b2-${{ runner.os }}"
+          retention-days: 1
+          path: t/a|b.txt
+      - id: b3
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-b3-${{ runner.os }}"
+          retention-days: 1
+          path: t/a<b.txt
+      - if: always()
+        run: python outs.py
+        env:
+          STEPS: ${{ toJSON(steps) }}
+  down:
+    needs: up
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - id: db1
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-b1-${{ runner.os }}"
+          path: "dl/b1"
+      - id: db2
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-b2-${{ runner.os }}"
+          path: "dl/b2"
+      - id: db3
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: "xo-b3-${{ runner.os }}"
+          path: "dl/b3"
+      - run: python man.py dl dl
+      - if: always()
+        run: python outs.py
+        env:
+          STEPS: ${{ toJSON(steps) }}
