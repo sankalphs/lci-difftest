@@ -1,0 +1,50 @@
+name: zz-art-dl-a
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p o && echo a > o/who.txt && echo a > o/only-a.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zzdl-a-${{ runner.os }}
+          path: o
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: wait for the other workflow
+        run: sleep 30
+      - name: download all
+        uses: actions/download-artifact@v4
+        with:
+          path: all
+      - run: echo "DIFF::a_all=$(ls all | sort | tr '\n' ' ')"
+      - name: download pattern merged
+        uses: actions/download-artifact@v4
+        with:
+          pattern: zzdl-*
+          path: mm
+          merge-multiple: true
+      - run: |
+          echo "DIFF::a_mm_files=$(ls mm | sort | tr '\n' ' ')"
+          echo "DIFF::a_mm_who=$(cat mm/who.txt)"
+      - name: download the other workflow by name
+        id: other
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: zzdl-b-${{ runner.os }}
+          path: other
+      - run: echo "DIFF::a_other=${{ steps.other.outcome }}"
