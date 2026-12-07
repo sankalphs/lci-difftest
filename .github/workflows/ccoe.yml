@@ -1,0 +1,34 @@
+name: ccoe
+on: push
+jobs:
+  t:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: coe
+        uses: ./.github/actions/coe
+      - id: cfail
+        uses: ./.github/actions/cfail
+        continue-on-error: true
+      - id: cfail2
+        if: always()
+        uses: ./.github/actions/cfail
+      - id: obj
+        if: always()
+        uses: ./.github/actions/leaf
+        continue-on-error: true
+        env: { XL: obj }
+        with:
+          a: ${{ github.event.repository.owner }}
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::coe.o=${{ steps.coe.outcome }}/${{ steps.coe.conclusion }}/${{ steps.coe.outputs.o }}"
+          echo "DIFF::cfail.o=${{ steps.cfail.outcome }}/${{ steps.cfail.conclusion }}"
+          echo "DIFF::cfail2.o=${{ steps.cfail2.outcome }}/${{ steps.cfail2.conclusion }}"
+          echo "DIFF::obj.o=${{ steps.obj.outcome }}/${{ steps.obj.conclusion }}"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=yes"
