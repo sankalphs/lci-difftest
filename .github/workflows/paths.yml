@@ -1,0 +1,247 @@
+name: paths
+on: push
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: yc-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: make files
+        run: |
+          rm -rf q1 q1b '#q2' q2 '$HOME' ~/yc-q3 q4 q4b q5 q6 q7 q8 q9 q11 q11b q11c ~/yc-out
+          mkdir -p q1 q1b '#q2' q2 '$HOME/yc-q3' ~/yc-q3 q4/e q4b q5/sub q6/.hd q7 q8 q9
+          echo k > q1/f.txt; echo kb > q1b/f.txt
+          echo hash > '#q2/a.txt'; echo plain > q2/b.txt
+          echo literal > '$HOME/yc-q3/w.txt'; echo home > ~/yc-q3/h.txt
+          echo m > q5/f.txt; echo s > q5/sub/s.txt
+          chmod 640 q5/f.txt; chmod 700 q5/sub
+          touch -d '2001-02-03 04:05:06 UTC' q5/f.txt q5/sub/s.txt q5/sub
+          echo h > q6/.h.txt; echo hd > q6/.hd/x.txt; echo n > q6/n.txt
+          echo bang > q7/a.txt; echo odd > q8/f.txt; echo len > q9/f.txt
+          if [ "$RUNNER_OS" = Linux ]; then
+            mkdir -p q11/real ~/yc-out; echo r > q11/real/a.txt; ln -s real q11/link
+            mkdir q11b; ln -s nowhere q11b/broken
+            echo out > ~/yc-out/o.txt; ln -s ~/yc-out q11c
+          fi
+      - name: long keys
+        id: long
+        shell: python
+        run: |
+          import os
+          k = os.environ["K"] + "-q9-"
+          # 512 UTF-16 units: pad, then one astral character (2 units) at the end.
+          ok = k + "x" * (512 - len(k) - 2) + "\U0001F600"
+          bad = k + "x" * (512 - len(k) - 1) + "\U0001F600"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("ok=" + ok + "\n")
+              f.write("bad=" + bad + "\n")
+      - id: s1
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: '  ${{ env.K }}-q1  '
+          path: q1
+      - id: s1b
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: |
+            ${{ env.K }}-q1b
+          path: q1b
+      - id: s2
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-q2
+          path: |
+            #q2
+            q2
+      - id: s3
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-q3
+          path: $HOME/yc-q3
+      - id: s4
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-q4
+          path: |
+            q4
+            q4b
+      - id: s5
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-q5
+          path: q5
+      - id: s6
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-q6
+          path: q6/*
+      - id: s7
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-q7
+          path: '!!q7'
+      - id: s8
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: '${{ env.K }}-q8 a/b:c*d?e"f''g%h\i é漢🙂'
+          path: q8
+      - id: s9ok
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ steps.long.outputs.ok }}
+          path: q9
+      - id: s9bad
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ steps.long.outputs.bad }}
+          path: q9
+      - id: s11
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-q11
+          path: |
+            q11/link/*.txt
+            q11b
+            q11c
+      - name: report
+        run: |
+          for s in s1:${{ steps.s1.outcome }} s1b:${{ steps.s1b.outcome }} s2:${{ steps.s2.outcome }} s3:${{ steps.s3.outcome }} s4:${{ steps.s4.outcome }} s5:${{ steps.s5.outcome }} s6:${{ steps.s6.outcome }} s7:${{ steps.s7.outcome }} s8:${{ steps.s8.outcome }} s9ok:${{ steps.s9ok.outcome }} s9bad:${{ steps.s9bad.outcome }} s11:${{ steps.s11.outcome }}; do
+            echo "DIFF::save_${s%%:*}=${s#*:}"
+          done
+
+  check:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: yc-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: clean
+        run: rm -rf q1 q1b '#q2' q2 '$HOME' ~/yc-q3 q4 q4b q5 q6 q7 q8 q9 q11 q11b q11c ~/yc-out
+      - name: long keys
+        id: long
+        shell: python
+        run: |
+          import os
+          k = os.environ["K"] + "-q9-"
+          ok = k + "x" * (512 - len(k) - 2) + "\U0001F600"
+          bad = k + "x" * (512 - len(k) - 1) + "\U0001F600"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("ok=" + ok + "\n")
+              f.write("bad=" + bad + "\n")
+      - id: r1
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-q1', path: q1}
+      - id: r1b
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-q1b', path: q1b}
+      - id: r2
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-q2
+          path: |
+            #q2
+            q2
+      - id: r3
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-q3', path: $HOME/yc-q3}
+      - id: r4
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-q4
+          path: |
+            q4
+            q4b
+      - id: r5
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-q5', path: q5}
+      - id: r6
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-q6', path: 'q6/*'}
+      - id: r7
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-q7', path: '!!q7'}
+      - id: r8
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-q8 a/b:c*d?e"f''g%h\i é漢🙂', path: q8}
+      - id: r8p
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ env.K }}-q8-none', path: q8, restore-keys: '${{ env.K }}-q8 a/b:c*'}
+      - id: r9ok
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ steps.long.outputs.ok }}', path: q9}
+      - id: r9bad
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {key: '${{ steps.long.outputs.bad }}', path: q9}
+      - id: r11
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-q11
+          path: |
+            q11/link/*.txt
+            q11b
+            q11c
+      - name: report
+        env:
+          M8: ${{ steps.r8.outputs.cache-matched-key }}
+          M8P: ${{ steps.r8p.outputs.cache-matched-key }}
+        run: |
+          f() { if [ -e "$1" ]; then cat "$1" 2>/dev/null || echo dir; else echo none; fi; }
+          ty() { if [ -L "$1" ]; then echo "link:$(readlink "$1" | sed "s#$HOME#~#")"; elif [ -d "$1" ]; then echo dir; elif [ -f "$1" ]; then echo file; else echo none; fi; }
+          echo "DIFF::r1=${{ steps.r1.outcome }}|${{ steps.r1.outputs.cache-hit }}|$(f q1/f.txt)"
+          echo "DIFF::r1b=${{ steps.r1b.outcome }}|${{ steps.r1b.outputs.cache-hit }}|$(f q1b/f.txt)"
+          echo "DIFF::r2=${{ steps.r2.outcome }}|${{ steps.r2.outputs.cache-hit }}|hash:$(f '#q2/a.txt')|plain:$(f q2/b.txt)"
+          echo "DIFF::r3=${{ steps.r3.outcome }}|${{ steps.r3.outputs.cache-hit }}|lit:$(f '$HOME/yc-q3/w.txt')|home:$(f ~/yc-q3/h.txt)"
+          echo "DIFF::r4=${{ steps.r4.outcome }}|${{ steps.r4.outputs.cache-hit }}|e:$(ty q4/e)|b:$(ty q4b)"
+          echo "DIFF::r5=${{ steps.r5.outcome }}|${{ steps.r5.outputs.cache-hit }}|$(f q5/f.txt)"
+          echo "DIFF::r5_mtime=$(date -u -r q5/f.txt +%FT%T 2>/dev/null)|$(date -u -r q5/sub/s.txt +%FT%T 2>/dev/null)|$(date -u -r q5/sub +%FT%T 2>/dev/null)"
+          if [ "$RUNNER_OS" = Linux ]; then echo "DIFF::r5_mode=$(stat -c %a q5/f.txt q5/sub 2>/dev/null | tr '\n' ' ')"; fi
+          echo "DIFF::r6=${{ steps.r6.outcome }}|${{ steps.r6.outputs.cache-hit }}|$(f q6/.h.txt)|$(f q6/.hd/x.txt)|$(f q6/n.txt)"
+          echo "DIFF::r7=${{ steps.r7.outcome }}|${{ steps.r7.outputs.cache-hit }}|$(f q7/a.txt)"
+          echo "DIFF::r8=${{ steps.r8.outcome }}|${{ steps.r8.outputs.cache-hit }}|${M8#"$K"}|$(f q8/f.txt)"
+          echo "DIFF::r8p=${{ steps.r8p.outcome }}|${{ steps.r8p.outputs.cache-hit }}|${M8P#"$K"}"
+          echo "DIFF::r9ok=${{ steps.r9ok.outcome }}|${{ steps.r9ok.outputs.cache-hit }}|$(f q9/f.txt)"
+          echo "DIFF::r9bad=${{ steps.r9bad.outcome }}|${{ steps.r9bad.outputs.cache-hit }}"
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo "DIFF::r11=${{ steps.r11.outcome }}|${{ steps.r11.outputs.cache-hit }}|link:$(ty q11/link)|a:$(f q11/link/a.txt)|broken:$(ty q11b/broken)|c:$(ty q11c)"
+          fi
