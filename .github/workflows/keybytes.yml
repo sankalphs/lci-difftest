@@ -1,0 +1,40 @@
+name: min-keybytes
+on: push
+jobs:
+  save:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf q && mkdir q && echo len > q/f.txt
+      - id: long
+        shell: python
+        run: |
+          import os
+          k = "yc-mk-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["RUNNER_OS"] + "-"
+          # 500 characters, all 2-byte UTF-8 (é): 500 UTF-16 units, about 1000 bytes.
+          key = k + "é" * (500 - len(k))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("key=" + key + "\n")
+      - id: s
+        uses: actions/cache/save@v4
+        with: {key: '${{ steps.long.outputs.key }}', path: q}
+  check:
+    needs: save
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf q
+      - id: long
+        shell: python
+        run: |
+          import os
+          k = "yc-mk-" + os.environ["GITHUB_RUN_ID"] + "-" + os.environ["RUNNER_OS"] + "-"
+          key = k + "é" * (500 - len(k))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write("key=" + key + "\n")
+      - id: r
+        uses: actions/cache/restore@v4
+        with: {key: '${{ steps.long.outputs.key }}', path: q}
+      - run: echo "DIFF::hit=${{ steps.r.outcome }}|${{ steps.r.outputs.cache-hit }}|$(cat q/f.txt 2>/dev/null || echo none)"
