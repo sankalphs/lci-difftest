@@ -1,0 +1,479 @@
+name: t1
+on: push
+env:
+  DOC: "{\"n\":5,\"s\":\"Hello\",\"z\":null,\"t\":true,\"arr\":[1,\"two\",null,true,{\"k\":\"v\"}],\"obj\":{\"Key\":\"val\",\"a-b\":1,\"a.b\":2,\"\":3,\"*\":4,\"0\":5,\"1.5\":6,\"true\":7,\"null\":8,\"a b\":9},\"objs\":[{\"name\":\"x\",\"v\":1},{\"name\":\"y\"},{\"Name\":\"z\",\"v\":[1,2]}],\"nested\":{\"p\":{\"q\":{\"r\":[10,20]}}},\"f\":0.30000000000000004,\"fl\":[1.0,2.50,1e21,1e-7]}"
+  DOCBIG: "{\"big\":12345678901234567890,\"i64\":9223372036854775807,\"p53\":9007199254740993}"
+  DOC2: "two"
+  EMPTY: ""
+jobs:
+  t1:
+    name: t1 (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: o
+        shell: bash
+        run: printf "Val=1\nLower=2\n" >> "$GITHUB_OUTPUT"
+      - name: T000-T011
+        if: always()
+        shell: bash
+        env:
+          XD_T000: "${{ toJSON((endsWith((fromJSON(env.DOC).arr < '1'), (fromJSON(env.DOC).fl[2] < '_')) == toJSON((fromJSON(env.DOC).objs.*.v || 0.1)))) }}"
+          XD_T001: "${{ toJSON(startsWith(fromJSON(env.DOC).f, fromJSON(env.DOC).arr[1])) }}"
+          XD_T002: "${{ toJSON((endsWith(('0x10' == 1e21), format('{0}|{1}', 1000, 'Hello')) == 1000)) }}"
+          XD_T003: "${{ toJSON(((join((2 && 'ell'), (16 < fromJSON(env.DOC).obj)) >= join(fromJSON(env.DOC).z, contains('0', ''))) > (endsWith((vars.NOPE == true), 1000) || (('ABC' || '1.0') != ('0' == env.EMPTY))))) }}"
+          XD_T004: "${{ toJSON((!fromJSON(env.DOC).fl[2] || fromJSON(env.DOC).s)) }}"
+          XD_T005: "${{ toJSON(((((env.EMPTY && 'a') && 2) == join(('.5' < 'Array'), (env.DOC2 != 2))) < 1.5)) }}"
+          XD_T006: "${{ toJSON((endsWith(fromJSON('[\"A\",\"b\"]'), fromJSON(env.DOC).missing) == format('{0}|{1}', fromJSON(env.DOC).objs.*.name, 1.5))) }}"
+          XD_T007: "${{ toJSON((('.5' && env.DOC2) || fromJSON('[\"A\",\"b\"]'))) }}"
+          XD_T008: "${{ toJSON(startsWith('_', ('a' > env.DOC2))) }}"
+          XD_T009: "${{ toJSON((-0.0 > ('a' > ((fromJSON(env.DOC).arr && 'Z') || fromJSON('{}'))))) }}"
+          XD_T010: "${{ toJSON(!endsWith((vars.NOPE && 1000), 'ABC')) }}"
+          XD_T011: "${{ toJSON(join((join(('-' <= 0), -0.0) || join((fromJSON(env.DOC).f < 'ABC'), ('0x10' != fromJSON(env.DOC).objs.*.name))), (' 1 ' > toJSON((fromJSON(env.DOC).n >= 'null'))))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T012-T023
+        if: always()
+        shell: bash
+        env:
+          XD_T012: "${{ toJSON(((endsWith(startsWith(fromJSON(env.DOC).s, fromJSON(env.DOC).objs.*.name), -1) || (('-' < 1) || contains(fromJSON(env.DOC).t, 'null'))) || ('a' == ((fromJSON('{}') <= -1) || ('Object' > 1000))))) }}"
+          XD_T013: "${{ toJSON((((0 == fromJSON(env.DOC).z) || !(fromJSON('{}'))) && (1000 > ('ABC' != 'true')))) }}"
+          XD_T014: "${{ toJSON(((16 && fromJSON(env.DOC).arr[1]) <= join('.5', '1.0'))) }}"
+          XD_T015: "${{ toJSON(((-1 || contains(startsWith(false, fromJSON('{}')), ('0x10' >= 'Hello'))) || (env.EMPTY == (('A' > 2) != (fromJSON(env.DOC).objs.*.name <= fromJSON(env.DOC).objs.*.v))))) }}"
+          XD_T016: "${{ toJSON((contains('z', '-') || 'Z')) }}"
+          XD_T017: "${{ toJSON(((1e21 || '.5') != ('null' != 'z'))) }}"
+          XD_T018: "${{ toJSON((2 < 'A')) }}"
+          XD_T019: "${{ toJSON((contains('0', env.DOC2) && (16 < -1))) }}"
+          XD_T020: "${{ toJSON(contains(join(fromJSON(env.DOC).objs.*.v), (fromJSON(env.DOC).f != '-'))) }}"
+          XD_T021: "${{ toJSON(startsWith(fromJSON(env.DOC).n, vars.NOPE)) }}"
+          XD_T022: "${{ toJSON((contains(fromJSON(env.DOC).arr[1], '-') || ('ell' || (fromJSON(env.DOC).arr[1] <= fromJSON('[1,\"a\",null]'))))) }}"
+          XD_T023: "${{ toJSON(((fromJSON(env.DOC).objs.*.v < ((env.EMPTY != 'ell') >= ('1' < 'ell'))) <= join((('ABC' >= -1) || (' 1 ' && 1000)), endsWith(fromJSON(env.DOC).n, ('1' >= fromJSON(env.DOC).n))))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T024-T035
+        if: always()
+        shell: bash
+        env:
+          XD_T024: "${{ toJSON(((join(vars.NOPE, '_') || ('true' <= env.DOC2)) || 2)) }}"
+          XD_T025: "${{ toJSON(((contains('1e3', '') == ('abc' && 'a')) || (join(-1, 1.5) != startsWith(1, 1.5)))) }}"
+          XD_T026: "${{ toJSON((join(fromJSON(env.DOC).objs.*.v, fromJSON(env.DOC).obj) < false)) }}"
+          XD_T027: "${{ toJSON((fromJSON(env.DOC).missing < endsWith((('A' <= 'z') != (0.1 < fromJSON('[\"A\",\"b\"]'))), ((-0.0 >= fromJSON(env.DOC).objs.*.name) == ('1.0' >= fromJSON(env.DOC).f))))) }}"
+          XD_T028: "${{ toJSON(endsWith((null || fromJSON(env.DOC).s), contains(-0.0, 'ABC'))) }}"
+          XD_T029: "${{ toJSON(((env.DOC2 || 'Array') && 1)) }}"
+          XD_T030: "${{ toJSON((contains(fromJSON('{}'), fromJSON('{}')) > !('1e3'))) }}"
+          XD_T031: "${{ toJSON((startsWith(('z' > contains(1000, '1.0')), endsWith((' 1 ' == 'true'), ('z' >= '1.0'))) || (0.1 || '-'))) }}"
+          XD_T032: "${{ toJSON(((1.5 >= fromJSON(env.DOC).s) && true)) }}"
+          XD_T033: "${{ toJSON((('abc' <= env.DOC2) < toJSON('0'))) }}"
+          XD_T034: "${{ toJSON(((!(1e21) == '0x10') <= startsWith(('1e3' || fromJSON('[1,\"a\",null]')), (fromJSON(env.DOC).objs.*.name >= fromJSON(env.DOC).f)))) }}"
+          XD_T035: "${{ toJSON(!(('ABC' != 1.5))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T036-T047
+        if: always()
+        shell: bash
+        env:
+          XD_T036: "${{ toJSON(((('0' <= (fromJSON(env.DOC).objs.*.name || ' 1 ')) || (('Hello' != fromJSON(env.DOC).n) <= null)) || contains(('.5' != 'z'), contains((fromJSON('{}') <= fromJSON('[]')), (env.EMPTY && 'A'))))) }}"
+          XD_T037: "${{ toJSON((!('' && fromJSON(env.DOC).arr[1]) > (fromJSON('[1,\"a\",null]') < (fromJSON(env.DOC).s && 1e21)))) }}"
+          XD_T038: "${{ toJSON(((fromJSON(env.DOC).f || 0.1) || ('0' || env.DOC2))) }}"
+          XD_T039: "${{ toJSON(((!(!('abc')) > (('Object' < '_') && endsWith('ABC', '-'))) && join(startsWith(-1, !env.DOC2)))) }}"
+          XD_T040: "${{ toJSON(contains(false, toJSON('z'))) }}"
+          XD_T041: "${{ toJSON(('Array' > ('abc' < env.EMPTY))) }}"
+          XD_T042: "${{ toJSON((format('{0}|{1}', 1000, (fromJSON(env.DOC).arr == env.DOC2)) && (contains(('0' < -0.0), (fromJSON(env.DOC).s < 'true')) < format('{0}|{1}', contains('A', env.DOC2), (fromJSON('{}') == null))))) }}"
+          XD_T043: "${{ toJSON(((endsWith((env.DOC2 || 'A'), toJSON(fromJSON('{}'))) && (0.1 == (fromJSON(env.DOC).objs.*.name || 'A'))) && ('a' == (!('ell') > format('{0}|{1}', -1, null))))) }}"
+          XD_T044: "${{ toJSON((!!fromJSON(env.DOC).objs.*.v >= fromJSON(env.DOC).arr)) }}"
+          XD_T045: "${{ toJSON(join(('-' != fromJSON(env.DOC).f))) }}"
+          XD_T046: "${{ toJSON((('' <= fromJSON(env.DOC).arr[1]) >= 'Z')) }}"
+          XD_T047: "${{ toJSON(((false && fromJSON('[]')) || fromJSON(env.DOC).arr)) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T048-T059
+        if: always()
+        shell: bash
+        env:
+          XD_T048: "${{ toJSON(!(join((endsWith(2, 2) && (0 < fromJSON('[\"A\",\"b\"]')))))) }}"
+          XD_T049: "${{ toJSON((join('1.0', fromJSON('{}')) == (!(0) > (fromJSON(env.DOC).objs.*.name && '_')))) }}"
+          XD_T050: "${{ toJSON(toJSON((fromJSON(env.DOC).arr[1] < format('{0}|{1}', env.EMPTY, 16)))) }}"
+          XD_T051: "${{ toJSON((!((contains(fromJSON(env.DOC).objs.*.v, fromJSON(env.DOC).s) && (16 != 'z'))) && !join(fromJSON(env.DOC).n, contains(1.5, fromJSON(env.DOC).t)))) }}"
+          XD_T052: "${{ toJSON(!(((fromJSON('[\"A\",\"b\"]') || fromJSON(env.DOC).s) > fromJSON(env.DOC).s))) }}"
+          XD_T053: "${{ toJSON(contains(toJSON(0.1), ('Array' || 'true'))) }}"
+          XD_T054: "${{ toJSON(startsWith(!(vars.NOPE), fromJSON(env.DOC).arr)) }}"
+          XD_T055: "${{ toJSON((('ell' == 'true') < !1.5)) }}"
+          XD_T056: "${{ toJSON((format('{0}|{1}', (!fromJSON(env.DOC).s && format('{0}|{1}', ' 1 ', fromJSON(env.DOC).arr)), !((fromJSON(env.DOC).s < true))) >= format('{0}|{1}', contains((0.1 || 1e21), (fromJSON(env.DOC).t || fromJSON(env.DOC).objs.*.name)), (format('{0}|{1}', 'ell', fromJSON('[1,\"a\",null]')) && 'true')))) }}"
+          XD_T057: "${{ toJSON(('a' > (env.DOC2 && !('abc')))) }}"
+          XD_T058: "${{ toJSON((fromJSON(env.DOC).arr && ('true' > '.5'))) }}"
+          XD_T059: "${{ toJSON((join((fromJSON('[1,\"a\",null]') < null)) > (contains(fromJSON('{}'), '0x10') > (vars.NOPE && '.5')))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T060-T071
+        if: always()
+        shell: bash
+        env:
+          XD_T060: "${{ toJSON((contains(('A' < fromJSON(env.DOC).z), '') && (toJSON('1e3') || (2 > 'z')))) }}"
+          XD_T061: "${{ toJSON(((join('ABC', fromJSON(env.DOC).s) || (fromJSON('[\"A\",\"b\"]') || ' 1 ')) && (('1' || fromJSON('[\"A\",\"b\"]')) >= (0 && 'Object')))) }}"
+          XD_T062: "${{ toJSON((!fromJSON(env.DOC).objs.*.v >= 1.5)) }}"
+          XD_T063: "${{ toJSON((1 || '.5')) }}"
+          XD_T064: "${{ toJSON(format('{0}|{1}', (0.1 == env.DOC2), (' 1 ' || null))) }}"
+          XD_T065: "${{ toJSON(contains('', fromJSON(env.DOC).t)) }}"
+          XD_T066: "${{ toJSON(join(format('{0}|{1}', ('_' > 0.1), (fromJSON('[1,\"a\",null]') != 1000)), (('.5' >= '1e3') || !(null)))) }}"
+          XD_T067: "${{ toJSON(('abc' <= 'A')) }}"
+          XD_T068: "${{ toJSON((startsWith('1', 'Z') >= '1.0')) }}"
+          XD_T069: "${{ toJSON(!(((0.1 || format('{0}|{1}', 16, 0.1)) >= null))) }}"
+          XD_T070: "${{ toJSON(toJSON(endsWith((0.1 && ('z' && '.5')), 'A'))) }}"
+          XD_T071: "${{ toJSON((join(null, (format('{0}|{1}', fromJSON(env.DOC).missing, fromJSON(env.DOC).missing) <= fromJSON(env.DOC).arr)) == env.DOC2)) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T072-T083
+        if: always()
+        shell: bash
+        env:
+          XD_T072: "${{ toJSON((('1.0' && fromJSON(env.DOC).fl[2]) || fromJSON(env.DOC).fl[2])) }}"
+          XD_T073: "${{ toJSON((((('1' <= fromJSON(env.DOC).t) > ('_' || fromJSON('[]'))) >= fromJSON(env.DOC).z) <= join((join('1e3', 'a') < !'.5'), (contains(fromJSON(env.DOC).objs.*.v, '1e3') || 'Z')))) }}"
+          XD_T074: "${{ toJSON(((join('true') < join(' 1 ')) < (join('1.0', 'Z') == fromJSON(env.DOC).objs.*.name))) }}"
+          XD_T075: "${{ toJSON((fromJSON('{}') || join(' 1 ', join((1.5 <= vars.NOPE), fromJSON(env.DOC).arr[1])))) }}"
+          XD_T076: "${{ toJSON((!('0x10') == !'a')) }}"
+          XD_T077: "${{ toJSON(!format('{0}|{1}', endsWith(2, 1), fromJSON(env.DOC).arr)) }}"
+          XD_T078: "${{ toJSON((1.5 >= toJSON('z'))) }}"
+          XD_T079: "${{ toJSON((join('true') || env.DOC2)) }}"
+          XD_T080: "${{ toJSON((1 > (2 && 0))) }}"
+          XD_T081: "${{ toJSON((fromJSON('[1,\"a\",null]') && (-1 || 'A'))) }}"
+          XD_T082: "${{ toJSON((((fromJSON(env.DOC).objs.*.name <= 'ell') == format('{0}|{1}', '1e3', false)) && ((false > 1) < ('1' == '0x10')))) }}"
+          XD_T083: "${{ toJSON(contains((('0x10' <= 'z') == ('-' < '-')), ((false == fromJSON('[1,\"a\",null]')) && !1000))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T084-T095
+        if: always()
+        shell: bash
+        env:
+          XD_T084: "${{ toJSON(!((format('{0}|{1}', fromJSON(env.DOC).objs.*.name, fromJSON('{}')) != (fromJSON(env.DOC).objs.*.name || true)))) }}"
+          XD_T085: "${{ toJSON(((('abc' == 'Object') && fromJSON(env.DOC).n) == 0)) }}"
+          XD_T086: "${{ toJSON((fromJSON(env.DOC).objs.*.name < ('0x10' == (('abc' != '1') && (fromJSON(env.DOC).objs.*.name < fromJSON(env.DOC).objs.*.name))))) }}"
+          XD_T087: "${{ toJSON((contains((-1 < '1.0'), !('-')) == ((vars.NOPE >= '.5') && endsWith('null', 'Object')))) }}"
+          XD_T088: "${{ toJSON(((' 1 ' == 'Z') != fromJSON(env.DOC).fl[2])) }}"
+          XD_T089: "${{ toJSON(format('{0}|{1}', contains(((env.DOC2 >= '_') < fromJSON(env.DOC).z), (fromJSON(env.DOC).obj <= fromJSON(env.DOC).objs.*.name)), !(((1 && fromJSON('[\"A\",\"b\"]')) < fromJSON(env.DOC).arr[1])))) }}"
+          XD_T090: "${{ toJSON(((!false || startsWith((fromJSON(env.DOC).f == fromJSON(env.DOC).z), (-1 || '1.0'))) && contains((!('ell') || '1.0'), env.EMPTY))) }}"
+          XD_T091: "${{ toJSON(contains(('null' != (fromJSON('{}') || 'z')), !(!2))) }}"
+          XD_T092: "${{ toJSON(contains(endsWith('', '1'), (1 <= '.5'))) }}"
+          XD_T093: "${{ toJSON(join(('.5' == '_'))) }}"
+          XD_T094: "${{ toJSON(contains(contains((fromJSON(env.DOC).fl[2] <= fromJSON('[]')), (env.DOC2 > fromJSON('[\"A\",\"b\"]'))), join(!'Object'))) }}"
+          XD_T095: "${{ toJSON((toJSON(('A' && fromJSON(env.DOC).t)) && startsWith('ABC', ('A' && fromJSON(env.DOC).objs.*.v)))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T096-T107
+        if: always()
+        shell: bash
+        env:
+          XD_T096: "${{ toJSON(join(('_' < (fromJSON(env.DOC).f > fromJSON(env.DOC).fl[2])))) }}"
+          XD_T097: "${{ toJSON((join(1.5, true) <= 'ell')) }}"
+          XD_T098: "${{ toJSON(!(1.5 || !(fromJSON(env.DOC).fl[2]))) }}"
+          XD_T099: "${{ toJSON(((fromJSON('[1,\"a\",null]') && '1.0') < 0)) }}"
+          XD_T100: "${{ toJSON(((('1' && fromJSON(env.DOC).fl[2]) >= join('_', '1')) <= (!fromJSON(env.DOC).missing > toJSON('0')))) }}"
+          XD_T101: "${{ toJSON((('.5' < 'Hello') > fromJSON(env.DOC).obj)) }}"
+          XD_T102: "${{ toJSON(!((('null' == 'A') || join(fromJSON(env.DOC).obj)) || (('0' == 'Array') && (fromJSON(env.DOC).obj != 2)))) }}"
+          XD_T103: "${{ toJSON(((fromJSON(env.DOC).z != fromJSON(env.DOC).s) != (16 || 'Hello'))) }}"
+          XD_T104: "${{ toJSON((!(((fromJSON(env.DOC).objs.*.v != 0) != ('a' <= 'true'))) <= 'Array')) }}"
+          XD_T105: "${{ toJSON((startsWith(fromJSON('[]'), 'Array') <= (fromJSON('[1,\"a\",null]') && '0x10'))) }}"
+          XD_T106: "${{ toJSON(join((((fromJSON(env.DOC).missing > env.DOC2) || join(fromJSON(env.DOC).f)) <= join((fromJSON(env.DOC).obj == 1000), fromJSON('{}'))))) }}"
+          XD_T107: "${{ toJSON(('Object' <= ('Hello' > 0.1))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T108-T119
+        if: always()
+        shell: bash
+        env:
+          XD_T108: "${{ toJSON(((endsWith('', 2) || (fromJSON(env.DOC).n >= fromJSON('[\"A\",\"b\"]'))) != contains(join(fromJSON(env.DOC).s, -0.0), !fromJSON(env.DOC).f))) }}"
+          XD_T109: "${{ toJSON(((join(fromJSON('[1,\"a\",null]')) && env.DOC2) < (!'_' && (fromJSON(env.DOC).objs.*.name == '.5')))) }}"
+          XD_T110: "${{ toJSON(contains(((0 && 'Z') < join(fromJSON(env.DOC).fl[2], 0)), (vars.NOPE || fromJSON(env.DOC).arr))) }}"
+          XD_T111: "${{ toJSON(((('abc' || (fromJSON(env.DOC).s || 'true')) > (endsWith('-', 'Z') < fromJSON(env.DOC).f)) > ('' != !(('ell' && 16))))) }}"
+          XD_T112: "${{ toJSON(((fromJSON(env.DOC).arr < (fromJSON(env.DOC).n || 'a')) && false)) }}"
+          XD_T113: "${{ toJSON((1.5 < ('-' > 1.5))) }}"
+          XD_T114: "${{ toJSON(format('{0}|{1}', fromJSON(env.DOC).s, ((1.5 == true) <= 0))) }}"
+          XD_T115: "${{ toJSON(format('{0}|{1}', (((fromJSON(env.DOC).obj && '1') >= (' 1 ' && fromJSON(env.DOC).arr)) && (toJSON('a') && 'abc')), startsWith(1000, -1))) }}"
+          XD_T116: "${{ toJSON(((((env.EMPTY > 2) != (fromJSON('{}') != vars.NOPE)) != (format('{0}|{1}', -1, '_') == ('' < fromJSON('{}')))) || !(toJSON(('Z' || 2))))) }}"
+          XD_T117: "${{ toJSON((('Array' != format('{0}|{1}', fromJSON(env.DOC).s, 1.5)) > (('Object' || '-') <= toJSON('1.0')))) }}"
+          XD_T118: "${{ toJSON((((fromJSON(env.DOC).f == 2) <= toJSON(fromJSON(env.DOC).missing)) != 'z')) }}"
+          XD_T119: "${{ toJSON((true || ((('a' != env.EMPTY) && 'true') || toJSON((fromJSON(env.DOC).z || fromJSON(env.DOC).arr[1]))))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T120-T131
+        if: always()
+        shell: bash
+        env:
+          XD_T120: "${{ toJSON((format('{0}|{1}', '_', 1000) < (' 1 ' != 'ell'))) }}"
+          XD_T121: "${{ toJSON(!((fromJSON(env.DOC).n || 1.5) == !1e21)) }}"
+          XD_T122: "${{ toJSON(((fromJSON(env.DOC).z && 'Z') <= 'Hello')) }}"
+          XD_T123: "${{ toJSON(((fromJSON(env.DOC).missing > '') != ('0' != fromJSON('{}')))) }}"
+          XD_T124: "${{ toJSON(format('{0}|{1}', (fromJSON(env.DOC).obj >= '1.0'), !('abc'))) }}"
+          XD_T125: "${{ toJSON(!((('A' || fromJSON(env.DOC).obj) > ('0' < -0.0)))) }}"
+          XD_T126: "${{ toJSON((join(1e21) && 'Hello')) }}"
+          XD_T127: "${{ toJSON(((fromJSON(env.DOC).obj > null) <= '-')) }}"
+          XD_T128: "${{ toJSON(join('', '-')) }}"
+          XD_T129: "${{ toJSON(join((-1 > fromJSON(env.DOC).objs.*.v), join(fromJSON(env.DOC).fl[2], 'Z'))) }}"
+          XD_T130: "${{ toJSON((((fromJSON('[\"A\",\"b\"]') && fromJSON(env.DOC).obj) || ('z' >= 'abc')) != (toJSON(fromJSON('[1,\"a\",null]')) >= contains(fromJSON(env.DOC).obj, false)))) }}"
+          XD_T131: "${{ toJSON(contains(contains(fromJSON(env.DOC).obj, fromJSON(env.DOC).n), (0.1 && fromJSON('{}')))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T132-T143
+        if: always()
+        shell: bash
+        env:
+          XD_T132: "${{ toJSON(join('.5', startsWith(1.5, 'Object'))) }}"
+          XD_T133: "${{ toJSON((((16 > '-') && (1.5 < false)) && contains((2 >= 'Z'), ''))) }}"
+          XD_T134: "${{ toJSON(startsWith(!(1000 && 2), 2)) }}"
+          XD_T135: "${{ toJSON(!endsWith(((env.EMPTY < 'true') || endsWith(fromJSON(env.DOC).obj, fromJSON(env.DOC).objs.*.name)), ((fromJSON(env.DOC).arr <= fromJSON(env.DOC).objs.*.v) || (env.DOC2 || fromJSON('[\"A\",\"b\"]'))))) }}"
+          XD_T136: "${{ toJSON(('abc' || (endsWith((env.DOC2 < 1e21), (env.EMPTY < 'A')) <= join((fromJSON(env.DOC).arr || fromJSON(env.DOC).n))))) }}"
+          XD_T137: "${{ toJSON(((('ABC' == 16) > toJSON(-0.0)) || fromJSON(env.DOC).s)) }}"
+          XD_T138: "${{ toJSON((1000 && fromJSON(env.DOC).arr[1])) }}"
+          XD_T139: "${{ toJSON(join((('ABC' && fromJSON('[1,\"a\",null]')) > ('true' && 1000)), '1.0')) }}"
+          XD_T140: "${{ toJSON((join(('true' || (fromJSON(env.DOC).t != fromJSON(env.DOC).objs.*.name))) > 1)) }}"
+          XD_T141: "${{ toJSON(toJSON(fromJSON(env.DOC).objs.*.v)) }}"
+          XD_T142: "${{ toJSON(endsWith((!('_') <= '1.0'), (fromJSON(env.DOC).missing || (fromJSON(env.DOC).n || env.EMPTY)))) }}"
+          XD_T143: "${{ toJSON(!((!('ell') != join('A', fromJSON(env.DOC).arr[1])))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T144-T155
+        if: always()
+        shell: bash
+        env:
+          XD_T144: "${{ toJSON(contains((((env.EMPTY && null) < fromJSON(env.DOC).arr) && !(fromJSON(env.DOC).z || fromJSON(env.DOC).z)), fromJSON(env.DOC).fl[2])) }}"
+          XD_T145: "${{ toJSON(join(join((fromJSON(env.DOC).t >= 'Z')))) }}"
+          XD_T146: "${{ toJSON(((('abc' < fromJSON('[1,\"a\",null]')) && !false) <= (join(fromJSON('{}'), fromJSON('[]')) != startsWith('0x10', '.5')))) }}"
+          XD_T147: "${{ toJSON(('null' && startsWith((fromJSON('[1,\"a\",null]') <= 'null'), ('-' && '1')))) }}"
+          XD_T148: "${{ toJSON(join(('1' >= ((fromJSON(env.DOC).arr[1] == ' 1 ') != (fromJSON('[]') > fromJSON(env.DOC).arr[1]))))) }}"
+          XD_T149: "${{ toJSON((endsWith(0, '_') || env.DOC2)) }}"
+          XD_T150: "${{ toJSON((contains(endsWith(('' && fromJSON(env.DOC).objs.*.v), ('-' < env.EMPTY)), fromJSON('{}')) && ((('0x10' && 1e21) || (fromJSON(env.DOC).fl[2] || 1.5)) > !('a' || -0.0)))) }}"
+          XD_T151: "${{ toJSON(startsWith((!fromJSON(env.DOC).fl[2] || toJSON(fromJSON('[1,\"a\",null]'))), join('A'))) }}"
+          XD_T152: "${{ toJSON((fromJSON(env.DOC).z || ((fromJSON(env.DOC).z <= fromJSON(env.DOC).arr) && (env.DOC2 || 0)))) }}"
+          XD_T153: "${{ toJSON(format('{0}|{1}', join(((true != 'true') < (fromJSON(env.DOC).s && fromJSON(env.DOC).fl[2])), 'Object'), format('{0}|{1}', ((1e21 || fromJSON(env.DOC).n) < 1), ('Z' != (fromJSON('{}') < 0.1))))) }}"
+          XD_T154: "${{ toJSON((join('A', startsWith(fromJSON(env.DOC).z, (fromJSON(env.DOC).n >= 'true'))) <= ((('1e3' <= 1000) == fromJSON(env.DOC).objs.*.name) < (!env.EMPTY < '1')))) }}"
+          XD_T155: "${{ toJSON(!((1 && fromJSON(env.DOC).obj) || endsWith(format('{0}|{1}', 1000, fromJSON('[\"A\",\"b\"]')), '1.0'))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T156-T167
+        if: always()
+        shell: bash
+        env:
+          XD_T156: "${{ toJSON((((('0' && '_') || (fromJSON('[\"A\",\"b\"]') < '')) && (format('{0}|{1}', '-', 1000) && (' 1 ' < true))) != startsWith(!((0 <= fromJSON(env.DOC).t)), format('{0}|{1}', ('1.0' != 'Z'), (fromJSON('[]') != '-'))))) }}"
+          XD_T157: "${{ toJSON(join('0')) }}"
+          XD_T158: "${{ toJSON((!('A') <= (fromJSON(env.DOC).objs.*.v == join(true)))) }}"
+          XD_T159: "${{ toJSON((((fromJSON(env.DOC).fl[2] || fromJSON('[]')) && !(env.DOC2)) != contains((1e21 != 'ell'), (1.5 < vars.NOPE)))) }}"
+          XD_T160: "${{ toJSON(endsWith(0, join(fromJSON('[]')))) }}"
+          XD_T161: "${{ toJSON((((fromJSON('[\"A\",\"b\"]') && '0x10') != '.5') < 'Z')) }}"
+          XD_T162: "${{ toJSON((toJSON('Hello') || ((format('{0}|{1}', fromJSON(env.DOC).f, 16) == fromJSON(env.DOC).obj) && !('true' && fromJSON(env.DOC).obj)))) }}"
+          XD_T163: "${{ toJSON(toJSON(!(fromJSON('[1,\"a\",null]')))) }}"
+          XD_T164: "${{ toJSON((('Hello' < fromJSON('[\"A\",\"b\"]')) <= format('{0}|{1}', 'z', 'ABC'))) }}"
+          XD_T165: "${{ toJSON((('Z' && 'A') && join('ell', 'true'))) }}"
+          XD_T166: "${{ toJSON(('0' && format('{0}|{1}', join(1000, (fromJSON(env.DOC).n || '1.0')), join(fromJSON(env.DOC).t)))) }}"
+          XD_T167: "${{ toJSON(startsWith('0x10', endsWith((vars.NOPE != '0'), 0))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T168-T179
+        if: always()
+        shell: bash
+        env:
+          XD_T168: "${{ toJSON((-1 && (fromJSON(env.DOC).t || '0'))) }}"
+          XD_T169: "${{ toJSON(('-' >= ((2 > 'true') && contains(vars.NOPE, fromJSON(env.DOC).arr[1])))) }}"
+          XD_T170: "${{ toJSON(format('{0}|{1}', endsWith('null', fromJSON(env.DOC).obj), 1.5)) }}"
+          XD_T171: "${{ toJSON(((true == env.EMPTY) || fromJSON(env.DOC).n)) }}"
+          XD_T172: "${{ toJSON((startsWith(format('{0}|{1}', (fromJSON(env.DOC).missing > fromJSON(env.DOC).fl[2]), (-1 <= env.EMPTY)), (join('a') >= !(fromJSON('[\"A\",\"b\"]')))) <= fromJSON(env.DOC).missing)) }}"
+          XD_T173: "${{ toJSON(format('{0}|{1}', (('' || null) == startsWith(fromJSON('[]'), fromJSON('[1,\"a\",null]'))), (env.DOC2 && ('-' <= 'abc')))) }}"
+          XD_T174: "${{ toJSON(((fromJSON(env.DOC).t && fromJSON(env.DOC).objs.*.name) != (fromJSON(env.DOC).arr[1] && '1.0'))) }}"
+          XD_T175: "${{ toJSON((contains('1', 'Z') && contains(' 1 ', fromJSON(env.DOC).z))) }}"
+          XD_T176: "${{ toJSON(((contains(join('1e3', 1000), format('{0}|{1}', '1', fromJSON('[]'))) && endsWith('z', ('Z' && env.DOC2))) && 'a')) }}"
+          XD_T177: "${{ toJSON(((('A' <= !fromJSON('[\"A\",\"b\"]')) > (join(false, '1e3') <= (-1 || 'A'))) && startsWith(contains((env.EMPTY > fromJSON(env.DOC).arr), (1e21 != fromJSON(env.DOC).arr[1])), !(join(fromJSON('[]')))))) }}"
+          XD_T178: "${{ toJSON(((!('abc' && ' 1 ') >= (('Z' && fromJSON(env.DOC).fl[2]) == format('{0}|{1}', vars.NOPE, fromJSON(env.DOC).s))) == ((format('{0}|{1}', 1e21, fromJSON(env.DOC).arr) || endsWith('Z', '.5')) || startsWith((fromJSON(env.DOC).obj || -0.0), (1 >= '0x10'))))) }}"
+          XD_T179: "${{ toJSON(('1.0' <= !(('Z' >= 2) && ('z' || 'null')))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T180-T191
+        if: always()
+        shell: bash
+        env:
+          XD_T180: "${{ toJSON((fromJSON('{}') || (fromJSON('[\"A\",\"b\"]') < 'null'))) }}"
+          XD_T181: "${{ toJSON((!false || endsWith(-1, 1e21))) }}"
+          XD_T182: "${{ toJSON(!(join(join(fromJSON('{}'))))) }}"
+          XD_T183: "${{ toJSON((endsWith(fromJSON('{}'), 'Array') != startsWith('ell', 0))) }}"
+          XD_T184: "${{ toJSON(toJSON((16 && (fromJSON(env.DOC).t && 'ell')))) }}"
+          XD_T185: "${{ toJSON(('1' || ('Array' || 'Array'))) }}"
+          XD_T186: "${{ toJSON((('Hello' || 1e21) == (fromJSON('[]') || fromJSON(env.DOC).t))) }}"
+          XD_T187: "${{ toJSON(startsWith(true, endsWith(((-1 > fromJSON(env.DOC).t) || ('-' && '0x10')), (fromJSON(env.DOC).obj && 0.1)))) }}"
+          XD_T188: "${{ toJSON(join((startsWith((fromJSON(env.DOC).objs.*.name > 1), (fromJSON('[\"A\",\"b\"]') <= 'a')) && (!(-1) < !'abc')), join(((fromJSON('[\"A\",\"b\"]') < fromJSON(env.DOC).s) <= '1')))) }}"
+          XD_T189: "${{ toJSON(contains(!(1.5), startsWith('0x10', true))) }}"
+          XD_T190: "${{ toJSON(('' || env.DOC2)) }}"
+          XD_T191: "${{ toJSON(contains('.5', (!(fromJSON(env.DOC).t) != startsWith('true', fromJSON(env.DOC).t)))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T192-T203
+        if: always()
+        shell: bash
+        env:
+          XD_T192: "${{ toJSON((!(0.1) && 'A')) }}"
+          XD_T193: "${{ toJSON((1 && toJSON((vars.NOPE && 'z')))) }}"
+          XD_T194: "${{ toJSON(startsWith(startsWith(((fromJSON(env.DOC).arr[1] >= fromJSON('[1,\"a\",null]')) && (env.EMPTY <= '_')), !((true > '1'))), 1)) }}"
+          XD_T195: "${{ toJSON(((1e21 && fromJSON(env.DOC).s) >= !(0.1))) }}"
+          XD_T196: "${{ toJSON((((1 && fromJSON('[1,\"a\",null]')) >= 'null') == (1000 > null))) }}"
+          XD_T197: "${{ toJSON(((1e21 && (fromJSON(env.DOC).n && fromJSON(env.DOC).z)) || (('_' <= 'Hello') || join('1e3', 0.1)))) }}"
+          XD_T198: "${{ toJSON(toJSON(fromJSON('[]'))) }}"
+          XD_T199: "${{ toJSON((contains(format('{0}|{1}', ('1' < '0'), (fromJSON(env.DOC).n && '1e3')), !1.5) && (toJSON('Array') || fromJSON(env.DOC).missing))) }}"
+          XD_T200: "${{ toJSON(!(join('1', 0.1))) }}"
+          XD_T201: "${{ toJSON(join((endsWith(16, 2) || 'Z'), (('A' || 'Object') <= (0 != '1')))) }}"
+          XD_T202: "${{ toJSON(endsWith(!((fromJSON('[1,\"a\",null]') || !-1)), fromJSON(env.DOC).objs.*.v)) }}"
+          XD_T203: "${{ toJSON(!(((!fromJSON('{}') >= (0 || fromJSON(env.DOC).t)) < (('' <= 1.5) != !(0.1))))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T204-T215
+        if: always()
+        shell: bash
+        env:
+          XD_T204: "${{ toJSON(((fromJSON(env.DOC).fl[2] && fromJSON(env.DOC).n) > (-0.0 < 'ell'))) }}"
+          XD_T205: "${{ toJSON(((toJSON(-1) < endsWith('Z', fromJSON(env.DOC).z)) == (startsWith(fromJSON(env.DOC).obj, '.5') <= toJSON(fromJSON('[1,\"a\",null]'))))) }}"
+          XD_T206: "${{ toJSON(('1' || !('abc' < 16))) }}"
+          XD_T207: "${{ toJSON((join('1.0') || fromJSON(env.DOC).n)) }}"
+          XD_T208: "${{ toJSON(contains(('1' || -0.0), join((fromJSON(env.DOC).obj && fromJSON('[\"A\",\"b\"]')), ('Array' != 'ell')))) }}"
+          XD_T209: "${{ toJSON((1 >= fromJSON(env.DOC).arr)) }}"
+          XD_T210: "${{ toJSON((endsWith(null, -0.0) || ('abc' || fromJSON(env.DOC).obj))) }}"
+          XD_T211: "${{ toJSON(!((fromJSON(env.DOC).f == 'null'))) }}"
+          XD_T212: "${{ toJSON((((env.EMPTY && -0.0) == ((env.DOC2 < fromJSON('[]')) < ('Z' >= '1.0'))) && 'ell')) }}"
+          XD_T213: "${{ toJSON(((fromJSON(env.DOC).arr[1] < 'ABC') <= 'Hello')) }}"
+          XD_T214: "${{ toJSON(((format('{0}|{1}', fromJSON(env.DOC).s, true) > (fromJSON('[1,\"a\",null]') > fromJSON('[\"A\",\"b\"]'))) && ((fromJSON(env.DOC).f && fromJSON(env.DOC).arr) > env.DOC2))) }}"
+          XD_T215: "${{ toJSON(((join(false, (fromJSON('[]') || fromJSON(env.DOC).f)) != !((fromJSON(env.DOC).objs.*.name || fromJSON(env.DOC).arr))) >= (((fromJSON(env.DOC).t && null) && fromJSON('[1,\"a\",null]')) >= !(fromJSON(env.DOC).arr)))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T216-T227
+        if: always()
+        shell: bash
+        env:
+          XD_T216: "${{ toJSON(((env.EMPTY && 'ell') > contains('Object', join('1', fromJSON(env.DOC).arr[1])))) }}"
+          XD_T217: "${{ toJSON((join(fromJSON(env.DOC).missing) == (fromJSON(env.DOC).s && 'Array'))) }}"
+          XD_T218: "${{ toJSON((startsWith(join(('ABC' > '1e3'), (fromJSON('[\"A\",\"b\"]') != fromJSON(env.DOC).s)), 'Z') || fromJSON(env.DOC).obj)) }}"
+          XD_T219: "${{ toJSON(format('{0}|{1}', (('Array' || 'Object') > format('{0}|{1}', 'z', -1)), !((false || 16)))) }}"
+          XD_T220: "${{ toJSON((!fromJSON(env.DOC).f != (2 <= '1.0'))) }}"
+          XD_T221: "${{ toJSON(startsWith((!(null) != startsWith((vars.NOPE == fromJSON(env.DOC).obj), (-0.0 && fromJSON('[\"A\",\"b\"]')))), startsWith(!(!0), fromJSON('[\"A\",\"b\"]')))) }}"
+          XD_T222: "${{ toJSON(((!'-' || ('1.0' || fromJSON(env.DOC).n)) || ((1e21 == '.5') >= join(fromJSON(env.DOC).f, '_')))) }}"
+          XD_T223: "${{ toJSON(toJSON((fromJSON(env.DOC).z || 1000))) }}"
+          XD_T224: "${{ toJSON((startsWith(env.EMPTY, null) != ('0x10' != ('ABC' || '.5')))) }}"
+          XD_T225: "${{ toJSON((((format('{0}|{1}', '1', 0.1) >= ' 1 ') && env.DOC2) || join(fromJSON(env.DOC).fl[2]))) }}"
+          XD_T226: "${{ toJSON(contains('-', ('Array' != 'z'))) }}"
+          XD_T227: "${{ toJSON((-0.0 || join(env.DOC2, '1e3'))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
+      - name: T228-T239
+        if: always()
+        shell: bash
+        env:
+          XD_T228: "${{ toJSON((fromJSON(env.DOC).n && ((('1.0' && 1e21) != fromJSON('[1,\"a\",null]')) || ('Array' < (fromJSON('{}') == 'z'))))) }}"
+          XD_T229: "${{ toJSON(('_' && (toJSON('_') != fromJSON('{}')))) }}"
+          XD_T230: "${{ toJSON(!((toJSON('a') != (fromJSON(env.DOC).obj || 'true')))) }}"
+          XD_T231: "${{ toJSON(join(1.5, true)) }}"
+          XD_T232: "${{ toJSON((null && (!((fromJSON(env.DOC).fl[2] != '0x10')) || 1000))) }}"
+          XD_T233: "${{ toJSON(('Hello' || toJSON(toJSON(-1)))) }}"
+          XD_T234: "${{ toJSON(((fromJSON(env.DOC).t || null) >= ('' || false))) }}"
+          XD_T235: "${{ toJSON(((fromJSON(env.DOC).objs.*.v > 'Array') && '')) }}"
+          XD_T236: "${{ toJSON(endsWith(toJSON((('0' >= 1.5) < 'ell')), (format('{0}|{1}', ('abc' || 'A'), ('abc' >= '1.0')) && ('_' != fromJSON(env.DOC).objs.*.name)))) }}"
+          XD_T237: "${{ toJSON((format('{0}|{1}', !'1.0', endsWith((1.5 == 'ell'), (' 1 ' != false))) || '1e3')) }}"
+          XD_T238: "${{ toJSON((('0x10' && 'A') && format('{0}|{1}', 'Z', fromJSON(env.DOC).fl[2]))) }}"
+          XD_T239: "${{ toJSON(((fromJSON(env.DOC).s <= 'Array') != !('abc'))) }}"
+        run: |
+          for k in $(compgen -e | grep -E '^X[DH]_' | sort); do
+            v="${!k}"
+            if [[ $k == XH_* ]]; then v="$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; else
+            v="${v//\\/\\\\}"; v="${v//$'\n'/\\n}"; v="${v//$'\r'/\\r}"; fi
+            printf 'DIFF::%s=%s\n' "${k#X?_}" "$v"
+          done
