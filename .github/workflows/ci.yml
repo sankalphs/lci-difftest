@@ -1,0 +1,47 @@
+name: xj-min-propeq
+on: push
+jobs:
+  propeq:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: p1
+        id: p1
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.stdout.buffer.write(b'::set-output name==x::v\n')
+          sys.stdout.buffer.flush()
+      - name: p2
+        id: p2
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.stdout.buffer.write(b'::error title==T1::xj-propeq\n::warning file==src/a.txt,line=2::xj-propeq2\n')
+          sys.stdout.buffer.flush()
+      - name: read
+        if: always()
+        shell: python
+        env:
+          XJT_P1: "${{ toJSON(steps.p1.outputs) }}"
+        run: |
+          import os, json
+          for k in sorted(os.environ):
+              v = os.environ[k]
+              if k.startswith('XJT_'):
+                  try:
+                      d = json.loads(v)
+                      v = json.dumps(d, sort_keys=True, ensure_ascii=True) if isinstance(d, dict) else json.dumps(d, ensure_ascii=True)
+                  except Exception as e:
+                      v = 'BADJSON ' + json.dumps(v, ensure_ascii=True)
+              elif k.startswith('XJS_'):
+                  v = json.dumps(v, ensure_ascii=True)
+              elif not k.startswith('XJR_'):
+                  continue
+              print('DIFF::%s=%s' % (k[4:], v), flush=True)
