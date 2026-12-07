@@ -1,0 +1,119 @@
+name: tools
+on: push
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: ia
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: taiki-e/install-action@ba5e746c23a7afe3397118297613968c6e2d46e6 # v2
+        with:
+          tool: typos@1.52.2
+      - id: just
+        uses: extractions/setup-just@f8a3cce218d9f83db3a2ecd90e41ac3de6cdfd9b # v3
+        with:
+          just-version: '1.58.0'
+      - id: task
+        uses: arduino/setup-task@b91d5d2c96a56797b48ac1e0e89220bf64044611 # v2
+        with:
+          version: '3.54.0'
+      - id: ghr
+        continue-on-error: true
+        uses: jaxxstorm/action-install-gh-release@6096f2a2bbfee498ced520b6922ac2c06e990ed2 # v2.1.0
+        with:
+          repo: sharkdp/hyperfine
+          tag: v1.19.0
+      - name: versions
+        env:
+          IA: ${{ toJSON(steps.ia.outputs) }}
+          JO: ${{ toJSON(steps.just.outputs) }}
+          TO: ${{ toJSON(steps.task.outputs) }}
+          GO: ${{ toJSON(steps.ghr.outputs) }}
+        run: |
+          echo "DIFF::typos=$(typos --version 2>&1)"
+          echo "DIFF::just=$(just --version 2>&1)"
+          echo "DIFF::task=$(task --version 2>&1)"
+          echo "DIFF::hyperfine=$(hyperfine --version 2>&1)"
+          echo "DIFF::ia_outputs=$(echo "$IA" | tr -d ' \n')"
+          echo "DIFF::just_outputs=$(echo "$JO" | tr -d ' \n')"
+          echo "DIFF::task_outputs=$(echo "$TO" | tr -d ' \n')"
+          echo "DIFF::ghr_output_keys=$(echo "$GO" | tr -d ' \n' | sed 's/:"[^"]*"//g')"
+      - name: planted typo check (red)
+        id: typo
+        continue-on-error: true
+        run: typos docs/
+      - name: just recipes
+        run: |
+          echo "DIFF::just_list=$(just --summary)"
+          echo "DIFF::just_ok=$(just ok)"
+      - name: just planted failure
+        id: justfail
+        continue-on-error: true
+        run: just fail
+      - name: task run
+        run: echo "DIFF::task_hello=$(task hello --silent)"
+      - name: outcomes
+        env:
+          T: ${{ steps.typo.outcome }}
+          J: ${{ steps.justfail.outcome }}
+          G: ${{ steps.ghr.outcome }}
+          I: ${{ steps.ia.outcome }}
+        run: |
+          echo "DIFF::typo_outcome=$T"
+          echo "DIFF::justfail_outcome=$J"
+          echo "DIFF::ghr_outcome=$G"
+          echo "DIFF::ia_outcome=$I"
+
+  pages:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: up
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        with:
+          name: pages-${{ matrix.os }}
+          path: site/
+      - shell: bash
+        env:
+          ID: ${{ steps.up.outputs.artifact_id }}
+        run: echo "DIFF::artifact_id_set=${ID:+yes}"
+
+  pages-read:
+    needs: pages
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pages-${{ matrix.os }}
+          path: dl
+      - name: list tar
+        run: |
+          ls dl
+          echo "DIFF::files=$(ls -A dl | tr '\n' ',')"
+          tar -tvf dl/artifact.tar | awk '{print $1, $6}' | sort -k2 > list.txt
+          cat list.txt
+          echo "DIFF::tar=$(tr '\n' ';' < list.txt)"
+          mkdir x && tar -xf dl/artifact.tar -C x
+          echo "DIFF::link=$(cat x/link.txt)"
+          echo "DIFF::index=$(cat x/index.html)"
