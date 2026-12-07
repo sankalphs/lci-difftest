@@ -1,0 +1,133 @@
+name: ys-life1
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  regpost:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: w1
+        uses: ./.github/actions/rec
+        continue-on-error: true
+        env: {T: w1}
+        with: {bad: "${{ fromJSON('x') }}"}
+      - id: e1
+        uses: ./.github/actions/rec
+        continue-on-error: true
+        env: {T: e1, X: "${{ fromJSON('x') }}"}
+      - id: d1
+        uses: ./.github/actions/recdef
+        continue-on-error: true
+        env: {T: d1}
+      - id: cw
+        uses: ./.github/actions/cwith
+        continue-on-error: true
+      - run: echo "DIFF::reg_outcomes=${{ steps.w1.outcome }},${{ steps.e1.outcome }},${{ steps.d1.outcome }},${{ steps.cw.outcome }}"
+  postout:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      o1: ${{ steps.a.outputs.pk }}
+      o2: ${{ steps.a.outputs.k }}
+      o3: ${{ env.POSTENV_a }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        uses: ./.github/actions/rec
+        env: {T: r}
+        with: {val: "${{ steps.a.outputs.pk }}|${{ steps.a.outputs.k }}|${{ env.POSTENV_a }}"}
+      - id: rp
+        uses: ./.github/actions/pifpk
+        with: {tag: rp}
+      - id: a
+        uses: ./.github/actions/rec
+        with: {tag: a}
+      - run: echo "DIFF::postout_main=${{ steps.a.outputs.k }}|${{ steps.a.outputs.pk }}"
+  postout2:
+    needs: postout
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::needs_out=${{ needs.postout.outputs.o1 }}|${{ needs.postout.outputs.o2 }}|${{ needs.postout.outputs.o3 }}"
+  state:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "rs=fromrun" >> "$GITHUB_STATE"
+      - run: echo "DIFF::run_state=${STATE_rs-unset}"
+      - uses: ./.github/actions/rec
+        with: {tag: s1}
+      - uses: ./.github/actions/cst
+      - run: echo "DIFF::after_cst_state=${STATE_cs-unset}|${STATE_rs-unset}|${STATE_who-unset}"
+  cfailj:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        uses: ./.github/actions/cfail
+        continue-on-error: true
+        with: {pre: cf, flag: 'yes'}
+      - run: echo "DIFF::cfail_outcome=${{ steps.c.outcome }}"
+  cpassj:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/cpass
+        with: {pre: cp, flag: 'yes'}
+      - run: exit 1
+  cdeepj:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        uses: ./.github/actions/cdeep
+        continue-on-error: true
+      - run: echo "DIFF::cdeep_outcome=${{ steps.c.outcome }}"
+  meta:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m1
+        uses: ./.github/actions/meta-cpost
+        continue-on-error: true
+      - id: m2
+        uses: ./.github/actions/meta-emptypost
+        continue-on-error: true
+        with: {tag: m2}
+      - id: m3
+        uses: ./.github/actions/meta-ifnopost
+        continue-on-error: true
+        with: {tag: m3}
+      - id: m4
+        uses: ./.github/actions/meta-cpreif
+        continue-on-error: true
+      - if: always()
+        run: echo "DIFF::meta_outcomes=${{ steps.m1.outcome }},${{ steps.m2.outcome }},${{ steps.m3.outcome }},${{ steps.m4.outcome }}"
