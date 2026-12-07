@@ -1,0 +1,129 @@
+name: ci
+
+on:
+  push:
+    paths-ignore:
+      - "docs/**"
+      - "*.md"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  prepare:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    if: "!contains(github.event.head_commit.message, '[skip ci]')"
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      run-slow: ${{ steps.m.outputs.run-slow }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: m
+        run: python scripts/matrix.py >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::matrix_second=${{ fromJSON(steps.m.outputs.matrix).include[1].suite }}"
+
+  suites:
+    name: ${{ matrix.suite }} (${{ matrix.os }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ matrix.timeout }}
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      last-suite: ${{ steps.run.outputs.suite }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: run suite
+        id: run
+        run: |
+          echo "suite=${{ matrix.suite }}" >> "$GITHUB_OUTPUT"
+          echo "DIFF::exp=${{ matrix.experimental }} timeout=${{ matrix.timeout }}"
+          bash scripts/suite.sh "${{ matrix.suite }}"
+      - name: step timeout guard
+        if: matrix.suite == 'step-timeout'
+        timeout-minutes: 1
+        run: sleep 75
+      - name: after
+        if: always()
+        run: |
+          echo "DIFF::run_outcome=${{ steps.run.outcome }}"
+          echo "- ${{ matrix.suite }}: ${{ steps.run.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+
+  docs-only:
+    needs: prepare
+    if: needs.prepare.outputs.run-slow == 'true' && github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo never
+
+  check:
+    name: all-green (${{ matrix.os }})
+    if: always()
+    needs: [prepare, suites, docs-only]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: needs results
+        run: |
+          echo "DIFF::prepare=${{ needs.prepare.result }}"
+          echo "DIFF::suites=${{ needs.suites.result }}"
+          echo "DIFF::docs=${{ needs.docs-only.result }}"
+          echo "DIFF::last_suite_set=${{ needs.suites.outputs.last-suite != '' }}"
+          echo "DIFF::any_failure=${{ contains(needs.*.result, 'failure') }}"
+          echo "DIFF::any_cancelled=${{ contains(needs.*.result, 'cancelled') }}"
+          echo "DIFF::all_success=${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') && !contains(needs.*.result, 'skipped') }}"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Decide whether the needed jobs succeeded or failed
+        id: alls
+        uses: re-actors/alls-green@release/v1
+        with:
+          allowed-skips: docs-only
+          jobs: ${{ toJSON(needs) }}
+      - name: alls-green verdict
+        if: always()
+        run: |
+          echo "DIFF::alls=${{ steps.alls.outcome }}"
+          echo "DIFF::alls_result=${{ steps.alls.outputs.result }}"
+
+  status:
+    # the classic pattern: a single required check that fails when anything failed
+    if: ${{ always() && !cancelled() }}
+    needs: [suites, check]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: failed?
+        if: ${{ contains(needs.*.result, 'failure') }}
+        shell: bash
+        run: |
+          echo "DIFF::status=red"
+          exit 1
+      - name: green
+        shell: bash
+        run: echo "DIFF::status=green"

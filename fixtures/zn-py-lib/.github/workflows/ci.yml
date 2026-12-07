@@ -1,0 +1,174 @@
+name: tests
+
+on:
+  push:
+    paths-ignore: ["docs/**", "*.md"]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  PY_COLORS: "0"
+  FORCE_COLOR: "0"
+
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: pre-commit/action@v3.0.1
+        id: pc
+      - if: always()
+        run: echo "DIFF::pc=${{ steps.pc.outcome }}"
+
+  lint:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: python -m pip install -e ".[lint]"
+      - name: ruff
+        id: ruff
+        continue-on-error: true
+        run: ruff check --output-format=github .
+      - name: ruff format
+        id: fmt
+        continue-on-error: true
+        run: ruff format --check --diff src tests
+      - name: mypy
+        id: mypy
+        run: mypy
+      - name: lint outcomes
+        if: always()
+        run: |
+          echo "DIFF::ruff=${{ steps.ruff.outcome }}/${{ steps.ruff.conclusion }}"
+          echo "DIFF::fmt=${{ steps.fmt.outcome }}/${{ steps.fmt.conclusion }}"
+          echo "DIFF::mypy=${{ steps.mypy.outcome }}/${{ steps.mypy.conclusion }}"
+
+  test:
+    name: test ${{ matrix.python-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+        experimental: [false]
+        include:
+          - os: ubuntu-latest
+            python-version: "3.14"
+            experimental: true
+    continue-on-error: ${{ matrix.experimental }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: ${{ matrix.python-version }}
+          allow-prereleases: true
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test]"
+      - name: py info
+        shell: bash
+        run: |
+          echo "DIFF::py_minor=$(python -c 'import sys; print(*sys.version_info[:2], sep=".")')"
+          echo "DIFF::py_out=${{ steps.py.outputs.python-version != '' }}"
+          echo "DIFF::znlib=$(python -c 'import znlib; print(znlib.__version__)')"
+      - name: Test with pytest
+        id: pytest
+        run: >
+          pytest --junitxml=junit/test-results-${{ matrix.os }}-${{ matrix.python-version }}.xml
+          --cov --cov-report=xml --cov-report=term
+      - name: junit counts
+        if: always()
+        shell: bash
+        run: |
+          f=junit/test-results-${{ matrix.os }}-${{ matrix.python-version }}.xml
+          python - "$f" <<'EOF'
+          import sys, xml.etree.ElementTree as ET
+          r = ET.parse(sys.argv[1]).getroot()
+          s = r if r.tag == "testsuite" else r[0]
+          for k in ("tests", "failures", "errors", "skipped"):
+              print(f"DIFF::junit_{k}={s.get(k)}")
+          EOF
+          echo "DIFF::pytest=${{ steps.pytest.outcome }}"
+      - name: coverage gate
+        if: always() && steps.pytest.outcome != 'skipped'
+        run: python -m coverage report --fail-under=95
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: junit-${{ matrix.os }}-${{ matrix.python-version }}
+          path: junit/
+          if-no-files-found: error
+      - name: Summary
+        if: always()
+        shell: bash
+        run: |
+          echo "## pytest ${{ matrix.python-version }} ${{ runner.os }}: ${{ steps.pytest.outcome }}" >> "$GITHUB_STEP_SUMMARY"
+
+  nox:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: |
+            3.11
+            3.12
+      - run: python -m pip install nox tox
+      - name: nox tests on 3.12
+        run: nox -s tests smoke --force-python 3.12
+      - name: nox (default python)
+        shell: bash
+        run: |
+          echo "DIFF::default_py=$(python -c 'import sys; print(*sys.version_info[:2], sep=".")')"
+          echo "DIFF::py311_on_path=$(python3.11 -c 'print(1)' 2>/dev/null || py -3.11 -c 'print(1)' 2>/dev/null || echo no)"
+      - name: tox
+        run: tox -e py
+      - name: tox py311 (via PATH)
+        run: tox -e py311
+
+  results:
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    name: Final Results
+    needs: [pre-commit, lint, test, nox]
+    steps:
+      - run: |
+          echo "DIFF::pc=${{ needs.pre-commit.result }}"
+          echo "DIFF::lint=${{ needs.lint.result }}"
+          echo "DIFF::test=${{ needs.test.result }}"
+          echo "DIFF::nox=${{ needs.nox.result }}"
+      - run: exit 1
+        # see https://stackoverflow.com/a/67532120/4907315
+        if: >-
+          ${{
+               contains(needs.*.result, 'failure')
+            || contains(needs.*.result, 'cancelled')
+          }}

@@ -1,0 +1,171 @@
+name: CI
+
+on:
+  push:
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  FORCE_COLOR: "0"
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  setup:
+    name: Detect packages
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      packages: ${{ steps.list.outputs.packages }}
+      has-web: ${{ steps.list.outputs.has-web }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - id: list
+        run: |
+          pk=$(node -e 'console.log(JSON.stringify(require("fs").readdirSync("packages").sort()))')
+          echo "packages=$pk" >> "$GITHUB_OUTPUT"
+          if [ -d packages/web ]; then echo "has-web=true" >> "$GITHUB_OUTPUT"; fi
+      - run: echo "DIFF::packages=${{ steps.list.outputs.packages }}"
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - name: changesets-style version check
+        run: pnpm run check-versions
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "### Lint"
+            echo "| check | result |"
+            echo "|---|---|"
+            echo "| lint | ok |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  test:
+    name: test (${{ matrix.os }}, node ${{ matrix.node }})
+    needs: setup
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: [20]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        id: pnpm
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - name: versions
+        shell: bash
+        run: |
+          echo "DIFF::pnpm=$(pnpm --version)"
+          echo "DIFF::node_major=$(node -p 'process.versions.node.split(".")[0]')"
+          echo "DIFF::cache_hit=${{ steps.node.outputs.cache-hit }}"
+          echo "DIFF::pnpm_dest_set=${{ steps.pnpm.outputs.dest != '' }}"
+          echo "DIFF::store_set=$( [ -n "$(pnpm store path)" ] && echo yes)"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: built stamps
+        shell: bash
+        run: |
+          for p in core utils web; do echo "DIFF::stamp_$p=$(cat packages/$p/dist/BUILD)"; done
+      - name: Test
+        id: test
+        run: pnpm -r test
+      - name: Test (no bail, report)
+        id: nobail
+        if: failure() && steps.test.outcome == 'failure'
+        shell: bash
+        run: |
+          set +e
+          pnpm -r --no-bail --reporter=append-only test > all.log 2>&1
+          rc=$?
+          echo "DIFF::nobail_rc=$rc"
+          echo "DIFF::failed_pkgs=$(grep -o 'ERR_PNPM_RECURSIVE_FAIL\|@zn/[a-z]*@[0-9.]* test' all.log | sort -u | tr '\n' ' ')"
+          exit $rc
+      - name: per-package (fromJSON)
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::pkgs_joined=${{ join(fromJSON(needs.setup.outputs.packages), '+') }}"
+          echo "DIFF::first=${{ fromJSON(needs.setup.outputs.packages)[0] }}"
+          echo "DIFF::has_web=${{ needs.setup.outputs.has-web }}"
+          echo "DIFF::outcomes=${{ steps.test.outcome }}/${{ steps.test.conclusion }}/${{ steps.nobail.outcome }}"
+
+  package:
+    name: pkg ${{ matrix.package }}
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        package: ${{ fromJSON(needs.setup.outputs.packages) }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.package == 'utils' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: pnpm install --frozen-lockfile
+      - name: test one package
+        run: pnpm --filter "@zn/${{ matrix.package }}" test
+      - run: echo "DIFF::pkg_${{ matrix.package }}=done"
+
+  release-dry-run:
+    needs: [lint, test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::released=yes"
+
+  all-green:
+    name: All checks pass
+    if: always()
+    needs: [setup, lint, test, package, release-dry-run]
+    runs-on: ubuntu-latest
+    steps:
+      - name: verdict
+        run: |
+          echo "DIFF::r_setup=${{ needs.setup.result }}"
+          echo "DIFF::r_lint=${{ needs.lint.result }}"
+          echo "DIFF::r_test=${{ needs.test.result }}"
+          echo "DIFF::r_package=${{ needs.package.result }}"
+          echo "DIFF::r_release=${{ needs.release-dry-run.result }}"
+          echo "DIFF::any_fail=${{ contains(needs.*.result, 'failure') }}"
+          echo "DIFF::any_cancel=${{ contains(needs.*.result, 'cancelled') }}"
+      - name: fail if any needed job failed
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

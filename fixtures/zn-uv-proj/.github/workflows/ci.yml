@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    paths-ignore: ["**.md"]
+
+jobs:
+  test:
+    name: py${{ matrix.python-version }} ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        id: uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.8.13"
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - name: uv info
+        shell: bash
+        run: |
+          echo "DIFF::uv=$(uv --version | cut -d' ' -f2)"
+          echo "DIFF::uv_out=${{ steps.uv.outputs.uv-version }}"
+          echo "DIFF::venv_set=$( [ -n "$VIRTUAL_ENV" ] && echo yes || echo no)"
+          echo "DIFF::uv_python_env=${UV_PYTHON:-unset}"
+      - name: Sync
+        run: uv sync --all-extras --dev --frozen
+      - name: python used by uv run
+        shell: bash
+        run: echo "DIFF::uv_run_py=$(uv run --frozen python -c 'import sys; print(*sys.version_info[:2], sep=".")')"
+      - name: Lock check
+        id: lock
+        continue-on-error: true
+        run: uv lock --check
+      - name: Test
+        id: test
+        run: uv run --frozen pytest tests
+      - name: Minimize uv cache
+        if: always()
+        run: uv cache prune --ci
+      - if: always()
+        shell: bash
+        run: echo "DIFF::o=lock:${{ steps.lock.outcome }} test:${{ steps.test.outcome }}"
+
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.8.13"
+      - run: uv build
+      - shell: bash
+        run: echo "DIFF::dist=$(ls dist | sort | tr '\n' ' ')"
