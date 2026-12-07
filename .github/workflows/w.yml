@@ -1,0 +1,37 @@
+name: yq-min-linkroot
+on: push
+jobs:
+  save:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          echo "DIFF::h_all=${{ hashFiles('**') }}"
+          echo "DIFF::h_lit=${{ hashFiles('data/a.txt') }}"
+          mkdir -p cachedir && echo "c-$RUNNER_OS" > cachedir/c.txt
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: cachedir
+          key: yqlr-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+  restore:
+    needs: save
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        id: c
+        with:
+          path: cachedir
+          key: yqlr-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - shell: bash
+        run: |
+          echo "DIFF::hit=${{ steps.c.outputs.cache-hit }}"
+          echo "DIFF::file=$(cat cachedir/c.txt 2>/dev/null || echo none)"
