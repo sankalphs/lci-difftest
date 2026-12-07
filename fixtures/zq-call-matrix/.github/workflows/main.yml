@@ -1,0 +1,34 @@
+name: main
+on: push
+jobs:
+  mx:
+    strategy:
+      matrix:
+        v: [a, b]
+    uses: ./.github/workflows/c.yml
+    with:
+      s: ${{ matrix.v }}-${{ strategy.job-index }}-${{ strategy.job-total }}-${{ strategy.fail-fast }}
+      x: x-${{ inputs.x }}
+  perm:
+    permissions:
+      contents: read
+    concurrency:
+      group: zq-${{ github.ref }}-perm
+    uses: ./.github/workflows/c.yml
+    with:
+      s: perm
+      x: x-${{ inputs.x }}
+  after:
+    needs: [mx, perm]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::mx_r=${{ needs.mx.result }}"
+          echo "DIFF::perm_r=${{ needs.perm.result }}"
+          echo "DIFF::perm_o=${{ needs.perm.outputs.o }}"
+          echo "DIFF::mx_c=${{ needs.mx.outputs.c }}"

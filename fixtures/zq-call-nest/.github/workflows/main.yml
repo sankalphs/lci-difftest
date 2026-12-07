@@ -1,0 +1,39 @@
+name: main
+on: push
+jobs:
+  pre:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.s.outputs.v }}
+    steps:
+      - id: s
+        run: echo "v=P1" >> "$GITHUB_OUTPUT"
+  two:
+    needs: pre
+    uses: ./.github/workflows/mid.yml
+    with:
+      a: A-${{ needs.pre.outputs.v }}
+      k: 5
+      z: z-${{ inputs.z }}
+    secrets: inherit
+  three:
+    uses: ./.github/workflows/top2.yml
+    with:
+      t: T${{ inputs.z }}
+    secrets: inherit
+  after:
+    needs: [two, three]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          echo "DIFF::two_r=${{ needs.two.result }}"
+          echo "DIFF::three_r=${{ needs.three.result }}"
+          echo "DIFF::two_mo=${{ needs.two.outputs.mo }}"
+          echo "DIFF::three_to=${{ needs.three.outputs.to }}"
