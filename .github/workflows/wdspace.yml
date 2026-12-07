@@ -1,0 +1,44 @@
+name: wdspace
+on: push
+jobs:
+  step:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          mkdir -p sub
+          echo root > WHERE; echo sub > sub/WHERE
+          if [ "$RUNNER_OS" = Linux ]; then mkdir -p "sp " && echo trailing-space-dir > "sp /WHERE"; mkdir -p sp && echo sp > sp/WHERE; fi
+      - {id: lead, continue-on-error: true, working-directory: ' sub', run: 'echo "DIFF::lead=$(cat WHERE)"'}
+      - {id: trail, continue-on-error: true, working-directory: 'sub ', run: 'echo "DIFF::trail=$(cat WHERE)"'}
+      - {id: expr, continue-on-error: true, working-directory: "${{ format(' {0} ', 'sub') }}", run: 'echo "DIFF::expr=$(cat WHERE)"'}
+      - {id: tab, continue-on-error: true, working-directory: "sub\t", run: 'echo "DIFF::tab=$(cat WHERE)"'}
+      # Linux: a directory whose name really ends in a space.
+      - {id: realsp, if: runner.os == 'Linux', continue-on-error: true, working-directory: 'sp ', run: 'echo "DIFF::realsp=$(cat WHERE)"'}
+      - if: always()
+        run: echo "DIFF::outcomes=${{ steps.lead.outcome }} ${{ steps.trail.outcome }} ${{ steps.expr.outcome }} ${{ steps.tab.outcome }} ${{ steps.realsp.outcome }}"
+  jobdef:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ' sub '
+    steps:
+      - working-directory: .
+        run: mkdir -p sub && echo root > WHERE && echo sub > sub/WHERE
+      - id: s
+        continue-on-error: true
+        run: echo "DIFF::jobdef=$(cat WHERE)"
+      - if: always()
+        working-directory: .
+        run: echo "DIFF::jobdef_out=${{ steps.s.outcome }}"
