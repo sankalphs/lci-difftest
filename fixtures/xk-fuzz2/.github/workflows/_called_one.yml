@@ -1,0 +1,26 @@
+name: called_one
+on:
+  workflow_call:
+    inputs:
+      tag: {type: string, required: true}
+      fail: {type: boolean, default: false}
+      skip: {type: boolean, default: false}
+      coe: {type: boolean, default: false}
+    outputs:
+      o:
+        value: ${{ jobs.inner.outputs.o }}
+jobs:
+  inner:
+    if: ${{ !inputs.skip }}
+    continue-on-error: ${{ inputs.coe }}
+    runs-on: ubuntu-latest
+    outputs:
+      o: ${{ steps.out.outputs.o }}
+    steps:
+      - id: out
+        shell: bash
+        run: echo "o=call-${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+      - shell: bash
+        run: |
+          echo "DIFF::${{ inputs.tag }}.inner=${{ job.status }}"
+          if [ "${{ inputs.fail }}" = "true" ]; then exit 1; fi
