@@ -1,0 +1,68 @@
+name: zz-ctx-b
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  j1:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      v: ${{ steps.out.outputs.v }}
+    steps:
+      - name: context
+        run: |
+          echo "DIFF::b_workflow=${{ github.workflow }}"
+          echo "DIFF::b_wref=${GITHUB_WORKFLOW_REF#*/*/}"
+          echo "DIFF::b_wref_ctx_eq=${{ github.workflow_ref == env.GITHUB_WORKFLOW_REF }}"
+          echo "DIFF::b_wsha_eq=${{ github.workflow_sha == github.sha }}"
+          j="${{ github.job_workflow_sha }}"; [ "$j" = "$GITHUB_SHA" ] && j=sha
+          echo "DIFF::b_jwsha=$j"
+          echo "DIFF::b_attempt=${{ github.run_attempt }}/$GITHUB_RUN_ATTEMPT"
+          n="${{ github.run_number }}"; [ "$n" -gt 0 ] && n=pos
+          echo "DIFF::b_runnum=$n"
+          echo "DIFF::b_job=$GITHUB_JOB"
+      - name: what earlier jobs left
+        run: |
+          s=${GITHUB_SHA::8}
+          echo "DIFF::b_j1_ws=$(ls zz-*.mark 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::b_j1_tmp=$(cd "$RUNNER_TEMP" && ls zz-*.mark 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::b_j1_home=$(cd "$HOME" && ls zz-$s-*.mark 2>/dev/null | tr '\n' ' ')"
+      - name: leave marks
+        run: |
+          s=${GITHUB_SHA::8}
+          echo x > zz-b-j1.mark
+          echo x > "$RUNNER_TEMP/zz-b-j1.mark"
+          echo x > "$HOME/zz-$s-b-j1.mark"
+      - name: summary and annotation
+        run: |
+          echo "zz summary from b" >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=zz-b::zz notice from b"
+      - name: env and output
+        id: out
+        run: |
+          for i in $(seq 1 50); do echo "v=b" >> "$GITHUB_OUTPUT"; echo "ZZE=b" >> "$GITHUB_ENV"; done
+      - run: echo "DIFF::b_env=$ZZE"
+  j2:
+    needs: j1
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: wait for the other workflow
+        run: sleep 20
+      - name: what earlier jobs left
+        run: |
+          s=${GITHUB_SHA::8}
+          echo "DIFF::b_j2_ws=$(ls zz-*.mark 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::b_j2_tmp=$(cd "$RUNNER_TEMP" && ls zz-*.mark 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::b_j2_home=$(cd "$HOME" && ls zz-$s-*.mark 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::b_j2_out=${{ needs.j1.outputs.v }}"
+      - name: clean the home marks
+        if: always()
+        run: rm -f "$HOME/zz-${GITHUB_SHA::8}-b-j1.mark"

@@ -1,0 +1,34 @@
+name: zz-art-same-b
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p o && echo b > o/who.txt
+      - name: upload the name that the other workflow also uses
+        uses: actions/upload-artifact@v4
+        with:
+          name: zzsame-${{ runner.os }}
+          path: o
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: wait for the other workflow
+        run: sleep 30
+      - uses: actions/download-artifact@v4
+        with:
+          name: zzsame-${{ runner.os }}
+          path: same
+      - run: echo "DIFF::b_who=$(cat same/who.txt)"

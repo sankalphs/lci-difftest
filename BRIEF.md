@@ -147,6 +147,7 @@ Comments: #99 (setup-java v4 deprecation warning not made by shim), #44 (real VM
 #191 task_cache commit reads (toJSON(github), checkout commit); #192 action dir mutation persists; #193 (low) leg cache line endings. Comment on #187 (local tag). Do not harness-run fixtures/zw-cache (toJSON(secrets) => action_required); zw-astate mutates the action cache copy.
 #194 shared github.run_id across workflows (false red); #195 wf+job same group deadlock; #196 called workflow concurrency ignored; #197 (low) --parallel 1 no note.
 #198 pre hook not run under plan-time if; #199 post order (registration); #200 (low) composite inner posts as separate steps.
+#201 artifacts shared across workflows of one run.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
