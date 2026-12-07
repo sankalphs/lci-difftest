@@ -1,0 +1,132 @@
+name: yu-bytes
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  odd:
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: n
+        run: python yu.py nul
+      - id: nm
+        run: python yu.py nulmask
+      - id: nv
+        run: python yu.py nulvol
+      - id: bv
+        run: python yu.py badvol
+      - id: cv
+        run: python yu.py ctlvol
+      - id: us
+        run: python yu.py utfsplit
+      - id: cs
+        run: python yu.py cutsplit
+      - if: always()
+        run: |
+          echo 'DIFF::nul=${{ steps.n.outcome }} ${{ toJSON(steps.n.outputs.n1) }} ${{ toJSON(steps.n.outputs.n2) }} ${{ toJSON(steps.n.outputs.n4) }} ${{ toJSON(steps.n.outputs.n5) }} ${{ toJSON(steps.n.outputs.n6) }} ${{ steps.n.outputs.z }}'
+          echo 'DIFF::nul_n3=${{ contains(toJSON(steps.n.outputs), 'namenul') }} ${{ contains(toJSON(steps.n.outputs), 'n3\u0000x') }}'
+          echo 'DIFF::nm=${{ steps.nm.outcome }}'
+          echo 'DIFF::vols=${{ steps.nv.outcome }} ${{ steps.nv.outputs.z }} ${{ steps.bv.outcome }} ${{ steps.bv.outputs.z }} ${{ steps.cv.outcome }} ${{ steps.cv.outputs.z }}'
+          echo 'DIFF::split=${{ steps.us.outcome }} ${{ toJSON(steps.us.outputs.u) }} ${{ steps.cs.outcome }} ${{ steps.cs.outputs.z }}'
+  outs:
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: b4
+        run: python yu.py bigout4
+      - id: b16
+        run: python yu.py bigout16
+      - id: mo
+        run: python yu.py manyout
+      - id: o20
+        run: python yu.py outs20
+      - id: bk
+        run: python yu.py bigkey
+      - if: always()
+        run: |
+          echo "DIFF::b4=${{ steps.b4.outcome }} ${{ startsWith(steps.b4.outputs.v, 'Abb') && endsWith(steps.b4.outputs.v, 'bbZ') }} ${{ steps.b4.outputs.z }}"
+          echo "DIFF::b16=${{ steps.b16.outcome }} ${{ startsWith(steps.b16.outputs.v, 'Abb') && endsWith(steps.b16.outputs.v, 'bbZ') }} ${{ steps.b16.outputs.z }}"
+          echo "DIFF::mo=${{ steps.mo.outcome }} ${{ steps.mo.outputs.k0 }} ${{ steps.mo.outputs.k9999 }}"
+          echo "DIFF::o20=${{ steps.o20.outcome }} ${{ endsWith(steps.o20.outputs.o0, 'cZ') }} ${{ endsWith(steps.o20.outputs.o19, 'cZ') }}"
+          echo "DIFF::bk=${{ steps.bk.outcome }} ${{ steps.bk.outputs.z }}"
+  envbig:
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: set
+        run: python yu.py envbig
+      - id: c1
+        run: python yu.py envcheck
+      - id: c2
+        if: always()
+        shell: pwsh
+        run: Write-Output "DIFF::envbig_pwsh=$($env:YUBIG29.Length)"
+      - if: always()
+        shell: python
+        run: print('DIFF::envbig_steps=${{ steps.set.outcome }} ${{ steps.c1.outcome }} ${{ steps.c2.outcome }}')
+  envwin:
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: set
+        run: |
+          python yu.py envwin
+          python yu.py envmany
+      - id: c1
+        run: python yu.py envcheck
+      - id: c2
+        if: always()
+        shell: pwsh
+        run: Write-Output "DIFF::envwin_pwsh=$($env:YUW29.Length) $($env:YUM4999)"
+      - id: c3
+        if: always()
+        shell: cmd
+        run: echo DIFF::envwin_cmd=%YUM4999%
+      - if: always()
+        shell: python
+        run: print('DIFF::envwin_steps=${{ steps.set.outcome }} ${{ steps.c1.outcome }} ${{ steps.c2.outcome }} ${{ steps.c3.outcome }}')
+  path:
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: set
+        run: python yu.py pathmany
+      - id: b
+        run: python -c "import os;print('DIFF::path_bash_ok')"
+      - id: p
+        if: always()
+        shell: pwsh
+        run: Write-Output "DIFF::path_pwsh_ok"
+      - id: c
+        if: always()
+        shell: cmd
+        run: python -c "print('DIFF::path_cmd_ok')"
+      - if: always()
+        shell: python
+        run: print('DIFF::path_steps=${{ steps.set.outcome }} ${{ steps.b.outcome }} ${{ steps.p.outcome }} ${{ steps.c.outcome }}')
