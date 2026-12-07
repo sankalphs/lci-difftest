@@ -1,0 +1,47 @@
+name: xrun
+on: push
+# DEPENDS ON RUN ORDER: the key of job "cross" has no run id. Attempt 1 misses and
+# saves; a rerun (attempt 2) or a second local run with --actions-cache persist hits.
+jobs:
+  cross:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf x && mkdir x && echo "attempt-${{ github.run_attempt }}" > x/f.txt.new
+      - id: c
+        uses: actions/cache@v4
+        with: {key: 'yc-xrun-const-${{ matrix.os }}', path: x}
+      - run: |
+          echo "XRUN::attempt=${{ github.run_attempt }} hit=${{ steps.c.outputs.cache-hit }} content=$(cat x/f.txt 2>/dev/null || echo none)"
+          mv x/f.txt.new x/f.txt 2>/dev/null || true
+  legs:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest], n: [1, 2]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf l && mkdir l && echo "leg${{ matrix.n }}" > l/f.txt
+      - uses: actions/cache/save@v4
+        with: {key: 'yc-xleg-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}-${{ matrix.n }}', path: l}
+  check:
+    needs: legs
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: rm -rf l
+      - id: r1
+        uses: actions/cache/restore@v4
+        with: {key: 'yc-xleg-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}-1', path: l}
+      - run: echo "DIFF::leg1=${{ steps.r1.outputs.cache-hit }}|$(cat l/f.txt 2>/dev/null || echo none)" && rm -rf l
+      - id: r2
+        uses: actions/cache/restore@v4
+        with: {key: 'yc-xleg-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}-2', path: l}
+      - run: echo "DIFF::leg2=${{ steps.r2.outputs.cache-hit }}|$(cat l/f.txt 2>/dev/null || echo none)"
+      - id: rp
+        uses: actions/cache/restore@v4
+        with:
+          key: 'yc-xleg-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}-none'
+          restore-keys: 'yc-xleg-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.os }}-'
+          path: l
+      - run: echo "XRUN::prefix_matched_leg=$(cat l/f.txt 2>/dev/null || echo none) hit=${{ steps.rp.outputs.cache-hit }}"
