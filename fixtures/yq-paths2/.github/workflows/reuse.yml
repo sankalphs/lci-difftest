@@ -1,0 +1,33 @@
+name: yq-reuse
+on:
+  workflow_call:
+    inputs:
+      file:
+        type: string
+        required: true
+jobs:
+  inner:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - continue-on-error: true
+        name: inner bash
+        shell: bash
+        env:
+          F: ${{ inputs.file }}
+        run: |
+          echo "DIFF::call_cat=$(cat "$F")"
+          echo "DIFF::call_hash=${{ hashFiles(inputs.file) }}"
+          echo "DIFF::call_wf=${{ github.workflow }}"
+      - continue-on-error: true
+        uses: ./.github/actions/comp
+        id: comp
+        with:
+          file: ${{ inputs.file }}
+      - continue-on-error: true
+        shell: bash
+        run: echo "DIFF::call_comp=${{ steps.comp.outputs.got }}"
