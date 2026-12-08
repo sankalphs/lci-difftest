@@ -1,0 +1,115 @@
+name: main
+on: push
+jobs:
+  cu:
+    uses: ./.github/workflows/_m.yml
+    with: {os: ubuntu-latest}
+  cw:
+    uses: ./.github/workflows/_m.yml
+    with: {os: windows-latest}
+  plain:
+    strategy:
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        leg: [a, b]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      one: ${{ steps.s.outputs.one }}
+      both: ${{ steps.s.outputs.both }}
+      emp: ${{ steps.s.outputs.emp }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          if [ "${{ matrix.leg }}" = a ]; then
+            echo "one=from-a" >> "$GITHUB_OUTPUT"
+            echo "emp=set-by-a" >> "$GITHUB_OUTPUT"
+          else
+            echo "emp=" >> "$GITHUB_OUTPUT"
+          fi
+          echo "both=${{ matrix.leg }}" >> "$GITHUB_OUTPUT"
+  read:
+    needs: [cu, cw]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          K: ${{ matrix.os }}
+          C: ${{ matrix.os == 'ubuntu-latest' && 'cu' || 'cw' }}
+        run: |
+          echo "DIFF::$K.read.one=${{ needs[env.C].outputs.one }}"
+          echo "DIFF::$K.read.both=${{ needs[env.C].outputs.both }}"
+          echo "DIFF::$K.read.ka=${{ needs[env.C].outputs.ka }}"
+          echo "DIFF::$K.read.kb=${{ needs[env.C].outputs.kb }}"
+          echo "DIFF::$K.read.emp=${{ needs[env.C].outputs.emp }}"
+          echo "DIFF::$K.read.sib=${{ needs[env.C].outputs.sib }}"
+          echo "DIFF::$K.read.mres=${{ needs[env.C].outputs.mres }}"
+          echo "DIFF::$K.read.fres=${{ needs[env.C].outputs.fres }}"
+          echo "DIFF::$K.read.fout=${{ needs[env.C].outputs.fout }}"
+          echo "DIFF::$K.read.result=${{ needs[env.C].result }}"
+  pread:
+    needs: plain
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          P: ${{ needs.plain.outputs.one }}|${{ needs.plain.outputs.both }}|${{ needs.plain.outputs.emp }}|${{ needs.plain.result }}
+        run: echo "DIFF::pread.plain=$P"
+  preadw:
+    needs: plain
+    if: always()
+    runs-on: windows-latest
+    steps:
+      - shell: bash
+        env:
+          P: ${{ needs.plain.outputs.one }}|${{ needs.plain.outputs.both }}|${{ needs.plain.outputs.emp }}|${{ needs.plain.result }}
+        run: echo "DIFF::preadw.plain=$P"
+  mxu:
+    strategy:
+      max-parallel: 1
+      matrix:
+        env: [dev, prod, qa]
+    uses: ./.github/workflows/_e.yml
+    with: {os: ubuntu-latest, env: "${{ matrix.env }}"}
+  mxw:
+    strategy:
+      max-parallel: 1
+      matrix:
+        env: [dev, prod, qa]
+    uses: ./.github/workflows/_e.yml
+    with: {os: windows-latest, env: "${{ matrix.env }}"}
+  mread:
+    needs: [mxu, mxw]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          K: ${{ matrix.os }}
+          C: ${{ matrix.os == 'ubuntu-latest' && 'mxu' || 'mxw' }}
+        run: |
+          echo "DIFF::$K.mread.e=${{ needs[env.C].outputs.e }}"
+          echo "DIFF::$K.mread.r=${{ needs[env.C].outputs.r }}"
+          echo "DIFF::$K.mread.result=${{ needs[env.C].result }}"
+  deploy-u:
+    needs: mxu
+    if: needs.mxu.outputs.e == 'prod'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::deploy-u=ran"
+  deploy-w:
+    needs: mxw
+    if: needs.mxw.outputs.e == 'prod'
+    runs-on: windows-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::deploy-w=ran"

@@ -1,0 +1,66 @@
+on:
+  workflow_call:
+    inputs:
+      os: {type: string, required: true}
+    outputs:
+      one: {value: "${{ jobs.m.outputs.one }}"}
+      both: {value: "${{ jobs.m.outputs.both }}"}
+      ka: {value: "${{ jobs.m.outputs.ka }}"}
+      kb: {value: "${{ jobs.m.outputs.kb }}"}
+      emp: {value: "${{ jobs.m.outputs.emp }}"}
+      sib: {value: "${{ jobs.sib.outputs.seen }}"}
+      mres: {value: "${{ jobs.m.result }}"}
+      fres: {value: "${{ jobs.f.result }}"}
+      fout: {value: "${{ jobs.f.outputs.x }}"}
+jobs:
+  m:
+    runs-on: ${{ inputs.os }}
+    strategy:
+      max-parallel: 1
+      matrix:
+        leg: [a, b]
+    outputs:
+      one: ${{ steps.s.outputs.one }}
+      both: ${{ steps.s.outputs.both }}
+      ka: ${{ steps.s.outputs.ka }}
+      kb: ${{ steps.s.outputs.kb }}
+      emp: ${{ steps.s.outputs.emp }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          if [ "${{ matrix.leg }}" = a ]; then
+            echo "one=from-a" >> "$GITHUB_OUTPUT"
+            echo "ka=A" >> "$GITHUB_OUTPUT"
+            echo "emp=set-by-a" >> "$GITHUB_OUTPUT"
+          else
+            echo "kb=B" >> "$GITHUB_OUTPUT"
+            echo "emp=" >> "$GITHUB_OUTPUT"
+          fi
+          echo "both=${{ matrix.leg }}" >> "$GITHUB_OUTPUT"
+  sib:
+    needs: m
+    runs-on: ${{ inputs.os }}
+    outputs:
+      seen: ${{ steps.s.outputs.seen }}
+    steps:
+      - id: s
+        shell: bash
+        env:
+          V: ${{ needs.m.outputs.one }}|${{ needs.m.outputs.both }}|${{ needs.m.outputs.ka }}|${{ needs.m.outputs.kb }}|${{ needs.m.outputs.emp }}
+        run: |
+          echo "DIFF::${{ inputs.os }}.sib.seen=$V"
+          echo "DIFF::${{ inputs.os }}.sib.mres=${{ needs.m.result }}"
+          echo "seen=$V" >> "$GITHUB_OUTPUT"
+  f:
+    needs: m
+    runs-on: ${{ inputs.os }}
+    continue-on-error: true
+    outputs:
+      x: ${{ steps.s.outputs.x }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          echo "x=fx" >> "$GITHUB_OUTPUT"
+          exit 3

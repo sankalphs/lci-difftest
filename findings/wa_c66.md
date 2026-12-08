@@ -1,0 +1,1 @@
+More evidence from differential testing (WA, lci 5b2d0a9, Windows and WSL): also for nested calls whose `if:` reads a run-time input (wa-if2 `c5u / nest2 / *`, `c6u / nest / *`); results and markers otherwise match.

@@ -1,0 +1,32 @@
+on:
+  workflow_call:
+    inputs:
+      os: {type: string, required: true}
+      my-list: {type: string, default: '["x","y"]'}
+      _under: {type: string, default: u}
+    outputs:
+      legs: {value: "${{ jobs.gen.outputs.m }}"}
+jobs:
+  gen:
+    runs-on: ${{ inputs.os }}
+    outputs:
+      m: ${{ steps.s.outputs.m }}
+      os: ${{ steps.s.outputs.os }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          echo 'm={"leg":${{ inputs.my-list }},"include":[{"leg":"z","extra":"e"}]}' >> "$GITHUB_OUTPUT"
+          echo "os=${{ inputs.os }}" >> "$GITHUB_OUTPUT"
+  use:
+    needs: gen
+    strategy:
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ${{ needs.gen.outputs.os }}
+    env:
+      L: ${{ matrix.leg }}-${{ matrix.extra }}-${{ inputs['my-list'] }}-${{ inputs._under }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::${{ runner.os }}.use.${{ matrix.leg }}=$L"
+          echo "DIFF::${{ runner.os }}.use.${{ matrix.leg }}.total=${{ strategy.job-total }}/${{ strategy.job-index }}"

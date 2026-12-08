@@ -1,0 +1,23 @@
+on:
+  workflow_call:
+    inputs:
+      os: {type: string, required: true}
+      k: {type: string, required: true}
+jobs:
+  up:
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        id: dl
+        continue-on-error: true
+        with: {name: "pre-${{ inputs.k }}", path: got}
+      - shell: bash
+        run: |
+          echo "DIFF::${{ inputs.k }}.callee.dl=${{ steps.dl.outcome }}"
+          echo "DIFF::${{ inputs.k }}.callee.pre=$(cat got/pre.txt 2>/dev/null || echo none)"
+          mkdir -p out && echo "from-callee-${{ inputs.k }}" > out/c.txt
+          mkdir -p cdir && echo "cached-${{ inputs.k }}" > cdir/v.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: "callee-${{ inputs.k }}", path: out/c.txt}
+      - uses: actions/cache/save@v4
+        with: {path: cdir, key: "wa-art-${{ inputs.k }}-${{ github.sha }}"}
