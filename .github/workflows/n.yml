@@ -1,0 +1,30 @@
+name: wg-min-nodeverfile
+on: push
+jobs:
+  forms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: n1, continue-on-error: true, uses: actions/setup-node@v4, with: {node-version-file: sub/.nvmrc}}
+      # setup-node joins the input to GITHUB_WORKSPACE, also an absolute one.
+      - {id: n2, continue-on-error: true, uses: actions/setup-node@v4, with: {node-version-file: '${{ github.workspace }}/sub/.nvmrc'}}
+      - {id: n3, continue-on-error: true, uses: actions/setup-node@v4, with: {node-version-file: /sub/.nvmrc}}
+      - {id: n4, continue-on-error: true, uses: actions/setup-node@v4, with: {node-version-file: ./sub/.nvmrc}}
+      - shell: bash
+        run: |
+          echo "DIFF::n1_rel=${{ steps.n1.outcome }}-${{ steps.n1.outputs.node-version }}"
+          echo "DIFF::n2_abs=${{ steps.n2.outcome }}-${{ steps.n2.outputs.node-version }}"
+          echo "DIFF::n3_rooted=${{ steps.n3.outcome }}-${{ steps.n3.outputs.node-version }}"
+          echo "DIFF::n4_dot=${{ steps.n4.outcome }}-${{ steps.n4.outputs.node-version }}"
+  # Planted: an absolute version file path (GitHub fails the step).
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version-file: '${{ github.workspace }}/sub/.nvmrc'}
+      - run: node --version
