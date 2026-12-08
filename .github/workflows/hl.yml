@@ -1,0 +1,54 @@
+# vc-min-cache-hardlink: actions/cache restore over an existing file that is a hard link.
+# tar (GitHub) unlinks the old file first, so the other name of the inode keeps its content.
+# Rust motivation: cargo target/ dirs are full of hard links (target/debug/app <-> target/debug/deps/app-HASH).
+name: vc-min-cache-hardlink
+on: push
+jobs:
+  hl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: make cache content
+        run: |
+          mkdir -p c keep
+          echo old > c/link.txt
+          echo old-ro > c/ro.txt
+          echo plain-old > c/plain.txt
+      - uses: actions/cache/save@v4
+        with:
+          path: c
+          key: vc-hl-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: replace cache files with hard links
+        run: |
+          echo new > keep/orig.txt
+          echo new-ro > keep/ro.txt
+          rm c/link.txt c/ro.txt
+          ln keep/orig.txt c/link.txt
+          ln keep/ro.txt c/ro.txt
+          chmod 444 keep/ro.txt
+          echo plain-new > c/plain.txt
+          echo "DIFF::before_links=$(stat -c %h keep/orig.txt) $(stat -c %h keep/ro.txt)"
+      - uses: actions/cache/restore@v4
+        id: r
+        with:
+          path: c
+          key: vc-hl-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: check
+        run: |
+          echo "DIFF::hit=${{ steps.r.outputs.cache-hit }}"
+          echo "DIFF::c_link=$(cat c/link.txt)"
+          echo "DIFF::c_ro=$(cat c/ro.txt)"
+          echo "DIFF::c_plain=$(cat c/plain.txt)"
+          echo "DIFF::keep_orig=$(cat keep/orig.txt)"
+          echo "DIFF::keep_ro=$(cat keep/ro.txt)"
+          echo "DIFF::after_links=$(stat -c %h keep/orig.txt) $(stat -c %h keep/ro.txt)"
+          echo "DIFF::keep_ro_writable=$([ -w keep/ro.txt ] && echo yes || echo no)"
+      - name: fail if outside file changed (red on the side that writes through)
+        run: test "$(cat keep/orig.txt)" = new
