@@ -1,0 +1,79 @@
+name: wd-fc3
+on: push
+jobs:
+  tmo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      ACTIONS_ALLOW_UNSECURE_COMMANDS: 'true'
+    steps:
+      - id: t
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: python
+        run: |
+          import os, time
+          open(os.environ['GITHUB_OUTPUT'], 'a').write('a=1\n')
+          open(os.environ['GITHUB_ENV'], 'a').write('WD_T=1\n')
+          open(os.environ['GITHUB_PATH'], 'a').write('/wdt/file\n')
+          print('::set-output name=b::2', flush=True)
+          print('::set-env name=WD_TC::1', flush=True)
+          print('::add-path::/wdt/cmd', flush=True)
+          time.sleep(100)
+      - name: read
+        if: always()
+        shell: python
+        env:
+          O: ${{ toJSON(steps.t.outputs) }}
+          OC: ${{ steps.t.outcome }}
+        run: |
+          import os, json
+          print('DIFF::outcome=' + os.environ['OC'], flush=True)
+          print('DIFF::outputs=' + json.dumps(json.loads(os.environ['O']), sort_keys=True), flush=True)
+          print('DIFF::env=%s %s' % (os.environ.get('WD_T', 'unset'), os.environ.get('WD_TC', 'unset')), flush=True)
+          print('DIFF::path=' + json.dumps([p for p in os.environ['PATH'].split(os.pathsep) if 'wdt' in p]), flush=True)
+
+  fails:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      ACTIONS_ALLOW_UNSECURE_COMMANDS: 'true'
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "::set-env name=WD_F1::v"
+          echo "::add-path::/wdf/a"
+          echo "b=1" >> "$GITHUB_OUTPUT"
+          exit 3
+      - id: n1
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "::set-env::nonamedata"
+          echo "::set-env name=::emptyname"
+          echo "::set-output::x"
+          echo "::set-env name=WD_N1::after"
+          echo "::add-path::/wdf/afterbad"
+      - id: c
+        uses: ./.github/actions/comp
+      - name: read
+        if: always()
+        shell: python
+        env:
+          OC: ${{ steps.f.outcome }} ${{ steps.n1.outcome }} ${{ steps.c.outcome }}
+          FB: ${{ steps.f.outputs.b }}
+          WC: ${{ env.WD_COMP }}
+        run: |
+          import os, json
+          print('DIFF::outcomes=' + os.environ['OC'] + ' fb=' + os.environ['FB'] + ' wc=' + os.environ['WC'], flush=True)
+          print('DIFF::env=' + json.dumps({k: v for k, v in sorted(os.environ.items()) if k.startswith('WD_') and k not in ('WD_COMP',)} | {'WD_COMP': os.environ.get('WD_COMP', 'unset')}), flush=True)
+          print('DIFF::path=' + json.dumps([p for p in os.environ['PATH'].split(os.pathsep) if '/wd' in p]), flush=True)
