@@ -1,0 +1,99 @@
+name: wn-app
+on: push
+jobs:
+  test:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest discover -s tests -v
+      - shell: bash
+        run: echo "DIFF::tests=ran"
+
+  release:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      # Planted: version.txt ends with CRLF; $(cat) keeps the CR.
+      - id: ver
+        shell: bash
+        run: echo "version=$(cat version.txt)" >> "$GITHUB_OUTPUT"
+      # Planted: the end delimiter has a trailing blank, so it never matches.
+      - id: cfg
+        continue-on-error: true
+        shell: bash
+        run: |
+          {
+            echo "DEPLOY_TARGET<<EOF"
+            echo "staging"
+            echo "EOF "
+          } >> "$GITHUB_ENV"
+      - id: chk
+        continue-on-error: true
+        shell: bash
+        env: {V: '${{ steps.ver.outputs.version }}'}
+        run: |
+          echo "DIFF::ver_len=${#V}"
+          [ "$V" = "1.2.3" ]
+      - id: tag
+        shell: python
+        env: {V: '${{ steps.ver.outputs.version }}'}
+        run: |
+          import os, sys, json
+          sys.path.insert(0, 'src')
+          import app
+          print('DIFF::tag=' + json.dumps(app.tag_name(os.environ['V'])))
+          print('DIFF::parse=' + json.dumps(list(app.parse_version(os.environ['V']))))
+      - id: dep
+        continue-on-error: true
+        if: steps.ver.outputs.version == '1.2.3'
+        shell: python
+        run: |
+          import os, sys
+          sys.path.insert(0, 'src')
+          import app
+          t = app.deploy_target(os.environ)
+          print('DIFF::target=' + (t or 'none'))
+          sys.exit(0 if t else 3)
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::outcomes=${{ steps.cfg.outcome }}-${{ steps.chk.outcome }}-${{ steps.tag.outcome }}-${{ steps.dep.outcome }}"
+          echo "DIFF::target_env=${DEPLOY_TARGET-unset}"
+
+  ver_linux:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        run: echo "version=$(cat version.txt)" >> "$GITHUB_OUTPUT"
+  pub_linux:
+    needs: ver_linux
+    if: needs.ver_linux.outputs.version == '1.2.3'
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::pub_linux=ran"
+
+  ver_win:
+    runs-on: windows-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        run: echo "version=$(cat version.txt)" >> "$GITHUB_OUTPUT"
+  pub_win:
+    needs: ver_win
+    if: needs.ver_win.outputs.version == '1.2.3'
+    runs-on: windows-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::pub_win=ran"
