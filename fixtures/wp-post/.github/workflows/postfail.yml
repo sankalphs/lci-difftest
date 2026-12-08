@@ -1,0 +1,43 @@
+name: postfail
+on: push
+jobs:
+  f_plain:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/postfail
+        with:
+          tag: f_plain
+  f_strcoe:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: o
+        shell: bash
+        run: echo "t=true" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/postfail
+        continue-on-error: ${{ steps.o.outputs.t }}
+        with:
+          tag: f_strcoe
+  f_wrap:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/wrap
+        with:
+          tag: f_wrap
+  notify:
+    needs: [f_plain, f_strcoe, f_wrap]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::notify=${{ needs.f_plain.result }},${{ needs.f_strcoe.result }},${{ needs.f_wrap.result }}"

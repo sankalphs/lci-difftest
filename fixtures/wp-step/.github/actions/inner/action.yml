@@ -1,0 +1,48 @@
+name: inner
+description: composite with an inner continue-on-error step
+inputs:
+  coe:
+    description: continue-on-error of the inner test step
+    required: true
+  tag:
+    description: marker tag
+    required: true
+outputs:
+  o1:
+    description: inner outcome
+    value: ${{ steps.a.outcome }}
+  o2:
+    description: inner conclusion
+    value: ${{ steps.a.conclusion }}
+  st:
+    description: inner b conclusion
+    value: ${{ steps.b.outcome }}/${{ steps.b.conclusion }}
+runs:
+  using: composite
+  steps:
+    - id: a
+      continue-on-error: ${{ inputs.coe == 'true' }}
+      shell: bash
+      run: python -m unittest test_calc.Broken
+    - if: failure()
+      shell: bash
+      run: echo "DIFF::inner.${{ inputs.tag }}.failure=ran"
+    - if: success()
+      shell: bash
+      run: echo "DIFF::inner.${{ inputs.tag }}.success=ran"
+    - shell: bash
+      run: echo "DIFF::inner.${{ inputs.tag }}.a=${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
+    - if: always()
+      shell: bash
+      run: echo "DIFF::inner.${{ inputs.tag }}.always=${{ job.status }}:${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
+    - id: b
+      if: always() && steps.a.outcome == 'failure'
+      continue-on-error: true
+      shell: bash
+      run: exit 2
+    - if: always()
+      shell: bash
+      run: echo "DIFF::inner.${{ inputs.tag }}.b=${{ steps.b.outcome }}/${{ steps.b.conclusion }}:${{ job.status }}"
+    - if: ${{ !cancelled() && steps.b.outcome == 'failure' }}
+      shell: bash
+      run: echo "DIFF::inner.${{ inputs.tag }}.notcancelled=ran"

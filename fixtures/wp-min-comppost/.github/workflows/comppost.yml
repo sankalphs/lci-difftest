@@ -1,0 +1,33 @@
+name: comppost
+on: push
+jobs:
+  # composite step with continue-on-error; a node action inside it fails in its post
+  tolerated:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/wrap
+        continue-on-error: true
+        with:
+          tag: tolerated
+  # control: the same without continue-on-error fails on GitHub too
+  control:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/wrap
+        with:
+          tag: control
+  deploy:
+    needs: tolerated
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::deploy=${{ needs.tolerated.result }}"

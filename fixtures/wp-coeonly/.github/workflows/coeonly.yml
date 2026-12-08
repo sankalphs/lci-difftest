@@ -1,0 +1,86 @@
+name: coeonly
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  flaky:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    outputs:
+      o: ${{ steps.pre.outputs.o }}
+      st: ${{ job.status }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pre
+        run: echo "o=pre" >> "$GITHUB_OUTPUT"
+      - run: python -m unittest test_calc
+      - if: always()
+        run: echo "DIFF::flaky.always=${{ job.status }}"
+  exp:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - os: ubuntu-latest
+            v: stable
+            experimental: false
+          - os: windows-latest
+            v: stable
+            experimental: false
+          - os: ubuntu-latest
+            v: next
+            experimental: true
+          - os: windows-latest
+            v: next
+            experimental: true
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.experimental }}
+    outputs:
+      v: ${{ steps.v.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "v=${{ matrix.v }}" >> "$GITHUB_OUTPUT"
+      - run: python -m unittest test_calc.T
+      - if: matrix.v == 'next'
+        run: python -m unittest test_calc.Broken
+      - if: always()
+        run: echo "DIFF::exp.${{ matrix.v }}=${{ job.status }}"
+  stepcoe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: t
+        continue-on-error: true
+        run: python -m unittest test_calc
+      - run: echo "DIFF::stepcoe=${{ job.status }}:${{ steps.t.outcome }}/${{ steps.t.conclusion }}"
+  allskipped:
+    runs-on: ubuntu-latest
+    outputs:
+      st: ${{ job.status }}
+      n: ${{ steps.n.outcome }}
+    steps:
+      - id: n
+        if: false
+        run: exit 1
+      - if: github.event_name == 'nosuch'
+        run: exit 1
+  report:
+    needs: [flaky, exp, stepcoe, allskipped]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::report=${{ needs.flaky.result }}:${{ needs.flaky.outputs.o }}:${{ needs.flaky.outputs.st }}:${{ needs.exp.result }}:${{ needs.stepcoe.result }}:${{ needs.allskipped.result }}:${{ needs.allskipped.outputs.st }}:${{ needs.allskipped.outputs.n }}"
+      - run: echo "DIFF::report.expv=${{ needs.exp.outputs.v != '' }}"
+  notify:
+    needs: [flaky, exp, stepcoe]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::notify=ran"
+  notify_res:
+    needs: [flaky, exp]
+    if: always() && (needs.flaky.result != 'success' || needs.exp.result != 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::notify_res=ran"
