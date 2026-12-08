@@ -1,0 +1,72 @@
+name: vd-shell2-args
+on: push
+jobs:
+  args:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.1.4
+      - name: install a shell tool
+        run: |
+          mkdir -p "$RUNNER_TEMP/vdsh"
+          cat > "$RUNNER_TEMP/vdsh/main.ts" <<'EOF'
+          const f = Deno.args[0];
+          const base = f.replaceAll("\\", "/").split("/").pop()!;
+          const t = Deno.readTextFileSync(f).trim();
+          console.log(`DIFF::${t}.argc=${Deno.args.length}`);
+          console.log(`DIFF::${t}.rest=${Deno.args.slice(1).join("|")}`);
+          console.log(`DIFF::${t}.ext=${base.includes(".") ? base.slice(base.lastIndexOf(".")) : "(none)"}`);
+          Deno.exit(t.endsWith("fail") ? 3 : 0);
+          EOF
+          deno install -g -A -n vdsh "$RUNNER_TEMP/vdsh/main.ts" > /dev/null 2>&1; echo "DIFF::install=$?"
+          echo "$DENO_INSTALL_ROOT/bin" >> "$GITHUB_PATH"
+      - id: a1
+        continue-on-error: true
+        shell: vdsh {0} x1 "y 2"
+        run: a1
+      - id: a2
+        continue-on-error: true
+        shell: vdsh {0} "q&r" s^t "u v" w%VDNOPE%x
+        run: a2
+      - id: a3
+        continue-on-error: true
+        shell: vdsh {0} ""
+        run: a3fail
+      - id: a4
+        continue-on-error: true
+        shell: vdsh.cmd {0} x1 "y 2"
+        run: a4
+      - id: a5
+        continue-on-error: true
+        shell: vdsh "{0}" k\"l m
+        run: a5
+      - name: tty bash
+        timeout-minutes: 2
+        run: deno run --allow-env perm/tty.ts bash
+      - name: tty pwsh
+        timeout-minutes: 2
+        shell: pwsh
+        run: deno run --allow-env perm/tty.ts pwsh
+      - name: tty custom
+        timeout-minutes: 2
+        shell: deno run --allow-env {0}
+        run: |
+          console.log(`DIFF::tty.custom.stdin=${Deno.stdin.isTerminal()}`);
+          const n = await Deno.stdin.read(new Uint8Array(8));
+          console.log(`DIFF::tty.custom.stdin_read=${n}`);
+      - if: always()
+        run: echo "DIFF::o=${{ steps.a1.outcome }}|${{ steps.a2.outcome }}|${{ steps.a3.outcome }}|${{ steps.a4.outcome }}|${{ steps.a5.outcome }}"

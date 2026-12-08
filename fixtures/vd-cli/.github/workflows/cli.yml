@@ -1,0 +1,115 @@
+name: vd-cli
+on: push
+jobs:
+  cli:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.1.4
+      - name: exit codes in bash
+        timeout-minutes: 3
+        run: |
+          set +e
+          deno task ok > /dev/null 2>&1; echo "DIFF::rc.task_ok=$?"
+          deno task fail3 > /dev/null 2>&1; echo "DIFF::rc.task_fail3=$?"
+          deno task missing > /dev/null 2>&1; echo "DIFF::rc.task_missing=$?"
+          deno task chain > /dev/null 2>&1; echo "DIFF::rc.task_chain=$?"
+          deno task orchain > /dev/null 2>&1; echo "DIFF::rc.task_orchain=$?"
+          deno task sub > /dev/null 2>&1; echo "DIFF::rc.task_sub=$?"
+          deno task dep > /dev/null 2>&1; echo "DIFF::rc.task_dep=$?"
+          deno task nosuchtask > /dev/null 2>&1; echo "DIFF::rc.task_unknown=$?"
+          deno check bad/type_err.ts > /dev/null 2>&1; echo "DIFF::rc.check_bad=$?"
+          deno check src/math.ts > /dev/null 2>&1; echo "DIFF::rc.check_ok=$?"
+          deno run bad/type_err.ts > /dev/null 2>&1; echo "DIFF::rc.run_typeerr=$?"
+          deno run --check bad/type_err.ts > /dev/null 2>&1; echo "DIFF::rc.run_check_typeerr=$?"
+          deno run perm/read.ts > /dev/null 2>&1; echo "DIFF::rc.perm_read=$?"
+          deno run --no-prompt perm/read.ts > /dev/null 2>&1; echo "DIFF::rc.perm_read_noprompt=$?"
+          deno run --allow-read perm/read.ts > /dev/null 2>&1; echo "DIFF::rc.perm_read_allowed=$?"
+          deno run perm/env.ts > /dev/null 2>&1; echo "DIFF::rc.perm_env=$?"
+          deno run perm/exit42.ts > /dev/null 2>&1; echo "DIFF::rc.exit42=$?"
+          deno run perm/exit265.ts > /dev/null 2>&1; echo "DIFF::rc.exit265=$?"
+          deno run perm/throw.ts > /dev/null 2>&1; echo "DIFF::rc.throw=$?"
+          deno run perm/reject.ts > /dev/null 2>&1; echo "DIFF::rc.reject=$?"
+          deno test src/ > /dev/null 2>&1; echo "DIFF::rc.test_ok=$?"
+          deno test bad/fail_test.ts > /dev/null 2>&1; echo "DIFF::rc.test_bad=$?"
+          deno run nosuchfile.ts > /dev/null 2>&1; echo "DIFF::rc.no_file=$?"
+          exit 0
+      - name: tty
+        timeout-minutes: 2
+        run: deno run --allow-env perm/tty.ts
+      - name: tty pwsh
+        timeout-minutes: 2
+        shell: pwsh
+        run: deno run --allow-env perm/tty.ts
+      - id: t_fail3
+        continue-on-error: true
+        run: deno task fail3
+      - id: t_missing
+        continue-on-error: true
+        run: deno task missing
+      - id: perm_pwsh
+        continue-on-error: true
+        timeout-minutes: 2
+        shell: pwsh
+        run: deno run perm/read.ts
+      - id: exit265_pwsh
+        continue-on-error: true
+        shell: pwsh
+        run: deno run perm/exit265.ts
+      - id: exit42_cmd
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: deno run perm/exit42.ts
+      - id: exit265_python
+        continue-on-error: true
+        shell: python
+        run: |
+          import subprocess, sys
+          r = subprocess.run(["deno", "run", "perm/exit265.ts"])
+          print(f"DIFF::py.exit265={r.returncode}")
+          sys.exit(r.returncode)
+      - if: always()
+        run: |
+          echo "DIFF::o.fail3=${{ steps.t_fail3.outcome }}"
+          echo "DIFF::o.missing=${{ steps.t_missing.outcome }}"
+          echo "DIFF::o.perm_pwsh=${{ steps.perm_pwsh.outcome }}"
+          echo "DIFF::o.exit265_pwsh=${{ steps.exit265_pwsh.outcome }}"
+          echo "DIFF::o.exit42_cmd=${{ steps.exit42_cmd.outcome }}"
+          echo "DIFF::o.exit265_python=${{ steps.exit265_python.outcome }}"
+      - name: planted type error
+        run: deno check bad/type_err.ts
+
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.1.4
+      - run: deno task ok
+      - run: deno test src/
+      - run: deno lint src/

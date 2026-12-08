@@ -1,0 +1,39 @@
+name: vd-shell-wfdef
+on: push
+defaults:
+  run:
+    shell: deno run --allow-env --allow-read {0} w1
+jobs:
+  wfdef:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.1.4
+      - run: |
+          console.log(`DIFF::wf.args=${Deno.args.join(",")}`);
+          console.log(`DIFF::wf.home=${Deno.env.has("HOME") || Deno.env.has("USERPROFILE")}`);
+      - id: noperm
+        continue-on-error: true
+        run: |
+          Deno.writeTextFileSync("vd-out.txt", "x");
+          console.log("DIFF::wf.wrote=yes");
+      - id: jobover
+        continue-on-error: true
+        shell: deno run {0}
+        run: |
+          console.log(`DIFF::wf.jobover=${Deno.args.length}`);
+          Deno.env.get("HOME");
+      - if: always()
+        shell: bash
+        run: echo "DIFF::wf.o=${{ steps.noperm.outcome }}|${{ steps.jobover.outcome }}"

@@ -229,6 +229,7 @@ VA step summaries/problem matchers: no new bugs; comments #243 (unreadable summa
 #490-#491 skipped run step without id does not take a __run name; action names differing only in case get separate counters; comment #65 (event file inputs sorted)
 VB .NET setup-dotnet: no new bugs; comment #209 (dotnet first-run adds RUNNER_TEMP tools dir to persistent HKCU PATH)
 #492-#494 actions/cache restore writes through hard links; cache save drops hard links; failed step in composite loses exit code
+#499 setup-deno deno-binary-name with a warm shared tool cache never installs the renamed binary (false red; ADR 0030/0073, see #45); comment #99 (custom shell not found: no annotation)
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

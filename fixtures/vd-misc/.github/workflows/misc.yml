@@ -1,0 +1,178 @@
+name: vd-misc
+on: push
+jobs:
+  cmdshell:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - id: s
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.1.4
+      - name: install a shell tool
+        run: |
+          mkdir -p "$RUNNER_TEMP/vdsh"
+          cat > "$RUNNER_TEMP/vdsh/main.ts" <<'EOF'
+          const f = Deno.args[0];
+          const base = f.replaceAll("\\", "/").split("/").pop()!;
+          console.log(`DIFF::vdsh.argc=${Deno.args.length}`);
+          console.log(`DIFF::vdsh.rest=${Deno.args.slice(1).join("|")}`);
+          console.log(`DIFF::vdsh.ext=${base.includes(".") ? base.slice(base.lastIndexOf(".")) : "(none)"}`);
+          const t = Deno.readTextFileSync(f).trim();
+          console.log(`DIFF::vdsh.text=${t}`);
+          Deno.exit(t === "fail" ? 3 : 0);
+          EOF
+          deno install -g -A -n vdsh "$RUNNER_TEMP/vdsh/main.ts" > /dev/null 2>&1; echo "DIFF::vdsh.install=$?"
+          echo "$DENO_INSTALL_ROOT/bin" >> "$GITHUB_PATH"
+          ls "$DENO_INSTALL_ROOT/bin" | sed 's/^/DIFF::vdsh.file=/'
+      - id: v1
+        continue-on-error: true
+        shell: vdsh {0} x1 "y 2"
+        run: hello
+      - id: v2
+        continue-on-error: true
+        shell: vdsh {0}
+        run: fail
+      - id: v3
+        continue-on-error: true
+        shell: deno.exe run -A {0}
+        run: console.log("DIFF::denoexe=ran");
+      - id: v4
+        continue-on-error: true
+        shell: vdsh.cmd {0}
+        run: hello-cmd
+      - if: always()
+        run: echo "DIFF::cmdshell.o=${{ steps.v1.outcome }}|${{ steps.v2.outcome }}|${{ steps.v3.outcome }}|${{ steps.v4.outcome }}"
+
+  warmname:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - id: s
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.1.4
+          deno-binary-name: deno_alt
+      - id: alt
+        continue-on-error: true
+        run: deno_alt --version
+      - if: always()
+        run: |
+          echo "DIFF::warm.o=${{ steps.s.outcome }}|${{ steps.alt.outcome }}"
+          bash vd.sh warm_alt deno_alt
+          bash vd.sh warm_plain deno
+
+  verfile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - id: rel
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: sub/.dvmrc
+      - id: abs
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: ${{ github.workspace }}/sub/.dvmrc
+      - id: dot
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: ./sub/../sub/.dvmrc
+      - id: comp
+        uses: ./.github/actions/deno
+        with:
+          v: 2.1.4
+      - if: always()
+        run: |
+          echo "DIFF::vf.rel=${{ steps.rel.outcome }}|${{ steps.rel.outputs.deno-version }}"
+          echo "DIFF::vf.abs=${{ steps.abs.outcome }}|${{ steps.abs.outputs.deno-version }}"
+          echo "DIFF::vf.dot=${{ steps.dot.outcome }}|${{ steps.dot.outputs.deno-version }}"
+          echo "DIFF::vf.comp=${{ steps.comp.outcome }}|${{ steps.comp.outputs.version }}|${{ steps.comp.outputs.channel }}"
+          bash vd.sh vf_end
+          echo "DIFF::hash.json=${{ hashFiles('**/deno.json') }}"
+          echo "DIFF::hash.ts=${{ hashFiles('**/*.ts', '!**/*_test.ts') }}"
+          echo "DIFF::hash.lock=${{ hashFiles('**/deno.lock') }}"
+          echo "DIFF::hash.dvmrc=${{ hashFiles('sub/.dvmrc') }}"
+
+  mtx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        deno: [2.10, '2.1.4', v2.1.x]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - id: s
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: ${{ matrix.deno }}
+      - run: echo "DIFF::mtx.${{ strategy.job-index }}=${{ matrix.deno }}|${{ steps.s.outputs.deno-version }}"
+
+  call:
+    uses: ./.github/workflows/callee.yml
+    with:
+      v: '2.1.4'
+
+  after-call:
+    needs: call
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::call.out=${{ needs.call.outputs.version }}"
+
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "planted"
+          exit 1

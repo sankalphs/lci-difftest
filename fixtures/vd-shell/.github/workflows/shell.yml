@@ -1,0 +1,196 @@
+name: vd-shell
+on: push
+jobs:
+  shells:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: nodeno
+        name: deno shell before setup
+        continue-on-error: true
+        shell: deno run -A {0}
+        run: console.log("DIFF::nodeno.ran=yes");
+      - name: env
+        shell: bash
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.1.4
+      - name: deno js
+        shell: deno run -A {0}
+        run: |
+          const p = new URL(Deno.mainModule).pathname;
+          const base = p.split("/").pop();
+          const ext = base.includes(".") ? base.slice(base.lastIndexOf(".")) : "(none)";
+          console.log(`DIFF::js.ext=${ext}`);
+          console.log(`DIFF::js.baselen=${base.length}`);
+          console.log(`DIFF::js.args=${Deno.args.length}`);
+          const text = Deno.readTextFileSync(Deno.build.os === "windows" ? p.slice(1) : p);
+          console.log(`DIFF::js.cr=${text.split("\r").length - 1}`);
+          console.log(`DIFF::js.lf=${text.split("\n").length - 1}`);
+          console.log(`DIFF::js.bom=${text.charCodeAt(0) === 0xfeff}`);
+          console.log(`DIFF::js.stdin_tty=${Deno.stdin.isTerminal()}`);
+          console.log(`DIFF::js.cwd_is_ws=${Deno.cwd() === Deno.env.get("GITHUB_WORKSPACE")}`);
+      - id: ts_noext
+        name: deno ts syntax without ext
+        continue-on-error: true
+        shell: deno run -A {0}
+        run: |
+          const n: number = 3;
+          console.log(`DIFF::ts_noext.n=${n}`);
+      - id: ts_ext
+        name: deno ts with --ext
+        continue-on-error: true
+        shell: deno run -A --ext=ts {0}
+        run: |
+          const n: number = 4;
+          console.log(`DIFF::ts_ext.n=${n}`);
+      - id: args
+        name: deno extra args
+        shell: deno run -A {0} a1 "b 2" '' c\d
+        run: |
+          console.log(`DIFF::args.n=${Deno.args.length}`);
+          console.log(`DIFF::args.v=${Deno.args.join("|")}`);
+      - id: twice
+        name: deno allow-read of the script only
+        continue-on-error: true
+        shell: deno run --allow-read={0} {0}
+        run: |
+          const p = new URL(Deno.mainModule).pathname;
+          const t = Deno.readTextFileSync(Deno.build.os === "windows" ? decodeURIComponent(p.slice(1)) : decodeURIComponent(p));
+          console.log(`DIFF::twice.len_pos=${t.length > 0}`);
+      - id: exit3
+        continue-on-error: true
+        shell: deno run -A {0}
+        run: Deno.exit(3);
+      - id: exit300
+        continue-on-error: true
+        shell: deno run -A {0}
+        run: Deno.exit(300);
+      - id: throw
+        continue-on-error: true
+        shell: deno run -A {0}
+        run: throw new Error("vd planted throw");
+      - id: test_pass
+        continue-on-error: true
+        shell: deno test -A {0}
+        run: |
+          Deno.test("vd pass", () => {});
+      - id: test_fail
+        continue-on-error: true
+        shell: deno test -A {0}
+        run: |
+          Deno.test("vd fail", () => { throw new Error("planted"); });
+      - id: fmt
+        continue-on-error: true
+        shell: deno fmt --check {0}
+        run: |
+          const   a =   1
+      - id: lint
+        continue-on-error: true
+        shell: deno lint {0}
+        run: |
+          var unused_vd = 1;
+      - id: wd
+        continue-on-error: true
+        working-directory: sub
+        shell: deno run -A {0}
+        run: |
+          const ws = Deno.env.get("GITHUB_WORKSPACE")!;
+          console.log(`DIFF::wd.rel=${Deno.cwd().slice(ws.length).replaceAll("\\", "/")}`);
+      - id: node
+        continue-on-error: true
+        shell: node {0} n1
+        run: |
+          const path = require("path");
+          console.log("DIFF::node.ext=" + (path.extname(process.argv[1]) || "(none)"));
+          console.log("DIFF::node.argc=" + process.argv.length);
+          process.exitCode = 4;
+      - id: py
+        continue-on-error: true
+        shell: python {0} p1 p2
+        run: |
+          import os, sys
+          print("DIFF::py.ext=" + (os.path.splitext(sys.argv[0])[1] or "(none)"))
+          print("DIFF::py.argc=" + str(len(sys.argv)))
+          sys.exit(5)
+      - id: pwshfile
+        continue-on-error: true
+        shell: pwsh -NoLogo -File {0} q1 "q 2"
+        run: |
+          Write-Output ("DIFF::pwshfile.ext=" + [IO.Path]::GetExtension($PSCommandPath))
+          Write-Output ("DIFF::pwshfile.args=" + $args.Count + "|" + ($args -join ","))
+          Write-Output ("DIFF::pwshfile.eap=" + $ErrorActionPreference)
+          deno eval "Deno.exit(6)"
+          Write-Output "DIFF::pwshfile.after=yes"
+      - id: pwshcmd
+        continue-on-error: true
+        shell: pwsh -NoLogo -NoProfile -Command "& '{0}'; exit 9"
+        run: |
+          Write-Output ("DIFF::pwshcmd.ext=" + [IO.Path]::GetExtension($PSCommandPath))
+          deno eval "Deno.exit(7)"
+      - id: denobash
+        continue-on-error: true
+        shell: deno run -A {0}
+        run: |
+          const p = new Deno.Command(Deno.build.os === "windows" ? "cmd" : "sh", {
+            args: Deno.build.os === "windows" ? ["/c", "exit 8"] : ["-c", "exit 8"],
+          }).outputSync();
+          console.log(`DIFF::denobash.code=${p.code}`);
+          Deno.exit(p.code);
+      - if: always()
+        shell: bash
+        run: |
+          for k in nodeno:${{ steps.nodeno.outcome }} ts_noext:${{ steps.ts_noext.outcome }} ts_ext:${{ steps.ts_ext.outcome }} \
+                   twice:${{ steps.twice.outcome }} exit3:${{ steps.exit3.outcome }} exit300:${{ steps.exit300.outcome }} \
+                   throw:${{ steps.throw.outcome }} test_pass:${{ steps.test_pass.outcome }} test_fail:${{ steps.test_fail.outcome }} \
+                   fmt:${{ steps.fmt.outcome }} lint:${{ steps.lint.outcome }} wd:${{ steps.wd.outcome }} node:${{ steps.node.outcome }} \
+                   py:${{ steps.py.outcome }} pwshfile:${{ steps.pwshfile.outcome }} pwshcmd:${{ steps.pwshcmd.outcome }} \
+                   denobash:${{ steps.denobash.outcome }}; do
+            echo "DIFF::o.${k%%:*}=${k#*:}"
+          done
+      - name: planted failure
+        shell: deno run -A {0}
+        run: |
+          console.error("planted failure");
+          Deno.exit(1);
+
+  defjob:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: deno run -A {0}
+        working-directory: sub
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        working-directory: .
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.1.4
+      - run: |
+          const ws = Deno.env.get("GITHUB_WORKSPACE")!;
+          console.log(`DIFF::def.rel=${Deno.cwd().slice(ws.length).replaceAll("\\", "/")}`);
+          console.log(`DIFF::def.v=${Deno.version.deno}`);
+      - shell: bash
+        run: echo "DIFF::def.bash=$(basename "$PWD")"
+      - id: e
+        continue-on-error: true
+        run: Deno.exit(2);
+      - if: always()
+        run: console.log("DIFF::def.e=${{ steps.e.outcome }}");
