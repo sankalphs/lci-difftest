@@ -231,6 +231,7 @@ VB .NET setup-dotnet: no new bugs; comment #209 (dotnet first-run adds RUNNER_TE
 #492-#494 actions/cache restore writes through hard links; cache save drops hard links; failed step in composite loses exit code
 #499 setup-deno deno-binary-name with a warm shared tool cache never installs the renamed binary (false red; ADR 0030/0073, see #45); comment #99 (custom shell not found: no annotation)
 VE Ruby setup-ruby: no new bugs (Windows 11 Home unsupported by setup-ruby); comments #45 (gems stay in shared Ruby prefix), #209 (~/.gemrc written)
+#500 Linux: lci sets PWD for python/pwsh/custom shells (GitHub does not); comment #73 (set -m job-control bg process outlives run)
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
