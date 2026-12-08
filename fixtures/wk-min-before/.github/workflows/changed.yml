@@ -1,0 +1,40 @@
+name: changed
+on:
+  push:
+    branches: ['fx/**']
+jobs:
+  changed:
+    # planted bug: changed files since the last push, with the default fetch-depth 1
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: before object
+        run: echo "DIFF::before_type=$(git cat-file -t '${{ github.event.before }}' 2>/dev/null || echo missing)"
+      - name: changed files
+        run: |
+          git diff --name-only ${{ github.event.before }} ${{ github.sha }} > changed.txt
+          echo "DIFF::changed=$(sort changed.txt | tr '\n' ',')"
+  changed_full:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: changed files
+        run: |
+          git diff --name-only ${{ github.event.before }} ${{ github.sha }} > changed.txt
+          echo "DIFF::full_changed=$(sort changed.txt | tr '\n' ',')"

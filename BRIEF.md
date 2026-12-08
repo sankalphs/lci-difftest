@@ -209,6 +209,7 @@ YT: Perl (setup-perl, prove), Elixir (setup-beam), OCaml (apt), yt-lang2: no new
 #442 (low) setup-java no -ntp in MAVEN_ARGS; #443 setup-java v6 invalid boolean passes; #444 setup-java cache-primary-key empty; #445 (low) setup-java failed dep-file check drops outputs and env (WF)
 #446 (low) --secret NAME stays in every step env (WH; masking, encoded job outputs (#32), reusable masks all checked)
 #448 uses: .\path backslash prefix runs as local action (GitHub refuses); #449 (low) Linux: backslash inside ./ uses path read as slash (WI; @actions/core surface matches)
+#450 (low) isolate persist-credentials non-false keeps header; #451 isolate shallow clone reads all local objects (alternates); #452 sparse-checkout-cone-mode non-false gives cone; #453 (low) non-cone after cone replaces sparse file; #454 (low) worktreeConfig left set (WK)
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
