@@ -1,0 +1,55 @@
+name: yu-min-cut
+on: push
+jobs:
+  cut:
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # The first write ends exactly at 64 KiB, inside the command name; the rest comes 1 s later.
+      - id: ws
+        shell: python
+        run: |
+          import sys, time
+          o = sys.stdout.buffer
+          o.write(b' ' * (65536 - 3) + b'::s'); o.flush(); time.sleep(1)
+          o.write(b'et-output name=c::wscut\n'); o.flush()
+      - id: wsok
+        shell: python
+        run: |
+          import sys, time
+          o = sys.stdout.buffer
+          o.write(b' ' * (65536 - 13) + b'::set-output '); o.flush(); time.sleep(1)
+          o.write(b'name=c::wsok\n'); o.flush()
+      - id: leg
+        shell: python
+        run: |
+          import sys, time
+          o = sys.stdout.buffer
+          o.write(b'p' * (65536 - 5) + b'##[se'); o.flush(); time.sleep(1)
+          o.write(b'tput name=c]legcut\n'); o.flush()
+      - id: legok
+        shell: python
+        run: |
+          import sys, time
+          o = sys.stdout.buffer
+          o.write(b'p' * (65536 - 14) + b'##[set-output '); o.flush(); time.sleep(1)
+          o.write(b'name=c]legok\n'); o.flush()
+      - id: mask
+        shell: python
+        run: |
+          import sys, time
+          o = sys.stdout.buffer
+          o.write(b' ' * (65536 - 3) + b'::a'); o.flush(); time.sleep(1)
+          o.write(b'dd-mask::yuCutSecret55\n'); o.flush()
+          o.write(b'DIFF::cutmask=yuCutSecret55\n'); o.flush()
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::ws=${{ steps.ws.outputs.c }}"
+          echo "DIFF::wsok=${{ steps.wsok.outputs.c }}"
+          echo "DIFF::leg=${{ steps.leg.outputs.c }}"
+          echo "DIFF::legok=${{ steps.legok.outputs.c }}"
