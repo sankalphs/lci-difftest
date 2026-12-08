@@ -1,0 +1,50 @@
+name: lock
+on: push
+jobs:
+  relock:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        lock: [index.lock, shallow.lock]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: touch .git/${{ matrix.lock }}
+      - id: again
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - run: echo "DIFF::${{ matrix.lock }}.again=${{ steps.again.outcome }}"
+  unmerged:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          g="git -c user.name=vv -c user.email=vv@example.invalid"
+          $g checkout -q -b side; echo two > app.txt; $g commit -qam two
+          $g checkout -q -; echo one > app.txt; $g commit -qam one
+          $g merge side >/dev/null 2>&1 || true
+          echo "DIFF::unmerged=$(git ls-files -u | wc -l | tr -d ' ')"
+      - id: again
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          clean: false
+      - run: |
+          echo "DIFF::unmerged.again=${{ steps.again.outcome }}"
+          echo "DIFF::unmerged.app=$(head -1 app.txt)"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::ok=$(cat app.txt)"

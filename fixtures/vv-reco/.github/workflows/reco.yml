@@ -1,0 +1,107 @@
+name: reco
+on: push
+env:
+  GC: -c user.name=vv -c user.email=vv@example.invalid
+jobs:
+  reco:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [lock, shlock, conflict_noclean, conflict_clean, nested, url, refs, hook, pathfile]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: dirty the clone
+        run: |
+          case "${{ matrix.v }}" in
+            lock) touch .git/index.lock ;;
+            shlock) touch .git/shallow.lock ;;
+            conflict_*)
+              git $GC checkout -q -b side
+              echo two > app.txt; git $GC commit -qam two
+              git $GC checkout -q -
+              echo one > app.txt; git $GC commit -qam one
+              git $GC merge side >/dev/null 2>&1 || true
+              echo "DIFF::${{ matrix.v }}.unmerged=$(git ls-files -u | wc -l | tr -d ' ')"
+              echo leftover > leftover.txt ;;
+            url) git remote set-url origin https://example.invalid/x/y; echo keep > keep.txt ;;
+            refs) git branch extra; git tag vv-local; git $GC commit -q --allow-empty -m local ;;
+            hook) mkdir -p .git/hooks; printf '#!/bin/sh\necho hook >> "%s/hook.txt"\n' "$RUNNER_TEMP" > .git/hooks/post-checkout; chmod +x .git/hooks/post-checkout ;;
+            pathfile) echo x > pf ;;
+          esac
+      - id: again
+        if: matrix.v != 'conflict_noclean' && matrix.v != 'nested' && matrix.v != 'pathfile'
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - id: again_noclean
+        if: matrix.v == 'conflict_noclean'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          clean: false
+      - id: pf
+        if: matrix.v == 'pathfile'
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          path: pf
+      - id: sub
+        if: matrix.v == 'nested'
+        uses: actions/checkout@v4
+        with:
+          path: sub
+      - id: nested_root
+        if: matrix.v == 'nested'
+        continue-on-error: true
+        uses: actions/checkout@v4
+      - name: state
+        if: always()
+        run: |
+          v=${{ matrix.v }}
+          echo "DIFF::$v.outcome=${{ steps.again.outcome }}${{ steps.again_noclean.outcome }}${{ steps.pf.outcome }}${{ steps.nested_root.outcome }}"
+          echo "DIFF::$v.head_is_sha=$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo yes || echo no)"
+          echo "DIFF::$v.headref=$(git rev-parse --abbrev-ref HEAD 2>&1 | head -1)"
+          echo "DIFF::$v.files=$(ls -A | sort | tr '\n' ,)"
+          echo "DIFF::$v.porcelain=$(git status --porcelain 2>/dev/null | tr '\n' ,)"
+          echo "DIFF::$v.locks=$(ls .git/*.lock 2>/dev/null | wc -l | tr -d ' ')"
+          echo "DIFF::$v.branches=$(git branch -a 2>/dev/null | sed 's/^..//' | sort | tr '\n' ,)"
+          echo "DIFF::$v.tags=$(git tag 2>/dev/null | tr '\n' ,)"
+          echo "DIFF::$v.count=$(git rev-list --count HEAD 2>/dev/null)"
+          echo "DIFF::$v.url=$(git remote get-url origin 2>/dev/null | sed 's#.*/##')"
+          echo "DIFF::$v.hook=$(cat "$RUNNER_TEMP/hook.txt" 2>/dev/null | wc -l | tr -d ' ')"
+          echo "DIFF::$v.cfg=$(git config --local --name-only --list 2>/dev/null | sort | tr '\n' ,)"
+          echo "DIFF::$v.app=$(cat app.txt 2>/dev/null)"
+          echo "DIFF::$v.pf=$(test -d pf && echo dir || (test -f pf && echo file) || echo none)"
+      - name: planted - app.txt must say three
+        run: test "$(cat app.txt)" = three
+  comp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/co
+        with:
+          p: inner
+      - run: |
+          echo "DIFF::comp.inner_head_is_sha=$([ "$(git -C inner rev-parse HEAD)" = "$GITHUB_SHA" ] && echo yes || echo no)"
+          echo "DIFF::comp.inner_files=$(ls -A inner | sort | tr '\n' ,)"
+          echo "DIFF::comp.top_porcelain=$(git status --porcelain | tr '\n' ,)"
+          echo "DIFF::comp.inner_headref=$(git -C inner rev-parse --abbrev-ref HEAD)"
+          touch junk.txt
+      - uses: ./.github/actions/co
+        with:
+          p: ''
+      - run: |
+          echo "DIFF::comp.files2=$(ls -A | sort | tr '\n' ,)"
+          test -f app.txt

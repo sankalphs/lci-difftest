@@ -1,0 +1,90 @@
+name: misc
+on: push
+jobs:
+  misc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [prmerge, prhead, other_path, other_root, filt]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - if: matrix.v == 'prmerge' || matrix.v == 'prhead' || matrix.v == 'other_path'
+        uses: actions/checkout@v4
+      - if: matrix.v == 'prmerge'
+        id: prmerge
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: refs/pull/37/merge
+          path: pr
+      - if: matrix.v == 'prhead'
+        id: prhead
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          ref: refs/pull/37/head
+          path: pr
+      - if: matrix.v == 'other_path'
+        id: other_path
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: octocat/Hello-World
+          path: hw
+      - if: matrix.v == 'other_root'
+        id: other_root
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: octocat/Hello-World
+      - if: matrix.v == 'filt'
+        id: filt
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          filter: tree:0
+          sparse-checkout: src
+      - name: state
+        if: always()
+        run: |
+          v=${{ matrix.v }}
+          echo "DIFF::$v.outcome=${{ steps.prmerge.outcome }}${{ steps.prhead.outcome }}${{ steps.other_path.outcome }}${{ steps.other_root.outcome }}${{ steps.filt.outcome }}"
+          echo "DIFF::$v.ref_out=${{ steps.prmerge.outputs.ref }}${{ steps.prhead.outputs.ref }}${{ steps.other_path.outputs.ref }}${{ steps.other_root.outputs.ref }}${{ steps.filt.outputs.ref }}"
+          c="${{ steps.prmerge.outputs.commit }}${{ steps.prhead.outputs.commit }}${{ steps.other_path.outputs.commit }}${{ steps.other_root.outputs.commit }}${{ steps.filt.outputs.commit }}"
+          echo "DIFF::$v.commit_is_sha=$([ "$c" = "$GITHUB_SHA" ] && echo yes || echo no)"
+          echo "DIFF::$v.commit_len=${#c}"
+          echo "DIFF::$v.top_files=$(ls -A | sort | tr '\n' ,)"
+          echo "DIFF::$v.pr_files=$(ls -A pr 2>/dev/null | sort | tr '\n' ,)"
+          echo "DIFF::$v.pr_headref=$(git -C pr rev-parse --abbrev-ref HEAD 2>/dev/null)"
+          echo "DIFF::$v.pr_parents=$(git -C pr log -1 --format=%p 2>/dev/null | wc -w | tr -d ' ')"
+          echo "DIFF::$v.hw_files=$(ls -A hw 2>/dev/null | sort | tr '\n' ,)"
+          echo "DIFF::$v.filter=$(git config --get remote.origin.partialclonefilter 2>/dev/null)"
+          echo "DIFF::$v.promisor=$(git config --get remote.origin.promisor 2>/dev/null)"
+          echo "DIFF::$v.sparse=$(git sparse-checkout list 2>/dev/null | tr '\n' ,)"
+      - name: planted - src/lib.txt must say 2
+        run: test "$(cat src/lib.txt 2>/dev/null)" = 2
+  comp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: co
+        continue-on-error: true
+        uses: ./.github/actions/co
+        with:
+          p: inner
+      - run: |
+          echo "DIFF::comp.outcome=${{ steps.co.outcome }}"
+          echo "DIFF::comp.inner_files=$(ls -A inner 2>/dev/null | sort | tr '\n' ,)"
+          test -f README.txt
