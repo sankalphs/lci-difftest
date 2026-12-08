@@ -1,0 +1,60 @@
+name: vm-jlarch
+on: push
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain=ok"
+
+  first:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: depot env
+        run: echo "JULIA_DEPOT_PATH=$RUNNER_TEMP/julia-depot" >> "$GITHUB_ENV"
+      - id: a
+        continue-on-error: true
+        uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.11.7'
+          arch: aarch64
+      - name: after
+        run: |
+          tc=$(cygpath -m "$RUNNER_TOOL_CACHE")
+          echo "DIFF::first.outcome=${{ steps.a.outcome }}"
+          echo "DIFF::first.julia-version=${{ steps.a.outputs.julia-version }}"
+          d="$tc/julia/1.11.7"
+          echo "DIFF::first.aarch64_complete=$([ -f "$d/aarch64.complete" ] && echo yes || echo no)"
+          echo "DIFF::first.aarch64_files=$( (ls -A "$d/aarch64" 2>/dev/null || true) | wc -l | tr -d ' ')"
+
+  second:
+    needs: first
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: depot env
+        run: echo "JULIA_DEPOT_PATH=$RUNNER_TEMP/julia-depot" >> "$GITHUB_ENV"
+      - id: a
+        continue-on-error: true
+        uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.11.7'
+          arch: aarch64
+      - name: after
+        run: |
+          echo "DIFF::second.outcome=${{ steps.a.outcome }}"
+          b='${{ steps.a.outputs.julia-bindir }}'
+          echo "DIFF::second.bindir_set=$([ -n "$b" ] && echo yes || echo no)"
+          if command -v julia >/dev/null 2>&1; then echo "DIFF::second.julia_on_path=yes"; else echo "DIFF::second.julia_on_path=no"; fi
