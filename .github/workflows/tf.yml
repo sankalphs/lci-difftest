@@ -1,0 +1,148 @@
+name: vw-tf
+on: push
+jobs:
+  wrap:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      CHECKPOINT_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: prep
+        run: |
+          echo "TF_CLI_CONFIG_FILE=$RUNNER_TEMP/vw-tf.rc" >> "$GITHUB_ENV"
+          d="$RUNNER_TEMP/vw-wrap"; rm -rf "$d"; mkdir -p "$d"; cp -r tf/. "$d/"
+          echo "W=$d" >> "$GITHUB_ENV"
+      - id: setup
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.8
+      - name: env after setup
+        run: |
+          echo "DIFF::setup=${{ steps.setup.outcome }}"
+          echo "DIFF::cli_path_set=${TERRAFORM_CLI_PATH:+yes}"
+          echo "DIFF::cli_dir=$(ls "$TERRAFORM_CLI_PATH" | tr '\n' ' ')"
+          echo "DIFF::which=$(basename "$(command -v terraform)")"
+          echo "DIFF::rc_exists=$(test -e "$TF_CLI_CONFIG_FILE" && echo yes || echo no)"
+      - id: ver
+        run: terraform version
+      - name: ver outputs
+        env:
+          OUT: ${{ steps.ver.outputs.stdout }}
+          ERR: ${{ steps.ver.outputs.stderr }}
+        run: |
+          echo "DIFF::ver_exit=${{ steps.ver.outputs.exitcode }}"
+          echo "DIFF::ver_line=$(printf '%s\n' "$OUT" | head -1)"
+          echo "DIFF::ver_lines=$(printf '%s\n' "$OUT" | wc -l)"
+          echo "DIFF::ver_stderr_len=${#ERR}"
+      - id: init
+        run: cd "$W/good" && terraform init -backend=false -no-color -input=false
+      - id: val
+        run: cd "$W/good" && terraform validate -no-color
+      - id: bad
+        continue-on-error: true
+        run: cd "$W/bad" && terraform init -backend=false -no-color -input=false > /dev/null && terraform validate -no-color
+      - id: plan
+        run: cd "$W/good" && terraform plan -detailed-exitcode -no-color -input=false
+      - id: apply
+        run: cd "$W/good" && terraform apply -auto-approve -no-color -input=false
+      - id: out
+        run: cd "$W/good" && terraform output -raw greeting
+      - id: fmt
+        continue-on-error: true
+        run: cd "$W/fmt" && terraform fmt -check -no-color
+      - name: report
+        if: always()
+        env:
+          PLAN_OUT: ${{ steps.plan.outputs.stdout }}
+        run: |
+          echo "DIFF::init=${{ steps.init.outcome }}/${{ steps.init.outputs.exitcode }}"
+          echo "DIFF::val=${{ steps.val.outcome }}/${{ steps.val.outputs.exitcode }}"
+          echo "DIFF::bad=${{ steps.bad.outcome }}/${{ steps.bad.conclusion }}/${{ steps.bad.outputs.exitcode }}"
+          echo "DIFF::bad_err_undeclared=${{ contains(steps.bad.outputs.stderr, 'Reference to undeclared input variable') }}"
+          echo "DIFF::bad_stdout_empty=${{ steps.bad.outputs.stdout == '' }}"
+          echo "DIFF::plan=${{ steps.plan.outcome }}/${{ steps.plan.outputs.exitcode }}"
+          echo "DIFF::plan_has_add=$(printf '%s' "$PLAN_OUT" | grep -c 'Plan: 1 to add')"
+          echo "DIFF::apply=${{ steps.apply.outcome }}/${{ steps.apply.outputs.exitcode }}"
+          echo "DIFF::out=${{ steps.out.outputs.stdout }}"
+          echo "DIFF::fmt=${{ steps.fmt.outcome }}/${{ steps.fmt.outputs.exitcode }}/${{ steps.fmt.outputs.stdout }}"
+      - name: pwsh lookup
+        if: always() && runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $c = Get-Command terraform -ErrorAction SilentlyContinue
+          Write-Output "DIFF::pwsh_cmd=$($c.CommandType)/$($c.Name)"
+          try { $v = terraform version 2>&1 | Select-Object -First 1; Write-Output "DIFF::pwsh_ver=$v"; Write-Output "DIFF::pwsh_exit=$LASTEXITCODE" } catch { Write-Output "DIFF::pwsh_ver=ERR" }
+      - id: cmd
+        name: cmd lookup
+        if: always() && runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: terraform version
+      - name: cmd report
+        if: always() && runner.os == 'Windows'
+        run: echo "DIFF::cmd=${{ steps.cmd.outcome }}/${{ steps.cmd.outputs.exitcode }}"
+
+  nowrap:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    env:
+      CHECKPOINT_DISABLE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: prep
+        run: |
+          echo "TF_CLI_CONFIG_FILE=$RUNNER_TEMP/vw-tf.rc" >> "$GITHUB_ENV"
+          d="$RUNNER_TEMP/vw-nowrap"; rm -rf "$d"; mkdir -p "$d"; cp -r tf/. "$d/"
+          echo "W=$d" >> "$GITHUB_ENV"
+      - id: setup
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '~1.9.0'
+          terraform_wrapper: false
+      - name: check
+        run: |
+          echo "DIFF::nw_setup=${{ steps.setup.outcome }}"
+          echo "DIFF::nw_ver=$(terraform version -json | grep -o '"terraform_version": *"[^"]*"')"
+          echo "DIFF::nw_dir=$(ls "$(dirname "$(command -v terraform)")" | tr '\n' ' ')"
+          echo "DIFF::nw_cli_path=${TERRAFORM_CLI_PATH:-unset}"
+      - id: bad
+        continue-on-error: true
+        run: cd "$W/bad" && terraform init -backend=false -no-color -input=false > /dev/null && terraform validate -no-color
+      - name: report
+        if: always()
+        run: echo "DIFF::nw_bad=${{ steps.bad.outcome }}/${{ steps.bad.outputs.exitcode }}"
+
+  badver:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - id: setup
+        continue-on-error: true
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 9.9.9
+      - shell: bash
+        run: echo "DIFF::badver=${{ steps.setup.outcome }}/${{ steps.setup.conclusion }}"
