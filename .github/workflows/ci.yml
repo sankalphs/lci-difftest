@@ -1,0 +1,173 @@
+name: wv-node-pnpm
+on: push
+jobs:
+  pnpm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: confine caches
+        run: |
+          {
+            echo "npm_config_cache=$RUNNER_TEMP/wv-npm"
+            echo "npm_config_update_notifier=false"
+            echo "npm_config_store_dir=$RUNNER_TEMP/wv-pnpm-store"
+            echo "npm_config_cache_dir=$RUNNER_TEMP/wv-pnpm-cache"
+            echo "npm_config_state_dir=$RUNNER_TEMP/wv-pnpm-state"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+          dest: ${{ runner.temp }}/wv-setup-pnpm
+      - name: env
+        run: |
+          rel() { node -e 'const p=require("path");const r=p.relative(p.resolve(process.env.RUNNER_TEMP),p.resolve(process.argv[1]));console.log(r.split(p.sep).join("/"))' "$1"; }
+          echo "DIFF::npm_config_names=$(env | grep -io '^npm_config_[a-z_]*' | sort | tr '\n' ,)"
+          echo "DIFF::npm_cache_rel=$(rel "$(npm config get cache)")"
+          echo "DIFF::pnpm_store_rel=$(rel "$(pnpm store path --silent)")"
+          echo "DIFF::pnpm_version=$(pnpm --version)"
+      - name: prep p01
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          printf "lockfileVersion: '9.0'\n" > pnpm-lock.yaml
+      - name: p01 root lock
+        id: p01
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: pnpm
+      - name: prep p02
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: p02 no root lock
+        id: p02
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: pnpm
+      - name: prep p03
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: p03 cdp match
+        id: p03
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: pnpm
+          cache-dependency-path: sub/pnpm-lock.yaml
+      - name: prep p04
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: p04 cdp no match
+        id: p04
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: pnpm
+          cache-dependency-path: nope/*.yaml
+      - name: prep p05
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: p05 cdp dotdot
+        id: p05
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: pnpm
+          cache-dependency-path: sub/../sub/pnpm-lock.yaml
+      - name: prep p06
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          cat > package.json <<'EOF'
+          {"name": "r", "packageManager": "pnpm@9.15.0"}
+          EOF
+      - name: p06 v5 pm pnpm off
+        id: p06
+        continue-on-error: true
+        uses: actions/setup-node@v5
+        with:
+          node-version: 18.17.1
+          package-manager-cache: false
+      - name: prep p07
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          cat > package.json <<'EOF'
+          {"name": "r", "packageManager": "pnpm@9.15.0"}
+          EOF
+          printf "lockfileVersion: '9.0'\n" > pnpm-lock.yaml
+      - name: p07 v5 pm pnpm root lock
+        id: p07
+        continue-on-error: true
+        uses: actions/setup-node@v5
+        with:
+          node-version: 18.17.1
+      - name: prep p08
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          cat > package.json <<'EOF'
+          {"name": "r", "packageManager": "npm@9.6.7"}
+          EOF
+      - name: p08 v5 pm npm off
+        id: p08
+        continue-on-error: true
+        uses: actions/setup-node@v5
+        with:
+          node-version: 18.17.1
+          package-manager-cache: false
+      - name: prep p09
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          cat > package.json <<'EOF'
+          {"name": "r", "packageManager": "pnpm@8.15.0"}
+          EOF
+          printf "lockfileVersion: '9.0'\n" > pnpm-lock.yaml
+      - name: p09 pm pnpm 8 vs 9
+        id: p09
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: pnpm
+      - name: prep p10
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          cat > package.json <<'EOF'
+          {"name": "r", "packageManager": "pnpm@9.15.0"}
+          EOF
+      - name: p10 v5 pm pnpm no lock
+        id: p10
+        continue-on-error: true
+        uses: actions/setup-node@v5
+        with:
+          node-version: 18.17.1
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::p01=${{ steps.p01.outcome }}/${{ steps.p01.outputs.cache-hit }}"
+          echo "DIFF::p02=${{ steps.p02.outcome }}/${{ steps.p02.outputs.cache-hit }}"
+          echo "DIFF::p03=${{ steps.p03.outcome }}/${{ steps.p03.outputs.cache-hit }}"
+          echo "DIFF::p04=${{ steps.p04.outcome }}/${{ steps.p04.outputs.cache-hit }}"
+          echo "DIFF::p05=${{ steps.p05.outcome }}/${{ steps.p05.outputs.cache-hit }}"
+          echo "DIFF::p06=${{ steps.p06.outcome }}/${{ steps.p06.outputs.cache-hit }}"
+          echo "DIFF::p07=${{ steps.p07.outcome }}/${{ steps.p07.outputs.cache-hit }}"
+          echo "DIFF::p08=${{ steps.p08.outcome }}/${{ steps.p08.outputs.cache-hit }}"
+          echo "DIFF::p09=${{ steps.p09.outcome }}/${{ steps.p09.outputs.cache-hit }}"
+          echo "DIFF::p10=${{ steps.p10.outcome }}/${{ steps.p10.outputs.cache-hit }}"
