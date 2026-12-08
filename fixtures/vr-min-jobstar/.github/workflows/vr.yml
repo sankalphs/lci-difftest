@@ -1,0 +1,42 @@
+name: vr-min-jobstar
+on: push
+jobs:
+  vr:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: values 0
+        env:
+          J0: "=${{ contains(runner.*, runner.os) }}"
+          J1: "=${{ contains(job.*, 'success') }}"
+          J2: "=${{ contains(job.*, job.status) }}"
+          J3: "=${{ join(job.*.status, ',') }}"
+          J4: "=${{ job.*[0] == job.status }}"
+          J5: "=${{ fromJSON('[10,20]')[contains(job.*, 'success')] }}"
+        run: "for k in J0 J1 J2 J3 J4 J5; do v=\"${!k}\"; v=\"${v//$'\\n'/\\\\n}\"; echo \"DIFF::$k=[$v]\"; done"
+      - name: gate g0
+        if: "contains(runner.*, runner.os)"
+        run: echo "DIFF::if.g0=ran"
+      - name: gate g1
+        if: "contains(job.*, 'success')"
+        run: echo "DIFF::if.g1=ran"
+      - name: composite
+        uses: ./.github/actions/vr
+        with:
+          j0: "=${{ contains(runner.*, runner.os) }}"
+          j1: "=${{ contains(job.*, 'success') }}"
+          j2: "=${{ contains(job.*, job.status) }}"
+          j3: "=${{ join(job.*.status, ',') }}"
+          j4: "=${{ job.*[0] == job.status }}"
+          j5: "=${{ fromJSON('[10,20]')[contains(job.*, 'success')] }}"
+  planted-red:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 3

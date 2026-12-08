@@ -241,6 +241,7 @@ VE Ruby setup-ruby: no new bugs (Windows 11 Home unsupported by setup-ruby); com
 #522-#523 expression rewrite order: comparison inside an index / .* receiver uses act rules; nested index evaluated by plain act first; comment #81 (fromJSON trailing comma)
 #524-#525 concurrency group '' from expression runs green; workflow-level groups differing in case cancel each other; comment #129 (run-time non-boolean cancel-in-progress)
 #526-#529 expr rewrites: operandKind typed by plain act; unevaluated format() disables index rewrites; job/steps falsy before structTruthy; (steps).st not truthy; comments #522 #523
+#530-#533 githubWhole copy breaks github['event'] == github.event; job.* not flattened outside composite; stepsCancelled misses computed/filter reads; composite after job timeout skips inner steps
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
