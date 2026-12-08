@@ -1,0 +1,36 @@
+name: vg-life2
+on: push
+jobs:
+  winchild:
+    runs-on: windows-latest
+    steps:
+      - name: python children
+        shell: python
+        run: |
+          import os, subprocess, sys
+          t = os.environ["RUNNER_TEMP"]
+          code = ("import sys,time,pathlib;p=pathlib.Path(sys.argv[1]);p.write_text('started');"
+                  "time.sleep(40);p.write_text('started+done')")
+          cases = {"plain": 0, "detached": 0x8, "newconsole": 0x10, "nowindow": 0x08000000, "newgroup": 0x200}
+          for name, flags in cases.items():
+              subprocess.Popen([sys.executable, "-c", code, os.path.join(t, f"vg_{name}.txt")],
+                               creationflags=flags, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+          import time; time.sleep(3)
+          print("DIFF::spawned=1")
+      - name: wait and check
+        shell: pwsh
+        run: |
+          Start-Sleep -Seconds 50
+          foreach ($n in 'plain','detached','newconsole','nowindow','newgroup') {
+            $f = Join-Path $env:RUNNER_TEMP "vg_$n.txt"
+            $v = if (Test-Path $f) { Get-Content $f -Raw } else { 'none' }
+            Write-Output "DIFF::$n=$v"
+          }
+  planted:
+    runs-on: windows-latest
+    steps:
+      - shell: pwsh
+        run: |
+          Write-Output "DIFF::planted=1"
+          exit 6
