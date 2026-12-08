@@ -50,6 +50,17 @@ def sh(cmd, **kw):
     return subprocess.run(cmd, check=True, capture_output=True, text=True, encoding='utf-8', errors='replace', **kw).stdout
 
 
+def rmtree_rw(path):
+    """Remove a tree; git object files are read-only on Windows, so clear the bit and retry."""
+    def onerror(func, p, _exc):
+        try:
+            os.chmod(p, 0o700)
+            func(p)
+        except OSError:
+            pass
+    shutil.rmtree(path, onerror=onerror)
+
+
 def publish(name):
     src = os.path.join(ROOT, 'fixtures', name)
     tmp = tempfile.mkdtemp(prefix='fx-')
@@ -80,7 +91,7 @@ def publish(name):
             if attempt == 2:
                 raise
             time.sleep(10)
-    shutil.rmtree(tmp, ignore_errors=True)
+    rmtree_rw(tmp)
     json.dump({'name': name, 'branch': 'fx/' + name, 'sha': sha, 'pushed': time.time()},
               open(os.path.join(out_dir(name), 'meta.json'), 'w'), indent=1)
     print('published', name, sha[:10])
