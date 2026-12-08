@@ -1,0 +1,182 @@
+name: wg-shim
+on: push
+jobs:
+  save:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/wgc" wgw
+          echo t > "$RUNNER_TEMP/wgc/f.txt"
+          echo w > wgw/f.txt
+      # Every entry is saved with one path form; the restore job reads it with other forms.
+      - {uses: actions/cache/save@v4, with: {key: 'wg-t1-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/wgc'}}
+      - {uses: actions/cache/save@v4, with: {key: 'wg-t2-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/wgc'}}
+      - {uses: actions/cache/save@v4, with: {key: 'wg-t3-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/wgc'}}
+      - {uses: actions/cache/save@v4, with: {key: 'wg-t4-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/wgc'}}
+      - {uses: actions/cache/save@v4, with: {key: 'wg-t5-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/wgc'}}
+      - {uses: actions/cache/save@v4, with: {key: 'wg-t6-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/wgc/*.txt'}}
+      - {uses: actions/cache/save@v4, with: {key: 'wg-tp-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/wgc'}}
+      - {uses: actions/cache/save@v4, with: {key: 'wg-w1-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: 'wgw'}}
+      - {uses: actions/cache/save@v4, with: {key: 'wg-w2-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: 'wgw'}}
+      - {uses: actions/cache/save@v4, with: {key: 'wg-w3-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: 'wgw/f.txt'}}
+      - {uses: actions/cache/save@v4, with: {key: 'wg-w4-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ github.workspace }}/wgw'}}
+
+  restore:
+    needs: save
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      # t1: same form (control)
+      - {id: t1, uses: actions/cache/restore@v4, with: {key: 'wg-t1-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/wgc'}}
+      - run: echo "DIFF::t1_same=${{ steps.t1.outputs.cache-hit }}-$(test -f "$RUNNER_TEMP/wgc/f.txt" && echo y || echo n)"; rm -rf "$RUNNER_TEMP/wgc"
+      # t2: ./ segment after the temp dir
+      - {id: t2, uses: actions/cache/restore@v4, with: {key: 'wg-t2-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/./wgc'}}
+      - run: echo "DIFF::t2_dot=${{ steps.t2.outputs.cache-hit }}-$(test -f "$RUNNER_TEMP/wgc/f.txt" && echo y || echo n)"; rm -rf "$RUNNER_TEMP/wgc"
+      # t3: double slash
+      - {id: t3, uses: actions/cache/restore@v4, with: {key: 'wg-t3-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}//wgc'}}
+      - run: echo "DIFF::t3_dslash=${{ steps.t3.outputs.cache-hit }}-$(test -f "$RUNNER_TEMP/wgc/f.txt" && echo y || echo n)"; rm -rf "$RUNNER_TEMP/wgc"
+      # t4: x/../x
+      - {id: t4, uses: actions/cache/restore@v4, with: {key: 'wg-t4-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/wgc/../wgc'}}
+      - run: echo "DIFF::t4_dotdot=${{ steps.t4.outputs.cache-hit }}-$(test -f "$RUNNER_TEMP/wgc/f.txt" && echo y || echo n)"; rm -rf "$RUNNER_TEMP/wgc"
+      # t5: backslash separator (Windows)
+      - {id: t5, if: runner.os == 'Windows', uses: actions/cache/restore@v4, with: {key: 'wg-t5-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}\wgc'}}
+      - if: runner.os == 'Windows'
+        run: echo "DIFF::t5_bslash=${{ steps.t5.outputs.cache-hit }}-$(test -f "$RUNNER_TEMP/wgc/f.txt" && echo y || echo n)"; rm -rf "$RUNNER_TEMP/wgc"
+      # t6: pattern, same form (control)
+      - {id: t6, uses: actions/cache/restore@v4, with: {key: 'wg-t6-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ runner.temp }}/wgc/*.txt'}}
+      - run: echo "DIFF::t6_pat=${{ steps.t6.outputs.cache-hit }}-$(test -f "$RUNNER_TEMP/wgc/f.txt" && echo y || echo n)"; rm -rf "$RUNNER_TEMP/wgc"
+      # w1: ./ prefix in the workspace
+      - {id: w1, uses: actions/cache/restore@v4, with: {key: 'wg-w1-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: './wgw'}}
+      - run: echo "DIFF::w1_dot=${{ steps.w1.outputs.cache-hit }}-$(test -f wgw/f.txt && echo y || echo n)"; rm -rf wgw
+      # w2: absolute workspace form for an entry saved relative
+      - {id: w2, uses: actions/cache/restore@v4, with: {key: 'wg-w2-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ github.workspace }}/wgw'}}
+      - run: echo "DIFF::w2_abs=${{ steps.w2.outputs.cache-hit }}-$(test -f wgw/f.txt && echo y || echo n)"; rm -rf wgw
+      # w3: backslash (Windows)
+      - {id: w3, if: runner.os == 'Windows', uses: actions/cache/restore@v4, with: {key: 'wg-w3-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: 'wgw\f.txt'}}
+      - if: runner.os == 'Windows'
+        run: echo "DIFF::w3_bslash=${{ steps.w3.outputs.cache-hit }}-$(test -f wgw/f.txt && echo y || echo n)"; rm -rf wgw
+      # w4: absolute workspace form, same form (control)
+      - {id: w4, uses: actions/cache/restore@v4, with: {key: 'wg-w4-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ github.workspace }}/wgw'}}
+      - run: echo "DIFF::w4_abs_same=${{ steps.w4.outputs.cache-hit }}-$(test -f wgw/f.txt && echo y || echo n)"; rm -rf wgw
+
+  # Planted bug: the restore names the temp dir in another form, and the job needs the hit.
+  planted-cache:
+    needs: save
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          key: 'wg-tp-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}'
+          path: ${{ runner.os == 'Windows' && format('{0}\wgc', runner.temp) || format('{0}/./wgc', runner.temp) }}
+          fail-on-cache-miss: true
+      - shell: bash
+        run: echo "DIFF::planted_cache=$(cat "$RUNNER_TEMP/wgc/f.txt")"
+
+  setup:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: g1, uses: actions/setup-go@v5, with: {go-version-file: sub/go.mod, cache: false}}
+      - run: echo "DIFF::g1_rel=${{ steps.g1.outputs.go-version }}"
+        shell: bash
+      - {id: g2, uses: actions/setup-go@v5, with: {go-version-file: '${{ github.workspace }}/sub/go.mod', cache: false}}
+      - run: echo "DIFF::g2_abs=${{ steps.g2.outputs.go-version }}"
+        shell: bash
+      - {id: g3, uses: actions/setup-go@v5, with: {go-version-file: ./sub/go.mod, cache: false}}
+      - run: echo "DIFF::g3_dot=${{ steps.g3.outputs.go-version }}"
+        shell: bash
+      - {id: g4, if: runner.os == 'Windows', uses: actions/setup-go@v5, with: {go-version-file: 'sub\go.mod', cache: false}}
+      - if: runner.os == 'Windows'
+        run: echo "DIFF::g4_bslash=${{ steps.g4.outputs.go-version }}"
+        shell: bash
+      # Rooted without a drive on Windows: the drive root, not the workspace.
+      - {id: g5, if: runner.os == 'Windows', continue-on-error: true, uses: actions/setup-go@v5, with: {go-version-file: /sub/go.mod, cache: false}}
+      - if: runner.os == 'Windows'
+        run: echo "DIFF::g5_rooted=${{ steps.g5.outcome }}-${{ steps.g5.outputs.go-version }}"
+        shell: bash
+      - {id: g6, if: runner.os == 'Windows', continue-on-error: true, uses: actions/setup-go@v5, with: {go-version-file: '\sub\go.mod', cache: false}}
+      - if: runner.os == 'Windows'
+        run: echo "DIFF::g6_rooted_bs=${{ steps.g6.outcome }}-${{ steps.g6.outputs.go-version }}"
+        shell: bash
+      - shell: bash
+        run: |
+          r=$(go env GOROOT)
+          echo "DIFF::goroot_eq=$([ "$r" = "$GOROOT" ] && echo y || echo n)"
+          python tools/form.py goroot "$GOROOT"
+      - {id: p1, uses: actions/setup-python@v5, with: {python-version-file: sub/.python-version}}
+      - run: echo "DIFF::p1_rel=${{ steps.p1.outputs.python-version }}"
+        shell: bash
+      - {id: p2, if: runner.os == 'Windows', continue-on-error: true, uses: actions/setup-python@v5, with: {python-version-file: /sub/.python-version}}
+      - if: runner.os == 'Windows'
+        run: echo "DIFF::p2_rooted=${{ steps.p2.outcome }}-${{ steps.p2.outputs.python-version }}"
+        shell: bash
+      - {id: p3, uses: actions/setup-python@v5, with: {python-version: '3.12'}}
+      - name: python-path form
+        shell: pwsh
+        run: |
+          $p = '${{ steps.p3.outputs.python-path }}'
+          python tools/form.py pypath "$p"
+          Write-Output "DIFF::pypath_exists=$(Test-Path -LiteralPath $p -PathType Leaf)"
+          Write-Output "DIFF::pypath_leaf=$(Split-Path -Leaf $p)"
+          & $p -c "import sys; print('DIFF::pypath_runs=' + str(sys.version_info[:2]))"
+      # Planted bug: a script that splits the python path on '\' (Windows only)
+      - name: planted split
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $parts = '${{ steps.p3.outputs.python-path }}'.Split('\')
+          Write-Output "DIFF::pypath_leaf_split=$($parts[-1])"
+          if ($parts[-1] -ne 'python.exe') { exit 3 }
+
+  art:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p "$RUNNER_TEMP/wga/sub" out
+          echo a > "$RUNNER_TEMP/wga/a.txt"; echo b > "$RUNNER_TEMP/wga/sub/b.txt"
+          echo c > out/c.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: 'wg-a1-${{ matrix.os }}', path: '${{ runner.temp }}/wga'}
+      - if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with: {name: 'wg-a2-${{ matrix.os }}', path: '${{ runner.temp }}\wga\**\*.txt'}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 'wg-a3-${{ matrix.os }}'
+          path: |
+            ${{ runner.temp }}/wga/a.txt
+            ${{ runner.temp }}/wga/sub/b.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: 'wg-a4-${{ matrix.os }}', path: '${{ github.workspace }}/out/*.txt'}
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'wg-a*-${{ matrix.os }}', path: '${{ runner.temp }}/dl'}
+      - run: |
+          cd "$RUNNER_TEMP/dl"
+          for d in */; do
+            n=${d%/}; k=${n%%-*-*}; k=${n#wg-}; k=${k%%-*}
+            echo "DIFF::art_${k}=$(find "$n" -type f | sed "s|^$n/||" | sort | tr '\n' ' ')"
+          done

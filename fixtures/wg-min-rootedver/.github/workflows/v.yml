@@ -1,0 +1,29 @@
+name: wg-min-rootedver
+on: push
+jobs:
+  rooted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      # /sub/... has no drive: on Windows it is the drive root, not the workspace.
+      - {id: go, continue-on-error: true, uses: actions/setup-go@v5, with: {go-version-file: /sub/go.mod, cache: false}}
+      - {id: py, continue-on-error: true, uses: actions/setup-python@v5, with: {python-version-file: /sub/.python-version}}
+      # setup-node joins the input to GITHUB_WORKSPACE: it reads the workspace file on GitHub.
+      - {id: node, continue-on-error: true, uses: actions/setup-node@v4, with: {node-version-file: /sub/.nvmrc}}
+      - shell: bash
+        run: |
+          echo "DIFF::go=${{ steps.go.outcome }}-${{ steps.go.outputs.go-version }}"
+          echo "DIFF::py=${{ steps.py.outcome }}"
+          echo "DIFF::node=${{ steps.node.outcome }}-${{ steps.node.outputs.node-version }}"
+  # Planted: a Windows job that reads its Go version from a rooted path.
+  planted:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version-file: \sub\go.mod, cache: false}
+      - run: go version

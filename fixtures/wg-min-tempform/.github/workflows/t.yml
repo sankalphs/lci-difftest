@@ -1,0 +1,53 @@
+name: wg-min-tempform
+on: push
+jobs:
+  save:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: mkdir -p "$RUNNER_TEMP/wgc" && echo t > "$RUNNER_TEMP/wgc/f.txt"
+      - uses: actions/cache/save@v4
+        with:
+          key: wg-mt-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wgc
+  restore:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: same
+        uses: actions/cache/restore@v4
+        with:
+          key: wg-mt-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wgc
+          lookup-only: true
+      - id: dot
+        uses: actions/cache/restore@v4
+        with:
+          key: wg-mt-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/./wgc
+          lookup-only: true
+      - id: bs
+        if: runner.os == 'Windows'
+        uses: actions/cache/restore@v4
+        with:
+          key: wg-mt-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}\wgc
+          lookup-only: true
+      - shell: bash
+        run: |
+          echo "DIFF::same=${{ steps.same.outputs.cache-hit }}"
+          echo "DIFF::dot=${{ steps.dot.outputs.cache-hit }}"
+          echo "DIFF::bs=${{ steps.bs.outputs.cache-hit }}"
+      # Planted: the job needs the entry, but names the dir with a ./ segment.
+      - uses: actions/cache/restore@v4
+        with:
+          key: wg-mt-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/./wgc
+          fail-on-cache-miss: true

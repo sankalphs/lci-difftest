@@ -1,0 +1,75 @@
+name: wg-co
+on: push
+jobs:
+  copath:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - {id: c1, uses: actions/checkout@v4, with: {path: co1}}
+      - run: echo "DIFF::c1_plain=$(test -f co1/README.md && echo y || echo n)"
+      - {id: c2, uses: actions/checkout@v4, with: {path: ./co2/}}
+      - run: echo "DIFF::c2_dot_trail=$(test -f co2/README.md && echo y || echo n)"
+      - {id: c3, uses: actions/checkout@v4, with: {path: '${{ github.workspace }}/co3'}}
+      - run: echo "DIFF::c3_abs=$(test -f co3/README.md && echo y || echo n)"
+      - {id: c4, if: runner.os == 'Windows', uses: actions/checkout@v4, with: {path: 'co4\deep'}}
+      - if: runner.os == 'Windows'
+        run: echo "DIFF::c4_bslash=$(test -f co4/deep/README.md && echo y || echo n)"
+      - {id: c5, uses: actions/checkout@v4, with: {path: 'a b'}}
+      - run: echo "DIFF::c5_space=$(test -f 'a b/README.md' && echo y || echo n)"
+      - {id: c6, continue-on-error: true, uses: actions/checkout@v4, with: {path: ../wg-co-out}}
+      - run: echo "DIFF::c6_parent=${{ steps.c6.outcome }}-$(test -f ../wg-co-out/README.md && echo y || echo n)"; rm -rf ../wg-co-out
+      - {id: c7, uses: actions/checkout@v4, with: {path: ~/wg-co7}}
+      - run: echo "DIFF::c7_tilde=$(test -f './~/wg-co7/README.md' && echo ws || echo n)"
+      - {id: c8, continue-on-error: true, uses: actions/checkout@v4, with: {path: 'co8/../co8b'}}
+      - run: echo "DIFF::c8_dotdot=${{ steps.c8.outcome }}-$(test -f co8b/README.md && echo y || echo n)"
+      # Windows: the workspace with a lower-case drive letter, and all lower case.
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ws = $env:GITHUB_WORKSPACE
+          "WSLD=$($ws.Substring(0,1).ToLower() + $ws.Substring(1))" >> $env:GITHUB_ENV
+          "WSUP=$($ws.ToUpper())" >> $env:GITHUB_ENV
+      - {id: c9, if: runner.os == 'Windows', continue-on-error: true, uses: actions/checkout@v4, with: {path: '${{ env.WSLD }}\co9'}}
+      - if: runner.os == 'Windows'
+        run: echo "DIFF::c9_lowdrive=${{ steps.c9.outcome }}-$(test -f co9/README.md && echo y || echo n)"
+      - {id: c10, if: runner.os == 'Windows', continue-on-error: true, uses: actions/checkout@v4, with: {path: '${{ env.WSUP }}\co10'}}
+      - if: runner.os == 'Windows'
+        run: echo "DIFF::c10_upper=${{ steps.c10.outcome }}-$(test -f co10/README.md && echo y || echo n)"
+      - {id: c11, if: runner.os == 'Windows', continue-on-error: true, uses: actions/checkout@v4, with: {path: '${{ github.workspace }}\'}}
+      - if: runner.os == 'Windows'
+        run: echo "DIFF::c11_ws_trail=${{ steps.c11.outcome }}"
+      - name: workspace state
+        run: |
+          echo "DIFF::ws_dirs=$(ls -d */ | tr -d '/' | sort | tr '\n' ' ')"
+
+  # Cache with an absolute workspace path across jobs.
+  csave:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: mkdir -p wgw && echo w > wgw/f.txt
+      - uses: actions/cache/save@v4
+        with: {key: 'wg-co-abs-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ github.workspace }}/wgw'}
+  crestore:
+    needs: csave
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        uses: actions/cache/restore@v4
+        with: {key: 'wg-co-abs-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}', path: '${{ github.workspace }}/wgw'}
+      - shell: bash
+        run: echo "DIFF::abs_ws_cache=${{ steps.r.outputs.cache-hit }}-$(test -f wgw/f.txt && echo y || echo n)"

@@ -1,0 +1,46 @@
+name: wg-min-isocache
+on: push
+jobs:
+  save:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: mkdir -p wgw && echo w > wgw/f.txt
+      - uses: actions/cache/save@v4
+        with:
+          key: wg-mi-abs-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ github.workspace }}/wgw
+      - uses: actions/cache/save@v4
+        with:
+          key: wg-mi-rel-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: wgw
+  restore:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: rel
+        uses: actions/cache/restore@v4
+        with:
+          key: wg-mi-rel-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: wgw
+          lookup-only: true
+      - shell: bash
+        run: echo "DIFF::rel=${{ steps.rel.outputs.cache-hit }}"
+      # Planted: the job needs the entry saved with the absolute workspace path.
+      - id: abs
+        uses: actions/cache/restore@v4
+        with:
+          key: wg-mi-abs-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ github.workspace }}/wgw
+          fail-on-cache-miss: true
+      - shell: bash
+        run: echo "DIFF::abs=${{ steps.abs.outputs.cache-hit }}-$(cat wgw/f.txt)"
