@@ -1,0 +1,138 @@
+name: vi-wrap
+on: push
+jobs:
+  validate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        case: [bad, allow, count]
+        include:
+          - case: bad
+            allow: 'abc'
+            min: '1'
+          - case: allow
+            allow: '8b7e0aa60dd70b375d3342554ae638ff06943a700f3ee095b4cd291e4600d77c'
+            min: '3'
+          - case: count
+            allow: '8b7e0aa60dd70b375d3342554ae638ff06943a700f3ee095b4cd291e4600d77c'
+            min: '5'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: wv
+        uses: gradle/actions/wrapper-validation@v4
+        with:
+          allow-checksums: ${{ matrix.allow }}
+          min-wrapper-count: ${{ matrix.min }}
+      - name: observe
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::wv=${{ steps.wv.outcome }}"
+          echo "DIFF::failed=${{ steps.wv.outputs.failed-wrapper }}" | tr '\\' '/'
+
+  exec:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: homes
+        run: |
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/vi-guh" >> "$GITHUB_ENV"
+          echo "JAVA_TOOL_OPTIONS=-Duser.home=$RUNNER_TEMP/vi-home" >> "$GITHUB_ENV"
+          echo "GRADLE_OPTS=-Xmx128m" >> "$GITHUB_ENV"
+      - name: guard
+        run: |
+          case "$GRADLE_USER_HOME" in "$RUNNER_TEMP"/vi-guh) ;; *) echo "bad GRADLE_USER_HOME"; exit 1;; esac
+          case "$JAVA_TOOL_OPTIONS" in "-Duser.home=$RUNNER_TEMP"/vi-home) ;; *) echo "bad JAVA_TOOL_OPTIONS"; exit 1;; esac
+      - name: modes
+        run: |
+          echo "DIFF::mode_nox=$(git ls-files -s nox/gradlew | cut -c1-6)"
+          echo "DIFF::mode_fake=$(git ls-files -s fake/gradlew | cut -c1-6)"
+          echo "DIFF::x_nox=$(test -x nox/gradlew && echo yes || echo no)"
+          echo "DIFF::x_fake=$(test -x fake/gradlew && echo yes || echo no)"
+      - id: nox
+        continue-on-error: true
+        run: ./nox/gradlew help --no-daemon
+      - id: fake
+        continue-on-error: true
+        run: ./fake/gradlew help --no-daemon
+      - id: fakesh
+        continue-on-error: true
+        run: sh fake/gradlew help --no-daemon
+      - id: fakep
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: .\fake\gradlew.bat help --no-daemon
+      - id: fakepx
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          .\fake\gradlew.bat help --no-daemon
+          Write-Output "DIFF::pwsh_lastexit=$LASTEXITCODE"
+      - id: fakec
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: fake\gradlew.bat help --no-daemon
+      - id: fakec2
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: |
+          call fake\gradlew.bat help --no-daemon
+          echo DIFF::cmd_errorlevel=%ERRORLEVEL%
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::nox=${{ steps.nox.outcome }} fake=${{ steps.fake.outcome }} fakesh=${{ steps.fakesh.outcome }}"
+          echo "DIFF::fakep=${{ steps.fakep.outcome }} fakepx=${{ steps.fakepx.outcome }} fakec=${{ steps.fakec.outcome }} fakec2=${{ steps.fakec2.outcome }}"
+          echo "DIFF::dists=$(ls "$GRADLE_USER_HOME/wrapper/dists" 2>&1 | tr '\n' ' ')"
+
+  sgvalidate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: homes
+        run: |
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/vi-guh" >> "$GITHUB_ENV"
+          echo "JAVA_TOOL_OPTIONS=-Duser.home=$RUNNER_TEMP/vi-home" >> "$GITHUB_ENV"
+      - name: guard
+        run: |
+          case "$GRADLE_USER_HOME" in "$RUNNER_TEMP"/vi-guh) ;; *) echo "bad GRADLE_USER_HOME"; exit 1;; esac
+          case "$JAVA_TOOL_OPTIONS" in "-Duser.home=$RUNNER_TEMP"/vi-home) ;; *) echo "bad JAVA_TOOL_OPTIONS"; exit 1;; esac
+      - id: sg
+        continue-on-error: true
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          validate-wrappers: true
+          cache-disabled: true
+      - name: observe
+        if: always()
+        run: |
+          echo "DIFF::sg=${{ steps.sg.outcome }} concl=${{ steps.sg.conclusion }}"
+          echo "DIFF::setup_done=${GRADLE_BUILD_ACTION_SETUP_COMPLETED-unset}"
