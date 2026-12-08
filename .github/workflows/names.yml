@@ -1,0 +1,103 @@
+name: names
+on: push
+
+jobs:
+  names:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - if: false
+        run: echo never
+      - uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            console.log(`DIFF::gs1=${context.action}|${process.env.GITHUB_ACTION_REPOSITORY}|${process.env.GITHUB_ACTION_REF}`)
+      - run: echo "DIFF::run1=$GITHUB_ACTION|${{ github.action }}"
+      - if: false
+        uses: actions/github-script@v7
+        with:
+          github-token: dummy-not-used
+          script: console.log('never')
+      - uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            console.log(`DIFF::gs3=${context.action}`)
+      - if: false
+        run: echo never2
+      - name: named run without id
+        run: echo "DIFF::run2=$GITHUB_ACTION"
+      - id: myid
+        run: echo "DIFF::run3=$GITHUB_ACTION"
+      - run: echo "DIFF::run4=$GITHUB_ACTION"
+      - uses: actions/github-script@v7
+        with:
+          github-token: dummy-not-used
+          script: |
+            console.log(`DIFF::gs4=${context.action}`)
+
+  casename:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: Actions/GitHub-Script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            console.log(`DIFF::case1=${context.action}|${process.env.GITHUB_ACTION_REPOSITORY}|${process.env.GITHUB_ACTION_REF}`)
+      - uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            console.log(`DIFF::case2=${context.action}`)
+      - run: echo "DIFF::case_run=$GITHUB_ACTION|${{ github.action_repository }}"
+
+  ctx8:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: c
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            const out = (k, v) => console.log(`DIFF::${k}=${JSON.stringify(v)}`);
+            const p = context.payload;
+            out('node_major', process.versions.node.split('.')[0]);
+            out('event', context.eventName);
+            out('ref', context.ref);
+            out('sha_eq', context.sha === process.env.GITHUB_SHA);
+            out('workflow', context.workflow);
+            out('job', context.job);
+            out('action', context.action);
+            out('runAttempt', context.runAttempt);
+            out('runNumber_ok', Number.isInteger(context.runNumber) && context.runNumber > 0);
+            out('runId_ok', Number.isInteger(context.runId) && context.runId > 0);
+            out('urls', [context.apiUrl, context.serverUrl, context.graphqlUrl]);
+            out('repo', context.repo);
+            out('issue', context.issue);
+            out('p_keys_core', ['ref', 'before', 'after', 'head_commit', 'commits', 'pusher', 'repository'].map(k => k in p));
+            out('p_head_msg', p.head_commit && p.head_commit.message);
+            out('p_repo', p.repository && [p.repository.name, p.repository.full_name, p.repository.owner && p.repository.owner.login]);
+            out('execdir_in_path', process.env.PATH.split(require('path').delimiter).some(d => d && require('path').resolve(d) === require('path').dirname(process.execPath)));
+            out('envs', ['RUNNER_TEMP', 'RUNNER_TOOL_CACHE', 'GITHUB_STATE', 'GITHUB_OUTPUT', 'GITHUB_STEP_SUMMARY', 'GITHUB_ENV', 'GITHUB_PATH', 'GITHUB_ACTION_PATH', 'GITHUB_EVENT_PATH', 'RUNNER_DEBUG', 'ACTIONS_STEP_DEBUG'].map(k => k + ':' + (k in process.env ? (process.env[k] === '' ? 'empty' : 'set') : 'unset')));
+            await new Promise(r => setTimeout(r, 200));
+            return {done: true, n: 1};
+      - run: echo "DIFF::ctx_result=${{ steps.c.outputs.result }}"
+        shell: bash

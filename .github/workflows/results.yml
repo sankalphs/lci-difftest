@@ -1,0 +1,205 @@
+name: results
+on: push
+
+jobs:
+  res:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: r1
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          result-encoding: string
+          script: return {a: 1}
+      - id: r2
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: return "a\nb ü   x y\r\nz\u0085w"
+      - id: r3
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          result-encoding: string
+          script: return "a\nb ü   x y\r\nz\u0085w"
+      - id: r4
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: return [NaN, -0, new Map([[1, 2]]), () => 1, undefined, "\ud800", Infinity]
+      - id: r5
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          result-encoding: string
+          script: return Symbol('s').toString() + '|' + String(-0) + '|' + [1, [2, 3]]
+      - id: r6
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: return 10n
+      - id: r7
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          result-encoding: JSON
+          script: |
+            core.setOutput('side', 'kept');
+            core.exportVariable('WZ_SIDE', 'exported');
+            return 1
+      - id: r8
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          result-encoding: string
+          script: return
+      - id: r9
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: return null
+      - id: r10
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: return 'x'.repeat(20000) + 'END'
+      - name: check results in a later step
+        uses: actions/github-script@v8
+        env:
+          R1: ${{ steps.r1.outputs.result }}
+          R2: ${{ steps.r2.outputs.result }}
+          R2F: ${{ fromJSON(steps.r2.outputs.result) }}
+          R3: ${{ steps.r3.outputs.result }}
+          R4: ${{ steps.r4.outputs.result }}
+          R5: ${{ steps.r5.outputs.result }}
+          R8: ${{ steps.r8.outputs.result }}
+          R9: ${{ steps.r9.outputs.result }}
+          R10LEN: ${{ steps.r10.outputs.result }}
+          R2LEN: ${{ steps.r2.outputs.result != '' }}
+        with:
+          github-token: dummy-not-used
+          script: |
+            const e = process.env;
+            const want = "a\nb ü   x y\r\nz\u0085w";
+            const out = (k, v) => console.log(`DIFF::${k}=${JSON.stringify(v)}`);
+            out('r1', e.R1);
+            out('r2_eq', [e.R2 === JSON.stringify(want), e.R2F === want, JSON.stringify(e.R2F)]);
+            out('r3_eq', [e.R3 === want, JSON.stringify(e.R3)]);
+            out('r4', e.R4);
+            out('r5', e.R5);
+            out('r8_r9', [e.R8, e.R9]);
+            out('r10', [e.R10LEN.length, e.R10LEN.slice(-4)]);
+      - run: |
+          echo "DIFF::r6=${{ steps.r6.outcome }}|${{ steps.r6.outputs.result }}"
+          echo "DIFF::r7=${{ steps.r7.outcome }}|${{ steps.r7.outputs.result }}|${{ steps.r7.outputs.side }}|${WZ_SIDE:-unset}"
+
+  exits:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: e1
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            core.setOutput('pre', 'p1');
+            process.exit(7);
+      - id: e2
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            process.exitCode = 3;
+            return 'e2';
+      - id: e3
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            setTimeout(() => { throw new Error('wz late throw'); }, 10);
+            return 'e3';
+      - id: e4
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            setTimeout(() => { Promise.reject(new Error('wz late reject')); }, 10);
+            return 'e4';
+      - id: e5
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: ''
+          script: return 'e5'
+      - id: e6
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            core.setFailed('wz failed: a,b:c\nline two %25');
+            core.setOutput('after', 'yes');
+            return 'e6';
+      - id: e7
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            const err = new Error('wz multi\nline');
+            err.name = 'WzError';
+            throw err;
+      - id: e8
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            await Promise.reject('plain string');
+      - run: |
+          echo "DIFF::e1=${{ steps.e1.outcome }}|${{ steps.e1.conclusion }}|${{ steps.e1.outputs.pre }}|${{ steps.e1.outputs.result }}"
+          echo "DIFF::e2=${{ steps.e2.outcome }}|${{ steps.e2.outputs.result }}"
+          echo "DIFF::e3=${{ steps.e3.outcome }}|${{ steps.e3.outputs.result }}"
+          echo "DIFF::e4=${{ steps.e4.outcome }}|${{ steps.e4.outputs.result }}"
+          echo "DIFF::e5=${{ steps.e5.outcome }}|${{ steps.e5.outputs.result }}"
+          echo "DIFF::e6=${{ steps.e6.outcome }}|${{ steps.e6.outputs.result }}|${{ steps.e6.outputs.after }}"
+          echo "DIFF::e7=${{ steps.e7.outcome }}|${{ steps.e7.outputs.result }}"
+          echo "DIFF::e8=${{ steps.e8.outcome }}|${{ steps.e8.outputs.result }}"
+
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: t
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            core.notice('wz notice', {title: 'T: x, y', file: 'src/app.js', startLine: 2, endLine: 2, startColumn: 3, endColumn: 9});
+            core.warning('wz warn %0A literal', {file: 'src/app.js', startLine: 4});
+            throw new Error('planted wz failure');
+      - if: failure()
+        shell: bash
+        run: echo "DIFF::red_after=${{ steps.t.outcome }}|${{ steps.t.outputs.result }}|${{ job.status }}"
