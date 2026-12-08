@@ -1,0 +1,74 @@
+name: sub
+on: push
+jobs:
+  sub:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [d1, d0, d2, nopc, rec]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - if: matrix.v == 'd1'
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+      - if: matrix.v == 'd0'
+        uses: actions/checkout@v5
+        with:
+          submodules: true
+          fetch-depth: 0
+      - if: matrix.v == 'd2'
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+          fetch-depth: 2
+      - if: matrix.v == 'nopc'
+        uses: actions/checkout@v5
+        with:
+          submodules: true
+          persist-credentials: false
+      - if: matrix.v == 'rec'
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: state
+        run: |
+          v=${{ matrix.v }}
+          echo "DIFF::$v.status=$(git submodule status | sed 's/ /_/g' | tr '\n' ,)"
+          echo "DIFF::$v.toplevel_cfg=$(git config --local --name-only --list | sort | tr '\n' ,)"
+          for s in lib rel; do
+            echo "DIFF::$v.$s.version=$(cat $s/VERSION 2>/dev/null || echo missing)"
+            echo "DIFF::$v.$s.count=$(git -C $s rev-list --count HEAD 2>&1 | head -1)"
+            echo "DIFF::$v.$s.shallow=$(git -C $s rev-parse --is-shallow-repository 2>&1 | head -1)"
+            echo "DIFF::$v.$s.headref=$(git -C $s rev-parse --abbrev-ref HEAD 2>&1 | head -1)"
+            echo "DIFF::$v.$s.branches=$(git -C $s branch -a 2>/dev/null | sed 's/^..//' | sort | tr '\n' ,)"
+            echo "DIFF::$v.$s.ntags=$(git -C $s tag 2>/dev/null | wc -l | tr -d ' ')"
+            echo "DIFF::$v.$s.cfg=$(git -C $s config --local --name-only --list 2>/dev/null | sort | tr '\n' ,)"
+            echo "DIFF::$v.$s.url=$(git -C $s remote get-url origin 2>&1 | head -1)"
+            echo "DIFF::$v.$s.porcelain=$(git -C $s status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
+          done
+          echo "DIFF::$v.top_porcelain=$(git status --porcelain | wc -l | tr -d ' ')"
+          echo "DIFF::$v.foreach=$(git submodule foreach --quiet 'echo $name' | tr '\n' ,)"
+          echo "DIFF::$v.modules=$(ls .git/modules 2>/dev/null | sort | tr '\n' ,)"
+      - name: planted - the code needs lib version 2
+        run: test "$(cat lib/VERSION)" = 2
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::plain.status=$(git submodule status | sed 's/ /_/g' | tr '\n' ,)"
+          echo "DIFF::plain.libfiles=$(ls -A lib | wc -l | tr -d ' ')"
+          test -f README.txt
