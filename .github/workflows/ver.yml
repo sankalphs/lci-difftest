@@ -1,0 +1,293 @@
+name: vd-ver
+on: push
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain=ok"
+
+  latest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - id: s
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: check
+        run: |
+          echo "DIFF::latest.out=${{ steps.s.outputs.deno-version }}|${{ steps.s.outputs.release-channel }}|${{ steps.s.outputs.cache-hit }}"
+          bash vd.sh latest
+          root=$(cygpath -m "$DENO_INSTALL_ROOT" 2>/dev/null || echo "$DENO_INSTALL_ROOT")
+          i=0; pos=none
+          IFS=':;' read -r -a parts <<< "$PATH"
+          for e in "${parts[@]}"; do
+            i=$((i+1)); e2=$(cygpath -m "$e" 2>/dev/null || echo "$e")
+            if [ "$e2" = "$root" ] && [ "$pos" = none ]; then pos=$i; fi
+          done
+          echo "DIFF::latest.root_pos=$pos"
+      - name: install a tool into DENO_INSTALL_ROOT
+        run: |
+          mkdir -p "$RUNNER_TEMP/vdtool"
+          printf 'console.log("DIFF::vdtool=" + Deno.args.join(","));\n' > "$RUNNER_TEMP/vdtool/main.ts"
+          deno install -g -A -n vdtool "$RUNNER_TEMP/vdtool/main.ts" > /dev/null 2>&1; echo "DIFF::latest.install_rc=$?"
+      - name: run installed tool
+        continue-on-error: true
+        run: vdtool a b
+      - name: run installed tool from pwsh
+        continue-on-error: true
+        shell: pwsh
+        run: vdtool c
+
+  tilde:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - id: s1
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: ~2.1
+      - run: |
+          echo "DIFF::t1.out=${{ steps.s1.outputs.deno-version }}|${{ steps.s1.outputs.release-channel }}"
+          bash vd.sh t1
+      - id: s2
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: .dvmrc
+      - run: |
+          echo "DIFF::t2.out=${{ steps.s2.outputs.deno-version }}|${{ steps.s2.outputs.release-channel }}"
+          bash vd.sh t2
+      - id: s3
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version-file: .tool-versions
+      - run: |
+          echo "DIFF::t3.out=${{ steps.s3.outputs.deno-version }}|${{ steps.s3.outputs.release-channel }}"
+          bash vd.sh t3
+      - id: s4
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.10
+      - run: |
+          echo "DIFF::t4.out=${{ steps.s4.outputs.deno-version }}|${{ steps.s4.outputs.release-channel }}"
+          bash vd.sh t4
+      - name: pwsh sees the same deno
+        shell: pwsh
+        run: |
+          $v = (deno --version | Select-Object -First 1)
+          Write-Output "DIFF::t4.pwsh_version=$v"
+
+  rc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - id: s
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: rc
+          deno-binary-name: deno_rc
+      - run: |
+          echo "DIFF::rc.out=${{ steps.s.outputs.deno-version }}|${{ steps.s.outputs.release-channel }}"
+          bash vd.sh rc deno_rc
+          bash vd.sh rc_plain deno
+      - name: shell program from addPath (renamed binary)
+        shell: deno_rc run -A {0}
+        run: |
+          console.log("DIFF::rc.shell=" + Deno.version.deno);
+
+  hash:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - id: s
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: 5b0eb7fb7c91ae1c875ceb2f1d0301d4c5a38c50
+      - run: |
+          echo "DIFF::hash.out=${{ steps.s.outputs.deno-version }}|${{ steps.s.outputs.release-channel }}"
+          bash vd.sh hash
+      - id: c
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: canary
+      - run: |
+          v='${{ steps.c.outputs.deno-version }}'
+          if [[ "$v" =~ ^[0-9a-f]{40}$ ]]; then echo "DIFF::canary.shape=hash"; else echo "DIFF::canary.shape=other"; fi
+          echo "DIFF::canary.channel=${{ steps.c.outputs.release-channel }}"
+          deno --version | head -1 | grep -q '+' && echo "DIFF::canary.plus=yes" || echo "DIFF::canary.plus=no"
+
+  forms:
+    needs: [latest, tilde, rc, hash]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - id: f_lts
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with: { deno-version: lts }
+      - id: f_latest
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with: { deno-version: latest }
+      - id: f_empty
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with: { deno-version: '' }
+      - id: f_blank
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with: { deno-version: '  2.1.4  ' }
+      - id: f_range
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with: { deno-version: '>=2.1.4 <2.1.5' }
+      - id: f_x
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with: { deno-version: 'v2.1.x' }
+      - id: f_bad
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with: { deno-version: foo }
+      - id: f_none
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with: { deno-version: 9.9.9 }
+      - id: f_nofile
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with: { deno-version-file: .nosuch }
+      - id: f_both
+        continue-on-error: true
+        uses: denoland/setup-deno@v2
+        with: { deno-version: 2.1.14, deno-version-file: .tool-versions }
+      - if: always()
+        run: |
+          echo "DIFF::f.lts=${{ steps.f_lts.outcome }}|${{ steps.f_lts.outputs.release-channel }}"
+          echo "DIFF::f.latest=${{ steps.f_latest.outcome }}|${{ steps.f_latest.outputs.release-channel }}"
+          echo "DIFF::f.empty=${{ steps.f_empty.outcome }}|${{ steps.f_empty.outputs.release-channel }}"
+          echo "DIFF::f.blank=${{ steps.f_blank.outcome }}|${{ steps.f_blank.outputs.deno-version }}"
+          echo "DIFF::f.range=${{ steps.f_range.outcome }}|${{ steps.f_range.outputs.deno-version }}"
+          echo "DIFF::f.x=${{ steps.f_x.outcome }}|${{ steps.f_x.outputs.deno-version }}"
+          echo "DIFF::f.bad=${{ steps.f_bad.outcome }}|${{ steps.f_bad.outputs.deno-version }}"
+          echo "DIFF::f.none=${{ steps.f_none.outcome }}|${{ steps.f_none.outputs.deno-version }}"
+          echo "DIFF::f.nofile=${{ steps.f_nofile.outcome }}|${{ steps.f_nofile.outputs.deno-version }}"
+          echo "DIFF::f.both=${{ steps.f_both.outcome }}|${{ steps.f_both.outputs.deno-version }}"
+          bash vd.sh f_end
+
+  v1:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - id: s
+        uses: denoland/setup-deno@v1
+        with:
+          deno-version: 2.1.4
+      - run: |
+          echo "DIFF::v1.out=${{ steps.s.outputs.deno-version }}|${{ steps.s.outputs.is-canary }}|${{ steps.s.outputs.release-channel }}"
+          bash vd.sh v1
+          deno test src/ > /dev/null 2>&1; echo "DIFF::v1.test_rc=$?"
+
+  cache:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - id: s
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.1.4
+          cache-hash: vd-${{ github.sha }}
+      - if: always()
+        run: |
+          echo "DIFF::cache.out=${{ steps.s.outcome }}|${{ steps.s.outputs.deno-version }}|${{ steps.s.outputs.cache-hit }}"
+          mkdir -p "$DENO_DIR"; echo vd > "$DENO_DIR/vd-marker.txt"
