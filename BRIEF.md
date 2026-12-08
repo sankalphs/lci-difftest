@@ -213,6 +213,7 @@ YT: Perl (setup-perl, prove), Elixir (setup-beam), OCaml (apt), yt-lang2: no new
 #455 (low) matrix defaults.run.shell with leading blank runs (GitHub fails); #456 (low) Linux GITHUB_STEP_SUMMARY as FIFO hangs past timeout (WJ; shell templates, exit codes, working-directory match)
 #457 required dispatch input with default '' can be omitted (GitHub 422); inputs too large (65535) -> comment on #134 (WM; payload types, expressions, odd values match)
 #458 artifact shims apply newest v4 minor rules to every v4.x.y tag; #459 (low) Windows upload root case-folded; #460 (low) Linux path line below a file ENOTDIR; #461 (low) download path ~name (WL; SHA ref = newest major is ADR 0042, not filed; !! -> comment #324)
+#462 (low) GITHUB_STATE empty name (=x) fails the step (WN; NUL in PATH/STATE = #123 and bad UTF-8 in PATH = #122, both fixed on main; heredocs, CRLF, BOM match)
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

@@ -1,0 +1,35 @@
+name: wn-fc3
+on: push
+jobs:
+  st:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: a, continue-on-error: true, uses: ./.github/actions/st, with: {tag: twice, text: '=a\n=b\nk=1\n'}}
+      - {id: b, continue-on-error: true, uses: ./.github/actions/st, with: {tag: blank, text: ' =a\n\t=b\n'}}
+      - {id: c, continue-on-error: true, uses: ./.github/actions/st, with: {tag: cmdmix, text: '=f\n', cmd: '::save-state name=::c'}}
+      - {id: d, continue-on-error: true, uses: ./.github/actions/st, with: {tag: hdempty, text: '=<<EOF\nv\nEOF\n'}}
+      - {id: e, continue-on-error: true, uses: ./.github/actions/st, with: {tag: casemix, text: '=x\nStAtE=y\n'}}
+      - if: always()
+        shell: bash
+        run: echo "DIFF::outcomes=${{ steps.a.outcome }}-${{ steps.b.outcome }}-${{ steps.c.outcome }}-${{ steps.d.outcome }}-${{ steps.e.outcome }}"
+  envcase:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    env: {Foo: job}
+    steps:
+      - shell: bash
+        run: |
+          echo "FOO=gh" >> "$GITHUB_ENV"
+          echo "WNBAR=b" >> "$GITHUB_ENV"
+      - shell: bash
+        env:
+          X1: ${{ env.FOO }}
+          X2: ${{ env.Foo }}
+          X3: ${{ env.foo }}
+          X4: ${{ env.wnbar }}
+          X5: ${{ contains(toJSON(env), '"FOO"') }}-${{ contains(toJSON(env), '"Foo"') }}
+        run: |
+          echo "DIFF::ctx=$X1|$X2|$X3|$X4|$X5"
+          echo "DIFF::proc=$(env | grep -i '^foo=' | sort | tr '\n' ' ')"

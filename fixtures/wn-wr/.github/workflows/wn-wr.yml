@@ -1,0 +1,141 @@
+name: wn-wr
+on: push
+jobs:
+  # Real Windows writers: cmd, Windows PowerShell 5.1, pwsh.
+  winwr:
+    runs-on: windows-latest
+    steps:
+      - id: c1
+        continue-on-error: true
+        shell: cmd
+        run: |
+          echo WN_C1=a>>"%GITHUB_ENV%"
+          echo WN_C2=b >> "%GITHUB_ENV%"
+          (echo WN_C3^<^<EOF& echo l1& echo EOF)>>"%GITHUB_ENV%"
+          echo o1=x>>"%GITHUB_OUTPUT%"
+          echo o2=y >> "%GITHUB_OUTPUT%"
+      - id: p51a
+        continue-on-error: true
+        shell: powershell
+        run: |
+          "WN_P1=a" >> $env:GITHUB_ENV
+          "o3=z" >> $env:GITHUB_OUTPUT
+      - id: p51b
+        continue-on-error: true
+        shell: powershell
+        run: |
+          Add-Content -Path $env:GITHUB_ENV -Value "WN_P2=b"
+          Add-Content -Path $env:GITHUB_ENV -Value "WN_P3<<EOF","l1","EOF"
+      - id: p51c
+        continue-on-error: true
+        shell: powershell
+        run: |
+          Set-Content -Path $env:GITHUB_ENV -Value "WN_P6=f" -Encoding UTF8
+          "WN_P7=g" | Out-File -FilePath $env:GITHUB_ENV -Encoding ascii -Append
+      - id: p51d
+        continue-on-error: true
+        shell: powershell
+        run: |
+          "WN_P8=h" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8
+          "o5=v" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+      - id: s7
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          "WN_S1=a" >> $env:GITHUB_ENV
+          "o4=w" >> $env:GITHUB_OUTPUT
+          Add-Content -Path $env:GITHUB_ENV -Value "WN_S2<<EOF","l1","l2","EOF"
+      - if: always()
+        shell: python
+        env:
+          O1: ${{ steps.c1.outputs.o1 }}
+          O2: ${{ steps.c1.outputs.o2 }}
+          O3: ${{ steps.p51a.outputs.o3 }}
+          O4: ${{ steps.s7.outputs.o4 }}
+          O5: ${{ steps.p51d.outputs.o5 }}
+        run: |
+          import os, json
+          ks = sorted(k for k in os.environ if k.startswith('WN_'))
+          print('DIFF::w_keys=' + json.dumps(ks))
+          for i, k in enumerate(ks):
+              print('DIFF::w_v%d=%s' % (i, json.dumps(os.environ[k])))
+          for k in ['O1', 'O2', 'O3', 'O4', 'O5']:
+              print('DIFF::w_%s=%s' % (k, json.dumps(os.environ.get(k))))
+          print('DIFF::w_outcomes=${{ steps.c1.outcome }}-${{ steps.p51a.outcome }}-${{ steps.p51b.outcome }}-${{ steps.p51c.outcome }}-${{ steps.p51d.outcome }}-${{ steps.s7.outcome }}')
+
+  # pwsh writers on both OSes.
+  pwshwr:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: s
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          "WN_S1=a" >> $env:GITHUB_ENV
+          "o4=w" >> $env:GITHUB_OUTPUT
+          Add-Content -Path $env:GITHUB_ENV -Value "WN_S2<<EOF","l1","l2","EOF"
+          "WN_S3=c" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8BOM -Append
+      - if: always()
+        shell: python
+        env: {O4: '${{ steps.s.outputs.o4 }}'}
+        run: |
+          import os, json
+          ks = sorted(k for k in os.environ if k.startswith('WN_'))
+          print('DIFF::s_keys=' + json.dumps(ks))
+          for i, k in enumerate(ks):
+              print('DIFF::s_v%d=%s' % (i, json.dumps(os.environ[k])))
+          print('DIFF::s_O4=' + json.dumps(os.environ.get('O4')))
+          print('DIFF::s_outcome=${{ steps.s.outcome }}')
+
+  # GITHUB_PATH odd bytes.
+  spath:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_PATH'], 'ab').write(b'\xef\xbb\xbfwnp_bom\n')
+      - shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_PATH'], 'ab').write('﻿wnp_u16\n'.encode('utf-16-le'))
+      - shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_PATH'], 'ab').write(b'wnp_x\n\xef\xbb\xbfwnp_midbom\n')
+      - id: bad
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_PATH'], 'ab').write(b'wnp_bad\xff\n')
+      - if: always()
+        shell: python
+        run: |
+          import os, json
+          ps = [p for p in os.environ['PATH'].split(os.pathsep) if 'wnp' in p]
+          print('DIFF::path=' + json.dumps(ps, ensure_ascii=True))
+          print('DIFF::bad_outcome=${{ steps.bad.outcome }}')
+
+  spathnul:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: n
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          open(os.environ['GITHUB_PATH'], 'ab').write(b'wnp_n\x00z\n')
+      - if: always()
+        shell: bash
+        run: echo "DIFF::pn_bash=ran"
+      - if: always()
+        shell: python
+        run: |
+          import os, json
+          ps = [p for p in os.environ['PATH'].split(os.pathsep) if 'wnp' in p]
+          print('DIFF::pn_path=' + json.dumps(ps))
+          print('DIFF::pn_outcome=${{ steps.n.outcome }}')
