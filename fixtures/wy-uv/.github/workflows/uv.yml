@@ -1,0 +1,59 @@
+name: wy-uv
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  uv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        ref: [v7, v10]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: su
+        if: matrix.ref == 'v7'
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: '3.14'
+          enable-cache: false
+      - id: su10
+        if: matrix.ref == 'v10'
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: '3.14'
+          enable-cache: false
+      - name: observe setup
+        env:
+          O: ${{ matrix.ref == 'v7' && toJSON(steps.su.outputs) || toJSON(steps.su10.outputs) }}
+        run: |
+          echo "$O"
+          keys=$(env | cut -d= -f1 | grep -E '^(UV_|VIRTUAL_ENV$|pythonLocation$)' | sort | tr '\n' ',')
+          echo "DIFF::env_keys=$keys"
+          echo "DIFF::UV_PYTHON=$UV_PYTHON"
+          names=$(python -c 'import json,os;print(",".join(sorted(k for k,v in json.loads(os.environ["O"]).items() if v!="")))' 2>/dev/null || python3 -c 'import json,os;print(",".join(sorted(k for k,v in json.loads(os.environ["O"]).items() if v!="")))')
+          echo "DIFF::outputs_set=$names"
+      - name: own dirs
+        run: |
+          for k in UV_CACHE_DIR UV_PYTHON_INSTALL_DIR UV_TOOL_DIR UV_TOOL_BIN_DIR; do echo "$k=$RUNNER_TEMP/wy-$k" >> "$GITHUB_ENV"; done
+      - id: ok
+        continue-on-error: true
+        working-directory: proj
+        run: uv run --locked pytest tests/test_ok.py
+      - id: bad
+        continue-on-error: true
+        working-directory: proj
+        run: uv run --locked pytest tests/test_bad.py
+      - id: drift
+        continue-on-error: true
+        working-directory: drift
+        run: uv sync --locked
+      - id: pyver
+        working-directory: proj
+        run: echo "DIFF::run_mm=$(uv run --locked python -c 'import sys;print("%d.%d"%sys.version_info[:2])')"
+      - run: |
+          echo "DIFF::ok=${{ steps.ok.outcome }}"
+          echo "DIFF::bad=${{ steps.bad.outcome }}"
+          echo "DIFF::drift=${{ steps.drift.outcome }}"
