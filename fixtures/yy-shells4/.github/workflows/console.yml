@@ -1,0 +1,151 @@
+name: yy-shells4
+on: push
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - id: c01
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::c01.redir=in:$([Console]::IsInputRedirected) out:$([Console]::IsOutputRedirected) err:$([Console]::IsErrorRedirected)"
+          try { $w = [Console]::WindowWidth; $w = 'num' } catch { $w = 'err' }
+          Write-Output "DIFF::c01.windowWidth=$w"
+          try { $k = [Console]::KeyAvailable } catch { $k = 'err' }
+          Write-Output "DIFF::c01.keyAvailable=$k"
+          Write-Output "DIFF::c01.interactive=$([Environment]::UserInteractive)"
+      - id: c02
+        continue-on-error: true
+        shell: powershell
+        run: |
+          Write-Output "DIFF::c02.redir=in:$([Console]::IsInputRedirected) out:$([Console]::IsOutputRedirected)"
+          try { $w = [Console]::WindowWidth; $w = 'num' } catch { $w = 'err' }
+          Write-Output "DIFF::c02.windowWidth=$w"
+      - id: c03
+        name: Format-Table width (pwsh)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $o = [pscustomobject]@{ Name = 'n' * 150; Value = 'v' }
+          $m = ($o | Format-Table -AutoSize | Out-String -Stream | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum
+          Write-Output "DIFF::c03.ftWidth=$m"
+          $s = ('x' * 200 | Out-String).TrimEnd().Length
+          Write-Output "DIFF::c03.outString=$s"
+      - id: c04
+        name: Format-Table width (powershell)
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $o = New-Object psobject -Property @{ Name = ('n' * 150); Value = 'v' }
+          $m = ($o | Format-Table -AutoSize | Out-String -Stream | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum
+          Write-Output "DIFF::c04.ftWidth=$m"
+      - id: c05
+        name: cmd timeout
+        continue-on-error: true
+        shell: cmd
+        run: |
+          timeout /t 1 /nobreak >nul 2>&1
+          echo DIFF::c05.timeout=%ERRORLEVEL%
+      - id: c06
+        name: cmd choice
+        continue-on-error: true
+        shell: cmd
+        run: |
+          choice /c yn /d y /t 1 >nul 2>&1
+          echo DIFF::c06.choice=%ERRORLEVEL%
+      - id: c07
+        name: cmd pause and set /p
+        continue-on-error: true
+        shell: cmd
+        run: |
+          pause >nul
+          echo DIFF::c07.pause=%ERRORLEVEL%
+          set /p ANS=question? <nul
+          echo.
+          echo DIFF::c07.ans=[%ANS%]
+      - id: c08
+        name: cmd mode con
+        continue-on-error: true
+        shell: cmd
+        run: |
+          mode con >nul 2>&1
+          echo DIFF::c08.mode=%ERRORLEVEL%
+      - id: c09
+        name: planted interactive guard (pwsh)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          # A release script that refuses to run unattended unless stdin is redirected.
+          if (-not [Console]::IsInputRedirected) {
+            Write-Output "DIFF::c09.mode=interactive"
+            exit 9
+          }
+          Write-Output "DIFF::c09.mode=ci"
+      - id: c10
+        name: python stdin and console
+        continue-on-error: true
+        shell: python
+        run: |
+          import os, sys, msvcrt
+          try:
+              k = msvcrt.kbhit()
+          except Exception as e:
+              k = "err"
+          print("DIFF::c10.kbhit=%s" % k)
+          print("DIFF::c10.termsize=%s" % (os.get_terminal_size(sys.__stdout__.fileno()) if False else "skip"))
+          try:
+              os.get_terminal_size()
+              t = "ok"
+          except OSError:
+              t = "err"
+          print("DIFF::c10.get_terminal_size=%s" % t)
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::win.o=c01:${{ steps.c01.outcome }},c02:${{ steps.c02.outcome }},c03:${{ steps.c03.outcome }},c04:${{ steps.c04.outcome }},c05:${{ steps.c05.outcome }},c06:${{ steps.c06.outcome }},c07:${{ steps.c07.outcome }},c08:${{ steps.c08.outcome }},c09:${{ steps.c09.outcome }},c10:${{ steps.c10.outcome }}"
+
+  readhost:
+    runs-on: windows-latest
+    timeout-minutes: 3
+    steps:
+      - id: h1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $a = Read-Host "name"
+          Write-Output "DIFF::h1.read=[$a]"
+      - id: h2
+        continue-on-error: true
+        shell: python
+        run: |
+          try:
+              a = input("name? ")
+          except EOFError:
+              a = "EOF"
+          print("\nDIFF::h2.input=" + a)
+      - if: always()
+        shell: bash
+        run: echo "DIFF::readhost.o=${{ steps.h1.outcome }},${{ steps.h2.outcome }}"
+
+  lin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - id: l1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::l1.redir=in:$([Console]::IsInputRedirected) out:$([Console]::IsOutputRedirected)"
+          $o = [pscustomobject]@{ Name = 'n' * 150; Value = 'v' }
+          $m = ($o | Format-Table -AutoSize | Out-String -Stream | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum
+          Write-Output "DIFF::l1.ftWidth=$m"
+      - id: l2
+        continue-on-error: true
+        run: |
+          [ -t 0 ] && echo "DIFF::l2.stdinTty=yes" || echo "DIFF::l2.stdinTty=no"
+          read -r x || echo "DIFF::l2.readEOF=yes"
+          echo "DIFF::l2.x=[$x]"
+      - if: always()
+        run: echo "DIFF::lin.o=${{ steps.l1.outcome }},${{ steps.l2.outcome }}"

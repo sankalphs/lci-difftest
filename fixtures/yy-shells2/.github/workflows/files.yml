@@ -1,0 +1,200 @@
+name: yy-shells2
+on: push
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: mkdir
+        shell: bash
+        run: mkdir -p yyf
+      - id: f01
+        continue-on-error: true
+        shell: powershell
+        run: |
+          "é€" > yyf\f01.txt
+          Set-Content -Path yyf\f02.txt -Value "é€"
+          "é€" | Out-File -Encoding utf8 -FilePath yyf\f03.txt
+          [IO.File]::WriteAllText("$PWD\yyf\f11.txt", "é€")
+          "o1=é€" >> $env:GITHUB_OUTPUT
+          "YY_E1=é€" | Out-File -Append -Encoding utf8 -FilePath $env:GITHUB_ENV
+      - id: f04
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          "é€" > yyf\f04.txt
+          "é€" | Out-File -FilePath yyf\f10.txt
+          "o4=é€" >> $env:GITHUB_OUTPUT
+      - id: f05
+        continue-on-error: true
+        shell: cmd
+        run: |
+          echo é€> yyf\f05.txt
+          echo o5=é€>> %GITHUB_OUTPUT%
+          copy /y "%~f0" yyf\s_cmd_block.bin >nul
+      - id: f05b
+        continue-on-error: true
+        shell: cmd
+        run: copy /y "%~f0" yyf\s_cmd_line.bin >nul
+      - id: f06
+        continue-on-error: true
+        shell: python
+        run: |
+          import os, shutil
+          open("yyf/f06.txt", "w").write("é€\n")
+          open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8").write("o6=é€\n")
+          shutil.copy(__file__, "yyf/s_py_block.bin")
+      - id: f06b
+        continue-on-error: true
+        shell: python
+        run: import shutil; shutil.copy(__file__, "yyf/s_py_line.bin")
+      - id: f07
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo 'é€' > yyf/f07.txt
+          echo 'o7=é€' >> "$GITHUB_OUTPUT"
+      - id: f08
+        continue-on-error: true
+        shell: node {0}
+        run: |
+          require('fs').writeFileSync('yyf/f08.txt', 'é€\n');
+          require('fs').copyFileSync(process.argv[1], 'yyf/s_node.bin');
+      - id: f09
+        continue-on-error: true
+        shell: perl {0}
+        run: |
+          open(my $fh, '>', 'yyf/f09.txt') or die;
+          print $fh "é€\n";
+          close $fh;
+          print "DIFF::perl.exit=planted\n";
+          exit 5;
+      - id: f12
+        continue-on-error: true
+        shell: pwsh
+        run: Copy-Item -LiteralPath $PSCommandPath -Destination yyf\s_pwsh_line.bin
+      - id: f13
+        continue-on-error: true
+        shell: powershell
+        run: Copy-Item -LiteralPath $PSCommandPath -Destination yyf\s_ps51_line.bin
+      - id: f14
+        continue-on-error: true
+        shell: bash --noprofile --norc -e {0}
+        run: |
+          false | true
+          echo "DIFF::f14.after=ran"
+          cp "$0" yyf/s_bash_custom.bin
+      - name: dump
+        if: always()
+        shell: python
+        env:
+          V1: ${{ steps.f01.outputs.o1 }}
+          V4: ${{ steps.f04.outputs.o4 }}
+          V5: ${{ steps.f05.outputs.o5 }}
+          V6: ${{ steps.f06.outputs.o6 }}
+          V7: ${{ steps.f07.outputs.o7 }}
+        run: |
+          import os, glob
+          for f in sorted(glob.glob("yyf/*")):
+              b = open(f, "rb").read()
+              print("DIFF::win.%s=%s" % (os.path.basename(f), b.hex()))
+          for k in ["V1", "V4", "V5", "V6", "V7", "YY_E1"]:
+              v = os.environ.get(k)
+              print("DIFF::win.%s=%s" % (k, "unset" if v is None else ",".join(str(ord(c)) for c in v)))
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::win.o.f01=${{ steps.f01.outcome }}"
+          echo "DIFF::win.o.f04=${{ steps.f04.outcome }}"
+          echo "DIFF::win.o.f05=${{ steps.f05.outcome }}"
+          echo "DIFF::win.o.f05b=${{ steps.f05b.outcome }}"
+          echo "DIFF::win.o.f06=${{ steps.f06.outcome }}"
+          echo "DIFF::win.o.f06b=${{ steps.f06b.outcome }}"
+          echo "DIFF::win.o.f07=${{ steps.f07.outcome }}"
+          echo "DIFF::win.o.f08=${{ steps.f08.outcome }}"
+          echo "DIFF::win.o.f09=${{ steps.f09.outcome }}"
+          echo "DIFF::win.o.f12=${{ steps.f12.outcome }}"
+          echo "DIFF::win.o.f13=${{ steps.f13.outcome }}"
+          echo "DIFF::win.o.f14=${{ steps.f14.outcome }}"
+
+  defs-win:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash --noprofile --norc -e {0}
+    steps:
+      - id: d1
+        continue-on-error: true
+        run: |
+          false | true
+          echo "DIFF::d1.after=ran"
+      - id: d2
+        continue-on-error: true
+        shell: powershell
+        run: Write-Output "DIFF::d2.ps=$($PSVersionTable.PSVersion.Major)"
+      - run: |
+          echo "DIFF::defs.d1=${{ steps.d1.outcome }}"
+          echo "DIFF::defs.d2=${{ steps.d2.outcome }}"
+
+  lin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p yyf
+      - id: g01
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          "é€" > yyf/g01.txt
+          "o1=é€" >> $env:GITHUB_OUTPUT
+          Copy-Item -LiteralPath $PSCommandPath -Destination yyf/s_pwsh_block.bin
+      - id: g01b
+        continue-on-error: true
+        shell: pwsh
+        run: Copy-Item -LiteralPath $PSCommandPath -Destination yyf/s_pwsh_line.bin
+      - id: g02
+        continue-on-error: true
+        shell: python
+        run: |
+          import os, shutil
+          open("yyf/g02.txt", "w").write("é€\n")
+          shutil.copy(__file__, "yyf/s_py_block.bin")
+      - id: g03
+        continue-on-error: true
+        shell: sh
+        run: |
+          printf '%s\n' 'é€' > yyf/g03.txt
+          cp "$0" yyf/s_sh_block.bin
+      - id: g03b
+        continue-on-error: true
+        shell: sh
+        run: cp "$0" yyf/s_sh_line.bin
+      - id: g04
+        continue-on-error: true
+        shell: perl {0}
+        run: |
+          use File::Copy;
+          copy($0, 'yyf/s_perl.bin');
+          die "planted perl die\n";
+      - name: dump
+        if: always()
+        shell: python
+        env:
+          V1: ${{ steps.g01.outputs.o1 }}
+        run: |
+          import os, glob
+          for f in sorted(glob.glob("yyf/*")):
+              b = open(f, "rb").read()
+              print("DIFF::lin.%s=%s" % (os.path.basename(f), b.hex()))
+          print("DIFF::lin.V1=" + ",".join(str(ord(c)) for c in os.environ.get("V1", "")))
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::lin.o.g01=${{ steps.g01.outcome }}"
+          echo "DIFF::lin.o.g02=${{ steps.g02.outcome }}"
+          echo "DIFF::lin.o.g03=${{ steps.g03.outcome }}"
+          echo "DIFF::lin.o.g04=${{ steps.g04.outcome }}"
