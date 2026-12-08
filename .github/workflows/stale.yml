@@ -1,0 +1,51 @@
+# vc-min-cargo-cachelink: restoring a cached cargo target/ over a newer build.
+# target/debug/app is a hard link to target/debug/deps/app-<hash of features>. GitHub's tar replaces
+# target/debug/app; lci writes the old bytes through the link into the v2 binary, so cargo runs v1 for --features v2.
+# Linux only: the lci Windows host has no MSVC linker.
+name: vc-min-cargo-cachelink
+on: push
+jobs:
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=yes"
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: isolate rustup
+        run: |
+          echo "RUSTUP_HOME=$RUNNER_TEMP/rustup" >> "$GITHUB_ENV"
+          echo "CARGO_HOME=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
+      - name: guard
+        run: |
+          command -v rustup >/dev/null || { echo "::error::no rustup on PATH"; exit 1; }
+          case "$RUSTUP_HOME" in "$RUNNER_TEMP"*) ;; *) exit 1;; esac
+          case "$CARGO_HOME" in "$RUNNER_TEMP"*) ;; *) exit 1;; esac
+          rustup set profile minimal
+          rustup set auto-self-update disable
+      - uses: dtolnay/rust-toolchain@stable
+      - name: build v1
+        run: |
+          cargo build -q --locked
+          echo "DIFF::v1=$(./target/debug/app)"
+      - uses: actions/cache/save@v4
+        with:
+          path: target
+          key: vc-cl-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: build v2
+        run: |
+          cargo build -q --locked --features v2
+          echo "DIFF::v2=$(./target/debug/app)"
+          echo "DIFF::bin_links=$(stat -c %h target/debug/app)"
+          echo "DIFF::deps_bins=$(ls target/debug/deps | grep -c -E '^app-[0-9a-f]+$')"
+      - uses: actions/cache/restore@v4
+        with:
+          path: target
+          key: vc-cl-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - name: run v2 after restore
+        run: |
+          out=$(cargo run -q --locked --features v2)
+          echo "DIFF::run_v2=$out"
+          test "$out" = v2
