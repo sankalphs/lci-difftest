@@ -1,0 +1,212 @@
+name: graph
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      o: ${{ steps.pre.outputs.o }}
+      st: ${{ job.status }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pre
+        run: echo "o=built" >> "$GITHUB_OUTPUT"
+      - run: python -m unittest test_calc
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest test_calc.T
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::package=ran"
+  c_always:
+    needs: package
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_always=${{ needs.package.result }}:${{ toJSON(needs.build) }}"
+      - if: failure()
+        run: echo "DIFF::c_always.stepfailure=ran"
+      - if: success()
+        run: echo "DIFF::c_always.stepsuccess=${{ job.status }}"
+  c_failure:
+    needs: package
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_failure=${{ needs.package.result }}"
+  c_success:
+    needs: package
+    if: success()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_success=ran"
+  notify_res:
+    needs: [build, package]
+    if: needs.build.result == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::notify_res=ran"
+  notify_res_grand:
+    needs: package
+    if: needs.build.result == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::notify_res_grand=ran"
+  notify_always_res:
+    needs: [build, package]
+    if: always() && needs.build.result == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::notify_always_res=${{ needs.build.result }}:${{ needs.build.outputs.o }}:${{ needs.build.outputs.st }}:${{ needs.package.result }}"
+  notify_unrelated:
+    needs: lint
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::notify_unrelated=ran"
+  orphan_failure:
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::orphan_failure=ran"
+  orphan_notsuccess_cancelled:
+    if: cancelled() || !always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::orphan_cancelled=ran"
+  c_notcancelled:
+    needs: package
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_notcancelled=ran"
+  c_tpl:
+    needs: package
+    if: ${{ false }} || failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_tpl=ran"
+  c_tpl2:
+    needs: package
+    if: ${{ failure() }} || false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_tpl2=ran"
+  c_tpl3:
+    needs: lint
+    if: ${{ failure() }} || false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_tpl3=ran"
+  c_succfail:
+    needs: package
+    if: success() || failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_succfail=ran"
+  c_notfail:
+    needs: package
+    if: ${{ !failure() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_notfail=ran"
+  c_case:
+    needs: package
+    if: Always() && needs.package.result == 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_case=ran"
+  c_failfalse:
+    needs: package
+    if: failure() && false
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_failfalse=ran"
+  c_failstr:
+    needs: package
+    if: failure() && 'yes'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_failstr=ran"
+  c_failcmp:
+    needs: package
+    if: failure() == true
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_failcmp=ran"
+  c_fmt:
+    needs: package
+    if: format('{0}', failure()) == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_fmt=ran"
+  c_strlit:
+    needs: lint
+    if: contains('always()', 'a') && needs.lint.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c_strlit=ran"
+  # a continue-on-error job that runs after the failure and fails itself
+  coe_after:
+    needs: build
+    if: always()
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    outputs:
+      st: ${{ job.status }}
+    steps:
+      - run: exit 4
+  after_coe_after:
+    needs: coe_after
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after_coe_after=${{ needs.coe_after.result }}"
+  after_coe_after_fail:
+    needs: coe_after
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after_coe_after_fail=${{ needs.coe_after.result }}:${{ needs.coe_after.outputs.st }}"
+  after_coe_after_always:
+    needs: coe_after
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after_coe_after_always=${{ needs.coe_after.result }}:${{ needs.coe_after.outputs.st }}"
+  # a continue-on-error job skipped because its need failed
+  coe_skipped:
+    needs: build
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::coe_skipped=ran"
+  after_coe_skipped:
+    needs: coe_skipped
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after_coe_skipped=${{ needs.coe_skipped.result }}"
+  # cleanup at the end of the chain
+  cleanup:
+    needs: [c_always, notify_always_res, after_coe_after_always]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::cleanup=${{ join(needs.*.result, ',') }}"
+  final_default:
+    needs: cleanup
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::final_default=ran"
+  final_failure:
+    needs: cleanup
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::final_failure=ran"
