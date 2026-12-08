@@ -1,0 +1,115 @@
+name: alt
+on: push
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: objects outside the fetch depth (v4)
+        run: bash scripts/probe.sh v4
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - name: objects outside the fetch depth (v5, second checkout, real git fetch path)
+        run: bash scripts/probe.sh v5d2
+  sparse2:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: src
+      - run: |
+          echo "DIFF::sp1_files=$(ls | sort | tr '\n' ',')"
+          echo "DIFF::sp1_wtc=$(git config --get extensions.worktreeConfig || echo unset)"
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::sp2_files=$(ls | sort | tr '\n' ',')"
+          echo "DIFF::sp2_wtc=$(git config --get extensions.worktreeConfig || echo unset)"
+          echo "DIFF::sp2_skipwt=$(git ls-files -t | grep -c '^S' || true)"
+          git sparse-checkout list >/dev/null 2>&1; echo "DIFF::sp2_list_rc=$?"
+  changed:
+    # planted bug: a changed-files script that diffs against a base commit with the default fetch-depth 1
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/changed.sh
+  changed_full:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: bash scripts/changed.sh
+  cone:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: src
+          sparse-checkout-cone-mode: 'nope'
+      - run: |
+          echo "DIFF::cn_nope_files=$(ls | sort | tr '\n' ',')"
+          echo "DIFF::cn_nope_cone=$(git config --get core.sparseCheckoutCone || echo unset)"
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: src
+          sparse-checkout-cone-mode: '0'
+      - run: |
+          echo "DIFF::cn_zero_files=$(ls | sort | tr '\n' ',')"
+  cone2:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: src
+      - run: echo "DIFF::c2a_files=$(ls | sort | tr '\n' ',')"
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: docs
+          sparse-checkout-cone-mode: false
+      - run: |
+          echo "DIFF::c2b_files=$(ls | sort | tr '\n' ',')"
+          echo "DIFF::c2b_cone=$(git config --get core.sparseCheckoutCone || echo unset)"
+          echo "DIFF::c2b_lines=$(grep -c . "$(git rev-parse --git-path info/sparse-checkout)" || true)"
