@@ -1,0 +1,225 @@
+name: ve-rb1
+on: push
+env:
+  NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+defaults:
+  run:
+    shell: bash
+jobs:
+  tv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: prep
+        run: |
+          mkdir -p "$RUNNER_TEMP/h" "$RUNNER_TEMP/gems"
+          echo "HOME=$RUNNER_TEMP/h" >> "$GITHUB_ENV"
+          echo "GEM_HOME=$RUNNER_TEMP/gems" >> "$GITHUB_ENV"
+      - id: rb
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          working-directory: tv
+          bundler: none
+      - if: always()
+        env:
+          O: ${{ steps.rb.outcome }}
+          P: ${{ steps.rb.outputs.ruby-prefix }}
+        run: |
+          echo "DIFF::tv.outcome=$O"
+          echo "DIFF::tv.minor=$(ruby -e 'print RUBY_VERSION[/\A\d+\.\d+/]' 2>&1)"
+          echo "DIFF::tv.gemrc=$(cat "$HOME/.gemrc" 2>&1 | tr -d '\r')"
+          echo "DIFF::tv.home=$([ "$HOME" = "$RUNNER_TEMP/h" ] && echo temp || echo other)"
+          bash ci/report.sh tv "$P" tv | grep -v -E 'ruby_version=|vendor_gems='
+
+  mise:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: prep
+        run: |
+          mkdir -p "$RUNNER_TEMP/h" "$RUNNER_TEMP/gems"
+          echo "HOME=$RUNNER_TEMP/h" >> "$GITHUB_ENV"
+          echo "GEM_HOME=$RUNNER_TEMP/gems" >> "$GITHUB_ENV"
+      - id: rb
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: default
+          working-directory: ./mise/
+          bundler: none
+      - id: nofile
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          working-directory: nofile
+      - id: nodir
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          working-directory: no/such/dir
+      - if: always()
+        run: |
+          echo "DIFF::mise.outcome=${{ steps.rb.outcome }}"
+          echo "DIFF::mise.prefix_set=${{ steps.rb.outputs.ruby-prefix != '' }}"
+          echo "DIFF::mise.minor=$(ruby -e 'print RUBY_VERSION[/\A\d+\.\d+/]' 2>&1)"
+          echo "DIFF::nofile.outcome=${{ steps.nofile.outcome }}"
+          echo "DIFF::nofile.prefix=${{ steps.nofile.outputs.ruby-prefix }}"
+          echo "DIFF::nodir.outcome=${{ steps.nodir.outcome }}"
+          echo "DIFF::nodir.prefix=${{ steps.nodir.outputs.ruby-prefix }}"
+
+  bundlers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: prep
+        run: |
+          mkdir -p "$RUNNER_TEMP/h" "$RUNNER_TEMP/gems"
+          echo "HOME=$RUNNER_TEMP/h" >> "$GITHUB_ENV"
+          echo "GEM_HOME=$RUNNER_TEMP/gems" >> "$GITHUB_ENV"
+      - id: latest
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler: latest
+      - id: v1
+        run: echo "DIFF::latest.bundle=$(bundle -v 2>&1 | head -1)"
+      - id: exact
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler: '2.5.22'
+      - run: echo "DIFF::exact.gems=$(gem list -l '^bundler$' 2>&1 | tr '\n' ' ')"
+      - id: bad
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler: 'abc'
+      - if: always()
+        run: |
+          echo "DIFF::latest.outcome=${{ steps.latest.outcome }}"
+          echo "DIFF::exact.outcome=${{ steps.exact.outcome }}"
+          echo "DIFF::bad.outcome=${{ steps.bad.outcome }}"
+          echo "DIFF::bad.prefix=${{ steps.bad.outputs.ruby-prefix }}"
+
+  gemfile-env:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BUNDLE_GEMFILE: sub/Gemfile.app
+    steps:
+      - uses: actions/checkout@v4
+      - name: prep
+        run: |
+          mkdir -p "$RUNNER_TEMP/h" "$RUNNER_TEMP/gems"
+          echo "HOME=$RUNNER_TEMP/h" >> "$GITHUB_ENV"
+          echo "GEM_HOME=$RUNNER_TEMP/gems" >> "$GITHUB_ENV"
+      - id: rb
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+          cache-version: v7
+      - id: miss
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        env:
+          BUNDLE_GEMFILE: nope/Gemfile
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+      - if: always()
+        env:
+          P: ${{ steps.rb.outputs.ruby-prefix }}
+        run: |
+          echo "DIFF::ge.outcome=${{ steps.rb.outcome }}"
+          echo "DIFF::ge.miss_outcome=${{ steps.miss.outcome }}"
+          echo "DIFF::ge.cache_hit=${{ steps.rb.outputs.cache-hit }}"
+          echo "DIFF::ge.vendor=$(ls -1 vendor/bundle/ruby/*/gems 2>/dev/null | sort | tr '\n' ',')"
+          echo "DIFF::ge.subconfig=$(cat sub/.bundle/config 2>/dev/null | sed "s#$GITHUB_WORKSPACE#<WS>#g" | tr '\n' ';')"
+          echo "DIFF::ge.rootconfig=$(cat .bundle/config 2>/dev/null | sed "s#$GITHUB_WORKSPACE#<WS>#g" | tr '\n' ';')"
+          bundle exec rake test > "$RUNNER_TEMP/t.txt" 2>&1; echo "DIFF::ge.rake_rc=$?"
+          echo "DIFF::ge.summary=$(grep -E '^[0-9]+ runs,' "$RUNNER_TEMP/t.txt" || echo none)"
+
+  frozen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: prep
+        run: |
+          mkdir -p "$RUNNER_TEMP/h" "$RUNNER_TEMP/gems"
+          echo "HOME=$RUNNER_TEMP/h" >> "$GITHUB_ENV"
+          echo "GEM_HOME=$RUNNER_TEMP/gems" >> "$GITHUB_ENV"
+      - id: rb
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+      - id: fr
+        continue-on-error: true
+        working-directory: frozen
+        env:
+          BUNDLE_FROZEN: 'true'
+        run: bundle install
+      - id: dep
+        continue-on-error: true
+        working-directory: frozen
+        run: |
+          bundle config set --local deployment true
+          bundle install
+      - id: ok
+        working-directory: frozen
+        run: |
+          bundle config unset --local deployment
+          bundle install --quiet && bundle exec ruby -e 'require "rainbow"; puts "DIFF::ok.rainbow=#{Rainbow::VERSION[/\A\d+/]}"'
+      - if: always()
+        run: |
+          echo "DIFF::fr.outcome=${{ steps.fr.outcome }}"
+          echo "DIFF::dep.outcome=${{ steps.dep.outcome }}"
+          echo "DIFF::ok.outcome=${{ steps.ok.outcome }}"
+          echo "DIFF::fr.lock_changed=$(git status --porcelain -- frozen | tr '\n' ',')"
+
+  leak-a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: prep
+        run: |
+          mkdir -p "$RUNNER_TEMP/h"
+          echo "HOME=$RUNNER_TEMP/h" >> "$GITHUB_ENV"
+      - id: rb
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler: '2.5.22'
+      - run: |
+          gem install --no-document rake -v 13.0.6
+          echo "DIFF::leaka.bundlers=$(gem list -l '^bundler$' 2>&1 | tr '\n' ' ')"
+
+  leak-b:
+    needs: leak-a
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: prep
+        run: |
+          mkdir -p "$RUNNER_TEMP/h"
+          echo "HOME=$RUNNER_TEMP/h" >> "$GITHUB_ENV"
+      - id: rb
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler: none
+      - run: |
+          echo "DIFF::leakb.bundlers=$(gem list -l '^bundler$' 2>&1 | tr '\n' ' ')"
+          echo "DIFF::leakb.rake=$(gem list -l '^rake$' 2>&1 | tr '\n' ' ')"
