@@ -1,0 +1,49 @@
+name: subssh
+on: push
+jobs:
+  ssh:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [pc, nopc]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 4
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - if: matrix.v == 'pc'
+        id: pc
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+      - if: matrix.v == 'nopc'
+        id: nopc
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+          persist-credentials: false
+      - name: state
+        run: |
+          v=${{ matrix.v }}
+          echo "DIFF::$v.outcome=${{ steps.pc.outcome }}${{ steps.nopc.outcome }}"
+          echo "DIFF::$v.version=$(cat lib/VERSION 2>/dev/null || echo missing)"
+          echo "DIFF::$v.lib_cfg=$(git -C lib config --local --name-only --list 2>/dev/null | sort | tr '\n' ,)"
+          echo "DIFF::$v.lib_url=$(git -C lib remote get-url origin 2>&1 | head -1)"
+      - name: planted - the code needs lib version 2
+        run: test "$(cat lib/VERSION)" = 2
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: test -f README.txt && echo "DIFF::plain=ok"
