@@ -1,0 +1,37 @@
+name: wb-runid
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  id1:
+    runs-on: ubuntu-latest
+    steps:
+      - if: github.run_attempt == '1'
+        run: |
+          echo "$GITHUB_RUN_ID" > id.txt
+          echo "${{ github.run_number }}" >> id.txt
+      - if: github.run_attempt == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ids-1
+          path: id.txt
+      - run: echo "DIFF::id1_ran_att=$GITHUB_RUN_ATTEMPT"
+  chk:
+    needs: id1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: ids-1
+      - run: |
+          if [ -f id.txt ]; then
+            echo "DIFF::artifact_from_attempt1=yes"
+            echo "DIFF::same_run_id=$([ "$(sed -n 1p id.txt)" = "$GITHUB_RUN_ID" ] && echo yes || echo no)"
+            echo "DIFF::same_run_number=$([ "$(sed -n 2p id.txt)" = "$GITHUB_RUN_NUMBER" ] && echo yes || echo no)"
+          else
+            echo "DIFF::artifact_from_attempt1=no"
+          fi
+          echo "DIFF::chk_att=$GITHUB_RUN_ATTEMPT"
+          if [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "planted failure on attempt 1"; exit 14; fi
