@@ -1,0 +1,68 @@
+name: pad
+on: push
+jobs:
+  pad:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        sh: ['bash ', ' bash', 'pwsh ', 'sh ', 'bash -e {0} ']
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.sh }}
+    steps:
+      - id: a
+        continue-on-error: true
+        run: echo DIFF::pad.a=ran
+      - id: b
+        continue-on-error: true
+        run: |
+          echo DIFF::pad.b=ran
+          false
+          echo DIFF::pad.b_after=ran
+      - if: always()
+        shell: bash
+        run: echo "DIFF::pad.outcomes=${{ steps.a.outcome }}-${{ steps.b.outcome }}"
+  padwin:
+    strategy:
+      fail-fast: false
+      matrix:
+        sh: ['cmd ', 'powershell ', ' pwsh', 'python ']
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: ${{ matrix.sh }}
+    steps:
+      - id: a
+        continue-on-error: true
+        run: echo DIFF::padwin.a=ran
+      - if: always()
+        shell: bash
+        run: echo "DIFF::padwin.outcome=${{ steps.a.outcome }}"
+  padlit:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: a
+        continue-on-error: true
+        shell: 'bash '
+        run: echo "DIFF::padlit.a=${BASH_VERSION:+bash}"
+      - id: b
+        continue-on-error: true
+        shell: ' pwsh'
+        run: |
+          Write-Output "DIFF::padlit.b=$($PSVersionTable.PSEdition)"
+          Write-Output "DIFF::padlit.b_eap=$ErrorActionPreference"
+      - id: c
+        continue-on-error: true
+        shell: |
+          bash
+        run: |
+          false
+          echo "DIFF::padlit.c_after=ran"
+      - if: always()
+        shell: bash
+        run: echo "DIFF::padlit.outcomes=${{ steps.a.outcome }}-${{ steps.b.outcome }}-${{ steps.c.outcome }}"

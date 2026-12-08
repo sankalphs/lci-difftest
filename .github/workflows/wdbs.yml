@@ -1,0 +1,54 @@
+name: wdbs
+on: push
+jobs:
+  wdbs:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: make a dir named with a backslash (Linux only)
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p 'lit\dir'
+          echo lit > 'lit\dir/WHERE'
+      - id: a
+        continue-on-error: true
+        working-directory: sub\deep
+        run: echo "DIFF::wdbs.a=$(cat WHERE)"
+      - id: b
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        working-directory: lit\dir
+        run: echo "DIFF::wdbs.b=$(cat WHERE)"
+      - id: c
+        continue-on-error: true
+        working-directory: ${{ format('sub{0}deep', '\') }}
+        run: echo "DIFF::wdbs.c=$(cat WHERE)"
+      - id: d
+        continue-on-error: true
+        working-directory: ./sub\deep/
+        run: echo "DIFF::wdbs.d=$(cat WHERE)"
+      - if: always()
+        run: echo "DIFF::wdbs.outcomes=${{ steps.a.outcome }}-${{ steps.b.outcome }}-${{ steps.c.outcome }}-${{ steps.d.outcome }}"
+  wdbsdef:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: sub\deep
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        continue-on-error: true
+        run: echo "DIFF::wdbsdef.a=$(cat WHERE)"
+      - if: always()
+        working-directory: .
+        run: echo "DIFF::wdbsdef.outcome=${{ steps.a.outcome }}"
