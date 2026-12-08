@@ -1,0 +1,34 @@
+name: wl-min-dneg
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p t/s1 t/s2 && echo alpha > t/s1/a.txt && echo bravo > t/s2/b.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wl-dn-${{ runner.os }}
+          retention-days: 1
+          path: |
+            t/s1/a.txt
+            !!t/s2/b.txt
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wl-dn-${{ runner.os }}
+          path: d
+      - run: echo "DIFF::files=$(cd d && find . -type f | sort | tr '\n' ',')"

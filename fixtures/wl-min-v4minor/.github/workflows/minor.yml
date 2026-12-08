@@ -1,0 +1,59 @@
+name: wl-min-v4minor
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  v436:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p hd && echo alpha > hd/a.txt && echo X=dummy > hd/.env
+      - uses: actions/upload-artifact@v4.3.6
+        with:
+          name: wl-m436-${{ runner.os }}
+          retention-days: 1
+          path: hd
+  v400:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p od oe && echo alpha > od/a.txt && echo one > oe/one.txt
+      - uses: actions/upload-artifact@v4.0.0
+        with:
+          name: wl-m400-${{ runner.os }}
+          retention-days: 1
+          path: od
+      - id: again
+        uses: actions/upload-artifact@v4.0.0
+        continue-on-error: true
+        with:
+          name: wl-m400-${{ runner.os }}
+          retention-days: 1
+          overwrite: true
+          path: oe
+      - run: echo "DIFF::again=${{ steps.again.outcome }}"
+  down:
+    needs: [v436, v400]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wl-m436-${{ runner.os }}
+          path: d436
+      - run: echo "DIFF::m436=$(cd d436 && find . -type f | sort | tr '\n' ',')"
+      - uses: actions/download-artifact@v4
+        with:
+          name: wl-m400-${{ runner.os }}
+          path: d400
+      - run: echo "DIFF::m400=$(cd d400 && find . -type f | sort | tr '\n' ',')"

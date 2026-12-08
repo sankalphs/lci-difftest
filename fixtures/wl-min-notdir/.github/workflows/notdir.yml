@@ -1,0 +1,82 @@
+name: wl-min-notdir
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p t/sub && echo alpha > t/a.txt && echo bravo > t/sub/b.txt
+      - id: n1
+        name: file line, then a line below that file
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-n1-${{ runner.os }}
+          retention-days: 1
+          path: |
+            t/a.txt
+            t/a.txt/none.txt
+      - id: n2
+        name: directory line, then a line below a file in it
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-n2-${{ runner.os }}
+          retention-days: 1
+          path: |
+            t
+            t/a.txt/none.txt
+      - id: n3
+        name: only a line below a file
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-n3-${{ runner.os }}
+          retention-days: 1
+          path: t/a.txt/none.txt
+      - id: n4
+        name: line below a file, no ancestor line
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-n4-${{ runner.os }}
+          retention-days: 1
+          path: |
+            t/sub/b.txt
+            t/a.txt/none.txt
+      - id: n5
+        name: cache save, directory line and a line below a file
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          key: wl-n5-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            t
+            t/a.txt/none.txt
+      - if: always()
+        run: |
+          echo "DIFF::n1=${{ steps.n1.outcome }}|${{ steps.n1.outputs.artifact-id != '' }}"
+          echo "DIFF::n2=${{ steps.n2.outcome }}|${{ steps.n2.outputs.artifact-id != '' }}"
+          echo "DIFF::n3=${{ steps.n3.outcome }}|${{ steps.n3.outputs.artifact-id != '' }}"
+          echo "DIFF::n4=${{ steps.n4.outcome }}|${{ steps.n4.outputs.artifact-id != '' }}"
+          echo "DIFF::n5=${{ steps.n5.outcome }}"
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-n2-${{ runner.os }}
+          path: d2
+      - run: echo "DIFF::d2=$(cd d2 2>/dev/null && find . -type f | sort | tr '\n' ',')"

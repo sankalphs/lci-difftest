@@ -1,0 +1,41 @@
+name: wl-min-tilde
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p d && echo alpha > d/a.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wl-td-${{ runner.os }}
+          retention-days: 1
+          path: d
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: dl
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-td-${{ runner.os }}
+          path: ~wl-td-${{ github.run_id }}
+      - if: always()
+        run: |
+          n="wl-td-${{ github.run_id }}"
+          echo "DIFF::outcome=${{ steps.dl.outcome }}"
+          dp='${{ steps.dl.outputs.download-path }}'
+          case "$dp" in "") echo "DIFF::dp=";; *"~$n") echo "DIFF::dp=workspace/~name";; *) echo "DIFF::dp=other:${dp##*[\/]}";; esac
+          if [ -f "${HOME}$n/a.txt" ]; then echo "DIFF::where=home-sibling"; elif [ -f "./~$n/a.txt" ]; then echo "DIFF::where=workspace"; else echo "DIFF::where=none"; fi
+          rm -rf "${HOME}$n" "./~$n"

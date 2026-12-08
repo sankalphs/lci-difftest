@@ -1,0 +1,47 @@
+name: wl-min-shapin
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p sp && echo alpha > sp/a.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wl-sp4-${{ runner.os }}
+          retention-days: 1
+          path: sp
+      - id: upin
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: wl-sppin-${{ runner.os }}
+          retention-days: 1
+          archive: false
+          path: sp/a.txt
+      - run: echo "DIFF::upin=${{ steps.upin.outcome }}"
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
+        with:
+          pattern: wl-sp4-${{ runner.os }}
+          path: pin
+      - run: echo "DIFF::pin=$(cd pin && find . -type f | sort | tr '\n' ',')"
+      - id: byname
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-sppin-${{ runner.os }}
+          path: bn
+      - run: echo "DIFF::byname=${{ steps.byname.outcome }}|$(cd bn 2>/dev/null && find . -type f | sort | tr '\n' ',')"
