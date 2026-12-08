@@ -1,0 +1,74 @@
+name: vd-shell2-spaces
+on: push
+jobs:
+  spaces:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: env
+        run: |
+          echo "DENO_DIR=$RUNNER_TEMP/deno-dir" >> "$GITHUB_ENV"
+          echo "DENO_INSTALL_ROOT=$RUNNER_TEMP/deno-bin" >> "$GITHUB_ENV"
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: 2.1.4
+      - name: copy deno into a dir with a space
+        run: |
+          d="$RUNNER_TEMP/vd sp"
+          mkdir -p "$d"
+          src=$(command -v deno)
+          cp "$src" "$d/"
+          echo "$d" >> "$GITHUB_PATH"
+          if [ "$RUNNER_OS" = Linux ]; then mkdir -p "/tmp/vd sp" && cp "$src" "/tmp/vd sp/deno"; fi
+      - id: gp
+        name: deno from a GITHUB_PATH dir with a space
+        continue-on-error: true
+        shell: deno run -A {0} z1
+        run: |
+          console.log(`DIFF::gp.spacedir=${Deno.execPath().includes("vd sp")}`);
+          console.log(`DIFF::gp.args=${Deno.args.join("|")}`);
+      - id: gp_bash
+        continue-on-error: true
+        run: |
+          p=$(command -v deno); case "$p" in *"vd sp"*) echo "DIFF::gp_bash.spacedir=true";; *) echo "DIFF::gp_bash.spacedir=false";; esac
+      - id: w_unq
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: C:\Program Files\PowerShell\7\pwsh.exe -File {0}
+        run: Write-Output "DIFF::w_unq.ran=yes"
+      - id: w_q
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: '"C:\Program Files\PowerShell\7\pwsh.exe" -File {0}'
+        run: Write-Output "DIFF::w_q.ran=yes"
+      - id: w_nosp
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -File {0}
+        run: Write-Output ("DIFF::w_nosp.ran=" + [IO.Path]::GetExtension($PSCommandPath))
+      - id: l_unq
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: /tmp/vd sp/deno run -A {0}
+        run: console.log("DIFF::l_unq.ran=yes");
+      - id: l_q
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: '"/tmp/vd sp/deno" run -A {0}'
+        run: console.log("DIFF::l_q.ran=yes");
+      - id: l_esc
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: /tmp/vd\ sp/deno run -A {0}
+        run: console.log("DIFF::l_esc.ran=yes");
+      - if: always()
+        run: |
+          echo "DIFF::o=${{ steps.gp.outcome }}|${{ steps.gp_bash.outcome }}|${{ steps.w_unq.outcome }}|${{ steps.w_q.outcome }}|${{ steps.w_nosp.outcome }}|${{ steps.l_unq.outcome }}|${{ steps.l_q.outcome }}|${{ steps.l_esc.outcome }}"
+          rm -rf "/tmp/vd sp" 2>/dev/null || true
