@@ -1,0 +1,53 @@
+name: yz-callee
+on:
+  workflow_call:
+    inputs:
+      x:
+        type: string
+        required: true
+env:
+  WF: callee-wf
+  WX: wx-${{ inputs.x }}
+  WONLY: callee-only
+defaults:
+  run:
+    shell: bash
+jobs:
+  j1:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      WF: job-over
+      JE: je-${{ inputs.x }}
+    steps:
+      - name: precedence
+        env:
+          SE: se-${{ env.WF }}-${{ env.WX }}
+        run: |
+          o=${{ runner.os }}
+          echo "DIFF::k1_$o=${CW-unset}|${{ env.CW }}|$WF|$WX|$JE|$SE|$WONLY"
+          [ -f "$RUNNER_TEMP/yz-caller.keep" ] && echo "DIFF::k1_keep_$o=yes" || echo "DIFF::k1_keep_$o=no"
+          echo "DIFF::k1_temp_$o=$(ls -A "$RUNNER_TEMP" | sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}/G/g; s/[0-9]+/N/g' | sort -u | paste -sd, -)"
+          echo "WF=genv-over" >> "$GITHUB_ENV"
+          echo "yz" > "$RUNNER_TEMP/yz-j1.keep"
+      - name: github env over job env
+        env:
+          WX: step-wx
+        run: |
+          o=${{ runner.os }}
+          echo "DIFF::k2_$o=$WF|${{ env.WF }}|$WX|${{ env.WX }}"
+  j2:
+    needs: j1
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          [ -f "$RUNNER_TEMP/yz-j1.keep" ] && echo "DIFF::k3_keep=yes" || echo "DIFF::k3_keep=no"
+          echo "DIFF::k3=${WF}|${CW-unset}|${{ github.workflow }}|$(basename "${GITHUB_WORKFLOW_REF%%@*}")"
+  nest:
+    needs: j1
+    uses: ./.github/workflows/callee2.yml
+    with:
+      y: ${{ inputs.x }}-nested

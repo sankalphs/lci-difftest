@@ -1,0 +1,58 @@
+name: yz-comp
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  comp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/outer
+        with:
+          tag: ${{ runner.os }}
+      - name: after composite
+        run: |
+          o=${{ runner.os }}
+          echo "DIFF::c_after_${o}=${GITHUB_ACTION_PATH-unset}|${{ job.status }}|${C_FROM_OUTER-unset}|${C_FROM_INNER-unset}"
+  outs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        kind: [ok, bad]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: maybe fail
+        run: |
+          echo "DIFF::outs_${{ runner.os }}_${{ matrix.kind }}=${{ job.status }}"
+          [ "${{ matrix.kind }}" = ok ]
+  joutok:
+    runs-on: ubuntu-latest
+    outputs:
+      st: ${{ job.status }}
+      rt: ${{ runner.temp != '' }}
+      ros: ${{ runner.os }}
+      sidx: ${{ strategy.job-index }}
+      ws: ${{ github.workspace != '' }}
+    steps:
+      - run: echo hi
+  joutcoe:
+    runs-on: ubuntu-latest
+    outputs:
+      st: ${{ job.status }}
+    steps:
+      - run: exit 1
+        continue-on-error: true
+  readj:
+    needs: [joutok, joutcoe]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::readj_ok=${{ needs.joutok.outputs.st }}|${{ needs.joutok.outputs.rt }}|${{ needs.joutok.outputs.ros }}|${{ needs.joutok.outputs.sidx }}|${{ needs.joutok.outputs.ws }}"
+          echo "DIFF::readj_coe=${{ needs.joutcoe.outputs.st }}|${{ needs.joutcoe.result }}"

@@ -1,0 +1,47 @@
+name: yz-resv
+on: push
+env:
+  GITHUB_REF_NAME: wf-refname
+defaults:
+  run:
+    shell: bash
+jobs:
+  rv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      RUNNER_OS: job-os
+    steps:
+      - name: set reserved names
+        run: |
+          {
+            echo "RUNNER_TEMP=/yz"
+            echo "GITHUB_SHA=yzsha"
+            echo "GITHUB_JOB=yzjob"
+            echo "RUNNER_ARCH=yzarch"
+          } >> "$GITHUB_ENV"
+      - name: read reserved names
+        env:
+          GITHUB_EVENT_NAME: step-ev
+        run: |
+          o=${{ runner.os }}
+          echo "DIFF::rv_ctx_$o=${{ env.RUNNER_TEMP }}|${{ env.GITHUB_SHA }}|${{ env.GITHUB_JOB }}|${{ env.RUNNER_ARCH }}|${{ env.RUNNER_OS }}|${{ env.GITHUB_REF_NAME }}|${{ env.GITHUB_EVENT_NAME }}"
+          echo "DIFF::rv_ctx2_$o=${{ runner.temp == '/yz' }}|${{ github.sha == 'yzsha' }}|${{ github.job }}|${{ runner.arch }}|${{ runner.os }}|${{ github.ref_name }}|${{ github.event_name }}"
+          [ "$RUNNER_TEMP" = /yz ] && t=user || t=runner
+          echo "DIFF::rv_proc_$o=$t|$GITHUB_SHA|$GITHUB_JOB|$RUNNER_ARCH|$RUNNER_OS|$GITHUB_REF_NAME|$GITHUB_EVENT_NAME"
+      - name: working-directory from runner.temp
+        working-directory: ${{ runner.temp }}
+        run: |
+          o=${{ runner.os }}
+          [ "$PWD" = "$(cd "$RUNNER_TEMP" && pwd)" ] && w=same || w=other
+          echo "DIFF::rv_wd_$o=$w"
+      - name: working-directory from env RUNNER_TEMP
+        continue-on-error: true
+        id: wdenv
+        working-directory: ${{ env.RUNNER_TEMP }}
+        run: echo "DIFF::rv_wdenv_${{ runner.os }}=$([ "$PWD" = "$(cd "$RUNNER_TEMP" && pwd)" ] && echo same || echo other)"
+      - if: always()
+        run: echo "DIFF::rv_wdenv_outcome_${{ runner.os }}=${{ steps.wdenv.outcome }}"

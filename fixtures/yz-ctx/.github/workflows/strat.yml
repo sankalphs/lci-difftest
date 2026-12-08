@@ -1,0 +1,78 @@
+name: yz-strat
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  shard:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        part: [a, b, c]
+    runs-on: ${{ matrix.os }}
+    name: shard-${{ strategy.job-index }}-of-${{ strategy.job-total }}-${{ matrix.os }}-${{ matrix.part }}
+    continue-on-error: ${{ strategy.job-index == 4 }}
+    timeout-minutes: ${{ fromJSON('[5,6,7,8,9,10]')[strategy.job-index] }}
+    concurrency:
+      group: yz-shard-${{ github.ref }}-${{ strategy.job-index }}
+    env:
+      SIDX: ${{ strategy.job-index }}
+      STOT: ${{ strategy.job-total }}
+      SFF: ${{ strategy.fail-fast }}
+      SMP: ${{ strategy.max-parallel }}
+      TAG: ${{ matrix.os }}_${{ matrix.part }}
+      JIDX: idx-${{ strategy.job-index }}
+    outputs:
+      total: ${{ strategy.job-total }}
+      ff: ${{ strategy.fail-fast }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: strategy env
+        env:
+          S2: ${{ env.JIDX }}-${{ strategy.job-index }}
+        run: |
+          echo "DIFF::senv_${TAG}=$SIDX|$STOT|$SFF|$SMP|$S2"
+          echo "DIFF::sctx_${TAG}=${{ toJSON(strategy.job-index) }}|${{ toJSON(strategy.fail-fast) }}|${{ toJSON(strategy.max-parallel) }}"
+      - name: run shard
+        run: python shard.py
+  nomat:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+    runs-on: ${{ fromJSON('["ubuntu-latest","windows-latest"]')[strategy.job-index] }}
+    name: nomat-${{ strategy.job-index }}-${{ strategy.job-total }}
+    env:
+      SIDX: ${{ strategy.job-index }}
+      STOT: ${{ strategy.job-total }}
+    steps:
+      - run: |
+          echo "DIFF::nomat=${{ runner.os }}|$SIDX|$STOT|${{ toJSON(strategy.fail-fast) }}|${{ toJSON(strategy.max-parallel) }}"
+  plain:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::plain=${{ toJSON(strategy.job-index) }}|${{ toJSON(strategy.job-total) }}|${{ toJSON(strategy.fail-fast) }}"
+  idxos:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [10, 20]
+    runs-on: ${{ fromJSON('["ubuntu-latest","windows-latest"]')[strategy.job-index] }}
+    steps:
+      - run: echo "DIFF::idxos_${{ matrix.n }}=${{ runner.os }}|${{ strategy.job-index }}"
+  ffexpr:
+    strategy:
+      fail-fast: ${{ github.event_name != 'push' }}
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::ffexpr_${{ runner.os }}=${{ toJSON(strategy.fail-fast) }}|${{ strategy.job-total }}"
+  readout:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::readout=${{ needs.shard.result }}|${{ needs.shard.outputs.total }}|${{ needs.shard.outputs.ff }}"
