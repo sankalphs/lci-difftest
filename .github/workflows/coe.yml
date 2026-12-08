@@ -1,0 +1,132 @@
+name: coe
+on: push
+jobs:
+  # step continue-on-error from a run-time value of each type
+  rt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [t, f, e, none, one, tb, fb, upper]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: o
+        run: |
+          echo "t=true" >> "$GITHUB_OUTPUT"
+          echo "f=false" >> "$GITHUB_OUTPUT"
+          echo "e=" >> "$GITHUB_OUTPUT"
+          echo "one=1" >> "$GITHUB_OUTPUT"
+          echo "upper=TRUE" >> "$GITHUB_OUTPUT"
+      - id: x
+        continue-on-error: ${{ matrix.v == 'tb' || (matrix.v != 'fb' && steps.o.outputs[matrix.v]) }}
+        run: python -m unittest test_calc
+      - if: always()
+        run: echo "DIFF::rt.${{ matrix.v }}.after=${{ job.status }}:${{ steps.x.outcome }}/${{ steps.x.conclusion }}"
+      - run: echo "DIFF::rt.${{ matrix.v }}.next=ran"
+  # the same with a direct output reference (no || / && around it)
+  direct:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [t, f, e, none, one]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: o
+        run: |
+          echo "t=true" >> "$GITHUB_OUTPUT"
+          echo "f=false" >> "$GITHUB_OUTPUT"
+          echo "e=" >> "$GITHUB_OUTPUT"
+          echo "one=1" >> "$GITHUB_OUTPUT"
+      - id: x
+        continue-on-error: ${{ steps.o.outputs[matrix.v] }}
+        run: python -m unittest test_calc
+      - if: always()
+        run: echo "DIFF::direct.${{ matrix.v }}.after=${{ job.status }}:${{ steps.x.outcome }}/${{ steps.x.conclusion }}"
+      - run: echo "DIFF::direct.${{ matrix.v }}.next=ran"
+  # skipped steps, coe on passing steps, outcome/conclusion reads
+  misc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: k
+        if: false
+        continue-on-error: true
+        run: exit 1
+      - id: k2
+        if: steps.nosuch.outcome == 'success'
+        run: exit 1
+      - run: echo "DIFF::misc.k=${{ steps.k.outcome }}/${{ steps.k.conclusion }}:${{ steps.k2.outcome }}/${{ steps.k2.conclusion }}"
+      - id: p
+        continue-on-error: true
+        run: python -m unittest test_calc.T
+      - run: echo "DIFF::misc.p=${{ steps.p.outcome }}/${{ steps.p.conclusion }}"
+      - id: c1
+        continue-on-error: true
+        run: python -m unittest test_calc.Broken
+      - id: c2
+        if: steps.c1.outcome == 'failure'
+        continue-on-error: ${{ steps.c1.conclusion == 'success' }}
+        run: exit 7
+      - id: after
+        if: always()
+        run: echo "DIFF::misc.c=${{ job.status }}:${{ steps.c1.outcome }}/${{ steps.c1.conclusion }}:${{ steps.c2.outcome }}/${{ steps.c2.conclusion }}"
+      - if: failure()
+        run: echo "DIFF::misc.failure=ran"
+      - if: success()
+        run: echo "DIFF::misc.success=ran"
+      - id: s3
+        if: failure()
+        continue-on-error: true
+        run: exit 9
+      - if: always()
+        run: echo "DIFF::misc.s3=${{ steps.s3.outcome }}/${{ steps.s3.conclusion }}:${{ job.status }}"
+  # composite with inner continue-on-error
+  comp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        uses: ./.github/actions/inner
+        with:
+          coe: 'true'
+          tag: c
+      - if: always()
+        shell: bash
+        run: echo "DIFF::comp.c=${{ job.status }}:${{ steps.c.outcome }}/${{ steps.c.conclusion }}:${{ steps.c.outputs.o1 }}:${{ steps.c.outputs.o2 }}:${{ steps.c.outputs.st }}"
+      - id: d
+        uses: ./.github/actions/inner
+        continue-on-error: true
+        with:
+          coe: 'false'
+          tag: d
+      - if: always()
+        shell: bash
+        run: echo "DIFF::comp.d=${{ job.status }}:${{ steps.d.outcome }}/${{ steps.d.conclusion }}:${{ steps.d.outputs.o1 }}:${{ steps.d.outputs.o2 }}:${{ steps.d.outputs.st }}"
+      - id: e
+        uses: ./.github/actions/inner
+        with:
+          coe: 'false'
+          tag: e
+      - if: always()
+        shell: bash
+        run: echo "DIFF::comp.e=${{ job.status }}:${{ steps.e.outcome }}/${{ steps.e.conclusion }}:${{ steps.e.outputs.o1 }}:${{ steps.e.outputs.o2 }}:${{ steps.e.outputs.st }}"
