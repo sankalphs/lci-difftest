@@ -1,0 +1,40 @@
+name: vm-race
+on: push
+jobs:
+  race:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        n: [a, b]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: env
+        run: |
+          echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zig-global" >> "$GITHUB_ENV"
+          # leg b starts its setup 3 s later than leg a
+          if [ "${{ matrix.n }}" = b ]; then sleep 3; fi
+      - id: z
+        uses: goto-bus-stop/setup-zig@v2
+        with:
+          version: 0.13.0
+          cache: false
+      - name: watch
+        run: |
+          echo "DIFF::setup=${{ steps.z.outcome }}"
+          d=$(dirname "$(command -v zig)")
+          bad=0
+          for i in $(seq 1 40); do
+            if ! zig version >/dev/null 2>&1 || [ ! -f "$d/lib/std/std.zig" ]; then bad=$((bad+1)); fi
+            sleep 1
+          done
+          echo "DIFF::bad=$bad"
+          echo "DIFF::version=$(zig version 2>&1)"
+      - name: use
+        run: |
+          zig env >/dev/null
+          echo "DIFF::env=ok"
