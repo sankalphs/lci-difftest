@@ -1,0 +1,35 @@
+name: gsc
+description: wraps github-script
+inputs:
+  code:
+    description: script
+    required: true
+  encoding:
+    description: result encoding
+    default: string
+outputs:
+  result:
+    description: result
+    value: ${{ steps.g.outputs.result }}
+  extra:
+    description: extra
+    value: ${{ steps.g.outputs.extra }}
+runs:
+  using: composite
+  steps:
+    - id: g
+      uses: actions/github-script@v8
+      env:
+        WZ_N: '5'
+      with:
+        github-token: dummy-not-used
+        result-encoding: ${{ inputs.encoding }}
+        script: |
+          const keys = Object.keys(process.env).filter(k => k.toUpperCase().startsWith('INPUT_')).sort();
+          console.log(`DIFF::gsc_keys_${process.env.WZ_N}=${JSON.stringify(keys)}`);
+          console.log(`DIFF::gsc_ctx=${JSON.stringify([context.action, context.job, process.env.GITHUB_ACTION_REPOSITORY, process.env.GITHUB_ACTION_REF, require('path').relative(process.env.GITHUB_WORKSPACE, process.cwd()) || '.'])}`);
+          ${{ inputs.code }}
+    - uses: actions/github-script@v8
+      with:
+        github-token: dummy-not-used
+        script: console.log(`DIFF::gsc_inner2=${context.action}`)

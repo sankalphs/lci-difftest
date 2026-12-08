@@ -1,0 +1,63 @@
+name: req
+on: push
+
+jobs:
+  req:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: lib
+    steps:
+      - uses: actions/checkout@v4
+      - id: q
+        uses: actions/github-script@v8
+        env:
+          H1: ${{ hashFiles('lib/**') }}
+          H2: ${{ hashFiles('lib/*.js', 'src/**') }}
+          H3: ${{ hashFiles('**/*.mjs') }}
+        with:
+          github-token: dummy-not-used
+          script: |
+            const path = require('path');
+            const out = (k, v) => console.log(`DIFF::${k}=${JSON.stringify(v)}`);
+            const code = async f => { try { const v = await f(); return 'ok:' + JSON.stringify(v); } catch (e) { return 'err:' + (e.code || e.name); } };
+            out('cwd', path.relative(process.env.GITHUB_WORKSPACE, process.cwd()) || '.');
+            out('bare', await code(() => require('wzpkg').name));
+            out('rel', await code(() => require('./lib/a.js').v));
+            out('orig_rel', await code(() => __original_require__('./lib/a.js').v));
+            out('orig_core', await code(() => typeof __original_require__('path').join));
+            out('import_rel', await code(async () => (await import('./lib/m.mjs')).m));
+            out('import_abs', await code(async () => (await import(require('url').pathToFileURL(path.resolve('lib/m.mjs')).href)).m));
+            out('hash', [
+              (await glob.hashFiles('lib/**')) === process.env.H1,
+              (await glob.hashFiles('lib/*.js\nsrc/**')) === process.env.H2,
+              (await glob.hashFiles('**/*.mjs')) === process.env.H3,
+              process.env.H1 !== '']);
+            await core.summary
+              .addHeading('WZ heading', 2)
+              .addTable([[{data: 'k', header: true}, {data: 'v', header: true}], ['a', '1'], ['b <b>', '2']])
+              .addCodeBlock('const x = 1 < 2;', 'js')
+              .addList(['p', 'q'], true)
+              .addDetails('sum', 'body')
+              .addLink('link', 'https://example.com')
+              .addSeparator()
+              .addQuote('quote', 'https://example.com')
+              .write();
+            const s = require('fs').readFileSync(process.env.GITHUB_STEP_SUMMARY, 'utf8');
+            out('summary', [s.length, require('crypto').createHash('sha256').update(s).digest('hex').slice(0, 16)]);
+            process.chdir('lib');
+            out('chdir_rel', await code(() => require('./a.js').v));
+            out('chdir_bare', await code(() => require('wzpkg').name));
+            const r = await exec.getExecOutput('git', ['rev-parse', '--show-prefix'], {silent: true});
+            out('exec_prefix', r.stdout.trim());
+            const c = await exec.exec('git', ['rev-parse', '--verify', 'nosuchref'], {ignoreReturnCode: true, silent: true});
+            out('exec_code', c);
+            return 'req-done';
+      - run: |
+          echo "DIFF::req_result=${{ steps.q.outputs.result }}"
+          echo "DIFF::req_pwd=$(basename "$PWD")"

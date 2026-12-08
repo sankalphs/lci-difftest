@@ -1,0 +1,109 @@
+name: inputs
+on: push
+
+jobs:
+  inputs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: i1
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            const keys = Object.keys(process.env).filter(k => k.toUpperCase().startsWith('INPUT_')).sort();
+            console.log(`DIFF::i1_keys=${JSON.stringify(keys)}`);
+            const vals = keys.filter(k => !/SCRIPT|TOKEN/i.test(k)).map(k => k + '=' + process.env[k]);
+            console.log(`DIFF::i1_vals=${JSON.stringify(vals)}`);
+      - id: i2
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          result-encoding: ''
+          user-agent: ''
+          retries: ''
+          retry-exempt-status-codes: ''
+          previews: ''
+          base-url: ''
+          script: |
+            const g = k => JSON.stringify(process.env['INPUT_' + k]);
+            console.log(`DIFF::i2_vals=${['RESULT-ENCODING', 'USER-AGENT', 'RETRIES', 'RETRY-EXEMPT-STATUS-CODES', 'PREVIEWS', 'BASE-URL', 'DEBUG'].map(g).join('|')}`);
+            console.log(`DIFF::i2_ua=${(github.request.endpoint.DEFAULTS.headers['user-agent'] || '').split(' ')[0]}|${github.request.endpoint.DEFAULTS.baseUrl}`);
+            return 'x';
+      - id: i3
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          debug: ''
+          script: console.log('DIFF::i3_ran=yes')
+      - id: i4
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          debug: ${{ '' }}
+          script: console.log('DIFF::i4_ran=yes')
+      - id: i5
+        continue-on-error: true
+        uses: actions/github-script@v8
+        env:
+          INPUT_RESULT-ENCODING: string
+          INPUT_USER-AGENT: env-agent
+          INPUT_WZ_EXTRA: fromenv
+          input_wz_lower: lower
+        with:
+          github-token: dummy-not-used
+          script: |
+            const g = k => JSON.stringify(process.env[k]);
+            console.log(`DIFF::i5_env=${['INPUT_RESULT-ENCODING', 'INPUT_USER-AGENT', 'INPUT_WZ_EXTRA'].map(g).join('|')}`);
+            return {a: 1};
+      - id: i6
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          debug: 'TRUE'
+          Result-Encoding: string
+          script: |
+            console.log(`DIFF::i6_debug=${core.getBooleanInput('debug')}|${process.env['INPUT_RESULT-ENCODING']}`);
+            return {b: 2};
+      - name: report
+        run: |
+          echo "DIFF::i_outcomes=${{ steps.i2.outcome }}|${{ steps.i3.outcome }}|${{ steps.i4.outcome }}|${{ steps.i5.outcome }}|${{ steps.i6.outcome }}"
+          echo "DIFF::i_results=${{ steps.i2.outputs.result }}|${{ steps.i5.outputs.result }}|${{ steps.i6.outputs.result }}"
+
+  octo:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            const D = github.request.endpoint.DEFAULTS;
+            console.log(`DIFF::o1=${JSON.stringify([D.baseUrl, (D.headers['user-agent'] || '').split(' ')[0], D.mediaType, typeof (D.request || {}).retries])}`);
+            console.log(`DIFF::o1_url=${github.request.endpoint('GET /repos/{owner}/{repo}', context.repo).url}`);
+      - uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          user-agent: wz-agent/1.0
+          previews: squirrel-girl,ant-man
+          base-url: https://ghe.example.com/api/v3
+          retries: 3
+          retry-exempt-status-codes: '400, 500'
+          script: |
+            const D = github.request.endpoint.DEFAULTS;
+            console.log(`DIFF::o2=${JSON.stringify([D.baseUrl, (D.headers['user-agent'] || '').split(' ')[0], D.mediaType, (D.request || {}).retries])}`);
+            const e = github.request.endpoint('GET /repos/{owner}/{repo}', context.repo);
+            console.log(`DIFF::o2_req=${JSON.stringify([e.url, e.headers.accept])}`);

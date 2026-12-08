@@ -1,0 +1,54 @@
+name: wzd
+run-name: q ${{ inputs.case || github.event_name }}
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      case:
+        type: string
+        default: none
+      s:
+        type: string
+        default: "def"
+      b:
+        type: boolean
+        default: false
+      n:
+        type: number
+        default: 3
+      c:
+        type: choice
+        options: [red, blue]
+        default: red
+
+jobs:
+  ctx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: d
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            const out = (k, v) => console.log(`DIFF::${k}=${JSON.stringify(v)}`);
+            const p = context.payload;
+            out('event', context.eventName);
+            out('ref', context.ref);
+            out('workflow', context.workflow);
+            out('issue', context.issue);
+            out('p_keys', Object.keys(p).filter(k => !['sender', 'enterprise', 'organization', 'installation'].includes(k)).sort());
+            out('p_inputs', p.inputs);
+            out('p_inputs_types', p.inputs ? Object.fromEntries(Object.entries(p.inputs).map(([k, v]) => [k, typeof v])) : null);
+            out('p_ref', p.ref);
+            out('p_workflow', p.workflow);
+            out('p_repo', p.repository && p.repository.full_name);
+            return p.inputs || 'none';
+      - shell: bash
+        run: |
+          echo "DIFF::res=$RES"
+        env:
+          RES: ${{ steps.d.outputs.result }}
