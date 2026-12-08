@@ -1,0 +1,200 @@
+name: wv-pm
+on: push
+jobs:
+  npm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: confine caches
+        run: |
+          {
+            echo "npm_config_cache=$RUNNER_TEMP/wv-npm"
+            echo "npm_config_update_notifier=false"
+            echo "COREPACK_HOME=$RUNNER_TEMP/wv-corepack"
+            echo "YARN_CACHE_FOLDER=$RUNNER_TEMP/wv-yarn"
+            echo "YARN_GLOBAL_FOLDER=$RUNNER_TEMP/wv-yarn-global"
+            echo "YARN_ENABLE_TELEMETRY=0"
+            echo "npm_config_store_dir=$RUNNER_TEMP/wv-pnpm-store"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: npm-ok/package-lock.json
+      - name: npm ci ok
+        id: ciok
+        working-directory: npm-ok
+        run: npm ci
+      - name: npm ci bad lock
+        id: cibad
+        continue-on-error: true
+        working-directory: npm-bad
+        run: npm ci
+      - name: npm test ok
+        id: tok
+        working-directory: npm-ok
+        run: npm test
+      - name: report
+        run: |
+          echo "DIFF::ciok=${{ steps.ciok.outcome }}"
+          echo "DIFF::cibad=${{ steps.cibad.outcome }}"
+          echo "DIFF::tok=${{ steps.tok.outcome }}"
+          echo "DIFF::dep_installed=$([ -f npm-ok/node_modules/wv-dep/package.json ] && echo y || echo n)"
+          echo "DIFF::bad_nm=$([ -d npm-bad/node_modules ] && echo y || echo n)"
+          echo "DIFF::npm_ci_env=${npm_config_ci:-unset}/${CI:-unset}"
+      - name: npm test planted failure
+        working-directory: npm-ok
+        run: npm run test:fail
+  pnpm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: confine caches
+        run: |
+          {
+            echo "npm_config_cache=$RUNNER_TEMP/wv-npm"
+            echo "npm_config_update_notifier=false"
+            echo "COREPACK_HOME=$RUNNER_TEMP/wv-corepack"
+            echo "YARN_CACHE_FOLDER=$RUNNER_TEMP/wv-yarn"
+            echo "YARN_GLOBAL_FOLDER=$RUNNER_TEMP/wv-yarn-global"
+            echo "YARN_ENABLE_TELEMETRY=0"
+            echo "npm_config_store_dir=$RUNNER_TEMP/wv-pnpm-store"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+      - id: ps
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+          dest: ${{ runner.temp }}/wv-setup-pnpm
+      - id: pcache
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: pnpm
+          cache-dependency-path: pnpm-ok/pnpm-lock.yaml
+      - name: pnpm env
+        run: |
+          rel() { node -e 'const p=require("path");const r=p.relative(p.resolve(process.env.RUNNER_TEMP),p.resolve(process.argv[1]));console.log(r.split(p.sep).join("/"))' "$1"; }
+          echo "DIFF::pnpm_version=$(pnpm --version)"
+          echo "DIFF::pnpm_home=$(rel "$PNPM_HOME")"
+          echo "DIFF::pnpm_bin=$(rel "$(dirname "$(command -v pnpm)")")"
+          echo "DIFF::pcache=${{ steps.pcache.outcome }}/${{ steps.pcache.outputs.cache-hit }}"
+          echo "DIFF::ps_dest_out=${{ steps.ps.outputs.dest && 'set' || 'unset' }}"
+          echo "DIFF::ps_bin_dest_rel=$(rel '${{ steps.ps.outputs.bin_dest }}')"
+      - name: pnpm frozen ok
+        id: pok
+        working-directory: pnpm-ok
+        run: pnpm install --frozen-lockfile
+      - name: pnpm frozen bad
+        id: pbad
+        continue-on-error: true
+        working-directory: pnpm-bad
+        run: pnpm install --frozen-lockfile
+      - name: pnpm ci default frozen
+        id: pdef
+        continue-on-error: true
+        working-directory: pnpm-bad
+        run: pnpm install
+      - name: report
+        run: |
+          echo "DIFF::pok=${{ steps.pok.outcome }}"
+          echo "DIFF::pbad=${{ steps.pbad.outcome }}"
+          echo "DIFF::pdef=${{ steps.pdef.outcome }}"
+          echo "DIFF::pnpm_bad_lock_changed=$(git status --porcelain pnpm-bad | wc -l | tr -d ' ')"
+  yarn:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: confine caches
+        run: |
+          {
+            echo "npm_config_cache=$RUNNER_TEMP/wv-npm"
+            echo "npm_config_update_notifier=false"
+            echo "COREPACK_HOME=$RUNNER_TEMP/wv-corepack"
+            echo "YARN_CACHE_FOLDER=$RUNNER_TEMP/wv-yarn"
+            echo "YARN_GLOBAL_FOLDER=$RUNNER_TEMP/wv-yarn-global"
+            echo "YARN_ENABLE_TELEMETRY=0"
+            echo "npm_config_store_dir=$RUNNER_TEMP/wv-pnpm-store"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+      - name: corepack yarn shim in runner.temp
+        run: |
+          corepack enable --install-directory "$RUNNER_TEMP/wv-cbin" yarn
+          echo "$RUNNER_TEMP/wv-cbin" >> "$GITHUB_PATH"
+      - name: yarn version
+        working-directory: yarn-ok
+        run: echo "DIFF::yarn_version=$(yarn --version)"
+      - id: ycache
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: yarn
+          cache-dependency-path: yarn-ok/yarn.lock
+      - name: yarn immutable ok
+        id: yok
+        continue-on-error: true
+        working-directory: yarn-ok
+        run: yarn install --immutable
+      - name: yarn immutable bad
+        id: ybad
+        continue-on-error: true
+        working-directory: yarn-bad
+        run: yarn install --immutable
+      - name: report
+        run: |
+          echo "DIFF::ycache=${{ steps.ycache.outcome }}/${{ steps.ycache.outputs.cache-hit }}"
+          echo "DIFF::yok=${{ steps.yok.outcome }}"
+          echo "DIFF::ybad=${{ steps.ybad.outcome }}"
+  bun:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: b1
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: |
+          echo "DIFF::b1_out=${{ steps.b1.outputs.bun-version }}"
+          echo "DIFF::b1_bun=$(bun --version)"
+      - id: b2
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: bun/package.json
+      - run: |
+          echo "DIFF::b2_out=${{ steps.b2.outputs.bun-version }}"
+          echo "DIFF::b2_outcome=${{ steps.b2.outcome }}"
+          cd bun && bun test 2>&1 | tail -n 3; echo "DIFF::bun_test_rc=${PIPESTATUS[0]}"

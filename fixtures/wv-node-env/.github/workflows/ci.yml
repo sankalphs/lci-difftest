@@ -1,0 +1,156 @@
+name: wv-node-env
+on: push
+jobs:
+  env:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: confine caches
+        run: |
+          {
+            echo "npm_config_cache=$RUNNER_TEMP/wv-npm"
+            echo "npm_config_update_notifier=false"
+            echo "COREPACK_HOME=$RUNNER_TEMP/wv-corepack"
+            echo "YARN_CACHE_FOLDER=$RUNNER_TEMP/wv-yarn"
+            echo "YARN_GLOBAL_FOLDER=$RUNNER_TEMP/wv-yarn-global"
+            echo "YARN_ENABLE_TELEMETRY=0"
+            echo "npm_config_store_dir=$RUNNER_TEMP/wv-pnpm-store"
+          } >> "$GITHUB_ENV"
+      - name: before
+        run: |
+          echo "DIFF::pre_pnpm_home=${PNPM_HOME:+set}"
+          echo "DIFF::pre_corepack_vars=$(env | grep -o '^COREPACK_[A-Za-z_]*' | sort | tr '\n' ,)"
+          echo "DIFF::pre_user_npmrc=${NPM_CONFIG_USERCONFIG:+set}"
+          echo "DIFF::pre_auth=${NODE_AUTH_TOKEN:+set}"
+          f="$HOME/.npmrc"; if [ -f "$f" ]; then sha256sum "$f" | cut -c1-16 > "$RUNNER_TEMP/wv-home-npmrc"; else echo none > "$RUNNER_TEMP/wv-home-npmrc"; fi
+      - id: n1
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+      - name: after n1
+        run: |
+          echo "DIFF::n1_out=${{ steps.n1.outputs.node-version }}"
+          echo "DIFF::n1_outcome=${{ steps.n1.outcome }}"
+          echo "DIFF::n1_node=$(node --version)"
+          echo "DIFF::n1_npm=$(npm --version)"
+          echo "DIFF::n1_corepack=$(corepack --version)"
+          nd=$(dirname "$(command -v node)"); md=$(dirname "$(command -v npm)"); cd_=$(dirname "$(command -v corepack)")
+          echo "DIFF::n1_npm_same_dir=$([ "$nd" = "$md" ] && echo y || echo n)"
+          echo "DIFF::n1_corepack_same_dir=$([ "$nd" = "$cd_" ] && echo y || echo n)"
+          echo "DIFF::n1_node_first_on_path=$(node -e 'const p=require("path");const d=p.dirname(process.execPath).toLowerCase();const f=(process.env.PATH.split(p.delimiter)[0]||"").toLowerCase().replace(/[\\/]+$/,"");console.log(f===d?"first":"not-first")')"
+      - name: npm prefix (linux)
+        if: runner.os == 'Linux'
+        run: |
+          pre=$(npm prefix -g); nd=$(dirname "$(dirname "$(command -v node)")")
+          echo "DIFF::n1_prefix_is_node_root=$([ "$pre" = "$nd" ] && echo y || echo n)"
+      - id: n2
+        uses: actions/setup-node@v4
+        with:
+          node-version: 16.20.2
+      - name: after n2
+        run: |
+          echo "DIFF::n2_out=${{ steps.n2.outputs.node-version }}"
+          echo "DIFF::n2_outcome=${{ steps.n2.outcome }}"
+          echo "DIFF::n2_node=$(node --version)"
+          echo "DIFF::n2_npm=$(npm --version)"
+          echo "DIFF::n2_corepack=$(corepack --version)"
+          nd=$(dirname "$(command -v node)"); md=$(dirname "$(command -v npm)"); cd_=$(dirname "$(command -v corepack)")
+          echo "DIFF::n2_npm_same_dir=$([ "$nd" = "$md" ] && echo y || echo n)"
+          echo "DIFF::n2_corepack_same_dir=$([ "$nd" = "$cd_" ] && echo y || echo n)"
+          echo "DIFF::n2_node_first_on_path=$(node -e 'const p=require("path");const d=p.dirname(process.execPath).toLowerCase();const f=(process.env.PATH.split(p.delimiter)[0]||"").toLowerCase().replace(/[\\/]+$/,"");console.log(f===d?"first":"not-first")')"
+      - id: n3
+        name: no version
+        uses: actions/setup-node@v4
+      - name: after n3
+        run: |
+          echo "DIFF::n3_out=${{ steps.n3.outputs.node-version }}"
+          echo "DIFF::n3_outcome=${{ steps.n3.outcome }}"
+          echo "DIFF::n3_node=$(node --version)"
+          echo "DIFF::n3_npm=$(npm --version)"
+          echo "DIFF::n3_corepack=$(corepack --version)"
+          nd=$(dirname "$(command -v node)"); md=$(dirname "$(command -v npm)"); cd_=$(dirname "$(command -v corepack)")
+          echo "DIFF::n3_npm_same_dir=$([ "$nd" = "$md" ] && echo y || echo n)"
+          echo "DIFF::n3_corepack_same_dir=$([ "$nd" = "$cd_" ] && echo y || echo n)"
+          echo "DIFF::n3_node_first_on_path=$(node -e 'const p=require("path");const d=p.dirname(process.execPath).toLowerCase();const f=(process.env.PATH.split(p.delimiter)[0]||"").toLowerCase().replace(/[\\/]+$/,"");console.log(f===d?"first":"not-first")')"
+      - id: n4
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+      - name: after n4
+        run: |
+          echo "DIFF::n4_out=${{ steps.n4.outputs.node-version }}"
+          echo "DIFF::n4_outcome=${{ steps.n4.outcome }}"
+          echo "DIFF::n4_node=$(node --version)"
+          echo "DIFF::n4_npm=$(npm --version)"
+          echo "DIFF::n4_corepack=$(corepack --version)"
+          nd=$(dirname "$(command -v node)"); md=$(dirname "$(command -v npm)"); cd_=$(dirname "$(command -v corepack)")
+          echo "DIFF::n4_npm_same_dir=$([ "$nd" = "$md" ] && echo y || echo n)"
+          echo "DIFF::n4_corepack_same_dir=$([ "$nd" = "$cd_" ] && echo y || echo n)"
+          echo "DIFF::n4_node_first_on_path=$(node -e 'const p=require("path");const d=p.dirname(process.execPath).toLowerCase();const f=(process.env.PATH.split(p.delimiter)[0]||"").toLowerCase().replace(/[\\/]+$/,"");console.log(f===d?"first":"not-first")')"
+      - id: n5
+        name: no version v5
+        uses: actions/setup-node@v5
+        with:
+          package-manager-cache: false
+      - name: after n5
+        run: |
+          echo "DIFF::n5_out=${{ steps.n5.outputs.node-version }}"
+          echo "DIFF::n5_outcome=${{ steps.n5.outcome }}"
+          echo "DIFF::n5_node=$(node --version)"
+          echo "DIFF::n5_npm=$(npm --version)"
+          echo "DIFF::n5_corepack=$(corepack --version)"
+          nd=$(dirname "$(command -v node)"); md=$(dirname "$(command -v npm)"); cd_=$(dirname "$(command -v corepack)")
+          echo "DIFF::n5_npm_same_dir=$([ "$nd" = "$md" ] && echo y || echo n)"
+          echo "DIFF::n5_corepack_same_dir=$([ "$nd" = "$cd_" ] && echo y || echo n)"
+          echo "DIFF::n5_node_first_on_path=$(node -e 'const p=require("path");const d=p.dirname(process.execPath).toLowerCase();const f=(process.env.PATH.split(p.delimiter)[0]||"").toLowerCase().replace(/[\\/]+$/,"");console.log(f===d?"first":"not-first")')"
+      - id: n6
+        name: node-version-file from PATH version
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: sub/.nvmrc
+      - name: after n6
+        run: |
+          echo "DIFF::n6_out=${{ steps.n6.outputs.node-version }}"
+          echo "DIFF::n6_outcome=${{ steps.n6.outcome }}"
+          echo "DIFF::n6_node=$(node --version)"
+          echo "DIFF::n6_npm=$(npm --version)"
+          echo "DIFF::n6_corepack=$(corepack --version)"
+          nd=$(dirname "$(command -v node)"); md=$(dirname "$(command -v npm)"); cd_=$(dirname "$(command -v corepack)")
+          echo "DIFF::n6_npm_same_dir=$([ "$nd" = "$md" ] && echo y || echo n)"
+          echo "DIFF::n6_corepack_same_dir=$([ "$nd" = "$cd_" ] && echo y || echo n)"
+          echo "DIFF::n6_node_first_on_path=$(node -e 'const p=require("path");const d=p.dirname(process.execPath).toLowerCase();const f=(process.env.PATH.split(p.delimiter)[0]||"").toLowerCase().replace(/[\\/]+$/,"");console.log(f===d?"first":"not-first")')"
+      - id: reg
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          registry-url: https://npm.pkg.github.com
+          scope: '@wv'
+          always-auth: true
+      - name: after reg
+        run: |
+          echo "DIFF::reg_auth=${NODE_AUTH_TOKEN:-unset}"
+          echo "DIFF::reg_userconfig=${NPM_CONFIG_USERCONFIG:+set}"
+          if [ -n "$NPM_CONFIG_USERCONFIG" ]; then
+            echo "DIFF::reg_userconfig_in_temp=$(node -e 'const p=require("path");console.log(p.dirname(p.resolve(process.env.NPM_CONFIG_USERCONFIG)).toLowerCase()===p.resolve(process.env.RUNNER_TEMP).toLowerCase()?"y":"n")')"
+            i=0; while IFS= read -r l; do i=$((i+1)); echo "DIFF::reg_npmrc_$i=$l"; done < "$NPM_CONFIG_USERCONFIG"
+          fi
+          echo "DIFF::reg_scope_registry=$(npm config get @wv:registry)"
+          f="$HOME/.npmrc"; if [ -f "$f" ]; then h=$(sha256sum "$f" | cut -c1-16); else h=none; fi
+          echo "DIFF::reg_home_npmrc_changed=$([ "$h" = "$(cat "$RUNNER_TEMP/wv-home-npmrc")" ] && echo n || echo y)"
+      - id: reg2
+        name: registry-url without scope, owner scope
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          registry-url: https://npm.pkg.github.com/
+      - name: after reg2
+        run: |
+          echo "DIFF::reg2_auth=${NODE_AUTH_TOKEN:-unset}"
+          if [ -n "$NPM_CONFIG_USERCONFIG" ]; then i=0; while IFS= read -r l; do i=$((i+1)); echo "DIFF::reg2_npmrc_$i=$l"; done < "$NPM_CONFIG_USERCONFIG"; fi
