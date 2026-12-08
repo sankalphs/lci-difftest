@@ -216,6 +216,7 @@ YT: Perl (setup-perl, prove), Elixir (setup-beam), OCaml (apt), yt-lang2: no new
 #462 (low) GITHUB_STATE empty name (=x) fails the step (WN; NUL in PATH/STATE = #123 and bad UTF-8 in PATH = #122, both fixed on main; heredocs, CRLF, BOM match)
 #463 job if: success('x')/failure('x') ignore job-name args (WO; 72 context-availability load cases match; with: key evaluating to '' -> comment #105)
 #466 composite continue-on-error does not cover inner node post (false red) (WP; 46 step if: forms, job graphs, needs.*.result match; ${{ 'true' }} c-o-e -> comment #106)
+#467 nested comparison operand skips GitHub compare rules; #468 (low) Unicode 16/17 case pairs match; #469 (low) filters break object identity in contains(); #470 (low) commit message cut at U+001E (WQ; 301 string/compare cases in wq-cmp2 mostly match)
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
