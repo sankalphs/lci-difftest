@@ -1,0 +1,59 @@
+name: vm-nodefork
+on: push
+jobs:
+  fork:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: before
+        run: |
+          norm() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+          tc=$(norm "$RUNNER_TOOL_CACHE")
+          n=$(ls -d "$tc"/node/22.*/x64.complete 2>/dev/null | wc -l | tr -d ' ')
+          echo "DIFF::before.findable22=$([ "$n" -gt 0 ] && echo yes || echo no)"
+          echo "info node entries: $(ls "$tc/node" 2>/dev/null | tr '\n' ' ')"
+      - id: f
+        uses: buildjet/setup-node@v4
+        with:
+          node-version: 22
+      - name: after
+        run: |
+          norm() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi; }
+          tc=$(norm "$RUNNER_TOOL_CACHE")
+          v=$(node -p process.versions.node)
+          echo "DIFF::fork.major=${v%%.*}"
+          o='${{ steps.f.outputs.node-version }}'
+          echo "DIFF::fork.output_major=$(printf '%s' "${o#v}" | cut -d. -f1)"
+          p=$(norm "$(command -v node)")
+          case "$p" in "$tc"/node/*) echo "DIFF::fork.exe_in_tc=yes";; *) echo "DIFF::fork.exe_in_tc=no";; esac
+          echo "DIFF::fork.ver_dir=$(ls -A "$tc/node/$v" | sort | tr '\n' ',')"
+          echo "info version=$v lci_marker=$([ -f "$tc/node/$v/x64/.lci-complete" ] && echo yes || echo no)"
+
+  shim:
+    needs: fork
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: s
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.23.5
+      - name: after
+        if: always()
+        run: |
+          echo "DIFF::shim.outcome=${{ steps.s.outcome }}"
+          echo "DIFF::shim.version=$(node --version 2>&1)"
