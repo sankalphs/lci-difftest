@@ -1,0 +1,298 @@
+# VB: actions/setup-dotnet (real JS action; .lci.yml remote_actions) and .NET builds.
+# Host safety: SDK, CLI home, NuGet folders in RUNNER_TEMP; no first-run PATH/cert changes.
+name: vb-dotnet
+on: push
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+  DOTNET_ADD_GLOBAL_TOOLS_TO_PATH: 'false'
+  DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+  DOTNET_CLI_UI_LANGUAGE: en
+jobs:
+  errs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: sub
+    steps:
+      - uses: actions/checkout@v4
+      - name: keep SDK, CLI home and NuGet folders in RUNNER_TEMP
+        shell: bash
+        run: |
+          {
+            echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet"
+            echo "NUGET_PACKAGES=$RUNNER_TEMP/nuget"
+            echo "NUGET_HTTP_CACHE_PATH=$RUNNER_TEMP/nugethttp"
+            echo "NUGET_PLUGINS_CACHE_PATH=$RUNNER_TEMP/nugetplug"
+            echo "DOTNET_CLI_HOME=$RUNNER_TEMP/dnhome"
+          } >> "$GITHUB_ENV"
+        working-directory: .
+      - id: quality
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+          dotnet-quality: nightly
+      - id: arch
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+          architecture: mips
+      - id: gjmissing
+        continue-on-error: true
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: nope/global.json
+      - id: gjshort
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: errs/rf-short.json
+      - id: gjbom
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: errs/bom-comment.json
+      - id: chan
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-channel: '8.0'
+      - id: cachebad
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with:
+          cache: notabool
+      - id: notoken
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with:
+          source-url: https://nuget.pkg.github.com/vb-dummy-owner/index.json
+      - id: cfgfile
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with:
+          source-url: https://nuget.pkg.github.com/vb-dummy-owner/index.json
+          config-file: cfg/nuget.config
+          owner: vb-owner
+        env:
+          NUGET_AUTH_TOKEN: vb-dummy-token-not-real
+      - name: read the written config, then remove it
+        run: |
+          f=$GITHUB_WORKSPACE/../nuget.config
+          if [ -f "$f" ]; then
+            echo "DIFF::cfg_written=yes"
+            echo "DIFF::cfg_keys=$(grep -o '<add key="[^"]*"' "$f" | sort | tr '\n' ' ')"
+            echo "DIFF::cfg_user=$(grep -o 'key="Username" value="[^"]*"' "$f" | head -1)"
+            echo "DIFF::cfg_has_pw=$(grep -c ClearTextPassword "$f")"
+            echo "DIFF::cfg_repo_file_changed=$(git -C "$GITHUB_WORKSPACE" status --porcelain cfg | wc -l)"
+          else
+            echo "DIFF::cfg_written=no"
+          fi
+          rm -f "$f"
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_quality=${{ steps.quality.outcome }}"
+          echo "DIFF::o_arch=${{ steps.arch.outcome }}"
+          echo "DIFF::o_gjmissing=${{ steps.gjmissing.outcome }}"
+          echo "DIFF::o_gjshort=${{ steps.gjshort.outcome }}"
+          echo "DIFF::o_gjbom=${{ steps.gjbom.outcome }}"
+          echo "DIFF::o_chan=${{ steps.chan.outcome }} out=[${{ steps.chan.outputs.dotnet-version }}]"
+          echo "DIFF::o_cachebad=${{ steps.cachebad.outcome }}"
+          echo "DIFF::o_notoken=${{ steps.notoken.outcome }}"
+          echo "DIFF::o_cfgfile=${{ steps.cfgfile.outcome }}"
+          echo "DIFF::errs_root=${DOTNET_ROOT:+set}"
+          echo "DIFF::errs_installed=$(test -e "$DOTNET_INSTALL_DIR" && echo yes || echo no)"
+
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: keep SDK, CLI home and NuGet folders in RUNNER_TEMP
+        shell: bash
+        run: |
+          {
+            echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/dotnet"
+            echo "NUGET_PACKAGES=$RUNNER_TEMP/nuget"
+            echo "NUGET_HTTP_CACHE_PATH=$RUNNER_TEMP/nugethttp"
+            echo "NUGET_PLUGINS_CACHE_PATH=$RUNNER_TEMP/nugetplug"
+            echo "DOTNET_CLI_HOME=$RUNNER_TEMP/dnhome"
+          } >> "$GITHUB_ENV"
+        working-directory: .
+      - run: echo "DIFF::pre_root=${DOTNET_ROOT:+set}"
+      - id: s1
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: bash probe
+        run: |
+          norm() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else printf %s "$1"; fi | tr 'A-Z' 'a-z'; }
+          f=$(norm "$(command -v dotnet)"); r=$(norm "$DOTNET_ROOT")
+          case "$f" in "$r"/*) w=root;; *) w=other;; esac
+          echo "DIFF::bash_first=$w"
+          echo "DIFF::bash_major=$(dotnet --version | cut -d. -f1)"
+          echo "DIFF::s1_major=$(echo '${{ steps.s1.outputs.dotnet-version }}' | cut -d. -f1)"
+          echo "DIFF::root_is_install_dir=$(test "$r" = "$(norm "$DOTNET_INSTALL_DIR")" && echo yes || echo no)"
+          echo "DIFF::sdks=$(dotnet --list-sdks | cut -d' ' -f1 | cut -d. -f1 | tr '\n' ' ')"
+      - name: sh probe
+        if: runner.os == 'Linux'
+        shell: sh
+        run: |
+          f=$(command -v dotnet)
+          case "$f" in "$DOTNET_ROOT"/*) w=root;; *) w=other;; esac
+          echo "DIFF::sh_first=$w"
+      - name: pwsh probe
+        shell: pwsh
+        run: |
+          $f = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+          $w = if ($f.ToLower().StartsWith($env:DOTNET_ROOT.ToLower())) { 'root' } else { 'other' }
+          Write-Output "DIFF::pwsh_first=$w"
+          Write-Output ("DIFF::pwsh_major=" + (dotnet --version).Split('.')[0])
+      - name: powershell probe
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $f = (Get-Command dotnet -CommandType Application | Select-Object -First 1).Source
+          $w = if ($f.ToLower().StartsWith($env:DOTNET_ROOT.ToLower())) { 'root' } else { 'other' }
+          Write-Output "DIFF::ps5_first=$w"
+          Write-Output ("DIFF::ps5_major=" + (dotnet --version).Split('.')[0])
+      - name: cmd probe
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          set FIRST=
+          for /f "delims=" %%p in ('where dotnet') do if not defined FIRST set "FIRST=%%p"
+          if /i "%FIRST%"=="%DOTNET_ROOT%\dotnet.exe" (echo DIFF::cmd_first=root) else (echo DIFF::cmd_first=other)
+          for /f "tokens=1 delims=." %%a in ('dotnet --version') do echo DIFF::cmd_major=%%a
+
+      - name: build app (node reuse and shared compilation on)
+        run: dotnet build app -c Release -o "$RUNNER_TEMP/out"
+      - name: servers alive after build (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          alive() { n=$(ps -eo args | grep -F -- "$DOTNET_ROOT" | grep -c -- "$1" || true); [ "$n" -gt 0 ] && echo yes || echo no; }
+          echo "DIFF::vbcs_after_build=$(alive VBCSCompiler)"
+          echo "DIFF::node_after_build=$(alive nodemode)"
+      - name: servers alive after build (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = $env:DOTNET_ROOT.ToLower()
+          $p = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.CommandLine.ToLower().Contains($root) })
+          Write-Output ("DIFF::vbcs_after_build=" + $(if (@($p | Where-Object { $_.CommandLine -match 'VBCSCompiler' }).Count) {'yes'} else {'no'}))
+          Write-Output ("DIFF::node_after_build=" + $(if (@($p | Where-Object { $_.CommandLine -match 'nodemode' }).Count) {'yes'} else {'no'}))
+
+      - name: app probe (apphost)
+        run: |
+          app="$RUNNER_TEMP/out/app"
+          "$app" probe
+          "$app" partial
+          echo
+          echo "DIFF::run_rc=$(dotnet run --project app -c Release -- exit 7 >/dev/null 2>&1; echo $?)"
+      - id: e3
+        continue-on-error: true
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/out/app" exit 3'
+      - id: e256
+        continue-on-error: true
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/out/app" exit 256'
+      - id: em1
+        continue-on-error: true
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/out/app" envexit -1'
+      - id: ebig
+        continue-on-error: true
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/out/app" exit 1000'
+      - id: ethrow
+        continue-on-error: true
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/out/app" throw'
+      - id: efailfast
+        continue-on-error: true
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/out/app" failfast'
+      - id: ekill
+        continue-on-error: true
+        shell: pwsh
+        run: '& "$env:RUNNER_TEMP/out/app" kill'
+      - id: bthrow
+        continue-on-error: true
+        run: exec "$RUNNER_TEMP/out/app" throw
+      - id: bkill
+        continue-on-error: true
+        run: exec "$RUNNER_TEMP/out/app" kill
+      - id: drun
+        continue-on-error: true
+        run: dotnet run --project app -c Release -- exit 5
+      - id: badbuild
+        continue-on-error: true
+        run: dotnet build bad
+      - name: exit outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_e3=${{ steps.e3.outcome }}"
+          echo "DIFF::o_e256=${{ steps.e256.outcome }}"
+          echo "DIFF::o_em1=${{ steps.em1.outcome }}"
+          echo "DIFF::o_ebig=${{ steps.ebig.outcome }}"
+          echo "DIFF::o_ethrow=${{ steps.ethrow.outcome }}"
+          echo "DIFF::o_efailfast=${{ steps.efailfast.outcome }}"
+          echo "DIFF::o_ekill=${{ steps.ekill.outcome }}"
+          echo "DIFF::o_bthrow=${{ steps.bthrow.outcome }}"
+          echo "DIFF::o_bkill=${{ steps.bkill.outcome }}"
+          echo "DIFF::o_drun=${{ steps.drun.outcome }}"
+          echo "DIFF::o_badbuild=${{ steps.badbuild.outcome }}"
+
+      - id: comp
+        uses: ./.github/actions/dn
+        with:
+          version: 8.0.x
+      - name: after composite
+        run: |
+          echo "DIFF::comp_major=$(echo '${{ steps.comp.outputs.ver }}' | cut -d. -f1)"
+          echo "DIFF::comp_root_inside=${{ steps.comp.outputs.root_inside }}"
+          echo "DIFF::comp_root_after=${DOTNET_ROOT##*[/\\]}"
+
+      - id: s2
+        if: runner.os == 'Linux'
+        uses: actions/setup-dotnet@v4
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet2
+        with:
+          dotnet-version: 9.0.x
+      - name: after second install dir
+        if: runner.os == 'Linux'
+        run: |
+          echo "DIFF::s2_major=$(echo '${{ steps.s2.outputs.dotnet-version }}' | cut -d. -f1)"
+          echo "DIFF::two_root=${DOTNET_ROOT##*/}"
+          echo "DIFF::two_install_dir=${DOTNET_INSTALL_DIR##*/}"
+          echo "DIFF::two_first=$(dirname "$(command -v dotnet)" | sed 's#.*/##')"
+          echo "DIFF::two_major=$(dotnet --version | cut -d. -f1)"
+          echo "DIFF::two_sdks=$(dotnet --list-sdks | cut -d' ' -f1 | cut -d. -f1 | tr '\n' ' ')"
+          echo "DIFF::two_path_order=$(echo "$PATH" | tr ':' '\n' | grep -E '/dotnet2?$' | sed 's#.*/##' | tr '\n' ' ')"
+      - id: rt8
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        name: net8.0 apphost under the 9.0-only DOTNET_ROOT (planted, no 8.0 runtime)
+        run: '"$RUNNER_TEMP/out/app"'
+      - if: runner.os == 'Linux'
+        run: echo "DIFF::o_rt8=${{ steps.rt8.outcome }}"
+
+      - name: build again, leave servers running at job end
+        run: dotnet build warn -c Release
