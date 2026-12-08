@@ -1,0 +1,32 @@
+name: wq-min-gate
+on: push
+jobs:
+  release:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        shard: [1]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: cov
+        shell: bash
+        run: echo 'delta=+2' >> "$GITHUB_OUTPUT"
+      # planted: the coverage delta has a sign; the gate reads it through a nested number compare
+      - name: publish when coverage grew
+        if: '(matrix.shard > 0 && steps.cov.outputs.delta) > 0'
+        shell: bash
+        run: echo DIFF::publish=ran
+      - name: control without the inner compare
+        if: 'steps.cov.outputs.delta > 0'
+        shell: bash
+        run: echo DIFF::control=ran
+      - shell: bash
+        env:
+          G1: '${{ (matrix.shard > 0 && steps.cov.outputs.delta) > 0 }}'
+          G2: '${{ (strategy.job-total > 0 && ''Σ'') == ''ς'' }}'
+          G3: '${{ (github.run_number > 0 && steps.cov.outputs.delta) > 0 }}'
+        run: |
+          echo "DIFF::g1=$G1"
+          echo "DIFF::g2=$G2"
+          echo "DIFF::g3=$G3"
