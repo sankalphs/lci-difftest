@@ -1,0 +1,41 @@
+name: main
+on: push
+jobs:
+  mx:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    uses: sankalphs/lci-difftest/.github/workflows/wa-lib-t.yml@fx/wa-lib
+    with:
+      tag: mx-${{ matrix.os }}
+      os: ${{ matrix.os }}
+      deploy: ${{ github.ref == 'refs/heads/main' }}
+      n: 1e3
+  cu:
+    uses: sankalphs/lci-difftest/.github/workflows/wa-lib-m.yml@fx/wa-lib
+    with: {os: ubuntu-latest}
+  cw:
+    uses: sankalphs/lci-difftest/.github/workflows/wa-lib-m.yml@fx/wa-lib
+    with: {os: windows-latest}
+  read:
+    needs: [mx, cu, cw]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          K: ${{ matrix.os }}
+          C: ${{ matrix.os == 'ubuntu-latest' && 'cu' || 'cw' }}
+        run: |
+          echo "DIFF::$K.read.one=${{ needs[env.C].outputs.one }}"
+          echo "DIFF::$K.read.both=${{ needs[env.C].outputs.both }}"
+          echo "DIFF::$K.read.ka=${{ needs[env.C].outputs.ka }}"
+          echo "DIFF::$K.read.kb=${{ needs[env.C].outputs.kb }}"
+          echo "DIFF::$K.read.emp=${{ needs[env.C].outputs.emp }}"
+          echo "DIFF::$K.read.sib=${{ needs[env.C].outputs.sib }}"
+          echo "DIFF::$K.read.fres=${{ needs[env.C].outputs.fres }}"
+          echo "DIFF::$K.read.result=${{ needs[env.C].result }}"
+          echo "DIFF::$K.read.mx=${{ needs.mx.result }}"
