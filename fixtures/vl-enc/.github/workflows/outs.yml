@@ -1,0 +1,58 @@
+name: outs
+on: push
+jobs:
+  prod:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      VL_B1: ${{ secrets.VL_B1 }}
+      VL_URL: ${{ secrets.VL_URL }}
+      VL_JSON: ${{ secrets.VL_JSON }}
+    outputs:
+      o_raw: ${{ steps.s.outputs.o_raw }}
+      o_b64: ${{ steps.s.outputs.o_b64 }}
+      o_b64nl: ${{ steps.s.outputs.o_b64nl }}
+      o_pre1: ${{ steps.s.outputs.o_pre1 }}
+      o_up: ${{ steps.s.outputs.o_up }}
+      o_url: ${{ steps.s.outputs.o_url }}
+      o_json: ${{ steps.s.outputs.o_json }}
+      o_part: ${{ steps.s.outputs.o_part }}
+      o_plain: ${{ steps.s.outputs.o_plain }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        shell: bash
+        run: python outs.py
+      - shell: bash
+        env:
+          S_B64: ${{ steps.s.outputs.o_b64 }}
+          S_B64NL: ${{ steps.s.outputs.o_b64nl }}
+          S_URL: ${{ steps.s.outputs.o_url }}
+        run: |
+          echo "DIFF::step_b64_len_${{ runner.os }}=${#S_B64}"
+          echo "DIFF::step_b64nl_len_${{ runner.os }}=${#S_B64NL}"
+          echo "DIFF::step_url_len_${{ runner.os }}=${#S_URL}"
+  cons:
+    needs: prod
+    runs-on: ubuntu-latest
+    env:
+      VL_B1: ${{ secrets.VL_B1 }}
+      VL_URL: ${{ secrets.VL_URL }}
+      VL_JSON: ${{ secrets.VL_JSON }}
+      O_RAW: ${{ needs.prod.outputs.o_raw }}
+      O_B64: ${{ needs.prod.outputs.o_b64 }}
+      O_B64NL: ${{ needs.prod.outputs.o_b64nl }}
+      O_PRE1: ${{ needs.prod.outputs.o_pre1 }}
+      O_UP: ${{ needs.prod.outputs.o_up }}
+      O_URL: ${{ needs.prod.outputs.o_url }}
+      O_JSON: ${{ needs.prod.outputs.o_json }}
+      O_PART: ${{ needs.prod.outputs.o_part }}
+      O_PLAIN: ${{ needs.prod.outputs.o_plain }}
+    steps:
+      - run: |
+          for n in O_RAW O_B64 O_B64NL O_PRE1 O_UP O_URL O_JSON O_PART O_PLAIN; do
+            v="${!n}"; echo "DIFF::needs_len_$n=${#v}"
+          done

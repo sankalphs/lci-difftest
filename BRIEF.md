@@ -235,6 +235,7 @@ VE Ruby setup-ruby: no new bugs (Windows 11 Home unsupported by setup-ruby); com
 #501-#505 cache restore: empty dir where entry has file fails; umask ignored (Linux); mtimes rounded to 1 s; Windows junction left out of save; trailing dot/space names fail cache save and upload-artifact. vf2 (restore error fails step) is ADR 0102: not filed
 #506 called workflow declaring secret GITHUB_TOKEN runs (GitHub refuses); comments #235 #100 #36 (workflow_call outputs: object, one failing, all jobs skipped)
 #507-#513 action.yml: quoted/odd required and mapping description fail; Default: in other case ignored; literal expression in runs.main; post reads metadata from main time; type fixed at plan time; pwd=/password= masking; YAML tags in action.yml accepted; comment #500 (node actions get PWD)
+#515 GitHub masks credential patterns without a secret (URL user:pass@, ghp_/npm_ tokens, JWT, Bearer) and drops such job outputs; comment #512. Encoder diffs on 5b2d0a9 = #32 (fixed on main)
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
