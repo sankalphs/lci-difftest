@@ -1,0 +1,26 @@
+name: gate1
+on: pull_request
+jobs:
+  gate1:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: shallow state
+        run: |
+          echo "DIFF::s_shallow=$(git rev-parse --is-shallow-repository)"
+          echo "DIFF::s_parents=$(git log -1 --format=%P | wc -w | tr -d ' ')"
+          echo "DIFF::s_count=$(git rev-list --count HEAD)"
+          echo "DIFF::s_has_p1=$(git rev-parse -q --verify 'HEAD^1' >/dev/null && echo y || echo n)"
+          echo "DIFF::s_has_origin_base=$(git rev-parse -q --verify refs/remotes/origin/$GITHUB_BASE_REF >/dev/null && echo y || echo n)"
+          echo "DIFF::s_branch=$(git branch --show-current)"
+      - name: planted changed-files gate (needs history)
+        run: |
+          files=$(git diff --name-only HEAD^1 HEAD)
+          echo "DIFF::s_files=$(echo $files)"
