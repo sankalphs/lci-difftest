@@ -1,0 +1,28 @@
+name: wg-min-copathcase
+on: push
+jobs:
+  copath:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $ws = $env:GITHUB_WORKSPACE
+          "WSLD=$($ws.Substring(0,1).ToLower() + $ws.Substring(1))" >> $env:GITHUB_ENV
+      # Planted: the absolute path has a lower-case drive letter; actions/checkout compares it case-sensitively.
+      - id: low
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with: {path: '${{ env.WSLD }}\lib'}
+      - shell: bash
+        run: echo "DIFF::low=${{ steps.low.outcome }}-$(test -f lib/README.md && echo y || echo n)"
+      - id: same
+        uses: actions/checkout@v4
+        with: {path: '${{ github.workspace }}\lib2'}
+      - shell: bash
+        run: echo "DIFF::same=${{ steps.same.outcome }}-$(test -f lib2/README.md && echo y || echo n)"
+  control:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::control=ok"
