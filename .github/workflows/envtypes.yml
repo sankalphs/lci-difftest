@@ -1,0 +1,96 @@
+name: envtypes
+on: push
+env:
+  F10: 1.0
+  E3: 1e3
+  H16: 0x10
+  O17: 0o17
+  U1K: 1_000
+  YES: yes
+  TRU: true
+  NUL: ~
+  DOT5: .5
+  PLUS1: +1
+  DEPLOY: false
+  COE: true
+  TM: 2
+  TMF: 1.5
+jobs:
+  cmp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      JF: 2.50
+      JB: on
+    steps:
+      - shell: bash
+        env:
+          SF: 3.0
+          SB: no
+        run: |
+          echo "DIFF::raw_${{ matrix.os }}=[$F10][$E3][$H16][$O17][$U1K][$YES][$TRU][$NUL][$DOT5][$PLUS1][$JF][$JB][$SF][$SB]"
+          echo "DIFF::ctx_${{ matrix.os }}=[${{ env.F10 }}][${{ env.E3 }}][${{ env.H16 }}][${{ env.JF }}][${{ env.SF }}][${{ env.SB }}]"
+          echo "DIFF::num_${{ matrix.os }}=${{ env.F10 == 1 }}|${{ env.F10 == '1' }}|${{ env.E3 == 1000 }}|${{ env.H16 == 16 }}|${{ env.O17 == 15 }}|${{ env.U1K == 1000 }}|${{ env.DOT5 == 0.5 }}|${{ env.PLUS1 == 1 }}|${{ env.JF == 2.5 }}|${{ env.SF == 3 }}"
+          echo "DIFF::bool_${{ matrix.os }}=${{ env.YES == true }}|${{ env.TRU == true }}|${{ env.TRU == 'true' }}|${{ env.NUL == 0 }}|${{ env.NUL == null }}|${{ env.NUL == '' }}|${{ env.JB == true }}|${{ env.SB == false }}|${{ env.DEPLOY == false }}"
+          echo "DIFF::fj_${{ matrix.os }}=${{ fromJSON(env.F10) }}|${{ fromJSON(env.JF) }}|${{ fromJSON(env.TRU) }}|${{ toJSON(env.F10) }}"
+      - name: planted gate, DEPLOY is the string 'false' (truthy)
+        if: env.DEPLOY
+        shell: bash
+        run: echo "DIFF::gate_${{ matrix.os }}=deployed"
+      - name: gate with explicit compare
+        if: env.DEPLOY == 'true'
+        shell: bash
+        run: echo "DIFF::gate2_${{ matrix.os }}=deployed"
+  stepcoe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: a
+        name: planted failure, continue-on-error from env string 'true'
+        continue-on-error: ${{ env.COE }}
+        shell: bash
+        run: exit 3
+      - if: always()
+        shell: bash
+        run: echo "DIFF::stepcoe_${{ matrix.os }}=${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
+  steptm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: a
+        timeout-minutes: ${{ env.TM }}
+        shell: bash
+        run: echo "DIFF::steptm_${{ matrix.os }}=ran"
+      - id: b
+        timeout-minutes: ${{ env.TMF }}
+        shell: bash
+        run: echo "DIFF::steptmf_${{ matrix.os }}=ran"
+      - if: always()
+        shell: bash
+        run: echo "DIFF::steptm_res_${{ matrix.os }}=${{ steps.a.outcome }}|${{ steps.b.outcome }}"
+  stepcoestr:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      COEJ: 'yes'
+    steps:
+      - id: a
+        name: planted failure, continue-on-error from env string 'yes'
+        continue-on-error: ${{ env.COEJ }}
+        shell: bash
+        run: exit 4
+      - if: always()
+        shell: bash
+        run: echo "DIFF::stepcoestr_${{ matrix.os }}=${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
