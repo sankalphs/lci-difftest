@@ -1,0 +1,115 @@
+name: wf-cmake
+on: push
+jobs:
+  linux:
+    name: linux ${{ matrix.cc }} ${{ matrix.gen }} s${{ matrix.strict }} p${{ matrix.plant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        cc: [gcc, clang]
+        gen: [Ninja, Unix Makefiles]
+        strict: ['OFF']
+        plant: ['OFF']
+        include:
+          - {cc: gcc, gen: Ninja, strict: 'ON', plant: 'OFF'}
+          - {cc: clang, gen: Ninja, strict: 'OFF', plant: 'ON'}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: configure
+        continue-on-error: true
+        run: cmake -S . -B build -G "${{ matrix.gen }}" -DCMAKE_C_COMPILER=${{ matrix.cc }} -DCMAKE_EXPORT_COMPILE_COMMANDS=ON -DSTRICT=${{ matrix.strict }} -DPLANT_ERROR=${{ matrix.plant }}
+      - id: build
+        continue-on-error: true
+        run: |
+          cmake --build build 2>&1 | tee "$RUNNER_TEMP/build.txt"
+          exit "${PIPESTATUS[0]}"
+      - id: fast
+        continue-on-error: true
+        run: ctest --test-dir build -L fast --output-on-failure
+      - id: all
+        continue-on-error: true
+        run: |
+          ctest --test-dir build --output-on-failure --output-junit junit.xml 2>&1 | tee "$RUNNER_TEMP/ctest.txt"
+          exit "${PIPESTATUS[0]}"
+      - name: report
+        if: always()
+        run: bash ci/report.sh l "${{ steps.configure.outcome }}" "${{ steps.build.outcome }}" "${{ steps.fast.outcome }}" "${{ steps.all.outcome }}"
+      - name: final (planted failure only in the strict and plant legs)
+        if: matrix.strict == 'ON' || matrix.plant == 'ON'
+        run: cmake --build build
+
+  mingw:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      - id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+      - name: env
+        env:
+          LOC: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          echo "DIFF::m.msystem=$MSYSTEM"
+          echo "DIFF::m.gcc=$(command -v gcc)"
+          echo "DIFF::m.cmake=$(command -v cmake)"
+          echo "DIFF::m.ninja=$(command -v ninja)"
+          echo "DIFF::m.machine=$(gcc -dumpmachine)"
+          echo "DIFF::m.shell=$0"
+          echo "DIFF::m.loc_set=$([ -n "$LOC" ] && echo yes || echo no)"
+          echo "DIFF::m.loc_in_temp=$(case "$(cygpath -m "$LOC")" in "$(cygpath -m "$RUNNER_TEMP")"*) echo yes;; *) echo no;; esac)"
+          echo "DIFF::m.path_head=$(echo "$PATH" | cut -d: -f1-4)"
+          echo "DIFF::m.git=$(command -v git >/dev/null && echo found || echo missing)"
+          echo "DIFF::m.pwd=$([ "$(cygpath -m "$PWD")" = "$(cygpath -m "$GITHUB_WORKSPACE")" ] && echo ws || echo other)"
+          echo "DIFF::m.home=$([ -n "$HOME" ] && echo set || echo unset)"
+          echo "DIFF::m.chere=${CHERE_INVOKING-unset}"
+          echo "DIFF::m.path_type=${MSYS2_PATH_TYPE-unset}"
+      - id: configure
+        continue-on-error: true
+        run: cmake -S . -B build -G Ninja -DCMAKE_C_COMPILER=gcc -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+      - id: build
+        continue-on-error: true
+        run: |
+          cmake --build build 2>&1 | tee "$RUNNER_TEMP/build.txt"
+          exit "${PIPESTATUS[0]}"
+      - id: fast
+        continue-on-error: true
+        run: ctest --test-dir build -L fast --output-on-failure
+      - id: all
+        continue-on-error: true
+        run: |
+          ctest --test-dir build --output-on-failure --output-junit junit.xml 2>&1 | tee "$RUNNER_TEMP/ctest.txt"
+          exit "${PIPESTATUS[0]}"
+      - name: report
+        if: always()
+        run: bash ci/report.sh m "${{ steps.configure.outcome }}" "${{ steps.build.outcome }}" "${{ steps.fast.outcome }}" "${{ steps.all.outcome }}"
+      - name: exit code through msys2 shell
+        id: ex
+        continue-on-error: true
+        run: exit 3
+      - name: pwsh sees msys2 tools
+        if: always()
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::p.ex=${{ steps.ex.outcome }}"
+          $c = Get-Command msys2 -ErrorAction SilentlyContinue
+          Write-Output "DIFF::p.msys2_cmd=$(if ($c) { $c.Name } else { 'none' })"
+          $g = Get-Command gcc -ErrorAction SilentlyContinue
+          Write-Output "DIFF::p.gcc_on_path=$(if ($g) { 'yes' } else { 'no' })"
+          Write-Output "DIFF::p.gcc_exe=$(Test-Path '${{ steps.msys2.outputs.msys2-location }}\ucrt64\bin\gcc.exe')"
+      - name: ctest fails the job (planted)
+        run: ctest --test-dir build

@@ -1,0 +1,30 @@
+cmake_minimum_required(VERSION 3.16)
+project(calc C)
+
+option(STRICT "treat warnings as errors" OFF)
+option(PLANT_ERROR "compile a file with a syntax error" OFF)
+
+add_library(calc src/calc.c)
+target_include_directories(calc PUBLIC src)
+target_compile_options(calc PRIVATE -Wall -Wextra)
+if(STRICT)
+  target_compile_options(calc PRIVATE -Werror)
+endif()
+
+add_executable(calc_cli src/cli.c)
+target_link_libraries(calc_cli calc)
+
+if(PLANT_ERROR)
+  add_executable(broken src/broken.c)
+endif()
+
+enable_testing()
+add_executable(test_calc tests/test_calc.c)
+target_link_libraries(test_calc calc)
+add_test(NAME add COMMAND test_calc add)
+add_test(NAME mul COMMAND test_calc mul)
+add_test(NAME cli_version COMMAND calc_cli --version)
+set_tests_properties(cli_version PROPERTIES PASS_REGULAR_EXPRESSION "calc 1\\.2\\.0")
+add_test(NAME exit7 COMMAND calc_cli --exit 7)
+set_tests_properties(exit7 PROPERTIES WILL_FAIL TRUE)
+set_tests_properties(add cli_version PROPERTIES LABELS fast)
