@@ -1,0 +1,39 @@
+name: long
+on: push
+jobs:
+  tree:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: config
+        run: |
+          git config --show-origin -l | grep -iE 'longpath|protect' || echo none
+          echo "DIFF::longpaths=$(git config --get core.longpaths || echo unset)"
+      - name: files
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY - <<'EOF'
+          import subprocess
+          for f in subprocess.run(['git', 'ls-files', '-z'], capture_output=True, text=True).stdout.split('\0'):
+              if f and not f.startswith('.github'):
+                  try:
+                      v = open(f).read().strip()
+                  except OSError as e:
+                      v = 'err:' + type(e).__name__
+                  print('DIFF::len%d=%s' % (len(f), v))
+          EOF
+          s=$(git status --porcelain --untracked-files=all | sort | tr '\n' ';')
+          echo "DIFF::status=${s:-clean}"
+      - name: read long file with cat (planted on Windows without long paths)
+        run: test "$(cat p/x*/y*/z*.txt)" = long
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=1"
