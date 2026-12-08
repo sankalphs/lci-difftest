@@ -1,0 +1,77 @@
+name: wave2
+on: push
+
+jobs:
+  outs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: o
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          result-encoding: string
+          script: |
+            core.setOutput('result', 'from-script');
+            core.setOutput('Mixed-Case', 'mc');
+            core.setOutput('dup', 'first');
+            core.setOutput('dup', 'second');
+            core.setOutput('a b', 'space');
+            core.setOutput('empty', '');
+            return 'from-return';
+      - id: n
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            core.setOutput('before', 'b');
+            await new Promise(() => {});
+            core.setOutput('after', 'a');
+      - id: t
+        timeout-minutes: 1
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            const t0 = Date.now();
+            await new Promise(r => setTimeout(r, 3000));
+            return Date.now() - t0 >= 2900;
+      - name: report
+        env:
+          OJ: ${{ toJSON(steps.o.outputs) }}
+        run: |
+          echo "DIFF::o=${{ steps.o.outputs.result }}|${{ steps.o.outputs.mixed-case }}|${{ steps.o.outputs.MIXED-CASE }}|${{ steps.o.outputs.dup }}|${{ steps.o.outputs['a b'] }}|${{ steps.o.outputs.empty }}"
+          echo "DIFF::o_json=$(printf '%s' "$OJ" | tr -d '\n ')"
+          echo "DIFF::n=${{ steps.n.outcome }}|${{ steps.n.outputs.before }}|${{ steps.n.outputs.after }}|${{ steps.n.outputs.result }}"
+          echo "DIFF::t=${{ steps.t.outcome }}|${{ steps.t.outputs.result }}"
+
+  comp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        uses: ./.github/actions/gsc
+        with:
+          code: |
+            core.setOutput('extra', 'x1');
+            return {from: 'composite', n: Number(process.env.WZ_N)}
+          encoding: json
+      - id: c2
+        continue-on-error: true
+        uses: ./.github/actions/gsc
+        with:
+          code: throw new Error('wz composite boom')
+      - shell: bash
+        run: |
+          echo "DIFF::comp=${{ steps.c.outcome }}|${{ steps.c.outputs.result }}|${{ steps.c.outputs.extra }}"
+          echo "DIFF::comp2=${{ steps.c2.outcome }}|${{ steps.c2.conclusion }}|${{ steps.c2.outputs.result }}"
