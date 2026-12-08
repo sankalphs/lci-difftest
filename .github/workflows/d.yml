@@ -1,0 +1,32 @@
+name: wg-min-lcdrive
+on: push
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $ws = $env:GITHUB_WORKSPACE
+          Write-Output "DIFF::ws_drive_upper=$($ws.Substring(0,1) -ceq $ws.Substring(0,1).ToUpper())"
+          Write-Output "DIFF::ctx_drive_upper=$('${{ github.workspace }}'.Substring(0,1) -ceq '${{ github.workspace }}'.Substring(0,1).ToUpper())"
+          Write-Output "DIFF::rws_drive_upper=$($env:RUNNER_WORKSPACE.Substring(0,1) -ceq $env:RUNNER_WORKSPACE.Substring(0,1).ToUpper())"
+          Write-Output "DIFF::pwd_startswith_ws=$($PWD.Path.StartsWith($ws))"
+          Write-Output "DIFF::pwd_ceq_ws=$($PWD.Path -ceq $ws)"
+      - shell: python
+        run: |
+          import os, pathlib
+          ws = os.environ['GITHUB_WORKSPACE']
+          print('DIFF::py_resolve_eq=' + str(str(pathlib.Path(ws).resolve()) == ws))
+      # Planted: a script that makes paths relative by cutting the workspace prefix from the pwsh location.
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out | Out-Null
+          Set-Location out
+          $rel = $PWD.Path.Replace("$env:GITHUB_WORKSPACE\", '')
+          Write-Output "DIFF::rel=$rel"
+          if ($rel -ne 'out') { exit 4 }
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::control=ok"
