@@ -1,0 +1,46 @@
+name: enc
+on: push
+jobs:
+  enc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VL_B0: ${{ secrets.VL_B0 }}
+      VL_B1: ${{ secrets.VL_B1 }}
+      VL_B2: ${{ secrets.VL_B2 }}
+      VL_URL: ${{ secrets.VL_URL }}
+      VL_JSON: ${{ secrets.VL_JSON }}
+      VL_XML: ${{ secrets.VL_XML }}
+      VL_AMP: ${{ secrets.VL_AMP }}
+      VL_AMPP: ${{ secrets.VL_AMPP }}
+      VL_DQ: ${{ secrets.VL_DQ }}
+      VL_SQ: ${{ secrets.VL_SQ }}
+      VL_CASE: ${{ secrets.VL_CASE }}
+      VL_ML: ${{ secrets.VL_ML }}
+      VL_LONG: ${{ secrets.VL_LONG }}
+      VL_UNI: ${{ secrets.VL_UNI }}
+      J_JSON: ${{ toJSON(secrets.VL_JSON) }}
+      J_UNI: ${{ toJSON(secrets.VL_UNI) }}
+      J_XML: ${{ toJSON(secrets.VL_XML) }}
+      J_ML: ${{ toJSON(secrets.VL_ML) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python lens.py VL_B0 VL_B1 VL_B2 VL_URL VL_JSON VL_XML VL_AMP VL_AMPP VL_DQ VL_SQ VL_CASE VL_ML VL_LONG VL_UNI
+      - run: python forms.py
+      - run: python amask.py
+      - name: after add-mask step
+        run: |
+          echo "DIFF::am_next_raw=[vl-am-val/x+y z9>?&\"q]"
+          echo "DIFF::names=[$(env | cut -d= -f1 | grep '^VL_' | sort | tr '\n' ' ')]"
+          printf 'DIFF::shq_url=[%q]\n' "$VL_URL"
+          printf 'DIFF::shq_json=[%q]\n' "$VL_JSON"
+          printf 'DIFF::b64cmd=[%s]\n' "$(printf '%s' "$VL_B1" | base64)"
+          printf 'DIFF::b64cmd_echo=[%s]\n' "$(echo "$VL_B1" | base64)"
+          echo "::warning::w_b64nl=[$(echo "$VL_B1" | base64)]"
+      - run: echo "DIFF::ok=1"
