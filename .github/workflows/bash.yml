@@ -1,0 +1,149 @@
+name: wg-bash
+on: push
+jobs:
+  forms:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: bash view
+        shell: bash
+        run: |
+          . tools/form.sh
+          for n in GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STEP_SUMMARY GITHUB_STATE GITHUB_EVENT_PATH RUNNER_WORKSPACE HOME TMPDIR USERPROFILE PWD; do
+            form "$n" "${!n}"
+          done
+          form TMP_TEMP_same "$([ "$TMP" = "$TEMP" ] && echo rel || echo /x)"
+          form script "$0"
+          form ctx_ws '${{ github.workspace }}'
+          form ctx_temp '${{ runner.temp }}'
+          form ctx_tc '${{ runner.tool_cache }}'
+          form ctx_event '${{ github.event_path }}'
+          form ctx_env '${{ github.env }}'
+          form ctx_path '${{ github.path }}'
+          if [ "$RUNNER_OS" = Windows ]; then
+            form pwdW "$(pwd -W)"
+            form cygpath_w "$(cygpath -w "$PWD")"
+            form cygpath_u_ws "$(cygpath -u "$GITHUB_WORKSPACE")"
+            form home_to_win "$(cygpath -w "$HOME")"
+          fi
+          echo "DIFF::ws_eq_ctx=$([ "$GITHUB_WORKSPACE" = '${{ github.workspace }}' ] && echo y || echo n)"
+          echo "DIFF::cd_ws=$(cd "$GITHUB_WORKSPACE" && [ "$PWD" = "$(cd . && pwd)" ] && echo ok || echo fail)"
+          echo "DIFF::pwd_is_ws=$([ "$(cd "$GITHUB_WORKSPACE" && pwd)" = "$PWD" ] && echo y || echo n)"
+      - name: native view of bash env (msys conversion)
+        shell: bash
+        run: |
+          python tools/form.py nHOME @HOME nTMP @TMP nTEMP @TEMP nTMPDIR @TMPDIR nWS @GITHUB_WORKSPACE nTEMPR @RUNNER_TEMP nPWD @PWD
+          python tools/form.py a_tmp /tmp/x a_c /c/Windows a_usr /usr/bin a_pwd "$PWD" a_dslash //server/share a_opt --x=/c/y
+      - name: pwsh view
+        shell: pwsh
+        run: |
+          python tools/form.py pGITHUB_WORKSPACE "$env:GITHUB_WORKSPACE" pRUNNER_TEMP "$env:RUNNER_TEMP" pHOME "$env:HOME" pPWD "$($PWD.Path)" pCurDir "$([Environment]::CurrentDirectory)" pScriptRoot "$PSScriptRoot" pEVENT "$env:GITHUB_EVENT_PATH"
+      - name: cmd view
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          python tools\form.py cCD "%CD%" cWS "%GITHUB_WORKSPACE%" cTEMP "%RUNNER_TEMP%" cHOME "%HOME%" cScript "%~f0"
+          if exist ${{ github.workspace }}/sub/a.txt (echo DIFF::cmd_exist_fs=y) else (echo DIFF::cmd_exist_fs=n)
+          type "${{ github.workspace }}/sub/a.txt" >NUL 2>&1 && (echo DIFF::cmd_type_q=ok) || (echo DIFF::cmd_type_q=fail)
+          type ${{ github.workspace }}/sub/a.txt >NUL 2>&1 && (echo DIFF::cmd_type_fs=ok) || (echo DIFF::cmd_type_fs=fail)
+          type ${{ github.workspace }}\sub\a.txt >NUL 2>&1 && (echo DIFF::cmd_type_bs=ok) || (echo DIFF::cmd_type_bs=fail)
+      - name: python view
+        shell: python
+        run: |
+          import os, subprocess, sys
+          subprocess.run([sys.executable, 'tools/form.py', 'yCWD', os.getcwd(), 'yFILE', __file__, 'yWS', '@GITHUB_WORKSPACE'])
+          print('DIFF::py_cwd_eq_ws=' + str(os.getcwd() == os.environ['GITHUB_WORKSPACE']))
+      - name: working-directory sub/ (python)
+        shell: python
+        working-directory: sub/
+        run: |
+          import os, subprocess, sys
+          subprocess.run([sys.executable, '../tools/form.py', 'wdTrail', os.getcwd()])
+      - name: working-directory sub/ (cmd)
+        if: runner.os == 'Windows'
+        shell: cmd
+        working-directory: sub/
+        run: python ..\tools\form.py wdTrailCmd "%CD%"
+      - name: working-directory sub/ (bash)
+        shell: bash
+        working-directory: sub/
+        run: |
+          . ../tools/form.sh
+          form wdTrailBash "$PWD"
+          if [ "$RUNNER_OS" = Windows ]; then form wdTrailBashW "$(pwd -W)"; fi
+      - name: working-directory ws/sub (pwsh)
+        shell: pwsh
+        working-directory: ${{ github.workspace }}/sub
+        run: python ../tools/form.py wdAbsP "$($PWD.Path)" wdAbsCur "$([Environment]::CurrentDirectory)"
+
+  ghpath:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: make tools
+        shell: bash
+        run: |
+          for i in 1 2 3; do
+            mkdir -p wgbin$i
+            printf '#!/bin/sh\necho t%s\n' $i > wgbin$i/wgt$i
+            chmod +x wgbin$i/wgt$i
+            printf '@echo t%s\r\n' $i > wgbin$i/wgt$i.cmd
+          done
+      - name: add (pwsh native form)
+        shell: pwsh
+        run: (Join-Path $env:GITHUB_WORKSPACE wgbin1) >> $env:GITHUB_PATH
+      - name: add (bash $PWD form)
+        shell: bash
+        run: echo "$PWD/wgbin2" >> "$GITHUB_PATH"
+      - name: add (bash pwd -W form)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then echo "$(pwd -W)/wgbin3" >> "$GITHUB_PATH"; else echo "$PWD/wgbin3" >> "$GITHUB_PATH"; fi
+      - name: bash finds
+        shell: bash
+        run: |
+          . tools/form.sh
+          for i in 1 2 3; do
+            echo "DIFF::bash_wgt$i=$(wgt$i 2>/dev/null || echo missing)"
+            e=$(echo "$PATH" | tr ':' '\n' | grep "wgbin$i" | head -1)
+            form path_entry$i "$e"
+          done
+      - name: pwsh finds
+        shell: pwsh
+        run: |
+          foreach ($i in 1..3) {
+            $c = Get-Command "wgt$i" -ErrorAction SilentlyContinue | Select-Object -First 1
+            Write-Output "DIFF::pwsh_wgt$i=$(if ($c) { 'found' } else { 'missing' })"
+          }
+      - name: cmd finds
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          call wgt1.cmd >NUL 2>&1 && (echo DIFF::cmd_wgt1=found) || (echo DIFF::cmd_wgt1=missing)
+          call wgt2.cmd >NUL 2>&1 && (echo DIFF::cmd_wgt2=found) || (echo DIFF::cmd_wgt2=missing)
+          call wgt3.cmd >NUL 2>&1 && (echo DIFF::cmd_wgt3=found) || (echo DIFF::cmd_wgt3=missing)
+      - name: python finds
+        shell: python
+        run: |
+          import shutil
+          for i in (1, 2, 3):
+              print(f'DIFF::py_wgt{i}=' + ('found' if shutil.which(f'wgt{i}') else 'missing'))
+
+  # Planted bug: a script that splits the workspace path on '\' (red on Linux).
+  planted-split:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          IFS='\' read -ra p <<< "$GITHUB_WORKSPACE"
+          echo "DIFF::split_parts_gt1=$([ ${#p[@]} -gt 1 ] && echo y || echo n)"
+          [ ${#p[@]} -gt 1 ]
