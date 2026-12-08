@@ -1,0 +1,53 @@
+name: life
+on: push
+jobs:
+  life:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: ./.github/actions/life
+        with: {tag: a, other: b}
+      - id: b
+        uses: ./.github/actions/life
+        with: {tag: b, other: f}
+      - id: f
+        continue-on-error: true
+        uses: ./.github/actions/life
+        with: {tag: f, other: a, fail: 'yes'}
+      - name: after
+        env:
+          MO_A: ${{ steps.a.outputs.mo }}
+          PO_A: ${{ steps.a.outputs.po }}
+          F_OUT: ${{ steps.f.outcome }}
+          F_MO: ${{ steps.f.outputs.mo }}
+        run: |
+          echo "DIFF::run_mo_a=$MO_A"
+          echo "DIFF::run_po_a=[$PO_A]"
+          echo "DIFF::run_f=$F_OUT/$F_MO"
+          echo "DIFF::run_mainenv=${VU_MAINENV_a:-unset}/${VU_MAINENV_f:-unset}"
+          echo "DIFF::run_sec=vumainsecreta"
+          echo "VU_RUNENV=r" >> "$GITHUB_ENV"
+          echo "${{ runner.temp }}/vu-runpath" >> "$GITHUB_PATH"
+          echo "::add-mask::vurunsecret"
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        uses: ./.github/actions/life
+        with: {tag: r, other: none, fail: 'yes'}
+      - if: always()
+        shell: bash
+        run: echo "DIFF::red_r=${{ steps.r.outcome }}/${{ steps.r.outputs.mo }}"
