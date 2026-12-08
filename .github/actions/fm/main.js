@@ -1,0 +1,11 @@
+const fs = require('fs');
+const mode = process.env.INPUT_MODE;
+fs.appendFileSync(process.env.GITHUB_STATE, 's=' + mode + '\n');
+console.log('::save-state name=c::cmd-' + mode);
+fs.appendFileSync(process.env.GITHUB_ENV, 'VQ_FM_' + mode.toUpperCase() + '=1\n');
+fs.appendFileSync(process.env.GITHUB_OUTPUT, 'o=' + mode + '\n');
+console.log('::set-output name=oc::cmd-' + mode);
+fs.appendFileSync(process.env.GITHUB_PATH, (process.platform === 'win32' ? 'C:\\vqfm-' : '/vqfm-') + mode + '\n');
+if (mode === 'exit1') process.exit(1);
+if (mode === 'throw') throw new Error('planted failure');
+if (mode === 'hang') setTimeout(() => {}, 10 * 60 * 1000);

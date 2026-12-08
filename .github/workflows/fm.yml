@@ -1,0 +1,40 @@
+name: vq-failmain
+on: push
+jobs:
+  fm:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ok
+        uses: ./.github/actions/fm
+        with: {mode: ok}
+      - id: exit1
+        continue-on-error: true
+        uses: ./.github/actions/fm
+        with: {mode: exit1}
+      - id: throw
+        continue-on-error: true
+        uses: ./.github/actions/fm
+        with: {mode: throw}
+      - id: hang
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.github/actions/fm
+        with: {mode: hang}
+      - shell: bash
+        env:
+          VQ_O: ${{ steps.ok.outputs.o }}|${{ steps.exit1.outputs.o }}|${{ steps.throw.outputs.o }}|${{ steps.hang.outputs.o }}
+          VQ_OC: ${{ steps.ok.outputs.oc }}|${{ steps.exit1.outputs.oc }}|${{ steps.throw.outputs.oc }}|${{ steps.hang.outputs.oc }}
+          VQ_OUTCOMES: ${{ steps.ok.outcome }}|${{ steps.exit1.outcome }}|${{ steps.throw.outcome }}|${{ steps.hang.outcome }}
+          VQ_ENVCTX: ${{ env.VQ_FM_OK }}|${{ env.VQ_FM_EXIT1 }}|${{ env.VQ_FM_THROW }}|${{ env.VQ_FM_HANG }}
+        run: |
+          for v in VQ_O VQ_OC VQ_OUTCOMES VQ_ENVCTX; do echo "DIFF::$v=${!v}"; done
+          echo "DIFF::path=$(echo "$PATH" | tr ':;' '\n\n' | grep vqfm- | sed 's/.*vqfm-//' | paste -sd'|' -)"
+  # Planted bug: a job that relies on the output of a failed step.
+  rely:
+    needs: fm
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: test -n "${{ needs.fm.outputs.missing }}"
