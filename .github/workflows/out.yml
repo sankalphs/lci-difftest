@@ -1,0 +1,123 @@
+name: wx-v7-out
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  out7:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/envdirs.sh
+      - id: s
+        uses: actions/setup-go@v7
+        with:
+          go-version: 1.24.4
+      - name: report
+        env:
+          O_GOVERSION: ${{ steps.s.outputs.go-version }}
+          O_CACHEHIT: ${{ steps.s.outputs.cache-hit }}
+          O_GOPATH: ${{ steps.s.outputs.GOPATH }}
+          O_GOBIN: ${{ steps.s.outputs.GOBIN }}
+          O_GOROOT: ${{ steps.s.outputs.GOROOT }}
+          O_GOCACHE: ${{ steps.s.outputs.GOCACHE }}
+          O_GOMODCACHE: ${{ steps.s.outputs.GOMODCACHE }}
+          O_GOTOOLDIR: ${{ steps.s.outputs.GOTOOLDIR }}
+          O_GOOS: ${{ steps.s.outputs.GOOS }}
+          O_GOARCH: ${{ steps.s.outputs.GOARCH }}
+          O_GOBINPATH: ${{ steps.s.outputs.go-bin-path }}
+        run: bash ci/report.sh v7
+      - name: lowercase output names
+        run: |
+          echo "DIFF::v7_out_gopath_lower=${{ steps.s.outputs.gopath != '' }}"
+          echo "DIFF::v7_out_goos_lower=${{ steps.s.outputs.goos }}"
+  out6:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/envdirs.sh
+      - id: s
+        uses: actions/setup-go@v6
+        with:
+          go-version: 1.24.4
+      - name: report
+        env:
+          O_GOVERSION: ${{ steps.s.outputs.go-version }}
+          O_CACHEHIT: ${{ steps.s.outputs.cache-hit }}
+          O_GOPATH: ${{ steps.s.outputs.GOPATH }}
+          O_GOOS: ${{ steps.s.outputs.GOOS }}
+          O_GOBINPATH: ${{ steps.s.outputs.go-bin-path }}
+        run: bash ci/report.sh v6
+  out5:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/envdirs.sh
+      - id: s
+        uses: actions/setup-go@v5
+        with:
+          go-version: 1.24.4
+      - name: report
+        env:
+          O_GOVERSION: ${{ steps.s.outputs.go-version }}
+          O_CACHEHIT: ${{ steps.s.outputs.cache-hit }}
+          O_GOPATH: ${{ steps.s.outputs.GOPATH }}
+          O_GOOS: ${{ steps.s.outputs.GOOS }}
+          O_GOBINPATH: ${{ steps.s.outputs.go-bin-path }}
+        run: bash ci/report.sh v5
+  tests:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/envdirs.sh
+      - uses: actions/setup-go@v7
+        with:
+          go-version: 1.24.4
+          cache: false
+      - name: go install and run by name
+        run: |
+          go install ./cmd/hello
+          echo "DIFF::hello=$(hello)"
+      - name: build ok packages
+        run: go build ./calc ./cmd/... ./race
+      - name: lang version error
+        id: lang
+        continue-on-error: true
+        run: go build ./lang 2>&1 | tee lang.txt; exit ${PIPESTATUS[0]}
+      - run: |
+          echo "DIFF::lang_outcome=${{ steps.lang.outcome }}"
+          if grep -q 'requires go1.22' lang.txt; then echo "DIFF::lang_msg=requires_go1.22"; else echo "DIFF::lang_msg=other"; fi
+      - name: vet
+        id: vet
+        continue-on-error: true
+        run: go vet ./calc ./race ./cmd/...
+      - run: echo "DIFF::vet=${{ steps.vet.outcome }}"
+      - name: race (linux)
+        id: race
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: go test -race -count=1 ./race
+      - run: echo "DIFF::race=${{ steps.race.outcome }}"
+      - name: tests pass
+        run: go test -count=1 ./calc ./race
+      - name: planted failing test
+        run: go test -count=1 -tags wxfail ./calc
+      - name: after failure
+        if: always()
+        run: echo "DIFF::job_status=${{ job.status }}"
