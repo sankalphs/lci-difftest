@@ -1,0 +1,45 @@
+name: vf-min-cache-restorefail
+on: push
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: rm -rf out && mkdir -p out && echo new > out/t && echo other > out/u
+      - uses: actions/cache/save@v4
+        with:
+          path: out
+          key: vf-rf-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+  check:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # a stale non-empty directory where the entry has the file out/t:
+      # tar cannot extract out/t. GitHub warns ("Failed to restore") and goes on as a miss.
+      - run: rm -rf out && mkdir -p out/t && echo keep > out/t/keep
+      - id: r
+        uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: vf-rf-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+      - name: build on a miss
+        run: |
+          echo "DIFF::hit=${{ steps.r.outputs.cache-hit }}"
+          echo "DIFF::after=ran"
+      - if: always()
+        run: |
+          echo "DIFF::restore=${{ steps.r.outcome }}"
+          rm -rf out
