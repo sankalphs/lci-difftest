@@ -1,0 +1,33 @@
+# vc-min-cache-savelink: two hard-linked names inside the cache path. Does the restore keep them as one file?
+name: vc-min-cache-savelink
+on: push
+jobs:
+  sl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          mkdir -p c
+          echo one > c/a.txt
+          ln c/a.txt c/b.txt
+          echo "DIFF::before=$(stat -c %h c/a.txt)"
+      - uses: actions/cache/save@v4
+        with:
+          path: c
+          key: vc-sl-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: rm -rf c
+      - uses: actions/cache/restore@v4
+        with:
+          path: c
+          key: vc-sl-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+          fail-on-cache-miss: true
+      - run: |
+          echo "DIFF::after=$(stat -c %h c/a.txt) $(stat -c %h c/b.txt)"
+          echo two >> c/a.txt
+          echo "DIFF::b_follows=$(tr '\n' ' ' < c/b.txt)"

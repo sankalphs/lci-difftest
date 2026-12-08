@@ -1,0 +1,75 @@
+# vc-rust-pin: dtolnay/rust-toolchain@1.83.0 and setup-rust-toolchain reading sub/rust-toolchain.toml through
+# rust-src-dir (composite working-directory from an expression). Only 1.83.0 is downloaded.
+# sub/src/lib.rs has an unused variable (planted, -D warnings); e24 needs edition 2024 (planted, 1.83 cannot build it).
+name: vc-rust-pin
+on: push
+jobs:
+  pin:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: isolate rustup
+        run: |
+          echo "RUSTUP_HOME=$RUNNER_TEMP/rustup" >> "$GITHUB_ENV"
+          echo "CARGO_HOME=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
+      - name: guard
+        run: |
+          command -v rustup >/dev/null || { echo "::error::no rustup on PATH"; exit 1; }
+          case "$RUSTUP_HOME" in "$RUNNER_TEMP"*) ;; *) exit 1;; esac
+          case "$CARGO_HOME" in "$RUNNER_TEMP"*) ;; *) exit 1;; esac
+          rustup set profile minimal
+          rustup set auto-self-update disable
+      - id: dt
+        uses: dtolnay/rust-toolchain@1.83.0
+        with:
+          components: rustfmt
+      - name: after dtolnay
+        run: |
+          set +e
+          echo "DIFF::dt_name=${{ steps.dt.outputs.name }}"
+          echo "DIFF::dt_cachekey=${{ steps.dt.outputs.cachekey }}"
+          echo "DIFF::root_rustc=$(rustc -V | cut -d' ' -f1-2)"
+          echo "DIFF::sub_rustc=$(cd sub && rustc -V 2>&1 | cut -d' ' -f1-2)"
+          echo "DIFF::rustfmt=$(rustfmt -V >/dev/null 2>&1; echo $?)"
+          echo "DIFF::bad_tc=$(cargo +1.79.0 -V >/dev/null 2>&1; echo $?)"
+          for v in CARGO_TERM_COLOR CARGO_INCREMENTAL RUSTFLAGS RUSTUP_TOOLCHAIN; do
+            if [[ -v $v ]]; then echo "DIFF::dt_$v=set:${!v}"; else echo "DIFF::dt_$v=unset"; fi
+          done
+      - id: srt
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rust-src-dir: sub
+          cache: false
+          override: false
+      - name: after setup-rust-toolchain
+        run: |
+          set +e
+          echo "DIFF::srt_rustc=${{ steps.srt.outputs.rustc-version }}"
+          echo "DIFF::srt_cachekey=${{ steps.srt.outputs.cachekey }}"
+          echo "DIFF::srt_eq_dt=${{ steps.srt.outputs.cachekey == steps.dt.outputs.cachekey }}"
+          echo "DIFF::RUSTFLAGS=$RUSTFLAGS"
+          echo "DIFF::overrides=$(rustup override list 2>/dev/null | grep -c -v 'no overrides')"
+          echo "DIFF::sub_reason=$(cd sub && rustup show active-toolchain 2>&1 | grep -o -E 'overridden by|directory override|default' | head -1)"
+          (cd sub && cargo check --color never) >"$RUNNER_TEMP/o.txt" 2>&1; echo "DIFF::sub_check=$?"
+          echo "DIFF::sub_unused=$(grep -c 'unused variable' "$RUNNER_TEMP/o.txt")"
+          (cd sub && RUSTFLAGS= cargo check --color never) >/dev/null 2>&1; echo "DIFF::sub_check_noflags=$?"
+          (cd e24 && cargo check --color never) >"$RUNNER_TEMP/o.txt" 2>&1; echo "DIFF::e24=$?"
+          echo "DIFF::e24_msg=$(grep -c -i 'edition2024\|edition 2024\|edition = "2024"' "$RUNNER_TEMP/o.txt")"
+      - name: srt bad rust-src-dir
+        id: bad
+        continue-on-error: true
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          rust-src-dir: no-such-dir
+          cache: false
+      - name: deny warnings (red)
+        run: |
+          echo "DIFF::bad_outcome=${{ steps.bad.outcome }}"
+          cd sub && cargo check

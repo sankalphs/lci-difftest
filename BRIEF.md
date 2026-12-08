@@ -228,6 +228,7 @@ YT: Perl (setup-perl, prove), Elixir (setup-beam), OCaml (apt), yt-lang2: no new
 VA step summaries/problem matchers: no new bugs; comments #243 (unreadable summary file), #356 (more bad matcher files, remove-matcher), #99 (summary/remove-matcher annotations)
 #490-#491 skipped run step without id does not take a __run name; action names differing only in case get separate counters; comment #65 (event file inputs sorted)
 VB .NET setup-dotnet: no new bugs; comment #209 (dotnet first-run adds RUNNER_TEMP tools dir to persistent HKCU PATH)
+#492-#494 actions/cache restore writes through hard links; cache save drops hard links; failed step in composite loses exit code
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

@@ -1,0 +1,174 @@
+# vc-rust-srt: actions-rust-lang/setup-rust-toolchain, dtolnay/rust-toolchain and Swatinem/rust-cache
+# in one job per OS (one stable download). RUSTUP_HOME and CARGO_HOME are in RUNNER_TEMP.
+# Windows: the lci host has no MSVC linker, so Windows runs only steps that do not link.
+name: vc-rust-srt
+on: push
+jobs:
+  green:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::green=ok"
+  srt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      RUST_BACKTRACE: ''
+      CARGO_INCREMENTAL: ''
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: isolate rustup
+        run: |
+          echo "RUSTUP_HOME=$RUNNER_TEMP/rustup" >> "$GITHUB_ENV"
+          echo "CARGO_HOME=$RUNNER_TEMP/cargo" >> "$GITHUB_ENV"
+      - name: guard
+        run: |
+          command -v rustup >/dev/null || { echo "::error::no rustup on PATH"; exit 1; }
+          case "$RUSTUP_HOME" in "$RUNNER_TEMP"*) ;; *) echo "::error::RUSTUP_HOME not in RUNNER_TEMP"; exit 1;; esac
+          case "$CARGO_HOME" in "$RUNNER_TEMP"*) ;; *) echo "::error::CARGO_HOME not in RUNNER_TEMP"; exit 1;; esac
+          rustup set profile minimal
+          rustup set auto-self-update disable
+          rustup --version
+          echo "DIFF::guard=ok"
+      - name: env before
+        run: |
+          for v in RUST_BACKTRACE CARGO_INCREMENTAL RUSTFLAGS CARGO_TERM_COLOR CARGO_PROFILE_DEV_DEBUG; do
+            if [[ -v $v ]]; then echo "DIFF::pre_$v=set:${!v}"; else echo "DIFF::pre_$v=unset"; fi
+          done
+      - id: a
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+          cache: false
+          matcher: false
+          rust-src-dir: ws
+      - name: after setup-rust-toolchain
+        env:
+          RV: ${{ steps.a.outputs.rustc-version }}
+          CV: ${{ steps.a.outputs.cargo-version }}
+          CK: ${{ steps.a.outputs.cachekey }}
+          UV: ${{ steps.a.outputs.rustup-version }}
+        run: |
+          set +e
+          echo "DIFF::a_rustc=$RV"
+          echo "DIFF::a_cargo=$CV"
+          echo "DIFF::a_cachekey=$CK"
+          echo "a_rustup=$UV"
+          echo "DIFF::a_rustup_set=$([ -n "$UV" ] && echo yes || echo no)"
+          for v in RUST_BACKTRACE CARGO_INCREMENTAL RUSTFLAGS CARGO_TERM_COLOR CARGO_PROFILE_DEV_DEBUG CARGO_UNSTABLE_SPARSE_REGISTRY CARGO_REGISTRIES_CRATES_IO_PROTOCOL RUSTUP_TOOLCHAIN; do
+            if [[ -v $v ]]; then echo "DIFF::post_$v=set:${!v}"; else echo "DIFF::post_$v=unset"; fi
+          done
+          w=$(cd ws && rustup show active-toolchain 2>&1 | head -1); echo "ws_active=$w"
+          echo "DIFF::ws_active=$(echo "$w" | sed -E 's/ \(.*//')"
+          echo "DIFF::ws_reason=$(echo "$w" | grep -o -E 'directory override|default|environment override|overridden by' | head -1)"
+          r=$(rustup show active-toolchain 2>&1 | head -1); echo "root_active=$r"
+          echo "DIFF::root_active_rc=$(rustup show active-toolchain >/dev/null 2>&1; echo $?)"
+          echo "DIFF::overrides=$(rustup override list 2>/dev/null | grep -c -v 'no overrides')"
+          c=$(command -v cargo); echo "cargo_path=$c"
+          ch=$CARGO_HOME; [ "$RUNNER_OS" = Windows ] && ch=$(cygpath -u "$CARGO_HOME")
+          case "$c" in "$ch"*) s=cargohome;; "$HOME/.cargo"*) s=homecargo;; *) s=other;; esac
+          echo "DIFF::cargo_first=$s"
+          echo "DIFF::ws_cargo_v=$(cd ws && cargo -V | cut -d' ' -f1-2)"
+      - name: cargo cases
+        working-directory: ws
+        run: |
+          set +e
+          o="$RUNNER_TEMP/vc_out.txt"
+          cargo check -p alpha >"$o" 2>&1; echo "DIFF::check_alpha=$?"
+          cargo check --workspace >"$o" 2>&1; echo "DIFF::check_ws=$?"
+          echo "DIFF::check_ws_unused=$(grep -c 'unused variable' "$o")"
+          RUSTFLAGS= cargo check --workspace --locked >"$o" 2>&1; echo "DIFF::check_ws_noflags=$?"
+          cargo clippy -p alpha >"$o" 2>&1; echo "DIFF::clippy_alpha=$?"
+          echo "DIFF::clippy_lint=$(grep -o -m1 'clippy::needless_bool' "$o")"
+          RUSTFLAGS= cargo clippy -p alpha >"$o" 2>&1; echo "DIFF::clippy_alpha_noflags=$?"
+          RUSTFLAGS= cargo clippy -p alpha -- -D warnings >"$o" 2>&1; echo "DIFF::clippy_alpha_deny=$?"
+          cargo fmt --check -p alpha >"$o" 2>&1; echo "DIFF::fmt_alpha=$?"
+          cargo fmt --check -p beta >"$o" 2>&1; echo "DIFF::fmt_beta=$?"
+          echo "DIFF::fmt_beta_diffs=$(grep -c '^Diff in' "$o")"
+          cargo check --manifest-path ../broken/Cargo.toml --message-format short --color never >"$o" 2>&1; echo "DIFF::broken=$?"
+          echo "DIFF::broken_loc=$(grep -m1 -o -E 'src.lib\.rs:[0-9]+:[0-9]+: error\[E[0-9]+\]' "$o")"
+          cargo metadata --locked --format-version 1 --manifest-path ../lockbad/Cargo.toml >"$o" 2>&1; echo "DIFF::lockbad=$?"
+          echo "DIFF::lockbad_msg=$(grep -c 'because --locked was passed' "$o")"
+          echo "DIFF::dirty=$(git status --porcelain --untracked-files=no | wc -l)"
+      - name: cargo test (planted failure)
+        if: runner.os == 'Linux'
+        id: test
+        continue-on-error: true
+        working-directory: ws
+        run: |
+          set -o pipefail
+          cargo test -p alpha 2>&1 | tee "$RUNNER_TEMP/vc_test.txt"
+      - name: after test
+        if: runner.os == 'Linux'
+        run: |
+          set +e
+          echo "DIFF::test_outcome=${{ steps.test.outcome }}"
+          echo "DIFF::test_result=$(grep -m1 -o 'test result: [A-Z]*\. [0-9]* passed; [0-9]* failed' "$RUNNER_TEMP/vc_test.txt")"
+          cd ws; RUSTFLAGS= cargo run -q -p beta; echo "DIFF::run_beta=$?"
+      - name: hang (step timeout)
+        if: runner.os == 'Linux'
+        timeout-minutes: 1
+        continue-on-error: true
+        working-directory: ws
+        run: cargo test -p alpha --features hang -- hang
+      - name: after hang
+        if: always() && runner.os == 'Linux'
+        run: |
+          set +e
+          sleep 3
+          n=$(pgrep -f 'deps/alpha-' | wc -l); echo "DIFF::hang_alive=$n"
+          pkill -f 'deps/alpha-' || true
+      - id: dt
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: after dtolnay
+        run: |
+          set +e
+          echo "DIFF::dt_name=${{ steps.dt.outputs.name }}"
+          echo "DIFF::dt_cachekey_len=$(echo -n '${{ steps.dt.outputs.cachekey }}' | wc -c)"
+          echo "DIFF::dt_cachekey_eq_a=${{ steps.dt.outputs.cachekey == steps.a.outputs.cachekey }}"
+          r=$(rustup show active-toolchain 2>&1 | head -1); echo "root_active2=$r"
+          echo "DIFF::root_active2=$(echo "$r" | sed -E 's/ \(.*//')"
+          w=$(cd ws && rustup show active-toolchain 2>&1 | head -1)
+          echo "DIFF::ws_reason2=$(echo "$w" | grep -o -E 'directory override|default|environment override|overridden by' | head -1)"
+          echo "DIFF::dt_CARGO_HOME_kept=$([ "$CARGO_HOME" = "$RUNNER_TEMP/cargo" ] && echo yes || echo "no")"
+          for v in CARGO_TERM_COLOR CARGO_INCREMENTAL; do
+            if [[ -v $v ]]; then echo "DIFF::dt_$v=set:${!v}"; else echo "DIFF::dt_$v=unset"; fi
+          done
+      - id: b
+        name: setup-rust-toolchain with cache (nested rust-cache)
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        continue-on-error: true
+        with:
+          rust-src-dir: ws
+          cache-key: vc1
+          rustflags: ''
+      - id: rc
+        name: rust-cache direct save-if false
+        uses: Swatinem/rust-cache@v2
+        continue-on-error: true
+        with:
+          workspaces: ws
+          save-if: false
+      - name: after caches
+        run: |
+          echo "DIFF::b_outcome=${{ steps.b.outcome }}"
+          echo "DIFF::b_rustc_set=${{ steps.b.outputs.rustc-version != '' }}"
+          echo "DIFF::rc_outcome=${{ steps.rc.outcome }}"
+          echo "DIFF::rc_cache_hit=${{ steps.rc.outputs.cache-hit }}"
+          for v in CACHE_ON_FAILURE RUSTFLAGS; do
+            if [[ -v $v ]]; then echo "DIFF::c_$v=set:${!v}"; else echo "DIFF::c_$v=unset"; fi
+          done
+      - name: deny warnings (red)
+        working-directory: ws
+        run: cargo check --workspace

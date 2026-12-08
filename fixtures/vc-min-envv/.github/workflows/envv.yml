@@ -1,0 +1,54 @@
+# vc-min-envv: are env vars with an empty value set (present) in run steps and in composite steps?
+# setup-rust-toolchain uses `[[ ! -v X ]]` to decide whether to export CARGO_INCREMENTAL, RUSTFLAGS, ...
+name: vc-min-envv
+on: push
+env:
+  W_EMPTY: ''
+jobs:
+  envv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      J_EMPTY: ''
+      J_EXPR: ${{ '' }}
+      J_NULL: ${{ null }}
+      J_MISSING: ${{ github.event.no_such_key }}
+      J_TILDE: ~
+      J_FALSE: ${{ false }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "F_EMPTY=" >> "$GITHUB_ENV"
+          printf 'F_HEREDOC<<EOF\nEOF\n' >> "$GITHUB_ENV"
+      - name: bash probe
+        env:
+          S_EMPTY: ''
+          S_NULL: ${{ null }}
+        run: |
+          for v in W_EMPTY J_EMPTY J_EXPR J_NULL J_MISSING J_TILDE J_FALSE S_EMPTY S_NULL F_EMPTY F_HEREDOC; do
+            if [[ -v $v ]]; then echo "DIFF::run_$v=set:${!v}"; else echo "DIFF::run_$v=unset"; fi
+          done
+      - name: python probe
+        env:
+          S_EMPTY: ''
+        run: |
+          py=python3; [ "$RUNNER_OS" = Windows ] && py=python
+          $py -c "import os;[print('DIFF::py_%s=%s' % (v, ('set:' + os.environ[v]) if v in os.environ else 'unset')) for v in 'W_EMPTY J_EMPTY J_EXPR J_NULL J_TILDE S_EMPTY F_EMPTY F_HEREDOC'.split()]"
+      - name: pwsh probe
+        shell: pwsh
+        env:
+          S_EMPTY: ''
+        run: |
+          foreach ($v in 'W_EMPTY','J_EMPTY','J_NULL','S_EMPTY','F_EMPTY') {
+            $x = [Environment]::GetEnvironmentVariable($v)
+            if ($null -eq $x) { Write-Output "DIFF::pw_$v=unset" } else { Write-Output "DIFF::pw_$v=set:$x" }
+          }
+      - uses: ./.github/actions/probe
+        with:
+          empty: ''

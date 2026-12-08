@@ -1,0 +1,39 @@
+# vc-min-art-hardlink: download-artifact over existing hard links / symlinks (compare with vc-min-cache-hardlink).
+name: vc-min-art-hardlink
+on: push
+jobs:
+  art:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          mkdir -p up
+          echo art-h > up/h.txt
+          echo art-s > up/s.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vc-hl-${{ runner.os }}
+          path: up
+      - run: |
+          mkdir -p d keep
+          echo keep-h > keep/h.txt
+          echo keep-s > keep/s.txt
+          ln keep/h.txt d/h.txt
+          if [ "$RUNNER_OS" = Linux ]; then ln -s ../keep/s.txt d/s.txt; else cp keep/s.txt d/s.txt; fi
+      - uses: actions/download-artifact@v4
+        with:
+          name: vc-hl-${{ runner.os }}
+          path: d
+      - run: |
+          echo "DIFF::d_h=$(cat d/h.txt)"
+          echo "DIFF::d_s=$(cat d/s.txt)"
+          echo "DIFF::keep_h=$(cat keep/h.txt)"
+          echo "DIFF::keep_s=$(cat keep/s.txt)"
+          echo "DIFF::d_s_link=$([ -L d/s.txt ] && echo yes || echo no)"
+          echo "DIFF::keep_h_links=$(stat -c %h keep/h.txt)"
