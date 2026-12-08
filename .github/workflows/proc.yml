@@ -1,0 +1,63 @@
+name: vg-proc2
+on: push
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: limits
+        shell: bash
+        run: |
+          echo "DIFF::umask=$(umask)"
+          echo "DIFF::nofile_soft_eq_hard=$([ "$(ulimit -Sn)" = "$(ulimit -Hn)" ] && echo y || echo n)"
+          echo "DIFF::core=$(ulimit -Sc)"
+          echo "DIFF::stack=$(ulimit -Ss)"
+          echo "DIFF::nofile_soft=$(ulimit -Sn)"
+      - name: pwd python
+        shell: python
+        run: |
+          import os
+          pwd = os.environ.get('PWD')
+          print(f"DIFF::py.pwd_set={pwd is not None}")
+          print(f"DIFF::py.pwd_is_cwd={pwd is not None and os.path.realpath(pwd) == os.path.realpath(os.getcwd())}")
+      - run: mkdir -p sub
+        shell: bash
+      - name: pwd python sub
+        shell: python
+        working-directory: sub
+        run: |
+          import os
+          pwd = os.environ.get('PWD')
+          print(f"DIFF::pysub.pwd_is_cwd={pwd is not None and os.path.realpath(pwd) == os.path.realpath(os.getcwd())}")
+      - name: pwd pwsh
+        shell: pwsh
+        run: |
+          $p = [Environment]::GetEnvironmentVariable('PWD')
+          Write-Output "DIFF::pwsh.pwd_set=$($null -ne $p)"
+          Write-Output "DIFF::pwsh.oldpwd_set=$($null -ne [Environment]::GetEnvironmentVariable('OLDPWD'))"
+  killzero:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: trap kill 0
+        shell: bash
+        run: |
+          sleep 61 &
+          trap 'kill 0' EXIT
+          echo "DIFF::kz.before=1"
+      - name: after
+        if: always()
+        shell: bash
+        run: echo "DIFF::kz.after=1"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::planted=1"
+          exit 4
