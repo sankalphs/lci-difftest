@@ -1,0 +1,166 @@
+name: wx-v7-native
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  v7forms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/envdirs.sh
+      - id: a
+        continue-on-error: true
+        uses: actions/setup-go@v7
+        with: {go-version: go1.24.4, cache: false}
+      - id: b
+        continue-on-error: true
+        uses: actions/setup-go@v7
+        with: {go-version: go1.24, cache: false}
+      - id: c
+        continue-on-error: true
+        uses: actions/setup-go@v7
+        with: {go-version: go1.24.x, cache: false}
+      - id: d
+        continue-on-error: true
+        uses: actions/setup-go@v7
+        with: {go-version: 1.22rc1, cache: false}
+      - id: e
+        continue-on-error: true
+        uses: actions/setup-go@v7
+        with: {go-version: go1.22rc1, cache: false}
+      - id: f
+        continue-on-error: true
+        uses: actions/setup-go@v7
+        with: {go-version: 1.22.0-rc.1, cache: false}
+      - name: report
+        env:
+          B: ${{ steps.b.outputs.go-version }}
+        run: |
+          echo "DIFF::a=${{ steps.a.outcome }}/${{ steps.a.outputs.go-version }}"
+          echo "DIFF::b=${{ steps.b.outcome }}/${B}"
+          echo "DIFF::c=${{ steps.c.outcome }}/${{ steps.c.outputs.go-version }}"
+          echo "DIFF::d=${{ steps.d.outcome }}/${{ steps.d.outputs.go-version }}"
+          echo "DIFF::e=${{ steps.e.outcome }}/${{ steps.e.outputs.go-version }}"
+          echo "DIFF::f=${{ steps.f.outcome }}/${{ steps.f.outputs.go-version }}"
+  v6forms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/envdirs.sh
+      - id: a
+        continue-on-error: true
+        uses: actions/setup-go@v6
+        with: {go-version: go1.24.4, cache: false}
+      - id: d
+        continue-on-error: true
+        uses: actions/setup-go@v6
+        with: {go-version: 1.22rc1, cache: false}
+      - id: e
+        continue-on-error: true
+        uses: actions/setup-go@v6
+        with: {go-version: go1.22rc1, cache: false}
+      - name: report
+        run: |
+          echo "DIFF::v6a=${{ steps.a.outcome }}/${{ steps.a.outputs.go-version }}"
+          echo "DIFF::v6d=${{ steps.d.outcome }}/${{ steps.d.outputs.go-version }}"
+          echo "DIFF::v6e=${{ steps.e.outcome }}/${{ steps.e.outputs.go-version }}"
+  vfile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        act: [v6, v7]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/envdirs.sh
+      - id: rc6
+        if: matrix.act == 'v6'
+        continue-on-error: true
+        uses: actions/setup-go@v6
+        with: {go-version-file: vf/rc/go.mod, cache: false}
+      - id: rc7
+        if: matrix.act == 'v7'
+        continue-on-error: true
+        uses: actions/setup-go@v7
+        with: {go-version-file: vf/rc/go.mod, cache: false}
+      - id: tcrc6
+        if: matrix.act == 'v6'
+        continue-on-error: true
+        uses: actions/setup-go@v6
+        with: {go-version-file: vf/tcrc/go.mod, cache: false}
+      - id: tcrc7
+        if: matrix.act == 'v7'
+        continue-on-error: true
+        uses: actions/setup-go@v7
+        with: {go-version-file: vf/tcrc/go.mod, cache: false}
+      - id: tc7
+        if: matrix.act == 'v7'
+        continue-on-error: true
+        uses: actions/setup-go@v7
+        with: {go-version-file: vf/tc/go.mod, cache: false}
+      - id: tv7
+        if: matrix.act == 'v7'
+        continue-on-error: true
+        uses: actions/setup-go@v7
+        with: {go-version-file: vf/tv/.tool-versions, cache: false}
+      - id: gv7
+        if: matrix.act == 'v7'
+        continue-on-error: true
+        uses: actions/setup-go@v7
+        with: {go-version-file: vf/gv/.go-version, cache: false}
+      - id: work7
+        if: matrix.act == 'v7'
+        continue-on-error: true
+        uses: actions/setup-go@v7
+        with: {go-version-file: vf/work/go.work, cache: false}
+      - name: report
+        run: |
+          echo "DIFF::${{ matrix.act }}_rc=${{ steps.rc6.outcome }}${{ steps.rc7.outcome }}/${{ steps.rc6.outputs.go-version }}${{ steps.rc7.outputs.go-version }}"
+          echo "DIFF::${{ matrix.act }}_tcrc=${{ steps.tcrc6.outcome }}${{ steps.tcrc7.outcome }}/${{ steps.tcrc6.outputs.go-version }}${{ steps.tcrc7.outputs.go-version }}"
+          echo "DIFF::${{ matrix.act }}_tc=${{ steps.tc7.outcome }}/${{ steps.tc7.outputs.go-version }}"
+          echo "DIFF::${{ matrix.act }}_tv=${{ steps.tv7.outcome }}/${{ steps.tv7.outputs.go-version }}"
+          echo "DIFF::${{ matrix.act }}_gv=${{ steps.gv7.outcome }}/${{ steps.gv7.outputs.go-version }}"
+          echo "DIFF::${{ matrix.act }}_work=${{ steps.work7.outcome }}/${{ steps.work7.outputs.go-version }}"
+  cachedep:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/envdirs.sh
+      - id: a
+        uses: actions/setup-go@v7
+        with: {go-version: 1.24.4, cache-dependency-path: nosuch/go.sum}
+      - id: b
+        uses: actions/setup-go@v7
+        with: {go-version: 1.24.4, cache-dependency-path: "**/go.mod"}
+      - id: c
+        uses: actions/setup-go@v7
+        with: {go-version: 1.24.4, cache-dependency-path: "vf/*/go.mod\nnosuch/x"}
+      - id: d
+        uses: actions/setup-go@v5
+        with: {go-version: 1.24.4}
+      - id: e
+        uses: actions/setup-go@v7
+        with: {go-version: 1.24.4}
+      - name: report
+        run: |
+          echo "DIFF::cd_a=${{ steps.a.outputs.cache-hit }}|"
+          echo "DIFF::cd_b=${{ steps.b.outputs.cache-hit }}|"
+          echo "DIFF::cd_c=${{ steps.c.outputs.cache-hit }}|"
+          echo "DIFF::cd_d=${{ steps.d.outputs.cache-hit }}|"
+          echo "DIFF::cd_e=${{ steps.e.outputs.cache-hit }}|"
+      - name: planted failure
+        run: exit 3

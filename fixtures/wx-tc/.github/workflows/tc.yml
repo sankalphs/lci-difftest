@@ -1,0 +1,84 @@
+name: wx-tc
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  auto:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/envdirs.sh
+      - uses: actions/setup-go@v7
+        with: {go-version: 1.23.4, cache: false}
+      - name: local refuses the newer go.mod
+        id: local
+        continue-on-error: true
+        working-directory: tc
+        run: |
+          echo "DIFF::local_env=$GOTOOLCHAIN"
+          go version 2>&1 | tee ../local.txt; exit ${PIPESTATUS[0]}
+      - run: |
+          echo "DIFF::local_outcome=${{ steps.local.outcome }}"
+          if grep -q 'go.mod requires go >= 1.24.4 (running go 1.23.4; GOTOOLCHAIN=local)' local.txt; then echo "DIFF::local_msg=requires"; else echo "DIFF::local_msg=other"; fi
+      - name: auto switches
+        working-directory: tc
+        env:
+          GOTOOLCHAIN: auto
+        run: |
+          echo "DIFF::auto_version=$(go version | awk '{print $3}')"
+          echo "DIFF::auto_run=$(go run .)"
+          if ls -d "$(go env GOMODCACHE)"/golang.org/toolchain@v0.0.1-go1.24.4.* >/dev/null 2>&1; then echo "DIFF::auto_in_modcache=yes"; else echo "DIFF::auto_in_modcache=no"; fi
+          echo "DIFF::auto_goenv_toolchain=$(go env GOTOOLCHAIN)"
+      - name: outside tc still the selected go
+        run: echo "DIFF::root_version=$(go version | awk '{print $3}')"
+      - name: clean module cache
+        if: always()
+        run: go clean -modcache || true
+  jobenv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      GOTOOLCHAIN: go1.23.4+auto
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/envdirs.sh
+      - id: s
+        uses: actions/setup-go@v7
+        with: {go-version: 1.23.4, cache: false}
+      - run: |
+          echo "DIFF::jobenv_GOTOOLCHAIN=$GOTOOLCHAIN"
+          echo "DIFF::jobenv_goenv=$(go env GOTOOLCHAIN)"
+          echo "DIFF::jobenv_out=${{ steps.s.outputs.go-version }}"
+      - name: step env local wins
+        env:
+          GOTOOLCHAIN: local
+        run: echo "DIFF::stepenv_goenv=$(go env GOTOOLCHAIN)"
+  v5:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/envdirs.sh
+      - id: s
+        uses: actions/setup-go@v5
+        with: {go-version: 1.23.4, cache: false}
+      - run: |
+          echo "DIFF::v5_GOTOOLCHAIN=${GOTOOLCHAIN:-<unset>}"
+          echo "DIFF::v5_goenv=$(go env GOTOOLCHAIN)"
+          echo "DIFF::v5_out=${{ steps.s.outputs.go-version }}"
+      - name: planted failure
+        working-directory: tc
+        env:
+          GOTOOLCHAIN: local
+        run: go build .

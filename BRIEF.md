@@ -222,6 +222,7 @@ YT: Perl (setup-perl, prove), Elixir (setup-beam), OCaml (apt), yt-lang2: no new
 (WS: setup-dotnet v4/v5 version forms, global.json, dtolnay rust-toolchain, cargo all match; comments on #427 nuget.config in runner.workspace and #209 rustup default)
 #475 isolate: committed CRLF under eol=lf copied as uncommitted change, LF; #476 reused slot keeps line endings after .gitattributes-only commit; #477 (low) Windows isolate long path fails in slot (WU; eol/text/binary/UTF-16, symlinks, modes, NFC/NFD match; Windows isolate autocrlf -> comment #69)
 #478 STOPCOMMAND_TOKENS flag values (1, $true); #479 same-step set-env of unsecure flags; #480 empty stop token stops commands; #481 (low) stop token = command name unregisters it (WW; comments #360 key case, #244 unicode blank line=)
+#482 setup-go go-prefixed versions pass; #483 (low) go.mod go/toolchain lines read loosely; #484 go-download-base-url ignored, cached go used (WX; setup-go@v7 outputs = ADR 0116 not done, not filed; comment #99)
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
