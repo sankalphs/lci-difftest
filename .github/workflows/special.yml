@@ -1,0 +1,57 @@
+name: vq-special2
+on: push
+jobs:
+  special2:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p "$RUNNER_TEMP/vqhome" "$RUNNER_TEMP/vqtmp"
+          printf 'export VQ_BASHENV=sourced\n' > "$RUNNER_TEMP/vqbe.sh"
+          {
+            echo "HOME=$RUNNER_TEMP/vqhome"
+            echo "TMPDIR=$RUNNER_TEMP/vqtmp"
+            echo "BASH_ENV=$RUNNER_TEMP/vqbe.sh"
+            echo "PYTHONDONTWRITEBYTECODE=1"
+            echo "LANG=C"
+            echo "MSYS=winsymlinks:nativestrict"
+            echo "SHELLOPTS=braceexpand:hashall:interactive-comments:noclobber"
+          } >> "$GITHUB_ENV"
+      - continue-on-error: true
+        run: |
+          set +e
+          echo "DIFF::git_global_rc=$(git config --global --list >/dev/null 2>&1; echo $?)"
+          echo "DIFF::lang=${LANG:-unset}"
+          echo "DIFF::msys=${MSYS:-unset}"
+          echo "DIFF::shellopts_noclobber=$(case "$SHELLOPTS" in *noclobber*) echo yes;; *) echo no;; esac)"
+          echo x > "$RUNNER_TEMP/vqclob"; echo y > "$RUNNER_TEMP/vqclob" 2>/dev/null; echo "DIFF::clobber_rc=$?"
+      - continue-on-error: true
+        shell: python
+        run: |
+          import os, tempfile
+          print("DIFF::py_home_env=" + str(os.environ.get("HOME", "").endswith("vqhome")))
+          print("DIFF::py_tmp=" + str(tempfile.gettempdir().endswith("vqtmp")))
+          print("DIFF::py_lang=" + os.environ.get("LANG", "unset"))
+          print("DIFF::py_nobc=" + os.environ.get("PYTHONDONTWRITEBYTECODE", "unset"))
+      - continue-on-error: true
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::pwsh_home_env=$($env:HOME.EndsWith('vqhome'))"
+          Write-Output "DIFF::pwsh_bashenv=$($null -ne $env:VQ_BASHENV)"
+          Write-Output "DIFF::pwsh_tmpdir=$($env:TMPDIR.EndsWith('vqtmp'))"
+      - if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: |
+          if defined VQ_BASHENV (echo DIFF::cmd_bashenv=set) else (echo DIFF::cmd_bashenv=unset)
+          if defined BASH_ENV (echo DIFF::cmd_bash_env=set) else (echo DIFF::cmd_bash_env=unset)
+      - continue-on-error: true
+        shell: sh
+        run: |
+          echo "DIFF::sh_bashenv=${VQ_BASHENV:-unset}"
+      - continue-on-error: true
+        shell: bash {0}
+        run: |
+          echo "DIFF::custom_bashenv=${VQ_BASHENV:-unset}"

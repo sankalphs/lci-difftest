@@ -1,0 +1,56 @@
+name: vq-errs
+on: push
+jobs:
+  errs:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - id: noeq
+        continue-on-error: true
+        run: |
+          echo "VQ_A=1" >> "$GITHUB_ENV"
+          echo "noequals" >> "$GITHUB_ENV"
+          echo "VQ_B=2" >> "$GITHUB_ENV"
+      - id: unclosed
+        continue-on-error: true
+        run: |
+          echo "o1=1" >> "$GITHUB_OUTPUT"
+          printf 'h<<EOF\nv\n' >> "$GITHUB_OUTPUT"
+      - id: node
+        continue-on-error: true
+        run: |
+          echo "NODE_OPTIONS=--max-old-space-size=64" >> "$GITHUB_ENV"
+          echo "VQ_C=3" >> "$GITHUB_ENV"
+      - id: two
+        continue-on-error: true
+        run: |
+          echo "=x" >> "$GITHUB_ENV"
+          echo "=y" >> "$GITHUB_OUTPUT"
+          echo "zz" >> "$GITHUB_STATE"
+          echo "VQ_PATHOK" >> "$GITHUB_PATH"
+      - id: emptydelim
+        continue-on-error: true
+        run: |
+          printf 'VQ_D<<\nv\n\n' >> "$GITHUB_ENV"
+      - if: always()
+        env:
+          VQ_OUTCOMES: ${{ steps.noeq.outcome }}-${{ steps.unclosed.outcome }}-${{ steps.node.outcome }}-${{ steps.two.outcome }}-${{ steps.emptydelim.outcome }}
+          VQ_CONCL: ${{ steps.noeq.conclusion }}-${{ steps.unclosed.conclusion }}-${{ steps.node.conclusion }}-${{ steps.two.conclusion }}
+          VQ_OUTS: ${{ toJSON(steps.unclosed.outputs) }}
+          VQ_NODEOPT: ${{ env.NODE_OPTIONS }}
+        run: |
+          echo "DIFF::path_ok=$(case "$PATH" in *VQ_PATHOK*) echo yes;; *) echo no;; esac)"
+          echo "DIFF::envs=${VQ_A:-u}-${VQ_B:-u}-${VQ_C:-u}-${VQ_D:-u}-${NODE_OPTIONS:-u}"
+          for v in VQ_OUTCOMES VQ_CONCL VQ_OUTS VQ_NODEOPT; do echo "DIFF::$v=${!v}"; done
+  # A failing leg without continue-on-error: the job result and error text.
+  hard:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: |
+          echo "VQ_X<<END" >> "$GITHUB_ENV"
+          echo "never closed" >> "$GITHUB_ENV"
+      - if: always()
+        run: echo "DIFF::hard_after=${VQ_X:-unset}"
