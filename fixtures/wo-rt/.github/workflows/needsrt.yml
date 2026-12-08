@@ -1,0 +1,91 @@
+name: needsrt
+on: push
+jobs:
+  a:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      n: ${{ steps.o.outputs.n }}
+      coe: ${{ steps.o.outputs.coe }}
+      dir: ${{ steps.o.outputs.dir }}
+      mp: ${{ steps.o.outputs.mp }}
+      ff: ${{ steps.o.outputs.ff }}
+      oses: ${{ steps.o.outputs.oses }}
+      sh: ${{ steps.o.outputs.sh }}
+      tm: ${{ steps.o.outputs.tm }}
+    steps:
+      - id: o
+        shell: bash
+        run: |
+          echo "n=rt$((1+1))" >> "$GITHUB_OUTPUT"
+          echo "coe=true" >> "$GITHUB_OUTPUT"
+          echo "dir=sub" >> "$GITHUB_OUTPUT"
+          echo "mp=1" >> "$GITHUB_OUTPUT"
+          echo "ff=false" >> "$GITHUB_OUTPUT"
+          echo 'oses=["ubuntu-latest","windows-latest"]' >> "$GITHUB_OUTPUT"
+          echo "sh=pwsh" >> "$GITHUB_OUTPUT"
+          echo "tm=7" >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    name: b-${{ needs.a.outputs.n }}-${{ matrix.os }}
+    continue-on-error: ${{ needs.a.outputs.coe == 'true' }}
+    timeout-minutes: ${{ fromJSON(needs.a.outputs.tm) }}
+    strategy:
+      fail-fast: ${{ needs.a.outputs.ff == 'true' }}
+      max-parallel: ${{ fromJSON(needs.a.outputs.mp) }}
+      matrix:
+        os: ${{ fromJSON(needs.a.outputs.oses) }}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: ${{ needs.a.outputs.dir }}
+        shell: ${{ needs.a.outputs.sh }}
+    env:
+      JN: ${{ needs.a.outputs.n }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: Write-Output "DIFF::b_${{ matrix.os }}=$(Split-Path -Leaf (Get-Location).Path)|${{ strategy.max-parallel }}|${{ strategy.fail-fast }}|$env:JN|$($PSVersionTable.PSEdition)"
+      - name: planted failure under job continue-on-error
+        run: exit 4
+  c:
+    needs: [a, b]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::c_${{ matrix.os }}=${{ needs.b.result }}"
+  d:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      WO_LIM: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - id: s1
+        name: planted failure, continue-on-error from hashFiles
+        continue-on-error: ${{ hashFiles('sub/x.txt') != '' }}
+        shell: bash
+        run: exit 5
+      - id: s2
+        name: planted failure, continue-on-error from steps + job.status
+        continue-on-error: ${{ steps.s1.outcome == 'failure' && job.status == 'success' }}
+        shell: bash
+        run: exit 6
+      - id: s3
+        name: planted failure, continue-on-error from runner + env
+        continue-on-error: ${{ runner.os != '' && env.WO_LIM == '2' }}
+        timeout-minutes: ${{ fromJSON(env.WO_LIM) }}
+        shell: bash
+        run: exit 7
+      - id: s4
+        if: always()
+        name: n-${{ steps.s3.outcome }}-${{ job.status }}
+        shell: bash
+        run: echo "DIFF::d_${{ matrix.os }}=${{ steps.s1.outcome }}/${{ steps.s1.conclusion }}|${{ steps.s2.outcome }}/${{ steps.s2.conclusion }}|${{ steps.s3.outcome }}/${{ steps.s3.conclusion }}|${{ job.status }}"

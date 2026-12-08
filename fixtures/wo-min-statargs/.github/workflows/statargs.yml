@@ -1,0 +1,150 @@
+name: statargs
+on: push
+jobs:
+  p:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo ok
+  f:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: planted failing test
+        shell: bash
+        run: exit 3
+  mid:
+    needs: [p, f]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo mid
+  succ_p:
+    needs: [p, f]
+    if: success('p')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::succ_p_${{ matrix.os }}=ran"
+  fail_p:
+    needs: [p, f]
+    if: failure('p')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::fail_p_${{ matrix.os }}=ran"
+  fail_f:
+    needs: [p, f]
+    if: failure('f')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::fail_f_${{ matrix.os }}=ran"
+  succ_f:
+    needs: [p, f]
+    if: success('f')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::succ_f_${{ matrix.os }}=ran"
+  succ_upper:
+    needs: [p, f]
+    if: success('P')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::succ_upper_${{ matrix.os }}=ran"
+  succ_nosuch:
+    needs: [p, f]
+    if: success('nosuch')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::succ_nosuch_${{ matrix.os }}=ran"
+  fail_anc:
+    needs: [mid]
+    if: failure('f')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::fail_anc_${{ matrix.os }}=ran"
+  succ_anc:
+    needs: [mid]
+    if: success('p')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::succ_anc_${{ matrix.os }}=ran"
+  fail_mid:
+    needs: [mid]
+    if: failure()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::fail_mid_${{ matrix.os }}=ran"
+  report:
+    needs: [succ_p, fail_p, fail_f, succ_f, succ_upper, succ_nosuch, fail_anc, succ_anc, fail_mid]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::r_succ_p_${{ matrix.os }}=${{ needs.succ_p.result }}"
+          echo "DIFF::r_fail_p_${{ matrix.os }}=${{ needs.fail_p.result }}"
+          echo "DIFF::r_fail_f_${{ matrix.os }}=${{ needs.fail_f.result }}"
+          echo "DIFF::r_succ_f_${{ matrix.os }}=${{ needs.succ_f.result }}"
+          echo "DIFF::r_succ_upper_${{ matrix.os }}=${{ needs.succ_upper.result }}"
+          echo "DIFF::r_succ_nosuch_${{ matrix.os }}=${{ needs.succ_nosuch.result }}"
+          echo "DIFF::r_fail_anc_${{ matrix.os }}=${{ needs.fail_anc.result }}"
+          echo "DIFF::r_succ_anc_${{ matrix.os }}=${{ needs.succ_anc.result }}"
+          echo "DIFF::r_fail_mid_${{ matrix.os }}=${{ needs.fail_mid.result }}"
