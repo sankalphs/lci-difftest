@@ -1,0 +1,14 @@
+console.log('DIFF::n0.' + 'pwd=unset');
+console.log('DIFF::n1.' + 'pwd=abc');
+console.log('DIFF::n2.' + 'PWD=abc');
+console.log('DIFF::n3.' + 'password=abc');
+console.log('DIFF::n4.' + 'Password=abc');
+console.log('DIFF::n5.' + 'passwd=abc');
+console.log('DIFF::n6.' + 'pass=abc');
+console.log('DIFF::n7.' + 'pwd:abc');
+console.log('DIFF::n8.' + 'pwd = abc');
+console.log('DIFF::n9.' + 'xpwd=abc');
+console.log('DIFF::n10.' + 'secret=abc');
+console.log('DIFF::n11.' + 'token=abc');
+console.log('DIFF::n12.' + 'apikey=abc');
+console.log('DIFF::n13.' + 'ctl=abc');

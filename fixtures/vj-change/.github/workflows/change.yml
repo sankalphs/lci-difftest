@@ -1,0 +1,61 @@
+name: change
+on: push
+defaults: { run: { shell: bash } }
+jobs:
+  chg:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p gen1
+          printf 'name: g\ndescription: g\nruns:\n  using: node24\n  main: m.js\n  post: p.js\n' > gen1/action.yml
+          echo "console.log('DIFF::g1.main=ran')" > gen1/m.js
+          echo "console.log('DIFF::g1.post=ran')" > gen1/p.js
+      - { id: g1, continue-on-error: true, uses: ./gen1 }
+      - run: sed -i 's/node99/node24/' .github/actions/fixu/action.yml
+      - { id: fu, continue-on-error: true, uses: ./.github/actions/fixu }
+      - run: |
+          printf 'name: x\ndescription: x\nruns:\n  using: node24\n  main: index.js\n' > .github/actions/fixy/action.yml
+      - { id: fy, continue-on-error: true, uses: ./.github/actions/fixy }
+      - run: |
+          printf 'name: x\ndescription: x\nruns:\n  using: node24\n  main: index.js\n' > .github/actions/fixd/action.yml
+      - { id: fd, continue-on-error: true, uses: ./.github/actions/fixd }
+      - run: |
+          printf 'name: x\ndescription: x\nruns:\n  using: node24\n  main: index.js\n' > .github/actions/fixdf/action.yml
+      - { id: fdf, continue-on-error: true, uses: ./.github/actions/fixdf }
+      - run: |
+          printf "name: x\ndescription: x\nruns:\n  using: composite\n  steps:\n    - shell: bash\n      run: echo 'DIFF::fc.kind=composite'\n" > .github/actions/fixc/action.yml
+      - { id: fc, continue-on-error: true, uses: ./.github/actions/fixc }
+      - run: |
+          printf 'name: x\ndescription: x\nruns:\n  using: node24\n  main: index.js\n' > .github/actions/fixn/action.yml
+      - { id: fn, continue-on-error: true, uses: ./.github/actions/fixn }
+      - { id: rwp, continue-on-error: true, uses: ./.github/actions/rwp }
+      - { id: gone, continue-on-error: true, uses: ./.github/actions/gone }
+      - { id: tw1, continue-on-error: true, uses: ./.github/actions/twice, with: { n: '1' } }
+      - run: |
+          printf '  post: p.js\n' >> .github/actions/twice/action.yml
+      - { id: tw2, continue-on-error: true, uses: ./.github/actions/twice, with: { n: '2' } }
+      - run: sed -i '/post:/d' .github/actions/twice/action.yml
+      - { id: tw3, continue-on-error: true, uses: ./.github/actions/twice, with: { n: '3' } }
+      - { id: b1, continue-on-error: true, uses: ./.github/actions/body, with: { n: '1' } }
+      - run: |
+          sed -i 's/v1/v2/' .github/actions/body/m.js .github/actions/body/p.js
+      - { id: b2, continue-on-error: true, uses: ./.github/actions/body, with: { n: '2' } }
+      - if: always()
+        run: |
+          for s in g1:${{ steps.g1.outcome }} fu:${{ steps.fu.outcome }} fy:${{ steps.fy.outcome }} fd:${{ steps.fd.outcome }} \
+                   fdf:${{ steps.fdf.outcome }} fc:${{ steps.fc.outcome }} fn:${{ steps.fn.outcome }} rwp:${{ steps.rwp.outcome }} \
+                   gone:${{ steps.gone.outcome }} tw1:${{ steps.tw1.outcome }} tw2:${{ steps.tw2.outcome }} tw3:${{ steps.tw3.outcome }} \
+                   b1:${{ steps.b1.outcome }} b2:${{ steps.b2.outcome }}; do
+            echo "DIFF::o.${s%%:*}=${s#*:}"
+          done
+  delp:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        uses: ./.github/actions/delp
+      - run: echo "DIFF::delp.after=${{ steps.d.outcome }}"
+        shell: bash
