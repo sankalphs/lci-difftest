@@ -1,0 +1,114 @@
+# dtolnay/rust-toolchain runs as a remote composite action (no Rust shim; .lci.yml remote_actions).
+# RUSTUP_HOME is in RUNNER_TEMP, so toolchains do not go to ~/.rustup. Crates have no dependencies.
+# The Windows host has no MSVC linker: Windows legs only `cargo check` libs; cargo test is Linux only.
+name: ws-rust
+on: push
+jobs:
+  host:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: host toolchain checks a lib
+        shell: bash
+        run: |
+          cargo check --manifest-path okc/Cargo.toml
+          echo "DIFF::host_check=ok"
+
+  tc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      RUSTFLAGS: -D warnings
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "RUSTUP_HOME=$RUNNER_TEMP/rustup" >> "$GITHUB_ENV"
+      - id: old
+        uses: dtolnay/rust-toolchain@1.80.0
+      - name: edition 2024 on 1.80.0 (planted)
+        id: ed_old
+        continue-on-error: true
+        run: cargo check --manifest-path ed24/Cargo.toml 2>&1 | tee ed_old.log; exit ${PIPESTATUS[0]}
+      - id: ago
+        if: runner.os == 'Windows'
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: stable 3 months ago
+      - id: st
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: outputs and env
+        run: |
+          echo "DIFF::old_name=${{ steps.old.outputs.name }}"
+          echo "DIFF::old_cachekey=${{ steps.old.outputs.cachekey }}"
+          echo "DIFF::ago_name=${{ steps.ago.outputs.name }}"
+          echo "DIFF::ago_cachekey=${{ steps.ago.outputs.cachekey }}"
+          echo "DIFF::st_name=${{ steps.st.outputs.name }}"
+          echo "DIFF::st_cachekey=${{ steps.st.outputs.cachekey }}"
+          [ -z '${{ steps.ago.outputs.name }}' ] || echo "DIFF::ago_minor=$(rustc +'${{ steps.ago.outputs.name }}' --version | cut -d' ' -f2 | cut -d. -f1-2)"
+          echo "DIFF::default_minor=$(rustc --version | cut -d' ' -f2 | cut -d. -f1-2)"
+          echo "DIFF::stable_is_default=$([ "$(rustc --version)" = "$(rustc +stable --version)" ] && echo yes || echo no)"
+          for v in CARGO_INCREMENTAL CARGO_TERM_COLOR CARGO_REGISTRIES_CRATES_IO_PROTOCOL CARGO_HTTP_MULTIPLEXING RUSTFLAGS RUSTUP_TOOLCHAIN; do
+            echo "DIFF::env_$v=$(printenv "$v" || echo unset)"
+          done
+          case "$CARGO_HOME" in *.cargo) s=dotcargo;; '') s=unset;; *) s=other;; esac
+          echo "DIFF::cargo_home=$s"
+          echo "DIFF::implicit_marker=$(test -e "$RUNNER_TEMP/.implicit_cargo_registries_crates_io_protocol" && echo yes || echo no)"
+      - name: edition 2024 on stable
+        id: ed_new
+        continue-on-error: true
+        run: cargo check --manifest-path ed24/Cargo.toml
+      - name: edition 2024 on the 3-months-ago toolchain
+        id: ed_ago
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        run: cargo +'${{ steps.ago.outputs.name }}' check --manifest-path ed24/Cargo.toml
+      - name: RUSTFLAGS -D warnings (planted)
+        id: deny
+        continue-on-error: true
+        run: cargo check --manifest-path warnc/Cargo.toml 2>&1 | tee deny.log; exit ${PIPESTATUS[0]}
+      - name: warnings allowed
+        id: allow
+        continue-on-error: true
+        run: RUSTFLAGS= cargo check --manifest-path warnc/Cargo.toml
+      - name: clippy (planted)
+        id: clippy
+        continue-on-error: true
+        run: cargo clippy --manifest-path warnc/Cargo.toml
+      - name: cargo test (planted failing test, Linux only)
+        id: test
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          set +e
+          cargo test --manifest-path okc/Cargo.toml 2>&1 | tee test.log
+          rc=${PIPESTATUS[0]}
+          echo "DIFF::test_rc=$rc"
+          exit $rc
+      - name: results
+        if: always()
+        run: |
+          echo "DIFF::ed_old=${{ steps.ed_old.outcome }} msg=$(grep -c 'edition2024' ed_old.log)"
+          echo "DIFF::ed_new=${{ steps.ed_new.outcome }}"
+          echo "DIFF::ed_ago=${{ steps.ed_ago.outcome }}"
+          echo "DIFF::deny=${{ steps.deny.outcome }} lint=$(grep -oE 'unused_variables|unused variable' deny.log | sort -u | tr '\n' ',')"
+          echo "DIFF::deny_ansi=$(grep -c $'\e\[' deny.log)"
+          echo "DIFF::allow=${{ steps.allow.outcome }}"
+          echo "DIFF::clippy=${{ steps.clippy.outcome }}"
+          echo "DIFF::test=${{ steps.test.outcome }}"
+          if [ -f test.log ]; then
+            echo "DIFF::test_summary=$(grep -oE 'test result: [A-Z]+\. [0-9]+ passed; [0-9]+ failed' test.log | head -1)"
+            echo "DIFF::test_failed=$(grep -oE '^    tests::[a-z_]+' test.log | sort -u | tr -d ' ' | tr '\n' ',')"
+          fi
+      - name: deny warnings at the end (planted red)
+        run: cargo check --manifest-path warnc/Cargo.toml
