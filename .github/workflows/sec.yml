@@ -1,0 +1,146 @@
+name: sec
+on: push
+env:
+  WF_A: ${{ secrets.WH_A }}
+jobs:
+  produce:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      direct: ${{ secrets.WH_A }}
+      directpart: pre-${{ secrets.WH_A }}-post
+      b64: ${{ steps.o.outputs.b64 }}
+      unq: ${{ steps.o.outputs.unq }}
+      sub: ${{ steps.o.outputs.sub }}
+      ovl: ${{ steps.o.outputs.ovl }}
+      missing: ${{ secrets.WH_MISSING }}
+      missingpart: m-${{ secrets.WH_MISSING }}-m
+      pmask: ${{ steps.o.outputs.pmask }}
+      plain: ok-plain
+    steps:
+      - uses: actions/checkout@v4
+      - name: lens
+        env:
+          A: ${{ secrets.WH_A }}
+          LONG: ${{ secrets.WH_LONG }}
+          SUB: ${{ secrets.WH_SUB }}
+          OV1: ${{ secrets.WH_OV1 }}
+          OV2: ${{ secrets.WH_OV2 }}
+          QUOTED: ${{ secrets.WH_QUOTED }}
+          CMD: ${{ secrets.WH_CMD }}
+          ES: ${{ secrets.WH_ENVSEC }}
+          MISS: ${{ secrets.WH_MISSING }}
+        run: |
+          h() { printf %s "$1" | sha256sum | cut -c1-8 | tr 0-9 g-p; }
+          for n in A LONG SUB OV1 OV2 QUOTED CMD ES MISS; do v="${!n}"; echo "DIFF::len_$n=${#v}:$(h "$v")"; done
+          echo "DIFF::wfenv_len=${#WF_A}"
+      - name: envleak
+        run: |
+          echo "DIFF::envleak_es=[${WH_ENVSEC:-unset}]"
+          echo "DIFF::envleak_es_len=${#WH_ENVSEC}"
+          echo "DIFF::envleak_a=[${WH_A:-unset}]"
+      - name: masks
+        env:
+          A: ${{ secrets.WH_A }}
+          LONG: ${{ secrets.WH_LONG }}
+          SUB: ${{ secrets.WH_SUB }}
+          OV1: ${{ secrets.WH_OV1 }}
+          OV2: ${{ secrets.WH_OV2 }}
+          QUOTED: ${{ secrets.WH_QUOTED }}
+        run: |
+          echo "DIFF::wfenv=[$WF_A]"
+          echo "DIFF::long=[$LONG]"
+          echo "DIFF::long_x=[x${LONG}x]"
+          echo "DIFF::sub_x=[x${SUB}x]"
+          echo "DIFF::ov=[${OV1}whov2]"
+          echo "DIFF::ov_rev=[Q7${OV1}]"
+          echo "DIFF::qfull=[$QUOTED]"
+          echo "DIFF::qbare=[${QUOTED//\"/}]"
+          echo "DIFF::qsingle=['${QUOTED//\"/}']"
+          echo "DIFF::b64=[$(printf %s "$A" | base64)]"
+          echo "DIFF::b64x=[$(printf %s "x$A" | base64)]"
+          echo "DIFF::upper=[${A^^}]"
+          echo "DIFF::rev=[$(printf %s "$A" | rev)]"
+      - name: cmd secret
+        env:
+          CMD: ${{ secrets.WH_CMD }}
+        run: |
+          echo "$CMD"
+          echo "pre $CMD"
+          echo "DIFF::cmd_done=1"
+      - id: o
+        name: outputs
+        env:
+          A: ${{ secrets.WH_A }}
+          SUB: ${{ secrets.WH_SUB }}
+          OV1: ${{ secrets.WH_OV1 }}
+          QUOTED: ${{ secrets.WH_QUOTED }}
+        run: |
+          echo "b64=$(printf %s "$A" | base64)" >> "$GITHUB_OUTPUT"
+          echo "unq=${QUOTED//\"/}" >> "$GITHUB_OUTPUT"
+          echo "sub=x${SUB}x" >> "$GITHUB_OUTPUT"
+          echo "ovl=${OV1:0:4}" >> "$GITHUB_OUTPUT"
+          echo "pmask=wh-postmask-val-9" >> "$GITHUB_OUTPUT"
+      - name: named ${{ secrets.WH_A }} step
+        run: echo "DIFF::named=1"
+      - name: defaults with missing secret
+        uses: ./.github/actions/defin
+        with:
+          tag: m
+          opt: ${{ secrets.WH_MISSING }}
+          req: ${{ secrets.WH_MISSING }}
+          nodef: ${{ secrets.WH_MISSING }}
+      - name: defaults omitted
+        uses: ./.github/actions/defin
+        with:
+          tag: n
+      - id: cachem
+        name: cache key from missing secret
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          key: ${{ secrets.WH_MISSING }}
+          path: README.md
+      - id: upm
+        name: upload path from missing secret
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: wh-up-${{ matrix.os }}
+          path: ${{ secrets.WH_MISSING }}
+      - name: outcomes
+        run: |
+          echo "DIFF::cachem=${{ steps.cachem.outcome }}"
+          echo "DIFF::upm=${{ steps.upm.outcome }}"
+      - name: post printer
+        uses: ./.github/actions/postprint
+      - name: post masker
+        uses: ./.github/actions/postmask
+      - run: echo "DIFF::main_pm=[wh-postmask-val-9]"
+  consume:
+    needs: produce
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          D: ${{ needs.produce.outputs.direct }}
+          DP: ${{ needs.produce.outputs.directpart }}
+          B: ${{ needs.produce.outputs.b64 }}
+          U: ${{ needs.produce.outputs.unq }}
+          S: ${{ needs.produce.outputs.sub }}
+          OL: ${{ needs.produce.outputs.ovl }}
+          M: ${{ needs.produce.outputs.missing }}
+          MP: ${{ needs.produce.outputs.missingpart }}
+          PM: ${{ needs.produce.outputs.pmask }}
+          P: ${{ needs.produce.outputs.plain }}
+        run: |
+          for n in D DP B U S OL M MP PM P; do v="${!n}"; echo "DIFF::o_$n=${#v}"; done
+          echo "DIFF::o_plain=[$P]"
+          echo "DIFF::o_ovl=[$OL]"
+          echo "DIFF::o_mp=[$MP]"
+          echo "DIFF::o_pm=[$PM]"
