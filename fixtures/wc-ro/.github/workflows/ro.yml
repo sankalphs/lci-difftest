@@ -1,0 +1,30 @@
+name: ro
+on: push
+jobs:
+  build:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - name: check leftovers of an earlier run
+        run: |
+          for p in build/rodir/f.txt build/rofile.txt build/plain.txt; do
+            k=$(echo "$p" | tr '/.' '__')
+            if [ -e "$p" ]; then echo "DIFF::before_$k=yes"; else echo "DIFF::before_$k=no"; fi
+          done
+          echo "DIFF::status=[$(git status --porcelain --ignored | tr '\n' ' ')]"
+          echo "DIFF::head_ok=$(test "$(git rev-parse HEAD)" = "$GITHUB_SHA" && echo yes || echo no)"
+      - name: leave read-only files (like a Go module cache in the workspace)
+        run: |
+          mkdir -p build/rodir
+          echo x > build/rodir/f.txt
+          echo x > build/rofile.txt
+          echo x > build/plain.txt
+          chmod 444 build/rodir/f.txt build/rofile.txt
+          chmod 555 build/rodir
+          echo "DIFF::wrote=yes"
+  fails:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 3
