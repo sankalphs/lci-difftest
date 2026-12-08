@@ -1,0 +1,65 @@
+name: vf-min-win-names
+on: push
+jobs:
+  save:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: python mk.py rm jo tr; python mk.py jn; python mk.py trail
+      - run: python mk.py show-jn jo; python mk.py show-trail tr
+      - name: cache junction
+        uses: actions/cache/save@v4
+        with:
+          path: jo
+          key: vf-wj-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+      - name: cache trailing names
+        id: ct
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: tr
+          key: vf-wt-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+      - name: upload trailing names
+        id: ut
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: vf-wt
+          path: tr
+      - if: always()
+        run: |
+          echo "DIFF::save=${{ steps.ct.outcome }}|${{ steps.ut.outcome }}"
+          python mk.py rm jo tr
+  check:
+    needs: save
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: python mk.py rm jo tr dl
+      - uses: actions/cache/restore@v4
+        with:
+          path: jo
+          key: vf-wj-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+      - id: rt
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: tr
+          key: vf-wt-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+      - id: dt
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: vf-wt
+          path: dl
+      - if: always()
+        run: |
+          echo "DIFF::restore=${{ steps.rt.outcome }}|${{ steps.rt.outputs.cache-hit }}|${{ steps.dt.outcome }}"
+          python mk.py show-jn jo; python mk.py show-trail tr; python mk.py show-trail dl
+          python mk.py rm jo tr dl
