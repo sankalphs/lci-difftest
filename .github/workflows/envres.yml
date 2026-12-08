@@ -1,0 +1,72 @@
+name: yz-envres
+on: push
+env:
+  WA: wf-a
+  WB: wf-b
+defaults:
+  run:
+    shell: bash
+jobs:
+  pre:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.s.outputs.v }}
+    steps:
+      - id: s
+        run: echo "v=from-pre" >> "$GITHUB_OUTPUT"
+  er:
+    needs: pre
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      JA: ${{ matrix.os }}-${{ strategy.job-index }}
+      JN: ${{ needs.pre.outputs.v }}
+      WB: job-b
+      Yz_Case: job
+    steps:
+      - name: job env from contexts
+        env:
+          SA: s-${{ env.JA }}-${{ env.WA }}-${{ env.WB }}
+        run: |
+          o=${{ runner.os }}
+          echo "DIFF::er_ctx_$o=${{ env.JA }}|$JA|${{ env.JN }}|$JN|$SA"
+      - name: write then fail
+        id: wf
+        run: |
+          echo "R1=written" >> "$GITHUB_ENV"
+          echo "ro=out" >> "$GITHUB_OUTPUT"
+          mkdir -p "$RUNNER_TEMP/yzbin"
+          echo "$RUNNER_TEMP/yzbin" >> "$GITHUB_PATH"
+          echo "WB=env-b" >> "$GITHUB_ENV"
+          exit 1
+      - name: read after failure
+        if: always()
+        run: |
+          o=${{ runner.os }}
+          case ":$PATH:" in *yzbin*) p=yes;; *) p=no;; esac
+          echo "DIFF::er_fail_$o=${{ steps.wf.outcome }}|${{ env.R1 }}|${R1-unset}|${{ steps.wf.outputs.ro }}|$p|${{ env.WB }}|$WB"
+      - name: case variants
+        if: always()
+        run: |
+          {
+            echo "yz_case=lower"
+            echo "YZ_CASE=upper"
+          } >> "$GITHUB_ENV"
+      - name: read case variants
+        if: always()
+        env:
+          RC: ${{ env.yz_case }}|${{ env.YZ_CASE }}|${{ env.Yz_Case }}
+        run: |
+          o=${{ runner.os }}
+          echo "DIFF::er_case_$o=$RC"
+          echo "DIFF::er_case_names_$o=$(env | grep -i '^yz_case=' | sort | paste -sd, -)"
+      - name: step env over GITHUB_ENV case variant
+        if: always()
+        env:
+          yz_CASE: step
+        run: |
+          o=${{ runner.os }}
+          echo "DIFF::er_case_step_$o=${{ env.yz_case }}|${{ env.YZ_CASE }}|$(env | grep -i '^yz_case=' | sort | paste -sd, -)"

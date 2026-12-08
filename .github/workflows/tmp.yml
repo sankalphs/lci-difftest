@@ -1,0 +1,93 @@
+name: yz-tmp
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  tmp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: t1 list temp
+        run: |
+          o=${{ runner.os }}
+          norm() { sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/G/g; s/[0-9]+/N/g' | sort -u | paste -sd, -; }
+          echo "DIFF::t1_top_$o=$(ls -A "$RUNNER_TEMP" | norm)"
+          echo "DIFF::t1_fc_$o=$(ls -A "$(dirname "$GITHUB_OUTPUT")" | norm)"
+          echo "DIFF::t1_fcdir_$o=$(basename "$(dirname "$GITHUB_OUTPUT")")"
+          case "$GITHUB_EVENT_PATH" in "$RUNNER_TEMP"/*) echo "DIFF::t1_ev_in_temp_$o=yes";; *) echo "DIFF::t1_ev_in_temp_$o=no";; esac
+          echo "DIFF::t1_rtemp_ctx_$o=${{ runner.temp != '' }}"
+          [ -d "$RUNNER_TOOL_CACHE" ] && echo "DIFF::t1_tc_dir_$o=yes" || echo "DIFF::t1_tc_dir_$o=no"
+          echo "keep" > "$RUNNER_TEMP/yz.keep"
+      - uses: ./.github/actions/np
+        id: np
+      - name: t2 wipe temp contents
+        id: t2
+        continue-on-error: true
+        run: |
+          o=${{ runner.os }}
+          echo "o1=one" >> "$GITHUB_OUTPUT"
+          echo "E1=one" >> "$GITHUB_ENV"
+          rm -rf "$RUNNER_TEMP"/* "$RUNNER_TEMP"/.[!.]* 2>/dev/null && echo "DIFF::t2_rm_$o=ok" || echo "DIFF::t2_rm_$o=fail"
+          echo "DIFF::t2_left_$o=$(ls -A "$RUNNER_TEMP" | wc -l | tr -d ' ')"
+          { echo "o2=two" >> "$GITHUB_OUTPUT"; } 2>/dev/null && echo "DIFF::t2_w2_$o=ok" || echo "DIFF::t2_w2_$o=fail"
+          { echo "E2=two" >> "$GITHUB_ENV"; } 2>/dev/null && echo "DIFF::t2_e2_$o=ok" || echo "DIFF::t2_e2_$o=fail"
+      - name: t3 after wipe
+        id: t3
+        if: always()
+        run: |
+          o=${{ runner.os }}
+          echo "DIFF::t3_outcome_$o=${{ steps.t2.outcome }}"
+          echo "DIFF::t3_o1_$o=${{ steps.t2.outputs.o1 }}|${{ steps.t2.outputs.o2 }}"
+          echo "DIFF::t3_env_$o=${{ env.E1 }}|${E1-unset}|${{ env.E2 }}|${E2-unset}"
+          [ -f "$GITHUB_EVENT_PATH" ] && echo "DIFF::t3_event_$o=yes" || echo "DIFF::t3_event_$o=no"
+          echo "DIFF::t3_evctx_$o=${{ github.event.ref }}"
+          [ -f "$GITHUB_OUTPUT" ] && echo "DIFF::t3_outfile_$o=yes" || echo "DIFF::t3_outfile_$o=no"
+          [ -f "$RUNNER_TEMP/yz.keep" ] && echo "DIFF::t3_keep_$o=yes" || echo "DIFF::t3_keep_$o=no"
+          echo "o3=three" >> "$GITHUB_OUTPUT"
+          echo "E3=three" >> "$GITHUB_ENV"
+      - name: t4 file commands still work
+        if: always()
+        run: |
+          o=${{ runner.os }}
+          echo "DIFF::t4_$o=${{ steps.t3.outcome }}|${{ steps.t3.outputs.o3 }}|${E3-unset}"
+      - name: t5 remove temp dir itself
+        id: t5
+        if: always()
+        continue-on-error: true
+        run: |
+          o=${{ runner.os }}
+          cd /
+          rm -rf "$RUNNER_TEMP" 2>/dev/null && echo "DIFF::t5_rm_$o=ok" || echo "DIFF::t5_rm_$o=fail"
+          [ -d "$RUNNER_TEMP" ] && echo "DIFF::t5_exists_$o=yes" || echo "DIFF::t5_exists_$o=no"
+      - name: t6 after dir removal
+        id: t6
+        if: always()
+        run: |
+          o=${{ runner.os }}
+          echo "DIFF::t6_t5_$o=${{ steps.t5.outcome }}"
+          [ -d "$RUNNER_TEMP" ] && echo "DIFF::t6_exists_$o=yes" || echo "DIFF::t6_exists_$o=no"
+          echo "o6=six" >> "$GITHUB_OUTPUT"
+      - name: t7 last
+        if: always()
+        run: echo "DIFF::t7_${{ runner.os }}=${{ steps.t6.outcome }}|${{ steps.t6.outputs.o6 }}|${{ job.status }}"
+  tmp2:
+    needs: tmp
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: fresh temp in next job
+        run: |
+          o=${{ runner.os }}
+          norm() { sed -E 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/G/g; s/[0-9]+/N/g' | sort -u | paste -sd, -; }
+          echo "DIFF::n1_top_$o=$(ls -A "$RUNNER_TEMP" | norm)"
+          [ -f "$RUNNER_TEMP/yz.keep" ] && echo "DIFF::n1_keep_$o=yes" || echo "DIFF::n1_keep_$o=no"
+          echo "DIFF::n1_needs_$o=${{ needs.tmp.result }}"
