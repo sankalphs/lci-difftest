@@ -1,0 +1,51 @@
+name: caller
+on: push
+jobs:
+  call:
+    uses: ./.github/workflows/callee.yml
+    secrets: inherit
+  read:
+    needs: call
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          WM: ${{ needs.call.outputs.wmask }}
+          WS: ${{ needs.call.outputs.wsec }}
+          WP: ${{ needs.call.outputs.wplain }}
+        run: |
+          echo "DIFF::w_mask_len=${#WM}"
+          echo "DIFF::w_sec_len=${#WS}"
+          echo "DIFF::w_plain=[$WP]"
+  ifenv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      HAS_A: ${{ secrets.WH_A != '' }}
+      HAS_M: ${{ secrets.WH_MISSING != '' }}
+      M: ${{ secrets.WH_MISSING }}
+    steps:
+      - if: env.HAS_A == 'true'
+        shell: bash
+        run: echo "DIFF::has_a=1"
+      - if: env.HAS_M == 'true'
+        shell: bash
+        run: echo "DIFF::has_m=1"
+      - if: env.M == ''
+        shell: bash
+        run: echo "DIFF::m_empty=1"
+      - if: ${{ !env.M }}
+        shell: bash
+        run: echo "DIFF::m_falsy=1"
+      - shell: bash
+        run: |
+          echo "DIFF::has_a_val=$HAS_A"
+          echo "DIFF::has_m_val=$HAS_M"
+          echo "DIFF::m_set=$([ -n "${M+x}" ] && echo set || echo unset)"
