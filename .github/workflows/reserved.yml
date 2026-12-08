@@ -1,0 +1,70 @@
+name: reserved
+on: push
+
+jobs:
+  reserved:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: s
+        uses: actions/github-script@v8
+        env:
+          W_SHA: ${{ github.sha }}
+          W_WS: ${{ github.workspace }}
+          W_TEMP: ${{ runner.temp }}
+          GITHUB_SHA: user-sha
+          GITHUB_REF: refs/heads/user
+          GITHUB_WORKFLOW: user-wf
+          GITHUB_JOB: user-job
+          GITHUB_ACTION: user-action
+          GITHUB_ACTION_REPOSITORY: user/repo
+          GITHUB_ACTOR: user-actor
+          GITHUB_WORKSPACE: /user/ws
+          GITHUB_EVENT_NAME: user-event
+          GITHUB_EVENT_PATH: /user/event.json
+          GITHUB_API_URL: https://user.example.com/api
+          GITHUB_SERVER_URL: https://user.example.com
+          GITHUB_RUN_ID: '42'
+          RUNNER_TEMP: /user/temp
+          RUNNER_OS: UserOS
+          CI: 'false'
+          GITHUB_ACTIONS: 'false'
+        with:
+          github-token: dummy-not-used
+          script: |
+            const e = process.env;
+            const r = (k, real) => (e[k] === real ? 'runner' : e[k] && e[k].startsWith('/user') || /user|User|42|false/.test(e[k] || '') ? 'user:' + e[k] : 'other');
+            const out = (k, v) => console.log(`DIFF::${k}=${JSON.stringify(v)}`);
+            out('sha', [r('GITHUB_SHA', e.W_SHA), context.sha === e.W_SHA]);
+            out('ws', [r('GITHUB_WORKSPACE', e.W_WS), process.cwd() === e.W_WS || require('path').resolve(process.cwd()) === require('path').resolve(e.W_WS)]);
+            out('temp', r('RUNNER_TEMP', e.W_TEMP));
+            out('ctx', [context.ref, context.workflow, context.job, context.action, context.actor === 'user-actor', context.eventName, context.apiUrl, context.serverUrl, context.runId]);
+            out('payload_keys', Object.keys(context.payload).length > 0);
+            out('misc', [e.GITHUB_ACTION_REPOSITORY, e.RUNNER_OS, e.CI, e.GITHUB_ACTIONS, e.GITHUB_EVENT_PATH === '/user/event.json']);
+      - run: |
+          echo "DIFF::run_misc=$GITHUB_SHA|$GITHUB_REF|$RUNNER_OS|$CI|$GITHUB_ACTIONS|$GITHUB_ACTION" | sed "s/${{ github.sha }}/REAL/"
+        env:
+          GITHUB_SHA: user-sha
+          GITHUB_REF: refs/heads/user
+          RUNNER_OS: UserOS
+          CI: 'false'
+          GITHUB_ACTIONS: 'false'
+          GITHUB_ACTION: user-action
+      - name: export reserved names through GITHUB_ENV
+        run: |
+          echo "GITHUB_REF=refs/heads/fromenv" >> "$GITHUB_ENV"
+          echo "GITHUB_EVENT_NAME=fromenv" >> "$GITHUB_ENV"
+          echo "CI=fromenv" >> "$GITHUB_ENV"
+          echo "GITHUB_ACTION=fromenv" >> "$GITHUB_ENV"
+      - uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-used
+          script: |
+            const e = process.env;
+            console.log(`DIFF::fromenv=${JSON.stringify([context.ref, context.eventName, e.CI, context.action])}`);
