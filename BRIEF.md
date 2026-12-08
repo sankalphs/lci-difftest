@@ -237,6 +237,7 @@ VE Ruby setup-ruby: no new bugs (Windows 11 Home unsupported by setup-ruby); com
 #507-#513 action.yml: quoted/odd required and mapping description fail; Default: in other case ignored; literal expression in runs.main; post reads metadata from main time; type fixed at plan time; pwd=/password= masking; YAML tags in action.yml accepted; comment #500 (node actions get PWD)
 #515 GitHub masks credential patterns without a secret (URL user:pass@, ghp_/npm_ tokens, JWT, Bearer) and drops such job outputs; comment #512. Encoder diffs on 5b2d0a9 = #32 (fixed on main)
 #516-#519 CR-only line ends keep typed scalar source text; if: -.inf refused; anchors in action.yml accepted; matrix numbers >15 digits not rounded in steps; comments #507 #508 #204
+#520 remote JS actions get no artifact service (@actions/artifact upload fails, run ok); comments #161 (setup-gradle cache inputs unread) #209 (~/.m2/toolchains.xml)
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

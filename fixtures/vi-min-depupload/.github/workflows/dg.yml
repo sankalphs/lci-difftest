@@ -1,0 +1,44 @@
+name: vi-min-depupload
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: homes
+        run: |
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/vi-guh" >> "$GITHUB_ENV"
+          echo "JAVA_TOOL_OPTIONS=-Duser.home=$RUNNER_TEMP/vi-home" >> "$GITHUB_ENV"
+          echo "GRADLE_OPTS=-Xmx128m" >> "$GITHUB_ENV"
+      - name: guard
+        run: |
+          case "$GRADLE_USER_HOME" in "$RUNNER_TEMP"/vi-guh) ;; *) echo "bad GRADLE_USER_HOME"; exit 1;; esac
+          case "$JAVA_TOOL_OPTIONS" in "-Duser.home=$RUNNER_TEMP"/vi-home) ;; *) echo "bad JAVA_TOOL_OPTIONS"; exit 1;; esac
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.3'
+          cache-disabled: true
+          dependency-graph: generate-and-upload
+      - name: build
+        run: gradle -p ok build --no-daemon
+      - name: reports
+        run: echo "DIFF::reports=$(ls dependency-graph-reports | tr '\n' ' ')"
+  use:
+    needs: gen
+    runs-on: ubuntu-latest
+    steps:
+      - id: dl
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dependency-graph_*
+          path: dg
+      - name: observe
+        if: always()
+        run: |
+          echo "DIFF::dl=${{ steps.dl.outcome }}"
+          echo "DIFF::files=$(find dg -type f 2>/dev/null | sed 's#.*/##' | sort | tr '\n' ' ')"

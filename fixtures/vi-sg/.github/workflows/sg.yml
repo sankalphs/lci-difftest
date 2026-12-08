@@ -1,0 +1,72 @@
+name: vi-sg
+on: push
+jobs:
+  sg:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [nocache, cachedefault, twice, wrapperver, depgraph, badver, badbool, onfail]
+        include:
+          - {v: nocache, gv: '', cd: 'true', sum: 'never', dg: 'disabled'}
+          - {v: cachedefault, gv: '', cd: 'false', sum: 'always', dg: 'disabled'}
+          - {v: twice, gv: '', cd: 'true', sum: 'always', dg: 'disabled'}
+          - {v: wrapperver, gv: 'wrapper', cd: 'true', sum: 'always', dg: 'disabled'}
+          - {v: depgraph, gv: '', cd: 'true', sum: 'always', dg: 'generate'}
+          - {v: badver, gv: '8.99', cd: 'true', sum: 'always', dg: 'disabled'}
+          - {v: badbool, gv: '', cd: 'maybe', sum: 'always', dg: 'disabled'}
+          - {v: onfail, gv: '', cd: 'true', sum: 'on-failure', dg: 'disabled'}
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: homes
+        run: |
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/vi-guh" >> "$GITHUB_ENV"
+          echo "JAVA_TOOL_OPTIONS=-Duser.home=$RUNNER_TEMP/vi-home" >> "$GITHUB_ENV"
+      - name: guard
+        run: |
+          case "$GRADLE_USER_HOME" in "$RUNNER_TEMP"/vi-guh) ;; *) echo "bad GRADLE_USER_HOME"; exit 1;; esac
+          case "$JAVA_TOOL_OPTIONS" in "-Duser.home=$RUNNER_TEMP"/vi-home) ;; *) echo "bad JAVA_TOOL_OPTIONS"; exit 1;; esac
+          echo "DIFF::ro_default=${{ github.event.repository != null && github.ref_name != github.event.repository.default_branch }}"
+      - id: sg
+        continue-on-error: true
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ matrix.gv }}
+          cache-disabled: ${{ matrix.cd }}
+          add-job-summary: ${{ matrix.sum }}
+          dependency-graph: ${{ matrix.dg }}
+      - id: sg2
+        if: matrix.v == 'twice'
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+      - name: observe
+        if: always()
+        run: |
+          echo "DIFF::sg=${{ steps.sg.outcome }} sg2=${{ steps.sg2.outcome }}"
+          echo "DIFF::sg_out=${{ steps.sg.outputs.gradle-version }}"
+          echo "DIFF::setup_done=${GRADLE_BUILD_ACTION_SETUP_COMPLETED-unset}"
+          echo "DIFF::cache_restored=${GRADLE_BUILD_ACTION_CACHE_RESTORED-unset}"
+          echo "DIFF::initd=$(ls "$GRADLE_USER_HOME/init.d" 2>&1 | tr '\n' ' ')"
+          echo "DIFF::guh=$(ls "$GRADLE_USER_HOME" 2>&1 | tr '\n' ' ')"
+          echo "DIFF::ga_dir=$(ls "$RUNNER_TEMP/.gradle-actions" 2>&1 | tr '\n' ' ')"
+          echo "DIFF::envkeys=$(env | grep -E '^(GRADLE|DEVELOCITY|BUILD_SCAN|GITHUB_DEPENDENCY|DEPENDENCY_GRAPH)' | cut -d= -f1 | sort | tr '\n' ' ')"
+          echo "DIFF::dg_enabled=${GITHUB_DEPENDENCY_GRAPH_ENABLED-unset}"
+          echo "DIFF::dg_corr=${GITHUB_DEPENDENCY_GRAPH_JOB_CORRELATOR-unset}"
+          echo "DIFF::dg_ref=${GITHUB_DEPENDENCY_GRAPH_REF-unset}"
+          echo "DIFF::dg_sha_ok=$([ "${GITHUB_DEPENDENCY_GRAPH_SHA-}" = "$GITHUB_SHA" ] && echo yes || echo no)"
+          echo "DIFF::dg_cof=${GITHUB_DEPENDENCY_GRAPH_CONTINUE_ON_FAILURE-unset}"
+          echo "DIFF::dg_dir=$(basename "${DEPENDENCY_GRAPH_REPORT_DIR-unset}")"
+          echo "DIFF::m2=$(ls "$RUNNER_TEMP/vi-home/.m2" 2>&1 | tr '\n' ' ')"
+          echo "DIFF::action_id=${GRADLE_ACTION_ID-unset}"
+      - name: planted failure
+        if: matrix.v == 'onfail'
+        run: exit 3
