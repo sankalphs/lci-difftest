@@ -1,0 +1,38 @@
+name: wq-min-ident
+on: push
+jobs:
+  a:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      o: ${{ steps.o.outputs.v }}
+    steps:
+      - id: o
+        shell: bash
+        run: echo v=1 >> "$GITHUB_OUTPUT"
+  check:
+    needs: a
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: s
+        shell: bash
+        run: echo v=1 >> "$GITHUB_OUTPUT"
+      - shell: bash
+        env:
+          I1: '${{ contains(needs.*, needs.a) }}'
+          I2: '${{ contains(steps.*, steps.s) }}'
+          I3: '${{ contains(github.event.*, github.event.repository) }}'
+          I4: '${{ contains(github.event.commits.*.author, github.event.commits[0].author) }}'
+          I5: '${{ github.event.commits[0] == github.event.head_commit }}'
+          C1: '${{ contains(needs.*.outputs, needs.a.outputs) }}'
+          C2: '${{ contains(github.event.commits, github.event.commits[0]) }}'
+          C3: '${{ needs.a == needs.a }}'
+        run: |
+          for k in I1 I2 I3 I4 I5 C1 C2 C3; do echo "DIFF::$k=${!k}"; done
