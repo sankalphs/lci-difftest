@@ -221,6 +221,7 @@ YT: Perl (setup-perl, prove), Elixir (setup-beam), OCaml (apt), yt-lang2: no new
 #472 on.workflow_run: ~ / workflows: [] pass; #473 repository_dispatch.types scalar refused; #474 workflow_run replay of --tag run: head_branch is branch not tag (WT; release/issues/create/delete/dispatch/schedule unsupported in lci; unsupported-job upstream = skipped is ADR 0112)
 (WS: setup-dotnet v4/v5 version forms, global.json, dtolnay rust-toolchain, cargo all match; comments on #427 nuget.config in runner.workspace and #209 rustup default)
 #475 isolate: committed CRLF under eol=lf copied as uncommitted change, LF; #476 reused slot keeps line endings after .gitattributes-only commit; #477 (low) Windows isolate long path fails in slot (WU; eol/text/binary/UTF-16, symlinks, modes, NFC/NFD match; Windows isolate autocrlf -> comment #69)
+#478 STOPCOMMAND_TOKENS flag values (1, $true); #479 same-step set-env of unsecure flags; #480 empty stop token stops commands; #481 (low) stop token = command name unregisters it (WW; comments #360 key case, #244 unicode blank line=)
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
