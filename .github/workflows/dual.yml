@@ -1,0 +1,62 @@
+name: dual
+on:
+  push:
+  workflow_call:
+    inputs:
+      deploy: {type: boolean, default: true}
+      label: {type: string, default: dflt}
+      n: {type: number, default: 5}
+    outputs:
+      o: {value: "${{ jobs.show.outputs.o }}"}
+jobs:
+  show:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      o: ${{ steps.p.outputs.o }}
+    steps:
+      - id: p
+        shell: bash
+        env:
+          M: ${{ github.workflow }}-${{ matrix.os }}
+          A: ${{ toJSON(inputs) }}
+          D: ${{ inputs.deploy }}
+          DJ: ${{ toJSON(inputs.deploy) }}
+          L: ${{ inputs.label }}
+          N: ${{ toJSON(inputs.n) }}
+          E: ${{ toJSON(github.event.inputs) }}
+          IS: ${{ inputs.deploy == true }}
+          NUL: ${{ inputs.label == null }}
+          DEF: ${{ inputs.label || 'none' }}
+        run: |
+          echo "DIFF::$M.all=$(printf '%s' "$A" | tr -d '\n ')"
+          echo "DIFF::$M.deploy=$D"
+          echo "DIFF::$M.deployj=$DJ"
+          echo "DIFF::$M.label=$L"
+          echo "DIFF::$M.n=$N"
+          echo "DIFF::$M.evin=$(printf '%s' "$E" | tr -d '\n ')"
+          echo "DIFF::$M.is=$IS"
+          echo "DIFF::$M.nul=$NUL"
+          echo "DIFF::$M.def=$DEF"
+          echo "o=$L" >> "$GITHUB_OUTPUT"
+  deploy:
+    needs: show
+    if: inputs.deploy
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::${{ github.workflow }}-${{ matrix.os }}.deployjob=ran"
+  deploy2:
+    if: ${{ inputs.label != '' }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::${{ github.workflow }}-${{ matrix.os }}.deploy2job=ran"
