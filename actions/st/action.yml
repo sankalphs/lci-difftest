@@ -1,0 +1,60 @@
+name: st
+outputs:
+  before:
+    description: before
+    value: ${{ steps.ok.outputs.v }}
+  fail:
+    description: fail
+    value: ${{ steps.f.outputs.v }}|${{ steps.f.outcome }}|${{ steps.f.conclusion }}
+  after:
+    description: after
+    value: ${{ steps.al.outputs.v }}
+  skipped:
+    description: skipped
+    value: ${{ steps.sk.outputs.v }}|${{ steps.sk.outcome }}|${{ steps.sk.conclusion }}
+runs:
+  using: composite
+  steps:
+    - id: ok
+      shell: bash
+      run: echo "v=ok" >> "$GITHUB_OUTPUT"
+    - id: f
+      shell: bash
+      run: |
+        echo "v=partial" >> "$GITHUB_OUTPUT"
+        exit 3
+    - id: sk
+      shell: bash
+      run: |
+        echo "DIFF::st_default_ran=yes"
+        echo "v=sk" >> "$GITHUB_OUTPUT"
+    - if: success()
+      shell: bash
+      run: echo "DIFF::st_success_ran=yes"
+    - if: failure()
+      shell: bash
+      run: echo "DIFF::st_failure=${{ steps.f.outcome }}|${{ steps.f.conclusion }}|${{ job.status }}|${{ steps.sk.outcome }}|${{ steps.sk.conclusion }}|${{ steps.f.outputs.v }}"
+    - if: cancelled()
+      shell: bash
+      run: echo "DIFF::st_cancelled_ran=yes"
+    - if: "!cancelled()"
+      shell: bash
+      run: echo "DIFF::st_notcancelled=${{ job.status }}"
+    - id: al
+      if: always()
+      shell: bash
+      run: |
+        echo "DIFF::st_always=${{ job.status }}|${{ steps.ok.outcome }},${{ steps.f.outcome }},${{ steps.sk.outcome }}"
+        echo "v=al" >> "$GITHUB_OUTPUT"
+    - if: failure() && steps.f.outcome == 'failure'
+      shell: bash
+      run: echo "DIFF::st_fail_and=yes"
+    - if: success() || failure()
+      shell: bash
+      run: echo "DIFF::st_succ_or_fail=yes"
+    - if: steps.f.conclusion == 'failure'
+      shell: bash
+      run: echo "DIFF::st_no_status_fn=yes"
+    - if: always() && job.status == 'failure'
+      shell: bash
+      run: echo "DIFF::st_jobstatus_failure=yes"
