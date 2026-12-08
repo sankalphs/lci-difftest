@@ -246,6 +246,7 @@ VQ file-command parsers (GITHUB_OUTPUT/ENV/PATH/STATE): no new bugs; comment #99
 #534-#535 setup action overwrites lci's node tool-cache entry (later runs refuse it); parallel legs delete each other's cold tool-cache install. Comments #499, #45. VM Zig/Julia/Lua tool cache. WARNING: vm-nodefork2/vm-noderun/vm-race change the shared tool cache: run only via findings/vm_tool.py (private cache).
 #536-#537 composite outputs.*.value sees own github.action_path; step if:/env: read the step's own action_repository/action_ref (GitHub: previous step). Comments #404, #64. VS composite actions deep.
 VT default shells + runner env: no new bugs; comment #254 (bash -eo pipefail argv, both OS).
+VU github-script + @actions/core/github/glob toolkit (posts, state, masks, context): no new bugs.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

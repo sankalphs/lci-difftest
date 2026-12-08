@@ -1,0 +1,75 @@
+name: gs
+on: push
+jobs:
+  gs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [v7, v8]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.v == 'v7'
+        id: api7
+        uses: actions/github-script@v7
+        with:
+          github-token: dummy-not-a-token
+          retries: 2
+          retry-exempt-status-codes: 500
+          script: |
+            const t0 = Date.now();
+            try {
+              await github.rest.repos.get(context.repo);
+              console.log('DIFF::api=ok');
+            } catch (e) {
+              console.log(`DIFF::api_status=${e.status}`);
+              console.log(`DIFF::api_msg=${String(e.message).split(' - ')[0]}`);
+              console.log(`DIFF::api_retried=${Date.now() - t0 > 3500}`);
+            }
+            try {
+              await github.graphql('{ viewer { login } }');
+            } catch (e) {
+              console.log(`DIFF::gql_status=${e.status}`);
+            }
+            const r = await exec.getExecOutput('git', ['rev-parse', 'HEAD'], {silent: true});
+            console.log(`DIFF::git_head_eq=${r.stdout.trim() === context.sha}`);
+            return {v: 1}
+      - if: matrix.v == 'v8'
+        id: api8
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-a-token
+          retries: 2
+          retry-exempt-status-codes: 500
+          script: |
+            const t0 = Date.now();
+            try {
+              await github.rest.repos.get(context.repo);
+              console.log('DIFF::api=ok');
+            } catch (e) {
+              console.log(`DIFF::api_status=${e.status}`);
+              console.log(`DIFF::api_msg=${String(e.message).split(' - ')[0]}`);
+              console.log(`DIFF::api_retried=${Date.now() - t0 > 3500}`);
+            }
+            try {
+              await github.graphql('{ viewer { login } }');
+            } catch (e) {
+              console.log(`DIFF::gql_status=${e.status}`);
+            }
+            const r = await exec.getExecOutput('git', ['rev-parse', 'HEAD'], {silent: true});
+            console.log(`DIFF::git_head_eq=${r.stdout.trim() === context.sha}`);
+            return {v: 1}
+      - id: dflt
+        if: matrix.v == 'v8'
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            try { await github.rest.repos.get(context.repo) } catch (e) { console.log(`DIFF::dflt_status=${e.status}`) }
+            throw new AggregateError([new Error('inner1')], 'agg planted')
+      - shell: bash
+        run: |
+          echo "DIFF::res=${{ steps.api7.outputs.result }}${{ steps.api8.outputs.result }}"
+          echo "DIFF::dflt=${{ steps.dflt.outcome }}"
