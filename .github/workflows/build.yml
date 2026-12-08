@@ -1,0 +1,117 @@
+name: vi-build
+on: push
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - id: java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: homes
+        run: |
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/vi-guh" >> "$GITHUB_ENV"
+          echo "JAVA_TOOL_OPTIONS=-Duser.home=$RUNNER_TEMP/vi-home" >> "$GITHUB_ENV"
+          echo "GRADLE_OPTS=-Xmx128m" >> "$GITHUB_ENV"
+      - name: guard
+        run: |
+          case "$GRADLE_USER_HOME" in "$RUNNER_TEMP"/vi-guh) ;; *) echo "bad GRADLE_USER_HOME"; exit 1;; esac
+          case "$JAVA_TOOL_OPTIONS" in "-Duser.home=$RUNNER_TEMP"/vi-home) ;; *) echo "bad JAVA_TOOL_OPTIONS"; exit 1;; esac
+          echo "DIFF::guard=ok"
+      - id: sg
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.9.3'
+          cache-disabled: true
+          add-job-summary: always
+      - name: observe
+        run: |
+          echo "DIFF::sg_out=${{ steps.sg.outputs.gradle-version }}"
+          echo "DIFF::setup_done=${GRADLE_BUILD_ACTION_SETUP_COMPLETED-unset}"
+          echo "DIFF::cache_restored=${GRADLE_BUILD_ACTION_CACHE_RESTORED-unset}"
+          g=$(command -v gradle)
+          case "$g" in *gradle-installations*) echo "DIFF::gradle_from=provisioned";; *) echo "DIFF::gradle_from=other:$g";; esac
+          echo "DIFF::gradle_ver=$(gradle --version 2>/dev/null | grep '^Gradle ')"
+          echo "DIFF::initd=$(ls "$GRADLE_USER_HOME/init.d" | tr '\n' ' ')"
+          echo "DIFF::guh=$(ls "$GRADLE_USER_HOME" | tr '\n' ' ')"
+          echo "DIFF::ga_dir=$(ls "$RUNNER_TEMP/.gradle-actions" | tr '\n' ' ')"
+          echo "DIFF::ga_inst=$(ls "$RUNNER_TEMP/.gradle-actions/gradle-installations" | tr '\n' ' ')"
+          echo "DIFF::envkeys=$(env | grep -E '^(GRADLE|DEVELOCITY|BUILD_SCAN)' | cut -d= -f1 | sort | tr '\n' ' ')"
+          echo "DIFF::m2=$(ls "$RUNNER_TEMP/vi-home/.m2" 2>&1 | tr '\n' ' ')"
+          if [ -f "$RUNNER_TEMP/vi-home/.m2/toolchains.xml" ]; then
+            echo "DIFF::tc_has25=$(grep -c 'JAVA_HOME_25\|<version>25</version>' "$RUNNER_TEMP/vi-home/.m2/toolchains.xml")"
+          fi
+      - name: ok build
+        run: gradle -p ok build --no-daemon
+      - id: ft
+        name: failing test
+        continue-on-error: true
+        run: gradle -p failtest test --no-daemon
+      - id: bc
+        name: compile error
+        continue-on-error: true
+        run: gradle -p badcompile compileJava --no-daemon
+      - id: mc
+        name: continue
+        continue-on-error: true
+        run: gradle -p multi test --continue --no-daemon
+      - name: results
+        if: always()
+        run: |
+          echo "DIFF::ft=${{ steps.ft.outcome }} bc=${{ steps.bc.outcome }} mc=${{ steps.mc.outcome }}"
+          echo "DIFF::ft_results=$(ls failtest/build/test-results/test 2>&1 | tr '\n' ' ')"
+          echo "DIFF::ft_report=$(test -f failtest/build/reports/tests/test/index.html && echo yes || echo no)"
+          echo "DIFF::mc_b_ran=$(test -f multi/b/build/test-results/test/TEST-vi.CalcTest.xml && echo yes || echo no)"
+          echo "DIFF::br_count=$(ls "$RUNNER_TEMP/.gradle-actions/build-results" 2>/dev/null | wc -l | tr -d ' ')"
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          "$PY" - <<'EOF'
+          import json, os, glob
+          d = os.path.join(os.environ['RUNNER_TEMP'], '.gradle-actions', 'build-results')
+          rows = []
+          for p in glob.glob(os.path.join(d, '*.json')):
+              j = json.load(open(p))
+              rows.append('%s:%s:%s:%s' % (j.get('rootProjectName'), j.get('requestedTasks'), j.get('buildFailed'), j.get('gradleVersion')))
+          print('DIFF::br=' + ' | '.join(sorted(rows)))
+          EOF
+      - name: seed wrapper
+        run: |
+          d="$GRADLE_USER_HOME/wrapper/dists/gradle-9.9.3-bin/190gi9k6l4f1fob4sut7oct5"
+          mkdir -p "$d"
+          home=$(cd "$(dirname "$(readlink -f "$(command -v gradle)")")/.." && pwd)
+          cp -r "$home" "$d/gradle-9.9.3"
+          touch "$d/gradle-9.9.3-bin.zip.ok"
+      - id: gw
+        name: gradlew bash
+        continue-on-error: true
+        run: ./gradlew -p failtest test --no-daemon --offline
+      - id: gwp
+        name: gradlew pwsh
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: .\gradlew.bat -p failtest test --no-daemon --offline
+      - id: gwc
+        name: gradlew cmd
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: gradlew.bat -p failtest test --no-daemon --offline
+      - id: gwok
+        name: gradlew ok
+        run: ./gradlew -p ok build --no-daemon --offline -q
+      - name: wrapper results
+        if: always()
+        run: |
+          echo "DIFF::gw=${{ steps.gw.outcome }} gwp=${{ steps.gwp.outcome }} gwc=${{ steps.gwc.outcome }} gwok=${{ steps.gwok.outcome }}"
+          echo "DIFF::wrapper_dists=$(ls "$GRADLE_USER_HOME/wrapper/dists/gradle-9.9.3-bin/190gi9k6l4f1fob4sut7oct5" | tr '\n' ' ')"
+      - name: red final
+        run: ./gradlew -p badcompile compileJava --no-daemon --offline
