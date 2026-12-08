@@ -1,0 +1,30 @@
+name: legs
+on: push
+jobs:
+  leg:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        n: [1, 2]
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - name: fixed temp paths (lock dir, result file), like many test scripts
+        run: |
+          T="${TEMP:-${TMPDIR:-/tmp}}"
+          if mkdir "$T/wc-legs-lock" 2>/dev/null; then echo "DIFF::lock_ok=yes"; else echo "DIFF::lock_ok=no"; fi
+          echo "leg ${{ matrix.n }}" > "$T/wc-legs-result.txt"
+          sleep 8
+          echo "DIFF::readback=[$(cat "$T/wc-legs-result.txt")]"
+          rm -f "$T/wc-legs-result.txt"; rmdir "$T/wc-legs-lock" 2>/dev/null || true
+      - name: probe install dirs (read only)
+        run: |
+          if command -v go >/dev/null; then echo "INFO GOPATH=$(go env GOPATH) GOBIN=$(go env GOBIN)"; fi
+          echo "INFO CARGO_HOME=${CARGO_HOME:-} cargo=$(command -v cargo || true)"
+          echo "INFO npm_prefix=$(npm config get prefix 2>/dev/null || true)"
+          echo "INFO HOME=$HOME"
+  fails:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 3
