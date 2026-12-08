@@ -1,0 +1,165 @@
+# actions/setup-dotnet v4/v5 run as remote actions (lci has no setup-dotnet shim; .lci.yml remote_actions).
+# The SDKs go to $RUNNER_TEMP (DOTNET_INSTALL_DIR), the CLI home and NuGet packages too (not ~).
+name: ws-dotnet
+on: push
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+  MSBUILDDISABLENODEREUSE: '1'
+  DOTNET_CLI_UI_LANGUAGE: en
+jobs:
+  none:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/wsdn0" >> "$GITHUB_ENV"
+      - id: n4
+        uses: actions/setup-dotnet@v4
+      - id: n5
+        uses: actions/setup-dotnet@v5
+      - run: |
+          echo "DIFF::n4_out=[${{ steps.n4.outputs.dotnet-version }}]"
+          echo "DIFF::n5_out=[${{ steps.n5.outputs.dotnet-version }}]"
+          echo "DIFF::n_root=${DOTNET_ROOT+set}"
+          echo "DIFF::n_dir_exists=$(test -e "$DOTNET_INSTALL_DIR" && echo yes || echo no)"
+          echo "DIFF::n_path_has=$(case "$PATH" in *wsdn0*) echo yes;; *) echo no;; esac)"
+
+  sdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: keep the SDK, CLI home and NuGet packages in RUNNER_TEMP
+        run: |
+          {
+            echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/wsdn"
+            echo "DOTNET_CLI_HOME=$RUNNER_TEMP/wscli"
+            echo "NUGET_PACKAGES=$RUNNER_TEMP/wsnuget"
+          } >> "$GITHUB_ENV"
+      - id: a
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: after a
+        run: |
+          echo "DIFF::a_ver=$(dotnet --version)"
+          norm() { if command -v cygpath >/dev/null; then cygpath -u "$1"; else printf %s "$1"; fi; }
+          echo "DIFF::root_is_install_dir=$([ "$(norm "$DOTNET_ROOT")" = "$(norm "$DOTNET_INSTALL_DIR")" ] && echo yes || echo "no:$DOTNET_ROOT")"
+          d=$(dirname "$(command -v dotnet)")
+          echo "DIFF::dotnet_from_install_dir=$([ "$(norm "$d")" = "$(norm "$DOTNET_INSTALL_DIR")" ] && echo yes || echo "no:$d")"
+      - id: b
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.x
+      - id: c
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0'
+      - id: d
+        if: runner.os == 'Linux'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.1xx
+      - id: e
+        if: runner.os == 'Linux'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.134
+      - id: f
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+      - id: g
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+          dotnet-quality: ga
+      - id: h
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: latest
+          dotnet-channel: '9.0'
+      - id: i
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 9.0.x
+      - id: j
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: p8/global.json
+      - id: k
+        uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: ./ppre/global.json
+      - id: l
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+          global-json-file: p9/global.json
+      - name: outputs and global.json resolution
+        run: |
+          echo "DIFF::out_a=${{ steps.a.outputs.dotnet-version }}"
+          echo "DIFF::out_b=${{ steps.b.outputs.dotnet-version }}"
+          echo "DIFF::out_c=${{ steps.c.outputs.dotnet-version }}"
+          echo "DIFF::out_d=${{ steps.d.outputs.dotnet-version }}"
+          echo "DIFF::out_e=${{ steps.e.outputs.dotnet-version }}"
+          echo "DIFF::out_f=${{ steps.f.outputs.dotnet-version }}"
+          echo "DIFF::out_g=${{ steps.g.outputs.dotnet-version }}"
+          echo "DIFF::out_h=${{ steps.h.outputs.dotnet-version }}"
+          echo "DIFF::out_i=${{ steps.i.outputs.dotnet-version }}"
+          echo "DIFF::out_j=${{ steps.j.outputs.dotnet-version }}"
+          echo "DIFF::out_k=${{ steps.k.outputs.dotnet-version }}"
+          echo "DIFF::out_l=${{ steps.l.outputs.dotnet-version }}"
+          echo "DIFF::sdks=$(dotnet --list-sdks | cut -d' ' -f1 | tr '\n' ',')"
+          echo "DIFF::ver_root=$(dotnet --version)"
+          for p in p8 p9 ppre pbad; do
+            v=$(cd $p && dotnet --version 2>/dev/null) && rc=0 || rc=$?
+            echo "DIFF::ver_$p=$v rc=$rc"
+          done
+      - name: C# 13 with the SDK 8 compiler (planted)
+        id: lang8
+        continue-on-error: true
+        working-directory: p8
+        run: dotnet build ../lang/Lang.csproj -p:UseSharedCompilation=false 2>&1 | tee ../lang8.log; exit ${PIPESTATUS[0]}
+      - name: C# 13 with the SDK 9 compiler
+        id: lang9
+        continue-on-error: true
+        working-directory: p9
+        run: |
+          dotnet build ../lang/Lang.csproj -p:UseSharedCompilation=false 2>&1 | tee ../lang9.log; rc=${PIPESTATUS[0]}
+          [ $rc = 0 ] || exit $rc
+          dotnet run --no-build --project ../lang/Lang.csproj
+      - name: TreatWarningsAsErrors (planted)
+        id: warn
+        continue-on-error: true
+        run: dotnet build warn -p:UseSharedCompilation=false 2>&1 | tee warn.log; exit ${PIPESTATUS[0]}
+      - name: warnings allowed
+        id: warnok
+        continue-on-error: true
+        run: dotnet build warn -p:UseSharedCompilation=false -p:TreatWarningsAsErrors=false
+      - name: results
+        if: always()
+        run: |
+          echo "DIFF::lang8=${{ steps.lang8.outcome }} codes=$(grep -oE 'error CS[0-9]+' lang8.log | sort -u | tr '\n' ',')"
+          echo "DIFF::lang9=${{ steps.lang9.outcome }} codes=$(grep -oE 'error CS[0-9]+' lang9.log | sort -u | tr '\n' ',')"
+          echo "DIFF::warn=${{ steps.warn.outcome }} codes=$(grep -oE '(error|warning) CS[0-9]+' warn.log | sort -u | tr '\n' ',')"
+          echo "DIFF::warnok=${{ steps.warnok.outcome }}"
+      - name: SDK pinned by global.json is missing (planted red)
+        working-directory: pbad
+        run: dotnet build ../warn -p:TreatWarningsAsErrors=false
