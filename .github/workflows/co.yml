@@ -1,0 +1,24 @@
+name: co
+on: pull_request
+jobs:
+  co:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        kind: [ref, sha, pullmerge]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: co
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.kind == 'ref' && github.ref || matrix.kind == 'sha' && github.sha || format('refs/pull/{0}/merge', github.event.number) }}
+      - run: |
+          echo "DIFF::co_is_sha=$( [ "$(git rev-parse HEAD)" = "${{ github.sha }}" ] && echo y || echo n)"
+          echo "DIFF::co_out_ref=${{ steps.co.outputs.ref }}"
+          echo "DIFF::co_out_commit_is_sha=${{ steps.co.outputs.commit == github.sha }}"
+          echo "DIFF::co_parents=$(git log -1 --format=%P | wc -w | tr -d ' ')"
+          test -f src/calc.py && echo "DIFF::co_has_src=y"

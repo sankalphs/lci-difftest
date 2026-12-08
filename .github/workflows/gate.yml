@@ -1,0 +1,51 @@
+name: gate
+on: pull_request
+jobs:
+  gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: changed
+        name: changed files
+        run: |
+          j() { sort | tr '\n' ' ' | sed 's/ *$//'; }
+          d() { if out=$(git diff --name-only "$@" 2>/dev/null); then printf '%s\n' "$out" | j; else echo ERR; fi; }
+          echo "DIFF::three_dot=$(d "origin/$GITHUB_BASE_REF...HEAD")"
+          echo "DIFF::two_dot=$(d "origin/$GITHUB_BASE_REF" HEAD)"
+          echo "DIFF::merge_diff=$(d HEAD^1 HEAD)"
+          echo "DIFF::sha_three_dot=$(d "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}")"
+          echo "DIFF::parents=$(git log -1 --format=%P | wc -w | tr -d ' ')"
+          echo "DIFF::p1_is_base_sha=$( [ "$(git rev-parse HEAD^1 2>/dev/null)" = "${{ github.event.pull_request.base.sha }}" ] && echo y || echo n)"
+          echo "DIFF::p2_is_head_sha=$( [ "$(git rev-parse HEAD^2 2>/dev/null)" = "${{ github.event.pull_request.head.sha }}" ] && echo y || echo n)"
+          echo "DIFF::origin_base_is_p1=$( [ "$(git rev-parse origin/$GITHUB_BASE_REF 2>/dev/null)" = "$(git rev-parse HEAD^1 2>/dev/null)" ] && echo y || echo n)"
+          echo "DIFF::branch=$(git branch --show-current)"
+          echo "DIFF::has_origin_head=$(git rev-parse -q --verify refs/remotes/origin/$GITHUB_HEAD_REF >/dev/null && echo y || echo n)"
+          echo "DIFF::has_pull_ref=$(git rev-parse -q --verify refs/remotes/pull/${{ github.event.number }}/merge >/dev/null && echo y || echo n)"
+          echo "DIFF::head_commits=$(git rev-list --count HEAD^1..HEAD^2 2>/dev/null || echo ERR)"
+          echo "DIFF::shallow=$(git rev-parse --is-shallow-repository)"
+          echo "DIFF::subject=$(git log -1 --format=%s | sed 's/[0-9a-f]\{40\}/SHA/g')"
+          if git diff --name-only "origin/$GITHUB_BASE_REF...HEAD" 2>/dev/null | grep -q '^src/'; then src=true; else src=false; fi
+          echo "DIFF::gate_src=$src"
+          echo "src=$src" >> "$GITHUB_OUTPUT"
+      - name: tests
+        if: steps.changed.outputs.src == 'true'
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
+          $py -m unittest discover -s tests -v
+      - name: release
+        if: github.base_ref == 'main'
+        run: |
+          echo "DIFF::released=yes"
+          exit 7
+      - name: preview
+        if: startsWith(github.head_ref, 'fx/wr-head-') && github.event.pull_request.draft == false
+        run: echo "DIFF::preview=yes"
