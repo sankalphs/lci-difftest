@@ -1,0 +1,30 @@
+name: wt rel
+on:
+  push:
+    branches: ['**']
+  release:
+    types: [published, created, prereleased]
+jobs:
+  ctx:
+    if: github.event_name == 'push' || startsWith(github.ref_name, 'wt-')
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          ACT: ${{ github.event.action }}
+          TAG: ${{ github.event.release.tag_name }}
+          DRAFT: ${{ github.event.release.draft }}
+          PRE: ${{ github.event.release.prerelease }}
+        run: |
+          echo "DIFF::event=${{ github.event_name }}|$ACT"
+          echo "DIFF::ref=$GITHUB_REF|$GITHUB_REF_NAME|$GITHUB_REF_TYPE"
+          echo "DIFF::release=$TAG|$DRAFT|$PRE"
+  publish:
+    needs: ctx
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: planted bug - version from ref_name must be semver
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          echo "DIFF::version=$v"
+          python3 -c "import re,sys; sys.exit(0 if re.fullmatch(r'\d+\.\d+\.\d+', '$v') else 7)"
