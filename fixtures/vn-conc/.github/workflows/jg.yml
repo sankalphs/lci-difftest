@@ -1,0 +1,95 @@
+name: vn-jg
+on: push
+jobs:
+  # job group that evaluates to ''
+  gempty:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency: ${{ matrix.os == 'nope' && 'x' || '' }}
+    steps:
+      - run: echo "DIFF::gempty=ran"
+  # job group that evaluates to one blank
+  gblank:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency: ${{ matrix.os == 'nope' && 'x' || ' ' }}
+    steps:
+      - run: echo "DIFF::gblank=ran"
+  # cancel-in-progress from an expression: string 'true'
+  cipstr:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: vn-cipstr-${{ matrix.os }}
+      cancel-in-progress: ${{ matrix.os != 'nope' && 'true' || 'false' }}
+    steps:
+      - run: echo "DIFF::cipstr=ran"
+  # cancel-in-progress: string 'yes'
+  cipyes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: vn-cipyes-${{ matrix.os }}
+      cancel-in-progress: ${{ matrix.os != 'nope' && 'yes' || 'no' }}
+    steps:
+      - run: echo "DIFF::cipyes=ran"
+  # cancel-in-progress: number 1
+  cipnum:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: vn-cipnum-${{ matrix.os }}
+      cancel-in-progress: ${{ matrix.os != 'nope' && 1 || 0 }}
+    steps:
+      - run: echo "DIFF::cipnum=ran"
+  # distinct groups per leg from github.workflow + matrix
+  distinct:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        x: [a, b]
+    runs-on: ${{ matrix.os }}
+    concurrency: ${{ github.workflow }}-${{ matrix.os }}-${{ matrix.x }}
+    steps:
+      - run: echo "DIFF::distinct_${{ matrix.x }}=ran"
+  # legs in one group, max-parallel 1
+  mp1:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        x: [a, b, c]
+    runs-on: ${{ matrix.os }}
+    concurrency: vn-mp1-${{ matrix.os }}
+    steps:
+      - run: |
+          echo "DIFF::mp1_${{ matrix.x }}=ran"
+          sleep 3
+        shell: bash
+  report:
+    needs: [gempty, gblank, cipstr, cipyes, cipnum, distinct, mp1]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::needs=${{ needs.gempty.result }},${{ needs.gblank.result }},${{ needs.cipstr.result }},${{ needs.cipyes.result }},${{ needs.cipnum.result }},${{ needs.distinct.result }},${{ needs.mp1.result }}"
+        shell: bash

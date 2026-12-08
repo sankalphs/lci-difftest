@@ -1,0 +1,48 @@
+name: vn-cancelpost
+on: push
+jobs:
+  # job timeout: does the post step of an earlier node action run?
+  jt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/quickpost
+      - id: s
+        run: |
+          echo "DIFF::start=1"
+          sleep 75
+          echo "DIFF::end=1"
+      - if: cancelled()
+        run: echo "DIFF::after=${{ job.status }}"
+  # outer step timeout on a composite: inner always()/failure()/cancelled() steps
+  ct:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        timeout-minutes: 1
+        uses: ./.github/actions/compalways
+      - if: always()
+        run: echo "DIFF::outer=${{ steps.c.outcome }}/${{ steps.c.conclusion }}/${{ job.status }}"
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::ok=1"

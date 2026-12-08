@@ -239,6 +239,7 @@ VE Ruby setup-ruby: no new bugs (Windows 11 Home unsupported by setup-ruby); com
 #516-#519 CR-only line ends keep typed scalar source text; if: -.inf refused; anchors in action.yml accepted; matrix numbers >15 digits not rounded in steps; comments #507 #508 #204
 #520 remote JS actions get no artifact service (@actions/artifact upload fails, run ok); comments #161 (setup-gradle cache inputs unread) #209 (~/.m2/toolchains.xml)
 #522-#523 expression rewrite order: comparison inside an index / .* receiver uses act rules; nested index evaluated by plain act first; comment #81 (fromJSON trailing comma)
+#524-#525 concurrency group '' from expression runs green; workflow-level groups differing in case cancel each other; comment #129 (run-time non-boolean cancel-in-progress)
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
