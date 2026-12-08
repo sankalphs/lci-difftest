@@ -1,0 +1,43 @@
+name: wb-pr
+on:
+  pull_request:
+    branches: ['fx/wb-pr-base']
+defaults:
+  run:
+    shell: bash
+jobs:
+  fields:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          PR: ${{ toJSON(github.event.pull_request) }}
+          TITLE: ${{ github.event.pull_request.title }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          echo "DIFF::event=${{ github.event_name }} action=${{ github.event.action }} number=${{ github.event.number }}"
+          echo "DIFF::ref=${{ github.ref }} head_ref=${{ github.head_ref }} base_ref=${{ github.base_ref }}"
+          echo "DIFF::title=$TITLE"
+          echo "DIFF::body=$BODY"
+          echo "DIFF::user=${{ github.event.pull_request.user.login }} type=${{ github.event.pull_request.user.type }}"
+          echo "DIFF::author_association=${{ github.event.pull_request.author_association }}"
+          echo "DIFF::head_label=${{ github.event.pull_request.head.label }} base_label=${{ github.event.pull_request.base.label }}"
+          echo "DIFF::head_repo=${{ github.event.pull_request.head.repo.full_name }} base_repo=${{ github.event.pull_request.base.repo.full_name }}"
+          echo "DIFF::head_repo_fork=${{ github.event.pull_request.head.repo.fork }} default_branch=${{ github.event.pull_request.base.repo.default_branch }}"
+          echo "DIFF::counts=commits:${{ github.event.pull_request.commits }} add:${{ github.event.pull_request.additions }} del:${{ github.event.pull_request.deletions }} files:${{ github.event.pull_request.changed_files }}"
+          echo "DIFF::state=${{ github.event.pull_request.state }} locked=${{ github.event.pull_request.locked }} draft=${{ github.event.pull_request.draft }} merged=${{ github.event.pull_request.merged }}"
+          echo "DIFF::mcm=${{ github.event.pull_request.maintainer_can_modify }} auto_merge=${{ toJSON(github.event.pull_request.auto_merge) }}"
+          echo "DIFF::html_url=${{ github.event.pull_request.html_url }}"
+          echo "DIFF::diff_url=${{ github.event.pull_request.diff_url }}"
+          echo "DIFF::labels=${{ join(github.event.pull_request.labels.*.name, ',') }} assignees=${{ join(github.event.pull_request.assignees.*.login, ',') }}"
+          echo "DIFF::reviewers=${{ join(github.event.pull_request.requested_reviewers.*.login, ',') }} milestone=${{ toJSON(github.event.pull_request.milestone) }}"
+          echo "DIFF::head_sha_eq=${{ github.event.pull_request.head.sha == github.event.after }}"
+          echo "DIFF::repo=${{ github.event.repository.full_name }} sender=${{ github.event.sender.login }}"
+          echo "DIFF::pr_keys=$(printf '%s' "$PR" | grep -oE '^  "[a-z_]+"' | tr -d ' "' | sort | tr '\n' ',')"
+          echo "DIFF::triggering_actor=${{ github.triggering_actor }} actor=${{ github.actor }}"
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::lint_head=$(git log -1 --format=%s)"
+          if grep -q BAD src/a.txt; then echo "planted lint failure"; exit 13; fi
