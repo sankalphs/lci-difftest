@@ -1,0 +1,39 @@
+name: wfdef
+on: push
+defaults:
+  run:
+    shell: bash
+    working-directory: sub
+jobs:
+  wd:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: default-from-workflow
+        run: |
+          echo "DIFF::wf_cwd=$(basename "$PWD")"
+          echo "DIFF::wf_pipefail=$(set -o | awk '$1=="pipefail"{print $2}')"
+          echo "DIFF::wf_errexit=$(set -o | awk '$1=="errexit"{print $2}')"
+          echo "DIFF::wf_ext=${0##*.}"
+      - id: pipe
+        continue-on-error: true
+        run: |
+          false | true
+          echo "DIFF::wf_pipe_survived=yes"
+      - name: pwsh-override
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::wf_pwsh_cwd=$(Split-Path -Leaf (Get-Location))"
+          Write-Output "DIFF::wf_pipe_outcome=${{ steps.pipe.outcome }}"
+      - name: wd-override
+        working-directory: .
+        run: echo "DIFF::wf_dot_cwd_is_ws=$([ "$PWD" = "$(cd "$GITHUB_WORKSPACE" && pwd)" ] && echo yes || echo no)"
+      - name: python-override
+        shell: python
+        run: |
+          import os
+          print('DIFF::wf_py_cwd=' + os.path.basename(os.getcwd()))

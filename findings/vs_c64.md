@@ -1,0 +1,1 @@
+Found by differential testing (lci 5b2d0a9): (node action in a composite gets no `GITHUB_ACTION_PATH`): the same holds for a remote node action. `actions/github-script@v8` inside a local composite gets the composite's path on GitHub (`gs_ap=mix`), lci leaves it unset. Fixture `vs-nest` (action `mix`), run https://github.com/sankalphs/lci-difftest/actions/runs/48110721368.

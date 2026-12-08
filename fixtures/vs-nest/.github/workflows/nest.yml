@@ -1,0 +1,60 @@
+name: vs-nest
+on: push
+jobs:
+  nest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: deep
+        uses: ./actions/l1
+        with:
+          seed: s
+      - name: after deep
+        run: |
+          echo "DIFF::deep_out=${{ steps.deep.outputs.chain }}"
+          echo "DIFF::deep_env=${DEEP_L5:-unset}"
+          echo "DIFF::deep_path=$(command -v l5tool >/dev/null 2>&1 && echo found || echo none)"
+          echo "DIFF::deep_inner_seen=${{ steps.next.outputs.chain || 'none' }}|${{ steps.pre.outcome || 'none' }}"
+          echo "DIFF::deep_steps=${{ join(steps.*.outcome, ',') }}"
+      - id: c1
+        uses: ./actions/count
+        with:
+          tag: one
+      - id: c2
+        uses: ./actions/count
+        with:
+          tag: two
+      - id: c3
+        continue-on-error: true
+        uses: ./actions/l1/../count
+        with:
+          tag: three
+      - uses: ./actions/count
+        with:
+          tag: four
+      - name: counts
+        run: |
+          echo "DIFF::c1=${{ steps.c1.outputs.n }}"
+          echo "DIFF::c2=${{ steps.c2.outputs.n }}"
+          echo "DIFF::c3=${{ steps.c3.outputs.n }}|${{ steps.c3.outcome }}"
+          echo "DIFF::cnt_env=$COUNT_LOG"
+      - id: mix
+        uses: ./actions/mix
+      - name: after mix
+        run: |
+          echo "DIFF::mix_js=${{ steps.mix.outputs.js }}"
+          echo "DIFF::mix_gs=${{ steps.mix.outputs.gs }}"
+          echo "DIFF::mix_after=${MIX_GS:-unset}|${JS_SET:-unset}"
+      - id: jsdirect
+        uses: ./actions/js
+        with:
+          who: job
+      - name: after js
+        run: echo "DIFF::jsdirect=${{ steps.jsdirect.outputs.v }}|${{ steps.jsdirect.outcome }}"

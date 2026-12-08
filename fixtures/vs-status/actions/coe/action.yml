@@ -1,0 +1,39 @@
+name: coe
+outputs:
+  o:
+    description: o
+    value: ${{ steps.after.outputs.v }}
+  fo:
+    description: fo
+    value: ${{ steps.f.outputs.v }}|${{ steps.f.outcome }}|${{ steps.f.conclusion }}
+  nested:
+    description: nested
+    value: ${{ steps.n.outputs.r }}|${{ steps.n.outcome }}|${{ steps.n.conclusion }}
+runs:
+  using: composite
+  steps:
+    - id: f
+      continue-on-error: true
+      shell: bash
+      run: |
+        echo "v=fv" >> "$GITHUB_OUTPUT"
+        exit 5
+    - id: after
+      shell: bash
+      run: |
+        echo "DIFF::coe_after=${{ steps.f.outcome }}|${{ steps.f.conclusion }}|${{ job.status }}|${{ success() }}|${{ failure() }}"
+        echo "v=after" >> "$GITHUB_OUTPUT"
+    - if: failure()
+      shell: bash
+      run: echo "DIFF::coe_failure_ran=yes"
+    - id: n
+      continue-on-error: true
+      uses: ./actions/coen
+    - shell: bash
+      run: echo "DIFF::coe_nested=${{ steps.n.outcome }}|${{ steps.n.conclusion }}|${{ steps.n.outputs.r }}|${{ steps.n.outputs.late }}|${{ success() }}|${{ job.status }}"
+    - id: n2
+      uses: ./actions/coen
+      with:
+        tolerate: 'true'
+    - shell: bash
+      run: echo "DIFF::coe_nested2=${{ steps.n2.outcome }}|${{ steps.n2.conclusion }}|${{ steps.n2.outputs.r }}|${{ steps.n2.outputs.late }}"

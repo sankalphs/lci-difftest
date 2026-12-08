@@ -1,0 +1,29 @@
+name: coen
+inputs:
+  tolerate:
+    description: tolerate the inner failure
+    default: 'false'
+outputs:
+  r:
+    description: r
+    value: ${{ steps.x.outputs.r }}
+  late:
+    description: late
+    value: ${{ steps.late.outputs.l }}|${{ steps.x.outcome }}
+runs:
+  using: composite
+  steps:
+    - id: x
+      continue-on-error: ${{ inputs.tolerate == 'true' }}
+      shell: bash
+      run: |
+        echo "r=nr" >> "$GITHUB_OUTPUT"
+        exit 7
+    - id: late
+      shell: bash
+      run: |
+        echo "DIFF::coen_late_${{ inputs.tolerate }}=${{ steps.x.outcome }}|${{ steps.x.conclusion }}"
+        echo "l=late" >> "$GITHUB_OUTPUT"
+    - if: always()
+      shell: bash
+      run: echo "DIFF::coen_always_${{ inputs.tolerate }}=${{ job.status }}|${{ steps.late.outcome }}"

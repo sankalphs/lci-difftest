@@ -1,0 +1,108 @@
+name: proc
+on: push
+jobs:
+  argv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: default-shell
+        run: |
+          if [ -r /proc/$$/cmdline ] 2>/dev/null; then
+            a=$(tr '\0' '\n' < /proc/$$/cmdline | while IFS= read -r t; do case "$t" in *"$(basename "$0")") echo S;; *) echo "$t";; esac; done | tr '\n' ' ')
+            echo "DIFF::argv_default=${a% }"
+          fi
+          echo "DIFF::flags_default=$-"
+        if: runner.os == 'Linux'
+      - name: bash
+        shell: bash
+        run: |
+          a=$(tr '\0' '\n' < /proc/$$/cmdline | while IFS= read -r t; do case "$t" in *"$(basename "$0")") echo S;; *) echo "${t##*/}";; esac; done | tr '\n' ' ')
+          echo "DIFF::argv_bash=${a% }"
+          echo "DIFF::flags_bash=$-"
+      - name: sh
+        shell: sh
+        run: |
+          b=$(basename "$0")
+          a=$(tr '\0' '\n' < /proc/$$/cmdline | while IFS= read -r t; do case "$t" in *"$b") echo S;; *) echo "${t##*/}";; esac; done | tr '\n' ' ')
+          echo "DIFF::argv_sh=${a% }"
+          echo "DIFF::flags_sh=$-"
+      - name: bashx
+        shell: bash -x {0}
+        run: |
+          echo "DIFF::flags_bashx=$-"
+      - name: python
+        shell: python
+        run: |
+          import sys, os
+          s = os.path.basename(sys.argv[0])
+          a = ['S' if t.endswith(s) else os.path.basename(t).lower().removesuffix('.exe') for t in sys.orig_argv]
+          print('DIFF::argv_py=' + ' '.join(a))
+          print('DIFF::py_ext=' + os.path.splitext(s)[1])
+      - name: python-u
+        shell: python -u {0}
+        run: |
+          import sys, os
+          s = os.path.basename(sys.argv[0])
+          a = ['S' if t.endswith(s) else os.path.basename(t).lower().removesuffix('.exe') for t in sys.orig_argv]
+          print('DIFF::argv_pyu=' + ' '.join(a))
+          print('DIFF::pyu_ext=' + (os.path.splitext(s)[1] or 'none'))
+      - name: perl
+        shell: perl {0}
+        if: runner.os == 'Linux'
+        run: |
+          my @b = split m{/}, $0;
+          print "DIFF::perl_ext=" . ($b[-1] =~ /\.(\w+)$/ ? $1 : "none") . "\n";
+  codes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: py256
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.exit(256)
+      - id: pyneg
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.exit(-2)
+      - id: pystr
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.exit("message to stderr")
+      - id: cmdbig
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: exit /b 65536
+      - id: pwshbig
+        continue-on-error: true
+        shell: pwsh
+        run: exit 300
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_py256=${{ steps.py256.outcome }}"
+          echo "DIFF::o_pyneg=${{ steps.pyneg.outcome }}"
+          echo "DIFF::o_pystr=${{ steps.pystr.outcome }}"
+          echo "DIFF::o_cmdbig=${{ steps.cmdbig.outcome }}"
+          echo "DIFF::o_pwshbig=${{ steps.pwshbig.outcome }}"
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: python
+        run: raise SystemExit(3)
+  green:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::green=ok"

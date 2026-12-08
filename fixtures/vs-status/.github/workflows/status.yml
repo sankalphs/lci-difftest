@@ -1,0 +1,79 @@
+name: vs-status
+on: push
+jobs:
+  inner:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: st
+        continue-on-error: true
+        uses: ./actions/st
+      - name: after st
+        run: |
+          echo "DIFF::st=${{ steps.st.outcome }}|${{ steps.st.conclusion }}|${{ steps.st.outputs.before }}|${{ steps.st.outputs.after }}"
+          echo "DIFF::st_fail_out=${{ steps.st.outputs.fail }}"
+          echo "DIFF::st_skipped_out=${{ steps.st.outputs.skipped }}"
+          echo "DIFF::st_inner_visible=${{ steps.f.outcome }}|${{ steps.ok.outputs.v }}"
+          echo "DIFF::job_after_st=${{ job.status }}|${{ success() }}"
+      - id: coe
+        uses: ./actions/coe
+      - name: after coe
+        run: |
+          echo "DIFF::coe=${{ steps.coe.outcome }}|${{ steps.coe.conclusion }}|${{ steps.coe.outputs.o }}|${{ steps.coe.outputs.fo }}"
+          echo "DIFF::coe_nested_out=${{ steps.coe.outputs.nested }}"
+          echo "DIFF::job_after_coe=${{ job.status }}"
+  prefail:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: boom
+        run: exit 4
+      - id: pa
+        if: always()
+        uses: ./actions/pa
+      - id: pa2
+        if: failure()
+        uses: ./actions/pa
+      - name: after pa
+        if: always()
+        run: echo "DIFF::pa=${{ steps.pa.outcome }}|${{ steps.pa.outputs.d }}|${{ steps.pa2.outcome }}|${{ steps.pa2.outputs.d }}"
+  failinside:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: st
+        uses: ./actions/st
+      - name: after st
+        if: always()
+        run: echo "DIFF::fi_st=${{ steps.st.outcome }}|${{ steps.st.conclusion }}|${{ steps.st.outputs.after }}|${{ job.status }}"
+      - id: pa
+        if: always()
+        uses: ./actions/pa
+      - name: after pa
+        if: always()
+        run: echo "DIFF::fi_pa=${{ steps.pa.outcome }}|${{ steps.pa.outputs.d }}"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=yes"
