@@ -1,0 +1,130 @@
+name: vq-big
+on: push
+jobs:
+  many:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - id: many
+        run: |
+          python - <<'PY'
+          import os
+          with open(os.environ["GITHUB_OUTPUT"], "a", newline="\n") as f:
+              for i in range(1000):
+                  f.write("o%d=v%d\n" % (i, i))
+          with open(os.environ["GITHUB_ENV"], "a", newline="\n") as f:
+              for i in range(1000):
+                  f.write("VQB_%d=w%d\n" % (i, i))
+          PY
+      - env:
+          VQ_ALLO: ${{ toJSON(steps.many.outputs) }}
+        run: |
+          python - <<'PY'
+          import json, os, hashlib
+          o = json.loads(os.environ["VQ_ALLO"])
+          print("DIFF::out_count=%d" % len(o))
+          print("DIFF::out_hash=" + hashlib.sha256(json.dumps(o, sort_keys=True).encode()).hexdigest()[:16])
+          e = {k: v for k, v in os.environ.items() if k.upper().startswith("VQB_")}
+          print("DIFF::env_count=%d" % len(e))
+          print("DIFF::env_999=" + e.get("VQB_999", "missing"))
+          PY
+  # Many GITHUB_PATH entries with fixed text (no host path inside).
+  paths:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        n: [1000, 4000, 16000]
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - id: paths
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          pre = "C:\\vqp" if os.name == "nt" else "/vqp"
+          with open(os.environ["GITHUB_PATH"], "a", newline="\n") as f:
+              for i in range(${{ matrix.n }}):
+                  f.write("%s%05d\n" % (pre, i))
+      - id: bashp
+        continue-on-error: true
+        run: |
+          echo "DIFF::bash_vqp=$(echo "$PATH" | tr ':;' '\n\n' | grep -c vqp)"
+          echo "DIFF::bash_first=$(echo "$PATH" | tr ':;' '\n\n' | grep vqp | head -1 | sed 's/.*vqp/vqp/')"
+      - id: pyp
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          parts = [p for p in os.environ["PATH"].split(os.pathsep) if "vqp" in p]
+          print("DIFF::py_vqp=%d" % len(parts))
+          print("DIFF::py_first=%s" % (parts[0].split("vqp")[-1] if parts else "none"))
+      - id: pwshp
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $n = @($env:PATH.Split([IO.Path]::PathSeparator) | Where-Object { $_ -like '*vqp*' }).Count
+          Write-Output "DIFF::pwsh_vqp=$n"
+      - id: cmdp
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: |
+          echo DIFF::cmd_ran=1
+          where python >NUL 2>&1 && echo DIFF::cmd_where=found || echo DIFF::cmd_where=none
+      - if: always()
+        run: echo "DIFF::outcomes=${{ steps.paths.outcome }}-${{ steps.bashp.outcome }}-${{ steps.pyp.outcome }}-${{ steps.pwshp.outcome }}-${{ steps.cmdp.outcome }}"
+  # GITHUB_PATH entries with forward slashes, spaces, ';' (Windows) and ':' (Linux).
+  ptools:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: python
+        run: |
+          import os, stat
+          t = os.environ["RUNNER_TEMP"]
+          names = ["vqfs", "vq sp", "vqtrail"] + (["vq;semi"] if os.name == "nt" else ["vq:colon"])
+          for n in names:
+              d = os.path.join(t, n)
+              os.makedirs(d, exist_ok=True)
+              tool = "vq" + "".join(c for c in n[2:] if c.isalnum())
+              p = os.path.join(d, tool)
+              with open(p, "w", newline="\n") as f:
+                  f.write("#!/bin/sh\necho %s-ok\n" % tool)
+              os.chmod(p, 0o755)
+              with open(p + ".cmd", "w", newline="\r\n") as f:
+                  f.write("@echo %s-ok\n" % tool)
+          with open(os.environ["GITHUB_PATH"], "a", newline="\n") as f:
+              f.write(os.path.join(t, "vqfs").replace("\\", "/") + "\n")
+              f.write(os.path.join(t, "vq sp") + "\n")
+              f.write(os.path.join(t, "vqtrail") + "  \n")
+              f.write(os.path.join(t, names[3]) + "\n")
+      - continue-on-error: true
+        run: |
+          for t in vqfs vqsp vqtrail vqsemi vqcolon; do
+            echo "DIFF::bash_$t=$($t 2>/dev/null || echo none)"
+          done
+      - continue-on-error: true
+        shell: python
+        run: |
+          import shutil
+          for t in ["vqfs", "vqsp", "vqtrail", "vqsemi", "vqcolon"]:
+              print("DIFF::py_%s=%s" % (t, "found" if shutil.which(t) else "none"))
+      - continue-on-error: true
+        shell: pwsh
+        run: |
+          foreach ($t in 'vqfs','vqsp','vqtrail','vqsemi','vqcolon') {
+            $c = Get-Command $t -ErrorAction SilentlyContinue | Select-Object -First 1
+            Write-Output "DIFF::pwsh_$t=$(if ($c) { 'found' } else { 'none' })"
+          }
+      - if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: |
+          for %%t in (vqfs vqsp vqtrail vqsemi) do (where %%t >NUL 2>&1 && echo DIFF::cmd_%%t=found || echo DIFF::cmd_%%t=none)

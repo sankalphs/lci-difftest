@@ -1,0 +1,48 @@
+name: vq-special
+on: push
+jobs:
+  special:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p "$RUNNER_TEMP/vqhome" "$RUNNER_TEMP/vqtmp"
+          printf 'export VQ_BASHENV=sourced\n' > "$RUNNER_TEMP/vqbe.sh"
+          {
+            echo "HOME=$RUNNER_TEMP/vqhome"
+            echo "TMPDIR=$RUNNER_TEMP/vqtmp"
+            echo "BASH_ENV=$RUNNER_TEMP/vqbe.sh"
+            echo "PYTHONDONTWRITEBYTECODE=1"
+            echo "LANG=C"
+            echo "GIT_CONFIG_NOSYSTEM=1"
+            echo "MSYS=winsymlinks:nativestrict"
+          } >> "$GITHUB_ENV"
+      - run: |
+          echo "DIFF::home_suffix=$(case "$HOME" in *vqhome) echo yes;; *) echo no;; esac)"
+          echo "DIFF::tilde_suffix=$(cd ~ && case "$(pwd)" in *vqhome) echo yes;; *) echo no;; esac)"
+          echo "DIFF::bashenv=${VQ_BASHENV:-unset}"
+          echo "DIFF::mktemp_dir=$(basename "$(dirname "$(mktemp)")")"
+          git config --global --list >/dev/null 2>&1; echo "DIFF::git_global_rc=$?"
+          echo "DIFF::lang=${LANG:-unset}"
+          echo "DIFF::msys=${MSYS:-unset}"
+      - shell: python
+        run: |
+          import os, tempfile
+          print("DIFF::py_home_env=" + str(os.environ.get("HOME", "").endswith("vqhome")))
+          print("DIFF::py_tmp=" + str(tempfile.gettempdir().endswith("vqtmp")))
+          print("DIFF::py_lang=" + os.environ.get("LANG", "unset"))
+          print("DIFF::py_nobc=" + os.environ.get("PYTHONDONTWRITEBYTECODE", "unset"))
+      - shell: pwsh
+        run: |
+          Write-Output "DIFF::pwsh_home_env=$($env:HOME.EndsWith('vqhome'))"
+          Write-Output "DIFF::pwsh_bashenv=$($null -ne $env:VQ_BASHENV)"
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          if defined VQ_BASHENV (echo DIFF::cmd_bashenv=set) else (echo DIFF::cmd_bashenv=unset)
+          if defined BASH_ENV (echo DIFF::cmd_bash_env=set) else (echo DIFF::cmd_bash_env=unset)
+      - shell: sh
+        run: |
+          echo "DIFF::sh_bashenv=${VQ_BASHENV:-unset}"
