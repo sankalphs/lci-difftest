@@ -1,0 +1,38 @@
+name: mix
+outputs:
+  js:
+    description: js
+    value: ${{ steps.js.outputs.v }}
+  gs:
+    description: gs
+    value: ${{ steps.gs.outputs.result }}
+runs:
+  using: composite
+  steps:
+    - id: js
+      uses: ./actions/js
+      env:
+        MIXENV: mixenv
+      with:
+        who: mix
+    - id: gs
+      uses: actions/github-script@v8
+      env:
+        GS_WITH: ${{ github.action }}|${{ github.action_repository }}|${{ github.action_ref }}
+      with:
+        github-token: dummy-not-used
+        result-encoding: string
+        script: |
+          const e = process.env;
+          console.log(`DIFF::gs_action=${e.GITHUB_ACTION}|${context.action}`);
+          console.log(`DIFF::gs_repo=${e.GITHUB_ACTION_REPOSITORY ?? 'unset'}|${e.GITHUB_ACTION_REF ?? 'unset'}`);
+          console.log(`DIFF::gs_ap=${e.GITHUB_ACTION_PATH === undefined ? 'unset' : (e.GITHUB_ACTION_PATH.endsWith('mix') ? 'mix' : 'other')}`);
+          console.log(`DIFF::gs_with=${e.GS_WITH}`);
+          console.log(`DIFF::gs_expr=${{ github.action }}|${{ github.action_repository }}|${{ github.action_ref }}`);
+          console.log(`DIFF::gs_jsset=${e.JS_SET ?? 'unset'}`);
+          core.exportVariable('MIX_GS', 'v');
+          return 'r';
+    - shell: bash
+      run: |
+        echo "DIFF::mix_inner=${{ steps.js.outputs.v }}|${{ steps.gs.outputs.result }}|${{ steps.gs.outcome }}|${MIX_GS:-unset}|${JS_SET:-unset}"
+        echo "DIFF::mix_steps=${{ join(steps.*.outcome, ',') }}"
