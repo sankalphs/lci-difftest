@@ -1,0 +1,19 @@
+{
+ "files": {"tools/inspect.py": "fixtures/wu-eol/tools/inspect.py"},
+ "common": {
+  "s/a.sh": "set -eu\ncd .\necho DIFF::ash=ran\n",
+  "d/x.txt": "a\nb\n",
+  "m/w.txt": "a\nb\n",
+  "m/l.txt": "a\nb\n",
+  "u/k.txt": "keep\n"
+ },
+ "A": {
+  ".gitattributes": "m/** text=auto\n",
+  "C/f.txt": "case\n"
+ },
+ "B": {
+  ".gitattributes": "m/** text=auto\n*.sh text eol=lf\nd/*.txt text eol=crlf\n",
+  "c/f.txt": "case\n"
+ },
+ "workflow": "name: slot\non: push\njobs:\n  tree:\n    strategy:\n      fail-fast: false\n      matrix:\n        os: [ubuntu-latest, windows-latest]\n    runs-on: ${{ matrix.os }}\n    defaults:\n      run:\n        shell: bash\n    steps:\n      - uses: actions/checkout@v4\n      - name: inspect\n        run: |\n          if [ \"$RUNNER_OS\" = Windows ]; then PY=python; else PY=python3; fi\n          $PY tools/inspect.py\n          echo \"DIFF::top=$(ls -d */ | tr -d '/' | sort | tr '\\n' ',')\"\n      - id: ash\n        continue-on-error: true\n        run: bash s/a.sh\n      - name: outcomes\n        if: always()\n        run: echo \"DIFF::o.ash=${{ steps.ash.outcome }}\"\n      - name: formatter (rewrites line endings, as prettier/dos2unix do)\n        if: always()\n        run: |\n          if [ \"$RUNNER_OS\" = Windows ]; then PY=python; else PY=python3; fi\n          $PY -c \"import sys; p='m/w.txt'; b=open(p,'rb').read(); open(p,'wb').write(b.replace(b'\\r\\n', b'\\n'))\"\n          $PY -c \"import sys; p='m/l.txt'; b=open(p,'rb').read().replace(b'\\r\\n', b'\\n'); open(p,'wb').write(b.replace(b'\\n', b'\\r\\n'))\"\n          echo \"DIFF::fmt.status=$(git status --porcelain | tr '\\n' ';')\"\n"
+}

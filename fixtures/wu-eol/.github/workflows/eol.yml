@@ -1,0 +1,82 @@
+name: eol
+on: push
+jobs:
+  tree:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: config
+        run: |
+          git --version
+          git config --show-origin -l | grep -iE 'core\.|autocrlf|eol|symlink|longpath' || true
+      - name: inspect
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY tools/inspect.py
+      - id: shlf
+        continue-on-error: true
+        run: sh sh/lf.sh
+      - id: shcrlf
+        continue-on-error: true
+        run: sh sh/crlf.sh
+      - id: bashlf
+        continue-on-error: true
+        run: bash scripts/run_lf.bash
+      - id: bashcrlf
+        continue-on-error: true
+        run: bash scripts/run_crlf.bash
+      - id: execlf
+        continue-on-error: true
+        run: ./sh/lf.sh
+      - id: batlf
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: call bat\lf.bat
+      - id: batcrlf
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: call bat\crlf.bat
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o.shlf=${{ steps.shlf.outcome }}"
+          echo "DIFF::o.shcrlf=${{ steps.shcrlf.outcome }}"
+          echo "DIFF::o.bashlf=${{ steps.bashlf.outcome }}"
+          echo "DIFF::o.bashcrlf=${{ steps.bashcrlf.outcome }}"
+          echo "DIFF::o.execlf=${{ steps.execlf.outcome }}"
+          echo "DIFF::o.batlf=${{ steps.batlf.outcome }}"
+          echo "DIFF::o.batcrlf=${{ steps.batcrlf.outcome }}"
+      - name: inspect after steps
+        if: always()
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY tools/inspect.py | sed 's/^DIFF::/DIFF::post./' | grep -E 'post\.(status|diffstat|diffcheck)='
+  golden:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: golden test (planted bug, bytes compare)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY tools/golden.py
+  ok:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::ok=1"

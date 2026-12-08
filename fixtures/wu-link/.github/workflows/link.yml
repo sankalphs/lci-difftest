@@ -1,0 +1,70 @@
+name: link
+on: push
+jobs:
+  tree:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: config
+        run: git config --show-origin -l | grep -iE 'symlink|filemode|ignorecase|precompose|protect' || true
+      - name: inspect
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY tools/inspect.py
+          $PY -c "import os; print('DIFF::uni=' + ','.join(sorted(n.encode('utf-8').hex() for n in os.listdir('uni'))))"
+          $PY -c "import os; print('DIFF::uni.read=' + ','.join(open(os.path.join('uni', n)).read().strip() for n in sorted(os.listdir('uni'))))"
+      - name: modes
+        run: |
+          for f in t/run.sh t/noexec.sh link/run.sh; do
+            if test -x "$f"; then x=1; else x=0; fi
+            echo "DIFF::testx.${f//\//_}=$x"
+          done
+          for f in link/tofile link/todir link/dangle link/absdangle link/chain; do
+            if test -L "$f"; then l=1; else l=0; fi
+            if test -e "$f"; then e=1; else e=0; fi
+            echo "DIFF::testL.${f//\//_}=$l$e"
+          done
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo "DIFF::perm.run=$(stat -c %a t/run.sh)"
+            echo "DIFF::perm.noexec=$(stat -c %a t/noexec.sh)"
+            echo "DIFF::perm.dir=$(stat -c %a t)"
+          fi
+      - id: exec
+        continue-on-error: true
+        run: ./t/run.sh
+      - id: execlink
+        continue-on-error: true
+        run: ./link/run.sh
+      - id: noexec
+        continue-on-error: true
+        run: ./t/noexec.sh
+      - id: readlink
+        continue-on-error: true
+        name: read through links (planted, Windows without symlinks)
+        run: |
+          test "$(cat link/tofile)" = target
+          test "$(cat link/chain)" = target
+          test -f link/todir/target.txt
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o.exec=${{ steps.exec.outcome }}"
+          echo "DIFF::o.execlink=${{ steps.execlink.outcome }}"
+          echo "DIFF::o.noexec=${{ steps.noexec.outcome }}"
+          echo "DIFF::o.readlink=${{ steps.readlink.outcome }}"
+      - name: status after
+        if: always()
+        run: |
+          s=$(git status --porcelain --untracked-files=all | sort | tr '\n' ';')
+          echo "DIFF::post.status=${s:-clean}"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=1"
