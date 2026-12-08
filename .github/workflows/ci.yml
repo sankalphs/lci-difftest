@@ -1,0 +1,297 @@
+name: wv-node-cache2
+on: push
+jobs:
+  explicit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: confine caches
+        run: |
+          {
+            echo "npm_config_cache=$RUNNER_TEMP/wv-npm"
+            echo "npm_config_update_notifier=false"
+            echo "COREPACK_HOME=$RUNNER_TEMP/wv-corepack"
+            echo "YARN_CACHE_FOLDER=$RUNNER_TEMP/wv-yarn"
+            echo "YARN_GLOBAL_FOLDER=$RUNNER_TEMP/wv-yarn-global"
+            echo "YARN_ENABLE_TELEMETRY=0"
+            echo "npm_config_store_dir=$RUNNER_TEMP/wv-pnpm-store"
+            echo "npm_config_cache_dir=$RUNNER_TEMP/wv-pnpm-cache"
+            echo "npm_config_state_dir=$RUNNER_TEMP/wv-pnpm-state"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+      - name: corepack shims in runner.temp
+        run: |
+          mkdir -p "$RUNNER_TEMP/wv-cbin"
+          corepack enable --install-directory "$RUNNER_TEMP/wv-cbin" yarn pnpm
+          echo "$RUNNER_TEMP/wv-cbin" >> "$GITHUB_PATH"
+      - name: prep e01
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e01 no root lock
+        id: e01
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+      - name: prep e02
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e02 two lines one missing
+        id: e02
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: |
+            sub/package-lock.json
+            nope/package-lock.json
+      - name: prep e03
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e03 glob no match
+        id: e03
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: nope/*.json
+      - name: prep e04
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e04 directory
+        id: e04
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: sub
+      - name: prep e05
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e05 negated all
+        id: e05
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: |
+            **/package-lock.json
+            !sub/**
+      - name: prep e06
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          mkdir -p "$RUNNER_TEMP/wvout" && echo {} > "$RUNNER_TEMP/wvout/package-lock.json"
+      - name: e06 outside workspace abs
+        id: e06
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: ${{ runner.temp }}/wvout/package-lock.json
+      - name: prep e07
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e07 dotdot
+        id: e07
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: sub/../sub/package-lock.json
+      - name: prep e08
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          echo {} > npm-shrinkwrap.json
+      - name: e08 shrinkwrap only
+        id: e08
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+      - name: prep e09
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          touch yarn.lock
+      - name: e09 empty yarn.lock only
+        id: e09
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+      - name: prep e10
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e10 yarn no match
+        id: e10
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: yarn
+          cache-dependency-path: nope/yarn.lock
+      - name: prep e11
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e11 yarn sub
+        id: e11
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: yarn
+          cache-dependency-path: sub/yarn.lock
+      - name: prep e12
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          touch yarn.lock
+      - name: e12 yarn root empty lock
+        id: e12
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: yarn
+      - name: prep e13
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          echo 'lockfileVersion: 9.0' > pnpm-lock.yaml
+      - name: e13 pnpm root
+        id: e13
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: pnpm
+      - name: prep e14
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e14 pnpm glob no match
+        id: e14
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: pnpm
+          cache-dependency-path: sub/*.yaml
+      - name: prep e15
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e15 dot slash
+        id: e15
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: ./sub/package-lock.json
+      - name: prep e16
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e16 trailing blank
+        id: e16
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: 'sub/package-lock.json '
+      - name: prep e17
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e17 case
+        id: e17
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: sub/PACKAGE-LOCK.json
+      - name: prep e18
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e18 empty file
+        id: e18
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: sub/empty.lock
+      - name: prep e19
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e19 braces
+        id: e19
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: sub/{package-lock,nope}.json
+      - name: prep e20
+        run: |
+          rm -f package.json package-lock.json npm-shrinkwrap.json yarn.lock pnpm-lock.yaml
+          true
+      - name: e20 backslash
+        id: e20
+        continue-on-error: true
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18.17.1
+          cache: npm
+          cache-dependency-path: sub\package-lock.json
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::e01=${{ steps.e01.outcome }}/${{ steps.e01.outputs.cache-hit }}"
+          echo "DIFF::e02=${{ steps.e02.outcome }}/${{ steps.e02.outputs.cache-hit }}"
+          echo "DIFF::e03=${{ steps.e03.outcome }}/${{ steps.e03.outputs.cache-hit }}"
+          echo "DIFF::e04=${{ steps.e04.outcome }}/${{ steps.e04.outputs.cache-hit }}"
+          echo "DIFF::e05=${{ steps.e05.outcome }}/${{ steps.e05.outputs.cache-hit }}"
+          echo "DIFF::e06=${{ steps.e06.outcome }}/${{ steps.e06.outputs.cache-hit }}"
+          echo "DIFF::e07=${{ steps.e07.outcome }}/${{ steps.e07.outputs.cache-hit }}"
+          echo "DIFF::e08=${{ steps.e08.outcome }}/${{ steps.e08.outputs.cache-hit }}"
+          echo "DIFF::e09=${{ steps.e09.outcome }}/${{ steps.e09.outputs.cache-hit }}"
+          echo "DIFF::e10=${{ steps.e10.outcome }}/${{ steps.e10.outputs.cache-hit }}"
+          echo "DIFF::e11=${{ steps.e11.outcome }}/${{ steps.e11.outputs.cache-hit }}"
+          echo "DIFF::e12=${{ steps.e12.outcome }}/${{ steps.e12.outputs.cache-hit }}"
+          echo "DIFF::e13=${{ steps.e13.outcome }}/${{ steps.e13.outputs.cache-hit }}"
+          echo "DIFF::e14=${{ steps.e14.outcome }}/${{ steps.e14.outputs.cache-hit }}"
+          echo "DIFF::e15=${{ steps.e15.outcome }}/${{ steps.e15.outputs.cache-hit }}"
+          echo "DIFF::e16=${{ steps.e16.outcome }}/${{ steps.e16.outputs.cache-hit }}"
+          echo "DIFF::e17=${{ steps.e17.outcome }}/${{ steps.e17.outputs.cache-hit }}"
+          echo "DIFF::e18=${{ steps.e18.outcome }}/${{ steps.e18.outputs.cache-hit }}"
+          echo "DIFF::e19=${{ steps.e19.outcome }}/${{ steps.e19.outputs.cache-hit }}"
+          echo "DIFF::e20=${{ steps.e20.outcome }}/${{ steps.e20.outputs.cache-hit }}"
