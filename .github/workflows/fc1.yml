@@ -1,0 +1,273 @@
+name: wd-fc1
+on: push
+jobs:
+  pathdup:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: file entries
+        shell: python
+        run: |
+          import os
+          pairs = [
+            ('nfc-e', '/wdq/é', '/wdq/é'),
+            ('shy', '/wdq/ab', '/wdq/a­b'),
+            ('zwsp', '/wdq/cd', '/wdq/c​d'),
+            ('zwj', '/wdq/ef', '/wdq/e‍f'),
+            ('nfc-a', '/wdq/Ä', '/wdq/Ä'),
+            ('lig', '/wdq/ﬁ', '/wdq/fi'),
+            ('full', '/wdq/G', '/wdq/Ｇ'),
+            ('case', '/wdq/Hh', '/wdq/hH'),
+          ]
+          with open(os.environ['GITHUB_PATH'], 'a', encoding='utf-8', newline='') as f:
+              for _, a, b in pairs:
+                  f.write(a + '\n' + b + '\n')
+      - name: command entries
+        shell: python
+        env:
+          ACTIONS_ALLOW_UNSECURE_COMMANDS: 'true'
+        run: |
+          import sys
+          out = sys.stdout.buffer
+          for a, b in [('/wdr/é', '/wdr/é'), ('/wdr/ab', '/wdr/a­b'), ('/wdr/cd', '/wdr/c​d')]:
+              out.write(('::add-path::' + a + '\n::add-path::' + b + '\n').encode('utf-8'))
+          out.flush()
+      - name: read
+        shell: python
+        run: |
+          import os, json
+          for tag in ('wdq', 'wdr'):
+              ents = [p for p in os.environ['PATH'].split(os.pathsep) if '/' + tag + '/' in p]
+              print('DIFF::%s=%s' % (tag, json.dumps(ents, ensure_ascii=True)), flush=True)
+
+  dirs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: denv
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "WD_DENV=1" >> "$GITHUB_ENV"
+          rm -f "$GITHUB_ENV"; mkdir "$GITHUB_ENV"
+      - id: dout
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "a=1" >> "$GITHUB_OUTPUT"
+          rm -f "$GITHUB_OUTPUT"; mkdir "$GITHUB_OUTPUT"
+          echo "::set-output name=b::2"
+      - id: dpath
+        continue-on-error: true
+        shell: bash
+        run: |
+          rm -f "$GITHUB_PATH"; mkdir "$GITHUB_PATH"
+          echo "WD_DPATH_ENV=1" >> "$GITHUB_ENV"
+      - id: dstate
+        continue-on-error: true
+        shell: bash
+        run: |
+          rm -f "$GITHUB_STATE"; mkdir "$GITHUB_STATE"
+          echo "a=1" >> "$GITHUB_OUTPUT"
+      - id: dfull
+        continue-on-error: true
+        shell: bash
+        run: |
+          rm -f "$GITHUB_ENV"; mkdir -p "$GITHUB_ENV/sub"; echo "x=1" > "$GITHUB_ENV/f"
+      - id: link
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "WD_LINK=from_target" > "$RUNNER_TEMP/wd_target_env"
+          rm -f "$GITHUB_ENV"; ln -s "$RUNNER_TEMP/wd_target_env" "$GITHUB_ENV" || cp "$RUNNER_TEMP/wd_target_env" "$GITHUB_ENV"
+      - name: read
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::denv=${{ steps.denv.outcome }} env=${WD_DENV-unset}"
+          echo "DIFF::dout=${{ steps.dout.outcome }} a=${{ steps.dout.outputs.a }} b=${{ steps.dout.outputs.b }}"
+          echo "DIFF::dpath=${{ steps.dpath.outcome }} env=${WD_DPATH_ENV-unset}"
+          echo "DIFF::dstate=${{ steps.dstate.outcome }} a=${{ steps.dstate.outputs.a }}"
+          echo "DIFF::dfull=${{ steps.dfull.outcome }}"
+          echo "DIFF::link=${{ steps.link.outcome }} env=${WD_LINK-unset}"
+
+  cmds:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      ACTIONS_ALLOW_UNSECURE_COMMANDS: 'true'
+    steps:
+      - id: apempty
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "::add-path::"
+      - id: apspace
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "::add-path::   "
+      - id: apnl
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "::add-path::/wda/x%0A/wda/y"
+      - id: apcr
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "::add-path::/wda/p%3Bq%2Cr%25s"
+      - id: seempty
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "::set-env name=WD_SE1::"
+          echo "::set-env name=WD_SE2::a%0Ab%0D%0Ac"
+          echo "::set-env name=WD_SE3::x%3Ay%2Cz"
+      - id: sename
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "::set-env name=WD%3ASE4::v4"
+          echo "::set-env name=WD%2CSE5::v5"
+      - id: seblock
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "::set-env name=node_options::--wd-a"
+      - id: seblock2
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.stdout.buffer.write('::set-env name=NODE_OPTIONſ::wd-b\n'.encode('utf-8'))
+      - id: feblock
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as f:
+              f.write('Node_Options=wd-c\nNODE_OPTIONſ=wd-d\nWD_AFTER=ok\n')
+      - id: order
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "::add-path::/wdo/cmd1"
+          echo "/wdo/file1" >> "$GITHUB_PATH"
+          echo "::add-path::/wdo/cmd2"
+          echo "/wdo/file2" >> "$GITHUB_PATH"
+          echo "::set-env name=WD_ORD::cmd"
+          echo "WD_ORD=file" >> "$GITHUB_ENV"
+          echo "::set-env name=WD_ORD2::cmd"
+      - name: read
+        if: always()
+        shell: python
+        env:
+          OUTC: "${{ steps.apempty.outcome }} ${{ steps.apspace.outcome }} ${{ steps.apnl.outcome }} ${{ steps.apcr.outcome }} ${{ steps.seempty.outcome }} ${{ steps.sename.outcome }} ${{ steps.seblock.outcome }} ${{ steps.seblock2.outcome }} ${{ steps.feblock.outcome }} ${{ steps.order.outcome }}"
+        run: |
+          import os, json
+          print('DIFF::outcomes=' + os.environ['OUTC'], flush=True)
+          path = os.environ['PATH'].split(os.pathsep)
+          last = max([i for i, p in enumerate(path) if 'wd' in p] or [-1])
+          print('DIFF::path_head=' + json.dumps(path[:last + 1], ensure_ascii=True), flush=True)
+          src = os.environ
+          if os.name == 'nt':
+              import nt
+              src = nt.environ
+          envs = {k: v for k, v in src.items() if k.upper().startswith(('WD_', 'WD%', 'WD:', 'WD,', 'NODE_OPTION'))}
+          print('DIFF::envs=' + json.dumps(dict(sorted(envs.items())), ensure_ascii=True), flush=True)
+
+  stale:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: s1
+        shell: python
+        run: |
+          import os, sys, subprocess
+          t = os.environ['RUNNER_TEMP']
+          for k in ('GITHUB_ENV', 'GITHUB_OUTPUT', 'GITHUB_PATH'):
+              open(os.path.join(t, 'wd_s1_' + k), 'w').write(os.environ[k])
+          code = ("import time,sys\ntime.sleep(3)\n"
+                  "open(sys.argv[1],'a').write('WD_LATE=1\\n')\n"
+                  "open(sys.argv[2],'a').write('late=1\\n')\n")
+          kw = {}
+          if os.name == 'nt':
+              kw['creationflags'] = 0x00000008 | 0x00000200
+          else:
+              kw['start_new_session'] = True
+          subprocess.Popen([sys.executable, '-c', code, os.environ['GITHUB_ENV'], os.environ['GITHUB_OUTPUT']],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True, **kw)
+          open(os.environ['GITHUB_OUTPUT'], 'a').write('early=1\n')
+      - id: s2
+        shell: python
+        run: |
+          import os, time
+          t = os.environ['RUNNER_TEMP']
+          old = {k: open(os.path.join(t, 'wd_s1_' + k)).read() for k in ('GITHUB_ENV', 'GITHUB_OUTPUT', 'GITHUB_PATH')}
+          for k, v in old.items():
+              print('DIFF::same_%s=%s' % (k, v == os.environ[k]), flush=True)
+          open(old['GITHUB_ENV'], 'a').write('WD_STALE=1\n')
+          open(old['GITHUB_OUTPUT'], 'a').write('stale=1\n')
+          open(old['GITHUB_PATH'], 'a').write('/wdstale\n')
+          time.sleep(6)
+      - name: read
+        shell: python
+        env:
+          S1: ${{ toJSON(steps.s1.outputs) }}
+          S2: ${{ toJSON(steps.s2.outputs) }}
+        run: |
+          import os, json
+          print('DIFF::s1=' + json.dumps(json.loads(os.environ['S1']), sort_keys=True), flush=True)
+          print('DIFF::s2=' + json.dumps(json.loads(os.environ['S2']), sort_keys=True), flush=True)
+          print('DIFF::late_env=' + os.environ.get('WD_LATE', 'unset'), flush=True)
+          print('DIFF::stale_env=' + os.environ.get('WD_STALE', 'unset'), flush=True)
+          print('DIFF::stale_path=' + str(any('wdstale' in p for p in os.environ['PATH'].split(os.pathsep))), flush=True)
+
+  good:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: v
+        shell: bash
+        run: echo "version=1.2.3" >> "$GITHUB_OUTPUT"
+      - shell: bash
+        run: echo "DIFF::good=${{ steps.v.outputs.version }}"
+
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: printf '%s\r\n' "$GITHUB_WORKSPACE/tools/bin" >> "$GITHUB_PATH"
+      - id: ver
+        shell: bash
+        run: |
+          echo "raw=$(wdtool)" >> "$GITHUB_OUTPUT"
+          echo "cut=$(wdtool | cut -d= -f1)" >> "$GITHUB_OUTPUT"
+      - shell: bash
+        run: |
+          echo "DIFF::app_raw=${{ steps.ver.outputs.raw }}"
+          echo "DIFF::app_cut=${{ steps.ver.outputs.cut }}"
+      - name: planted bug (version cut at =)
+        shell: bash
+        run: test "${{ steps.ver.outputs.cut }}" = "1.2.3=beta"
