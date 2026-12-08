@@ -1,0 +1,32 @@
+name: slot
+on: push
+jobs:
+  tree:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: inspect
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY tools/inspect.py
+          echo "DIFF::top=$(ls -d */ | tr -d '/' | sort | tr '\n' ',')"
+      - id: ash
+        continue-on-error: true
+        run: bash s/a.sh
+      - name: outcomes
+        if: always()
+        run: echo "DIFF::o.ash=${{ steps.ash.outcome }}"
+      - name: formatter (rewrites line endings, as prettier/dos2unix do)
+        if: always()
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          $PY -c "import sys; p='m/w.txt'; b=open(p,'rb').read(); open(p,'wb').write(b.replace(b'\r\n', b'\n'))"
+          $PY -c "import sys; p='m/l.txt'; b=open(p,'rb').read().replace(b'\r\n', b'\n'); open(p,'wb').write(b.replace(b'\n', b'\r\n'))"
+          echo "DIFF::fmt.status=$(git status --porcelain | tr '\n' ';')"
