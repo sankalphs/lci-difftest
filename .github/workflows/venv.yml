@@ -1,0 +1,40 @@
+name: wy-venv
+on: push
+env:
+  PIP_NO_CACHE_DIR: '1'
+  PIP_DISABLE_PIP_VERSION_CHECK: '1'
+defaults:
+  run:
+    shell: bash
+jobs:
+  venv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: venvs in the workspace
+        run: |
+          b=bin; [ "$RUNNER_OS" = Windows ] && b=Scripts
+          python -m venv .v1 && python -m venv --system-site-packages .v2 && python -m venv --without-pip .v3
+          echo "DIFF::v1_isvenv=$(.v1/$b/python -c 'import sys;print(sys.prefix!=sys.base_prefix)')"
+          echo "DIFF::v1_pip=$(.v1/$b/python -m pip --version >/dev/null 2>&1 && echo yes || echo no)"
+          echo "DIFF::v1_list=$(.v1/$b/python -m pip list --format=freeze 2>/dev/null | cut -d= -f1 | sort | tr '\n' ,)"
+          echo "DIFF::v2_pip=$(.v2/$b/python -c 'import pip' >/dev/null 2>&1 && echo yes || echo no)"
+          echo "DIFF::v3_pip=$(.v3/$b/python -m pip --version >/dev/null 2>&1 && echo yes || echo no)"
+          echo "DIFF::v1_mm=$(.v1/$b/python -c 'import sys;print("%d.%d"%sys.version_info[:2])')"
+          . .v1/$b/activate
+          echo "DIFF::act_which=$(python -c 'import sys,os;print(os.path.basename(os.path.dirname(os.path.dirname(sys.executable))))')"
+          echo "DIFF::act_pip=$(pip --version >/dev/null 2>&1 && echo yes || echo no)"
+          deactivate
+      - name: setup python itself
+        run: |
+          echo "DIFF::base_list=$(python -m pip list --format=freeze 2>/dev/null | cut -d= -f1 | sort | tr '\n' ,)"
+          echo "DIFF::base_freeze=$(python -m pip freeze | wc -l | tr -d ' ')"
+          echo "DIFF::ensurepip=$(python -m ensurepip --version >/dev/null 2>&1 && echo yes || echo no)"
+          echo "DIFF::py3_same=$([ "$(python3 -c 'import sys;print(sys.prefix)')" = "$(python -c 'import sys;print(sys.prefix)')" ] && echo yes || echo no)"
+          for c in pip pip3 pip3.12 python3.12; do echo "DIFF::cmd_$c=$(command -v $c >/dev/null && echo yes || echo no)"; done
