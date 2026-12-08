@@ -1,0 +1,22 @@
+name: yy-min-pwshwidth
+on: push
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: table report
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::columns=[$env:COLUMNS] lines=[$env:LINES]"
+          Write-Output "DIFF::bufferWidth=$($Host.UI.RawUI.BufferSize.Width)"
+          try { $w = [Console]::WindowWidth } catch { $w = 'err' }
+          Write-Output "DIFF::windowWidth=$w"
+          $o = [pscustomobject]@{ Package = 'p' * 100; Version = '1.2.3' }
+          $t = $o | Format-Table -AutoSize | Out-String -Stream | Where-Object { $_ -match '1\.2\.3' }
+          Write-Output "DIFF::versionShown=$([bool]$t)"
+      - name: tty
+        run: |
+          if [ -t 0 ]; then echo "DIFF::stdin.tty=yes"; else echo "DIFF::stdin.tty=no"; fi
+          if (exec 3</dev/tty) 2>/dev/null; then echo "DIFF::devtty=open"; else echo "DIFF::devtty=none"; fi
+          echo "DIFF::stty=$(stty size 2>/dev/null </dev/tty || echo none)"
