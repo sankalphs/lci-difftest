@@ -1,0 +1,122 @@
+name: wl-ver
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  v436:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p d && echo alpha > d/a.txt && echo SECRET_LIKE=dummy > d/.env
+      - id: u436
+        name: v4.3.6 (before include-hidden-files) uploads dotfiles
+        uses: actions/upload-artifact@v4.3.6
+        with:
+          name: wl-v436-${{ runner.os }}
+          retention-days: 1
+          path: d
+
+  v400:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p d && echo alpha > d/a.txt && mkdir -p e && echo one > e/one.txt
+      - id: u400a
+        uses: actions/upload-artifact@v4.0.0
+        with:
+          name: wl-v400-${{ runner.os }}
+          retention-days: 1
+          path: d
+      - id: u400b
+        name: v4.0.0 has no overwrite input
+        uses: actions/upload-artifact@v4.0.0
+        continue-on-error: true
+        with:
+          name: wl-v400-${{ runner.os }}
+          retention-days: 1
+          overwrite: true
+          path: e
+      - if: always()
+        run: echo "DIFF::o.u400b=${{ steps.u400b.outcome }}"
+
+  vup:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          mkdir -p d && echo alpha > d/a.txt && echo SECRET_LIKE=dummy > d/.env
+          mkdir -p e && echo one > e/one.txt
+      - id: u4
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-v4-${{ runner.os }}
+          retention-days: 1
+          path: d
+      - id: upin
+        name: v4.6.2 pinned by SHA, archive input unknown in v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        continue-on-error: true
+        with:
+          name: wl-vpin-${{ runner.os }}
+          retention-days: 1
+          archive: false
+          path: d/a.txt
+      - id: utag
+        name: v4 tag, archive input unknown in v4
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-vtag-${{ runner.os }}
+          retention-days: 1
+          archive: false
+          path: e/one.txt
+      - if: always()
+        run: |
+          echo "DIFF::o.u4=${{ steps.u4.outcome }}"
+          echo "DIFF::o.upin=${{ steps.upin.outcome }}"
+          echo "DIFF::o.utag=${{ steps.utag.outcome }}"
+
+  vdl:
+    needs: [vup, v436, v400]
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: all
+        uses: actions/download-artifact@v4
+        with:
+          path: all
+      - name: names of this OS (and names without an OS suffix)
+        run: |
+          n=$(ls all | grep -v -- '-Linux$\|-Windows$' | tr '\n' ',' || true)
+          echo "DIFF::names_other=$n"
+          for d in all/*-Linux all/*-Windows; do case "$d" in *-${{ runner.os }}) ;; *) rm -rf "$d";; esac; done
+          python manall.py v. all
+      - id: pin
+        name: download-artifact v4.1.8 pinned by SHA, one pattern match
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
+        with:
+          pattern: wl-v4-${{ runner.os }}
+          path: pin
+      - run: python man.py pin pin
+      - id: tag
+        uses: actions/download-artifact@v4.1.8
+        with:
+          pattern: wl-v4-${{ runner.os }}
+          path: tag
+      - run: python man.py tag tag
