@@ -1,0 +1,482 @@
+name: wl-art
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python mk.py
+      - id: c1
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-c1-${{ runner.os }}
+          retention-days: 1
+          path: |
+            T/s1/a.txt
+            t/s2/b.txt
+      - id: c2
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-c2-${{ runner.os }}
+          retention-days: 1
+          path: |
+            t/s1/a.txt
+            T/s2/b.txt
+      - id: c3
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-c3-${{ runner.os }}
+          retention-days: 1
+          path: |
+            T/s1
+            t/s2
+      - id: c4
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-c4-${{ runner.os }}
+          retention-days: 1
+          path: |
+            T/s*/a.txt
+            t/s2/b.txt
+      - id: c5
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-k1-${{ runner.os }}
+          retention-days: 1
+          path: |
+            t/s1/a.txt
+            !!t/s2/b.txt
+      - id: c6
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-c6-${{ runner.os }}
+          retention-days: 1
+          path: .hdir/f.txt
+      - id: c7
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-c7-${{ runner.os }}
+          retention-days: 1
+          if-no-files-found: error
+          path: .hdir/*.txt
+      - id: c8
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-c8-${{ runner.os }}
+          retention-days: 1
+          path: t/.hs/x.txt
+      - id: c9
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-c9-${{ runner.os }}
+          retention-days: 1
+          path: cc
+      - id: c10
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-c10-${{ runner.os }}
+          retention-days: 1
+          path: bin
+      - id: c11
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-c11-${{ runner.os }}
+          retention-days: 1
+          path: |
+            t/s1/a.txt
+            t/s1/a.txt/none.txt
+            T/S1/A.TXT
+      - id: k1
+        uses: actions/upload-artifact@v4
+        with:
+          name: wl-k1-${{ runner.os }}
+          retention-days: 1
+          path: t/s1
+      - id: k2
+        uses: actions/upload-artifact@v4
+        with:
+          name: wl-k2-${{ runner.os }}
+          retention-days: 1
+          path: t/s2
+      - id: site
+        uses: actions/upload-artifact@v4
+        with:
+          name: wl-site-${{ runner.os }}
+          retention-days: 1
+          path: site
+      - id: site2
+        uses: actions/upload-artifact@v4
+        with:
+          name: wl-site2-${{ runner.os }}
+          retention-days: 1
+          include-hidden-files: true
+          path: site
+      - if: always()
+        run: python outs.py
+        env:
+          PFX: up.
+          STEPS: ${{ toJSON(steps) }}
+
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: all
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wl-c*-${{ runner.os }}
+          path: dl
+      - run: python manall.py c. dl
+      - id: tl
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-k1-${{ runner.os }}
+          path: ~wl-tl-${{ github.run_id }}-${{ runner.os }}
+      - name: where did ~wl go
+        if: always()
+        run: |
+          n="wl-tl-${{ github.run_id }}-${{ runner.os }}"
+          if [ -f "${HOME}$n/a.txt" ]; then echo "DIFF::tl=home-sibling"; elif [ -f "./~$n/a.txt" ]; then echo "DIFF::tl=workspace"; else echo "DIFF::tl=none"; fi
+          rm -rf "${HOME}$n" "./~$n"
+      - id: twice1
+        uses: actions/download-artifact@v4
+        with:
+          name: wl-k1-${{ runner.os }}
+          path: dl2
+      - id: twice2
+        uses: actions/download-artifact@v4
+        with:
+          name: wl-k1-${{ runner.os }}
+          path: dl2
+      - run: python man.py twice dl2
+      - name: make a downloaded file read-only
+        continue-on-error: true
+        run: chmod 444 dl2/a.txt && ls -l dl2
+      - id: ro
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-k1-${{ runner.os }}
+          path: dl2
+      - run: chmod 644 dl2/a.txt; python man.py ro dl2
+        if: always()
+      - id: none
+        uses: actions/download-artifact@v4
+        with:
+          pattern: wl-nothing-*
+          path: dl3
+      - run: python man.py none dl3
+      - if: always()
+        run: python outs.py
+        env:
+          PFX: down.
+          STEPS: ${{ toJSON(steps) }}
+
+  wd:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: sub
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p sub
+        working-directory: .
+      - id: wd1
+        uses: actions/download-artifact@v4
+        with:
+          name: wl-k1-${{ runner.os }}
+      - id: wd2
+        uses: actions/download-artifact@v4
+        with:
+          name: wl-k1-${{ runner.os }}
+          path: dlw
+      - run: |
+          for r in a.txt sub/a.txt dlw/a.txt sub/dlw/a.txt; do
+            k=$(echo "$r" | tr '/' '_')
+            if [ -f "$GITHUB_WORKSPACE/$r" ]; then echo "DIFF::wd.$k=yes"; else echo "DIFF::wd.$k=no"; fi
+          done
+      - if: always()
+        working-directory: .
+        run: python outs.py
+        env:
+          PFX: wd.
+          STEPS: ${{ toJSON(steps) }}
+
+  deploy:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wl-site-${{ runner.os }}
+          path: out
+      - name: deploy reads the target from .env (planted bug, hidden file dropped)
+        run: |
+          ls -A out
+          . out/.env
+          echo "DIFF::deploy_target=$DEPLOY_TARGET"
+
+  deploy2:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wl-site2-${{ runner.os }}
+          path: out
+      - run: |
+          . out/.env
+          echo "DIFF::deploy2_target=$DEPLOY_TARGET"
+
+  runbin:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wl-c10-${{ runner.os }}
+          path: rb
+      - name: run the downloaded script (planted bug on Linux, exec bit lost)
+        run: ./rb/run.sh
+
+  merge:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wl-k[12]-${{ runner.os }}
+          merge-multiple: true
+          path: mg2
+      - run: python man.py mg2 mg2
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wl-k[12]-${{ runner.os }}
+          path: mg
+      - run: python man.py mg mg
+      - name: merge expects flat files (planted bug, v4 makes subdirs)
+        run: cat mg/a.txt
+
+  fail:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p fr && echo partial > fr/p.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wl-fail-${{ runner.os }}
+          retention-days: 1
+          path: fr
+      - name: planted failure
+        run: exit 3
+      - if: always()
+        run: echo late > fr/q.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wl-fail2-${{ runner.os }}
+          retention-days: 1
+          path: fr
+
+  rescue:
+    needs: fail
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::fail_result=${{ needs.fail.result }}"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wl-fail*-${{ runner.os }}
+          path: rs
+      - run: python manall.py rs. rs
+
+  mx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        n: [1, 2]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p mxd && echo "${{ matrix.n }}" > mxd/n.txt
+      - id: mxu
+        uses: actions/upload-artifact@v4
+        continue-on-error: true
+        with:
+          name: wl-mx-${{ runner.os }}
+          retention-days: 1
+          path: mxd
+      - run: echo "DIFF::mx${{ matrix.n }}=${{ steps.mxu.outcome }}"
+
+  mxdl:
+    needs: mx
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: wl-mx-${{ runner.os }}
+          path: m
+      - run: if [ -s m/n.txt ]; then echo "DIFF::mxdl=one"; else echo "DIFF::mxdl=none"; fi
+
+  comp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python mk.py
+      - id: pk
+        uses: ./.github/actions/wl-pack
+        with:
+          dir: t/s1
+          name: wl-pk-${{ runner.os }}
+      - run: |
+          id='${{ steps.pk.outputs.id }}'
+          case "$id" in ''|*[!0-9]*) echo "DIFF::comp_id=$id";; *) echo "DIFF::comp_id=n";; esac
+
+  compdl:
+    needs: comp
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/wl-get
+        with:
+          name: wl-pk-${{ runner.os }}
+          path: cg
+      - run: python man.py compdl cg
+
+  call:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    uses: ./.github/workflows/callee.yml
+    with:
+      os: ${{ matrix.os }}
+
+  calldl:
+    needs: call
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wl-rw-${{ runner.os }}
+          path: rw
+      - run: python man.py rw rw
+
+  ow1:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p o && echo first > o/v.txt && echo only-first > o/f1.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wl-ow-${{ runner.os }}
+          retention-days: 1
+          path: o
+
+  ow2:
+    needs: ow1
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: mkdir -p o && echo second > o/v.txt
+      - id: o2
+        uses: actions/upload-artifact@v4
+        with:
+          name: wl-ow-${{ runner.os }}
+          retention-days: 1
+          overwrite: true
+          path: o
+      - run: echo "DIFF::ow2=${{ steps.o2.outcome }}"
+
+  owdl:
+    needs: ow2
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wl-ow-${{ runner.os }}
+          path: o
+      - run: python man.py ow o
