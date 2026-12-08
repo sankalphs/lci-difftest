@@ -1,0 +1,11 @@
+const fs = require('fs');
+const p = process.env.GITHUB_STEP_SUMMARY;
+const mainPath = process.env.STATE_sumpath || '';
+const show = (f) => { try { return fs.readFileSync(f, 'utf8').replace(/\r?\n/g, '|'); } catch (e) { return 'ERR:' + e.code; } };
+console.log('DIFF::post.has_path=' + (p ? 'yes' : 'no'));
+console.log('DIFF::post.same_as_main=' + (p === mainPath ? 'yes' : 'no'));
+console.log('DIFF::post.own_content_at_start=' + show(p));
+console.log('DIFF::post.main_content=' + show(mainPath));
+console.log('DIFF::post.s1_content=' + show(process.env.VA_P1 || ''));
+fs.appendFileSync(p, 'post-content\n');
+console.log('DIFF::post.own_after=' + show(p));

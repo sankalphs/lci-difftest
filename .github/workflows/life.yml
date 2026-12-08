@@ -1,0 +1,94 @@
+name: va-sum-life
+on: push
+jobs:
+  life:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: s1 writes a summary with a token
+        run: |
+          echo "DIFF::s1.size_at_start=$(wc -c < "$GITHUB_STEP_SUMMARY" | tr -d ' ')"
+          printf '# VA summary\n\nVATOKEN_q7z3k9 first step\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "VA_P1=$GITHUB_STEP_SUMMARY" >> "$GITHUB_ENV"
+          echo "VA_D1=$(dirname "$GITHUB_STEP_SUMMARY")" >> "$GITHUB_ENV"
+      - name: node action main and post
+        uses: ./.github/actions/nodesum
+      - name: composite writes summaries
+        uses: ./.github/actions/compsum
+      - name: s3 reads earlier files
+        run: |
+          echo "DIFF::s3.size_at_start=$(wc -c < "$GITHUB_STEP_SUMMARY" | tr -d ' ')"
+          echo "DIFF::s3.same_as_s1=$([ "$GITHUB_STEP_SUMMARY" = "$VA_P1" ] && echo yes || echo no)"
+          echo "DIFF::s3.same_dir=$([ "$(dirname "$GITHUB_STEP_SUMMARY")" = "$VA_D1" ] && echo yes || echo no)"
+          echo "DIFF::s3.p1_content=$(tr '\n' '|' < "$VA_P1")"
+          echo "DIFF::s3.main_content=$(tr '\n' '|' < "$VA_MAINSUM")"
+          echo "DIFF::s3.c1_content=$(tr '\n' '|' < "$VA_C1")"
+          echo "DIFF::s3.c2_content=$(tr '\n' '|' < "$VA_C2")"
+          echo "DIFF::s3.c3_content=$(tr '\n' '|' < "$VA_C3")"
+          echo "DIFF::s3.c1_eq_c2=$([ "$VA_C1" = "$VA_C2" ] && echo yes || echo no)"
+          echo "DIFF::s3.c2_eq_c3=$([ "$VA_C2" = "$VA_C3" ] && echo yes || echo no)"
+          echo "DIFF::s3.main_eq_c1=$([ "$VA_MAINSUM" = "$VA_C1" ] && echo yes || echo no)"
+          echo "DIFF::s3.files_in_dir=$(ls "$VA_D1" | grep -c '^step_summary_')"
+          echo "s3 line" >> "$GITHUB_STEP_SUMMARY"
+      - name: s4 fails after a summary write
+        id: s4
+        continue-on-error: true
+        run: |
+          echo "s4 wrote" >> "$GITHUB_STEP_SUMMARY"
+          echo "VA_P4=$GITHUB_STEP_SUMMARY" >> "$GITHUB_ENV"
+          exit 3
+      - name: s5 after the failed step
+        run: |
+          echo "DIFF::s5.s4_outcome=${{ steps.s4.outcome }}"
+          echo "DIFF::s5.p4_content=$(tr '\n' '|' < "$VA_P4")"
+          echo "DIFF::s5.size_at_start=$(wc -c < "$GITHUB_STEP_SUMMARY" | tr -d ' ')"
+      - name: s6 empty summary and whitespace summary
+        run: |
+          printf '  \n\n' > "$GITHUB_STEP_SUMMARY"
+          echo "DIFF::s6.ok=yes"
+  pwsh:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: pwsh writes with Out-File default and utf8BOM
+        shell: pwsh
+        run: |
+          "pwsh default" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "pwsh bom" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8BOM
+          "VA_PW=$env:GITHUB_STEP_SUMMARY" | Out-File -FilePath $env:GITHUB_ENV -Append
+      - name: read pwsh bytes
+        shell: bash
+        run: |
+          echo "DIFF::pw.bytes=$(od -An -tx1 "$VA_PW" | tr -s ' \n' ' ' | sed 's/^ //;s/ $//')"
+      - name: cmd writes
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          echo cmd line>> "%GITHUB_STEP_SUMMARY%"
+          echo VA_CM=%GITHUB_STEP_SUMMARY%>> "%GITHUB_ENV%"
+      - name: read cmd bytes
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "DIFF::cmd.bytes=$(od -An -tx1 "$VA_CM" | tr -s ' \n' ' ' | sed 's/^ //;s/ $//')"
+      - name: powershell writes utf16
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          "ps utf16" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append
+          "VA_PS=$env:GITHUB_STEP_SUMMARY" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: read powershell bytes
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "DIFF::ps.bytes=$(od -An -tx1 "$VA_PS" | tr -s ' \n' ' ' | sed 's/^ //;s/ $//')"
