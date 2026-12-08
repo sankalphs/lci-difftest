@@ -1,0 +1,60 @@
+name: vd
+run-name: q ${{ inputs.case || 'push' }}
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      case:
+        type: string
+        default: ''
+      flag:
+        type: boolean
+        default: false
+      n:
+        type: number
+        default: 3
+      pick:
+        type: choice
+        options: [one, two]
+        default: one
+      txt:
+        type: string
+        default: ' sp '
+jobs:
+  ctx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: lc
+        uses: ./.github/actions/ctx
+        with:
+          flag: ${{ inputs.flag }}
+      - uses: actions/github-script@v7
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            const pl = context.payload;
+            const p = (k, v) => console.log(`DIFF::${k}=${v}`);
+            p('g_event', context.eventName);
+            p('g_ref', context.ref);
+            p('g_keys', JSON.stringify(Object.keys(pl).sort()));
+            p('g_inputs', pl.inputs ? JSON.stringify(Object.keys(pl.inputs).sort().map((k) => [k, pl.inputs[k]])) : 'none');
+            p('g_issue', JSON.stringify(context.issue));
+            p('g_n', `${pl.inputs && pl.inputs.n}|${typeof (pl.inputs && pl.inputs.n)}`);
+            return pl.inputs ? pl.inputs.flag : 'push';
+      - id: red
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            if (context.eventName === 'workflow_dispatch' && context.payload.inputs.flag === 'true') core.setFailed('planted flag');
+            return 'ok'
+      - shell: bash
+        run: |
+          echo "DIFF::red=${{ steps.red.outcome }}"
+          echo "DIFF::flag_expr=${{ inputs.flag }}|${{ github.event.inputs.flag }}"
