@@ -1,0 +1,73 @@
+name: ve-rb2
+on: push
+env:
+  NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+defaults:
+  run:
+    shell: bash
+jobs:
+  selfhosted:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: prep
+        run: |
+          mkdir -p "$RUNNER_TEMP/h" "$RUNNER_TEMP/gems"
+          echo "HOME=$RUNNER_TEMP/h" >> "$GITHUB_ENV"
+          echo "GEM_HOME=$RUNNER_TEMP/gems" >> "$GITHUB_ENV"
+      - id: sh
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          self-hosted: true
+          bundler-cache: true
+      - id: shmiss
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.1.0'
+          self-hosted: 'true'
+      - id: after
+        if: failure()
+        run: echo "DIFF::after.ran=yes"
+      - if: always()
+        env:
+          P: ${{ steps.sh.outputs.ruby-prefix }}
+        run: |
+          echo "DIFF::sh.outcome=${{ steps.sh.outcome }}"
+          echo "DIFF::sh.conclusion=${{ steps.sh.conclusion }}"
+          echo "DIFF::sh.under_tool_cache=$(case "$P" in "$RUNNER_TOOL_CACHE"/Ruby/*) echo yes;; *) echo "no";; esac)"
+          echo "DIFF::sh.prefix_tail=${P#"$RUNNER_TOOL_CACHE"/}"
+          echo "DIFF::sh.ruby_first=$(command -v ruby | sed "s#$RUNNER_TOOL_CACHE#<TC>#")"
+          echo "DIFF::sh.minor=$(ruby -e 'print RUBY_VERSION[/\A\d+\.\d+/]')"
+          echo "DIFF::sh.vendor=$(ls -1 vendor/bundle/ruby/*/gems 2>/dev/null | sort | tr '\n' ',')"
+          echo "DIFF::shmiss.outcome=${{ steps.shmiss.outcome }}"
+          echo "DIFF::shmiss.prefix=${{ steps.shmiss.outputs.ruby-prefix }}"
+          echo "DIFF::after.outcome=${{ steps.after.outcome }}"
+          set +e
+          bundle exec rake test > "$RUNNER_TEMP/t.txt" 2>&1; echo "DIFF::rake.rc=$?"
+          echo "DIFF::rake.summary=$(grep -E '^[0-9]+ runs,' "$RUNNER_TEMP/t.txt" || echo none)"
+
+  exit-hard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: prep
+        run: |
+          mkdir -p "$RUNNER_TEMP/h"
+          echo "HOME=$RUNNER_TEMP/h" >> "$GITHUB_ENV"
+      - id: shmiss
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.1.0'
+          self-hosted: true
+      - id: never
+        run: echo "DIFF::never.ran=yes"
+      - if: always()
+        run: |
+          echo "DIFF::eh.shmiss=${{ steps.shmiss.outcome }}"
+          echo "DIFF::eh.never=${{ steps.never.outcome }}"
+          echo "DIFF::eh.job=${{ job.status }}"
