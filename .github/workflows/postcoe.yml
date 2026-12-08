@@ -1,0 +1,87 @@
+name: postcoe
+on: push
+jobs:
+  p_true:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: ./.github/actions/postfail
+        continue-on-error: true
+        with:
+          tag: p_true
+      - shell: bash
+        run: echo "DIFF::p_true.next=${{ job.status }}:${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
+  p_expr:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: o
+        shell: bash
+        run: echo "b=true" >> "$GITHUB_OUTPUT"
+      - uses: ./.github/actions/postfail
+        continue-on-error: ${{ steps.o.outputs.b == 'true' }}
+        with:
+          tag: p_expr
+  p_mainfail:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: ./.github/actions/postfail
+        continue-on-error: true
+        with:
+          tag: p_mainfail
+          maincode: '2'
+          code: '0'
+      - shell: bash
+        run: echo "DIFF::p_mainfail.next=${{ job.status }}:${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
+  p_both:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/postfail
+        continue-on-error: true
+        with:
+          tag: p_both
+          maincode: '2'
+          code: '3'
+  p_wrap:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/wrap
+        continue-on-error: true
+        with:
+          tag: p_wrap
+  p_wrapcoe:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/wrapcoe
+        with:
+          tag: p_wrapcoe
+  after:
+    needs: [p_true, p_expr, p_mainfail, p_both, p_wrap, p_wrapcoe]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after=${{ needs.p_true.result }},${{ needs.p_expr.result }},${{ needs.p_mainfail.result }},${{ needs.p_both.result }},${{ needs.p_wrap.result }},${{ needs.p_wrapcoe.result }}"
