@@ -1,0 +1,28 @@
+name: vf-min-cache-modes
+on: push
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::umask=$(umask)"
+          rm -rf out && mkdir -p out
+          for m in 644 664 666 775 777 600; do echo $m > out/m$m; chmod $m out/m$m; done
+          echo "DIFF::src=$(cd out && stat -c '%n=%a' * | tr '\n' ' ')"
+      - uses: actions/cache/save@v4
+        with:
+          path: out
+          key: vf-mo-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+  check:
+    needs: save
+    runs-on: ubuntu-latest
+    steps:
+      - run: rm -rf out
+      - uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: vf-mo-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+      - run: |
+          echo "DIFF::umask=$(umask)"
+          echo "DIFF::restored=$(cd out && stat -c '%n=%a' * | tr '\n' ' ')"
+          rm -rf out

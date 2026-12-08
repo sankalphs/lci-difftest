@@ -1,0 +1,41 @@
+name: vf-min-cache-emptydir
+on: push
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: rm -rf out && mkdir -p out && echo new > out/t
+      - uses: actions/cache/save@v4
+        with:
+          path: out
+          key: vf-ed-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+  check:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # an empty directory where the entry has the file out/t
+      - run: rm -rf out && mkdir -p out/t
+      - id: r
+        uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: vf-ed-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+      - if: always()
+        run: |
+          echo "DIFF::restore=${{ steps.r.outcome }}|${{ steps.r.outputs.cache-hit }}"
+          if [ -f out/t ]; then echo "DIFF::t=file:$(cat out/t)"; elif [ -d out/t ]; then echo "DIFF::t=dir"; else echo "DIFF::t=none"; fi
+          rm -rf out

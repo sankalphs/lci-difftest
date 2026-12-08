@@ -1,0 +1,45 @@
+name: vf-min-cache-mtime
+on: push
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # gen.txt was made from src.txt at 12:26:40.6; src.txt changes later, at 12:26:40.9
+      - run: |
+          rm -rf out && mkdir -p out && echo gen > out/gen.txt
+          touch -d '2020-09-13 12:26:40.600000000 UTC' out/gen.txt
+          echo "DIFF::saved=$(date -u -r out/gen.txt +%s.%N)"
+      - uses: actions/cache/save@v4
+        with:
+          path: out
+          key: vf-mt-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+  check:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          rm -rf out
+          echo src > src.txt && touch -d '2020-09-13 12:26:40.900000000 UTC' src.txt
+      - uses: actions/cache/restore@v4
+        with:
+          path: out
+          key: vf-mt-${{ runner.os }}-${{ github.sha }}-${{ github.run_attempt }}
+      - run: |
+          echo "DIFF::restored=$(date -u -r out/gen.txt +%s.%N)"
+          # make's rule: rebuild gen.txt when src.txt is newer
+          if [ src.txt -nt out/gen.txt ]; then echo "DIFF::make=rebuild"; else echo "DIFF::make=up-to-date"; fi
+          rm -rf out src.txt
