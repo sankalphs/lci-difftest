@@ -1,0 +1,90 @@
+name: vp-min-lazy2
+on: push
+env:
+  E1: "1"
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::up=ran"
+  vp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: st
+        run: echo "o1=x" >> "$GITHUB_OUTPUT"
+      - name: values
+        env:
+          L0: "=${{ fromJSON('[10,20]')[true || false] }}"
+          L1: "=${{ fromJSON('[10,20]')[true || format('{', 1)] }}"
+          L2: "=${{ fromJSON('[10,20]')[(true || format('{', 1)) && 1.5] }}"
+          L3: "=${{ fromJSON('{\"1.5\":\"o\"}')[(true || format('{', 1)) && 1.5] }}"
+          L4: "=${{ fromJSON('[10,20]')[(true || format('{0:x}', 1)) && 1.5] }}"
+          L5: "=${{ ((true || format('{', 1)) && fromJSON('[[1,2],[3,4]]'))[true][0] }}"
+          L6: "=${{ ((true || format('{', 1)) && 'a') > '_' }}"
+          L7: "=${{ ((true || false) && 'a') > '_' }}"
+        run: "for k in L0 L1 L2 L3 L4 L5 L6 L7; do v=\"${!k}\"; v=\"${v//$'\\n'/\\\\n}\"; echo \"DIFF::$k=[$v]\"; done"
+      - name: gate g0
+        if: "fromJSON('[false,true]')[true || false]"
+        run: echo "DIFF::if.g0=ran"
+      - name: gate g1
+        if: "fromJSON('[false,true]')[true || format('{', 1)]"
+        run: echo "DIFF::if.g1=ran"
+      - name: gate g2
+        if: "fromJSON('[false,true]')[(true || format('{', 1)) && 1.5]"
+        run: echo "DIFF::if.g2=ran"
+      - name: composite
+        uses: ./.github/actions/vp
+        with:
+          l0: "=${{ fromJSON('[10,20]')[true || false] }}"
+          l1: "=${{ fromJSON('[10,20]')[true || format('{', 1)] }}"
+          l2: "=${{ fromJSON('[10,20]')[(true || format('{', 1)) && 1.5] }}"
+          l3: "=${{ fromJSON('{\"1.5\":\"o\"}')[(true || format('{', 1)) && 1.5] }}"
+          l4: "=${{ fromJSON('[10,20]')[(true || format('{0:x}', 1)) && 1.5] }}"
+          l5: "=${{ ((true || format('{', 1)) && fromJSON('[[1,2],[3,4]]'))[true][0] }}"
+          l6: "=${{ ((true || format('{', 1)) && 'a') > '_' }}"
+          l7: "=${{ ((true || false) && 'a') > '_' }}"
+  if-j0:
+    needs: up
+    if: "fromJSON('[false,true]')[true || false]"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::job.j0=ran"
+  if-j1:
+    needs: up
+    if: "fromJSON('[false,true]')[true || format('{', 1)]"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::job.j1=ran"
+  planted-red:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 3
