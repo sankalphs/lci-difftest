@@ -1,0 +1,86 @@
+name: wm-main
+run-name: q ${{ inputs.case || 'push' }}
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      case: {type: string, default: main}
+      s: {type: string, default: plain}
+      b: {type: boolean, default: true}
+      n: {type: number, default: 5}
+      c: {type: choice, options: [red, green], default: green}
+      dry_run: {type: boolean, default: true}
+      blk:
+        type: string
+        default: |
+          line1
+          line2
+      fold:
+        type: string
+        default: >-
+          a
+          b
+      fold2:
+        type: string
+        default: >
+          a
+
+          b
+      esc: {type: string, default: "tab\there é"}
+      sq: {type: string, default: '  pad  '}
+jobs:
+  show:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        env:
+          S_ENV: ${{ inputs.s }}
+        run: python .github/scripts/payload.py
+      - shell: bash
+        env:
+          E1: ${{ inputs.b == 'true' }}|${{ inputs.b == true }}|${{ format('{0}', inputs.b) }}
+          E2: ${{ inputs.B }}|${{ github.event.inputs.B }}|${{ inputs.DRY_RUN }}
+          E3: ${{ github.event.inputs.b == true }}|${{ !github.event.inputs.b }}|${{ !inputs.b }}
+          E4: ${{ inputs.dry_run == false }}|${{ github.event.inputs.dry_run == 'false' }}
+          E5: ${{ toJSON(inputs.blk) }}|${{ toJSON(inputs.fold) }}|${{ toJSON(inputs.fold2) }}|${{ toJSON(inputs.sq) }}
+          E6: ${{ inputs.c == 'RED' }}|${{ contains(inputs.c, 'E') }}|${{ toJSON(inputs.c) }}
+        run: |
+          echo "DIFF::e1=$E1"
+          echo "DIFF::e2=$E2"
+          echo "DIFF::e3=$E3"
+          echo "DIFF::e4=$E4"
+          echo "DIFF::e5=$E5"
+          echo "DIFF::e6=$E6"
+      - name: counter (planted bug: expects 5)
+        shell: bash
+        run: |
+          n='${{ inputs.n }}'
+          echo "DIFF::count=$((n+1))"
+          test "$n" = 5
+  deploy:
+    if: inputs.dry_run == false
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: deploy (planted bug: deploy fails)
+        shell: bash
+        run: |
+          echo "DIFF::deploy=ran"
+          exit 3
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ok=${{ github.event_name }}"
