@@ -1,0 +1,101 @@
+name: wb-rerun
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  pre:
+    runs-on: ubuntu-latest
+    outputs:
+      att: ${{ steps.o.outputs.att }}
+      nonce: ${{ steps.o.outputs.nonce }}
+    steps:
+      - id: o
+        run: |
+          echo "att=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "nonce=n$(date +%s%N)" >> "$GITHUB_OUTPUT"
+          echo "DIFF::pre_ran_att=$GITHUB_RUN_ATTEMPT"
+          echo "pre-att-$GITHUB_RUN_ATTEMPT" > pre.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pre-art
+          path: pre.txt
+  flaky:
+    needs: pre
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: pre-art
+      - run: |
+          echo "DIFF::flaky_ran_att=$GITHUB_RUN_ATTEMPT"
+          echo "DIFF::flaky_ctx_att=${{ github.run_attempt }}"
+          echo "DIFF::flaky_needs_att=${{ needs.pre.outputs.att }}"
+          echo "DIFF::flaky_art=$(cat pre.txt)"
+          echo "flaky_nonce=${{ needs.pre.outputs.nonce }}"
+          if [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then echo "planted failure on attempt 1"; exit 3; fi
+  after_always:
+    needs: flaky
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after_always_ran_att=$GITHUB_RUN_ATTEMPT needs=${{ needs.flaky.result }}"
+  after_failure:
+    needs: flaky
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after_failure_ran_att=$GITHUB_RUN_ATTEMPT"
+  blocked:
+    needs: flaky
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::blocked_ran_att=$GITHUB_RUN_ATTEMPT pre=${{ needs.flaky.result }}"
+  blocked2:
+    needs: [blocked, indep]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::blocked2_ran_att=$GITHUB_RUN_ATTEMPT"
+  indep:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::indep_ran_att=$GITHUB_RUN_ATTEMPT"
+  mx:
+    strategy:
+      fail-fast: false
+      matrix:
+        k: [a, b]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::mx_${{ matrix.k }}_ran_att=$GITHUB_RUN_ATTEMPT"
+          if [ "${{ matrix.k }}" = b ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then exit 4; fi
+  mxff:
+    strategy:
+      matrix:
+        k: [slow, bad]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::mxff_${{ matrix.k }}_ran_att=$GITHUB_RUN_ATTEMPT"
+          if [ "${{ matrix.k }}" = bad ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then exit 5; fi
+          if [ "${{ matrix.k }}" = slow ] && [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then sleep 60; fi
+  coe:
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::coe_ran_att=$GITHUB_RUN_ATTEMPT"
+          if [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then exit 6; fi
+  after_coe:
+    needs: coe
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after_coe_ran_att=$GITHUB_RUN_ATTEMPT coe=${{ needs.coe.result }}"
+  stepcoe:
+    runs-on: ubuntu-latest
+    steps:
+      - continue-on-error: true
+        run: |
+          echo "DIFF::stepcoe_ran_att=$GITHUB_RUN_ATTEMPT"
+          if [ "$GITHUB_RUN_ATTEMPT" = 1 ]; then exit 7; fi
