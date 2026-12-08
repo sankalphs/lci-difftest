@@ -1,0 +1,132 @@
+name: probe
+on: push
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          clean: true
+      - name: afteruse
+        shell: bash
+        run: |
+          p() { pre=$1; shift; for n in "$@"; do
+            if [ -z "${!n+x}" ]; then v=unset; elif [ -z "${!n}" ]; then v=empty; else v=set; fi
+            echo "DIFF::${pre}_${n}=$v"; done; }
+          n=$(env | grep -c '^INPUT_' || true)
+          echo "DIFF::after_input_count=$n"
+          p pres ACTIONS_RUNTIME_URL ACTIONS_RUNTIME_TOKEN ACTIONS_CACHE_URL ACTIONS_RESULTS_URL \
+            ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_ID_TOKEN_REQUEST_TOKEN GITHUB_TOKEN RUNNER_DEBUG \
+            GITHUB_ACTION_REPOSITORY GITHUB_ACTION_REF GITHUB_ACTION_PATH GITHUB_STEP_SUMMARY \
+            GITHUB_RETENTION_DAYS GITHUB_RUN_ATTEMPT RUNNER_ENVIRONMENT ImageOS ImageVersion \
+            RUNNER_TOOL_CACHE RUNNER_TEMP RUNNER_WORKSPACE RUNNER_NAME RUNNER_ARCH RUNNER_OS CI GITHUB_ACTIONS
+          echo "DIFF::after_action=${GITHUB_ACTION}"
+          echo "DIFF::retention=${GITHUB_RETENTION_DAYS-unset}"
+          echo "DIFF::attempt=${GITHUB_RUN_ATTEMPT-unset}"
+          echo "DIFF::arch=${RUNNER_ARCH} os=${RUNNER_OS} ci=${CI} ga=${GITHUB_ACTIONS}"
+          ws_parent=$(dirname "$GITHUB_WORKSPACE")
+          if [ "$RUNNER_WORKSPACE" = "$ws_parent" ]; then echo "DIFF::rws_is_parent=yes"; else echo "DIFF::rws_is_parent=no"; fi
+          sd=$(dirname "$0"); case "$sd" in "$RUNNER_TEMP"|"$(cygpath -u "$RUNNER_TEMP" 2>/dev/null)") echo "DIFF::script_in_temp=yes";; *) echo "DIFF::script_in_temp=other";; esac
+          base=$(basename "$0"); echo "DIFF::script_ext=${base##*.}"
+          if [ "$RUNNER_OS" = Linux ]; then
+            echo "DIFF::lx_mode=$(stat -c %a "$0")"
+            echo "DIFF::lx_owner_is_me=$([ -O "$0" ] && echo yes || echo no)"
+            echo "DIFF::lx_fds=$(ls /proc/$$/fd | wc -l)"
+            for k in SigBlk SigIgn; do echo "DIFF::lx_$k=$(awk -v k="$k:" '$1==k{print $2}' /proc/$$/status)"; done
+          fi
+      - name: after-comp-before
+        run: echo "DIFF::before_comp_action=$GITHUB_ACTION"
+        shell: bash
+      - uses: ./.github/actions/comp
+        with:
+          my-in: hello
+      - id: named
+        name: after-comp
+        shell: bash
+        run: |
+          n=$(env | grep -c '^INPUT_' || true)
+          echo "DIFF::aftercomp_input_count=$n"
+          echo "DIFF::aftercomp_action=$GITHUB_ACTION"
+      - name: python-reader
+        shell: python
+        run: |
+          import os
+          for n in ['RUNNER_ENVIRONMENT', 'GITHUB_RETENTION_DAYS', 'ACTIONS_RUNTIME_URL', 'RUNNER_DEBUG', 'ImageOS']:
+              v = os.environ.get(n)
+              print(f"DIFF::py_{n}=" + ('unset' if v is None else ('empty' if v == '' else 'set')))
+          print('DIFF::py_inputs=' + ('|'.join(sorted(k for k in os.environ if k.upper().startswith('INPUT_'))) or 'none'))
+          print('DIFF::py_action=' + os.environ.get('GITHUB_ACTION', 'unset'))
+      - name: sh-reader
+        shell: sh
+        run: |
+          echo "DIFF::sh_runner_env=${RUNNER_ENVIRONMENT:-unset}"
+          echo "DIFF::sh_dollar_dash=$-"
+      - name: ps51-reader
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          foreach ($n in 'RUNNER_ENVIRONMENT','GITHUB_RETENTION_DAYS','ACTIONS_RUNTIME_URL','RUNNER_DEBUG') {
+            $v = [Environment]::GetEnvironmentVariable($n)
+            $c = if ($null -eq $v) { 'unset' } elseif ($v -eq '') { 'empty' } else { 'set' }
+            Write-Output "DIFF::ps51_$n=$c"
+          }
+          Write-Output "DIFF::ps51_ext=$([IO.Path]::GetExtension($PSCommandPath))"
+      - name: cmd-reader
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          if defined RUNNER_ENVIRONMENT (echo DIFF::cmd_runner_env=set) else (echo DIFF::cmd_runner_env=unset)
+          if defined ACTIONS_RUNTIME_URL (echo DIFF::cmd_rt=set) else (echo DIFF::cmd_rt=unset)
+          echo DIFF::cmd_ext=%~x0
+      - name: gitbash-tools
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          for t in find sort curl perl sed; do
+            q=$(command -v "$t" || echo none)
+            case "$q" in /usr/bin/*) c=usr;; /mingw64/bin/*) c=mingw;; /c/Windows/*|/c/WINDOWS/*) c=win;; none) c=none;; *) c=other;; esac
+            echo "DIFF::gb_$t=$c"
+          done
+          echo "DIFF::gb_msystem=${MSYSTEM:-unset}"
+      - name: envvals-sh
+        shell: sh
+        env:
+          V1: "q\"d'$x%P%!b!`t`\\"
+          V2: "l1\nl2\n"
+          V3: "café \U0001F600"
+        run: |
+          for n in V1 V2 V3; do eval "v=\$$n"; echo "DIFF::sh_$n=$(printf %s "$v" | od -An -tx1 | tr -d ' \n')"; done
+      - name: envvals-ps51
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          V1: "q\"d'$x%P%!b!`t`\\"
+          V2: "l1\nl2\n"
+          V3: "café \U0001F600"
+        run: |
+          foreach ($n in 'V1','V2','V3') { $v = [Environment]::GetEnvironmentVariable($n); Write-Output ("DIFF::ps51_$n=" + (([int[]][char[]]$v) -join '.')) }
+      - name: pwsh-status
+        shell: pwsh
+        run: |
+          Get-Item ./does-not-exist -ErrorAction SilentlyContinue | Out-Null
+          Write-Output "DIFF::pwsh_q=$?"
+          Write-Output "DIFF::pwsh_lec=$LASTEXITCODE"
+          Write-Output "DIFF::pwsh_eap=$ErrorActionPreference"
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: planted pipe failure
+        shell: bash
+        run: |
+          echo "DIFF::red_start=yes"
+          false | true
+          echo "DIFF::red_after=reached"
