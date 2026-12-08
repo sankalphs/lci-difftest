@@ -1,0 +1,156 @@
+name: vm-jl
+on: push
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain=ok"
+
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: depot env
+        run: echo "JULIA_DEPOT_PATH=$RUNNER_TEMP/julia-depot" >> "$GITHUB_ENV"
+      - id: sj
+        uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.11.7'
+      - id: jc
+        uses: julia-actions/cache@v2
+        with:
+          cache-name: vm-jl-${{ github.sha }}
+          delete-old-caches: 'false'
+      - name: after cache
+        env:
+          HIT: ${{ steps.jc.outputs.cache-hit }}
+          PATHS: ${{ steps.jc.outputs.cache-paths }}
+          KEY: ${{ steps.jc.outputs.cache-key }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "DIFF::save.cache-hit=$HIT"
+          echo "DIFF::save.paths=$(printf '%s\n' "$PATHS" | sed 's#.*julia-depot/##' | tr '\n' ',')"
+          echo "DIFF::save.path_lines=$(printf '%s\n' "$PATHS" | wc -l | tr -d ' ')"
+          echo "DIFF::save.key=$(printf '%s' "$KEY" | sed "s/$SHA/SHA/; s/run_id=[0-9]*/run_id=N/")"
+          echo "info jq=$(command -v jq)"
+          if [ -d "$JULIA_DEPOT_PATH" ]; then echo "DIFF::save.depot=$(ls -A "$JULIA_DEPOT_PATH" | sort | tr '\n' ',')"; else echo "DIFF::save.depot=absent"; fi
+          mkdir -p "$JULIA_DEPOT_PATH/scratchspaces/vm"
+          echo from-save > "$JULIA_DEPOT_PATH/scratchspaces/vm/m.txt"
+      - id: t
+        name: pkg test (planted failure)
+        continue-on-error: true
+        run: julia --project=. -e 'using Pkg; Pkg.test()'
+      - name: after test
+        run: |
+          echo "DIFF::save.test=${{ steps.t.outcome }}"
+          echo "DIFF::save.depot_after=$(ls -A "$JULIA_DEPOT_PATH" | sort | tr '\n' ',')"
+
+  restore:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: depot env
+        run: echo "JULIA_DEPOT_PATH=$RUNNER_TEMP/julia-depot" >> "$GITHUB_ENV"
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.11.7'
+      - id: jc
+        uses: julia-actions/cache@v2
+        with:
+          cache-name: vm-jl-${{ github.sha }}
+          delete-old-caches: 'false'
+      - name: after restore
+        env:
+          HIT: ${{ steps.jc.outputs.cache-hit }}
+          KEY: ${{ steps.jc.outputs.cache-key }}
+          SHA: ${{ github.sha }}
+        run: |
+          echo "DIFF::restore.cache-hit=$HIT"
+          echo "DIFF::restore.key=$(printf '%s' "$KEY" | sed "s/$SHA/SHA/; s/run_id=[0-9]*/run_id=N/")"
+          echo "DIFF::restore.depot=$(ls -A "$JULIA_DEPOT_PATH" | sort | tr '\n' ',')"
+          if [ -f "$JULIA_DEPOT_PATH/scratchspaces/vm/m.txt" ]; then echo "DIFF::restore.marker=$(cat "$JULIA_DEPOT_PATH/scratchspaces/vm/m.txt")"; else echo "DIFF::restore.marker=missing"; fi
+          if [ -d "$JULIA_DEPOT_PATH/registries" ]; then echo "DIFF::restore.registries=$(ls -A "$JULIA_DEPOT_PATH/registries" | sort | tr '\n' ',')"; else echo "DIFF::restore.registries=absent"; fi
+
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: depot env
+        run: echo "JULIA_DEPOT_PATH=$RUNNER_TEMP/julia-depot" >> "$GITHUB_ENV"
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.11.7'
+      - id: jc
+        uses: julia-actions/cache@v2
+        with:
+          delete-old-caches: 'false'
+      - name: default key
+        env:
+          KEY: ${{ steps.jc.outputs.cache-key }}
+          HIT: ${{ steps.jc.outputs.cache-hit }}
+        run: |
+          echo "DIFF::red.cache-hit=$HIT"
+          echo "DIFF::red.key=$(printf '%s' "$KEY" | sed 's/run_id=[0-9]*/run_id=N/')"
+      - name: pkg test (planted failure, job fails)
+        run: julia --project=. -e 'using Pkg; Pkg.test()'
+
+  redcheck:
+    needs: red
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: depot env
+        run: echo "JULIA_DEPOT_PATH=$RUNNER_TEMP/julia-depot" >> "$GITHUB_ENV"
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: '1.11.7'
+      - id: jc
+        uses: julia-actions/cache@v2
+        with:
+          cache-name: julia-cache;workflow=vm-jl;job=red
+          delete-old-caches: 'false'
+      - name: after
+        env:
+          HIT: ${{ steps.jc.outputs.cache-hit }}
+        run: |
+          echo "DIFF::redcheck.cache-hit=$HIT"
+          echo "DIFF::redcheck.depot=$(ls -A "$JULIA_DEPOT_PATH" | sort | tr '\n' ',')"

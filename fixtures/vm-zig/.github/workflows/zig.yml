@@ -1,0 +1,83 @@
+name: vm-zig
+on: push
+jobs:
+  plain:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DIFF::plain=ok"
+
+  zig:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        act: [gbs2, ml1, zon]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        run: echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zig-global" >> "$GITHUB_ENV"
+      - id: gbs2
+        if: matrix.act == 'gbs2'
+        uses: goto-bus-stop/setup-zig@v2
+        with:
+          version: 0.13.0
+      - id: ml1
+        if: matrix.act == 'ml1'
+        uses: mlugg/setup-zig@v1
+        with:
+          version: 0.13.0
+      - id: zon
+        if: matrix.act == 'zon'
+        uses: mlugg/setup-zig@v2
+      - name: after setup
+        run: |
+          a=${{ matrix.act }}
+          echo "DIFF::$a.outcome=${{ steps.gbs2.outcome }}${{ steps.ml1.outcome }}${{ steps.zon.outcome }}"
+          echo "DIFF::$a.version=$(zig version)"
+          bash tc.sh "$a" zig zig 0.13.0
+          echo "DIFF::$a.global_set=$([ -n "$ZIG_GLOBAL_CACHE_DIR" ] && echo yes || echo no)"
+          echo "DIFF::$a.global_in_temp=$(case "$ZIG_GLOBAL_CACHE_DIR" in "$RUNNER_TEMP"*) echo yes;; *) echo no;; esac)"
+          echo "DIFF::$a.local_set=$([ -n "$ZIG_LOCAL_CACHE_DIR" ] && echo yes || echo no)"
+      - id: ok
+        name: passing test
+        run: zig test src/ok.zig
+      - id: bad
+        name: planted failing test
+        continue-on-error: true
+        run: zig test bad/bad.zig
+      - name: results
+        run: |
+          a=${{ matrix.act }}
+          echo "DIFF::$a.ok=${{ steps.ok.outcome }}"
+          echo "DIFF::$a.bad=${{ steps.bad.outcome }}"
+
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "ZIG_GLOBAL_CACHE_DIR=$RUNNER_TEMP/zig-global" >> "$GITHUB_ENV"
+      - uses: goto-bus-stop/setup-zig@v2
+        with:
+          version: 0.13.0
+          cache: false
+      - name: planted failing test (job fails)
+        run: zig test bad/bad.zig
