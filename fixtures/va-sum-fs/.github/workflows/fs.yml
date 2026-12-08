@@ -1,0 +1,173 @@
+name: va-sum-fs
+on: push
+jobs:
+  rmdir:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: delete the file command directory
+        id: del
+        continue-on-error: true
+        run: |
+          echo "keep" >> "$GITHUB_STEP_SUMMARY"
+          rm -rf "$(dirname "$GITHUB_STEP_SUMMARY")"
+          echo "DIFF::rmdir.gone=$([ -e "$(dirname "$GITHUB_STEP_SUMMARY")" ] && echo no || echo yes)"
+      - name: next step after the delete
+        id: next
+        continue-on-error: true
+        run: |
+          echo "DIFF::rmdir.del=${{ steps.del.outcome }}"
+          for v in GITHUB_STEP_SUMMARY GITHUB_ENV GITHUB_OUTPUT GITHUB_PATH GITHUB_STATE; do
+            echo "DIFF::rmdir.exists.$v=$([ -f "${!v}" ] && echo yes || echo no)"
+          done
+          echo "VA_X=after-rmdir" >> "$GITHUB_ENV"
+          echo "o=out1" >> "$GITHUB_OUTPUT"
+          echo "next summary" >> "$GITHUB_STEP_SUMMARY"
+      - name: read
+        if: always()
+        run: |
+          echo "DIFF::rmdir.next=${{ steps.next.outcome }}"
+          echo "DIFF::rmdir.env=${VA_X:-unset}"
+          echo "DIFF::rmdir.out=${{ steps.next.outputs.o }}"
+  rmtemp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: empty RUNNER_TEMP
+        id: del
+        continue-on-error: true
+        run: |
+          echo "keep" >> "$GITHUB_STEP_SUMMARY"
+          rm -rf "$RUNNER_TEMP"/* "$RUNNER_TEMP"/.[!.]* 2>/dev/null || true
+          echo "DIFF::rmtemp.left=$(ls -A "$RUNNER_TEMP" | grep -c . )"
+      - name: next step after emptying
+        id: next
+        continue-on-error: true
+        run: |
+          echo "DIFF::rmtemp.del=${{ steps.del.outcome }}"
+          echo "DIFF::rmtemp.summary_exists=$([ -f "$GITHUB_STEP_SUMMARY" ] && echo yes || echo no)"
+          echo "VA_X=after-rmtemp" >> "$GITHUB_ENV"
+          echo "o=out2" >> "$GITHUB_OUTPUT"
+      - name: pwsh step after emptying
+        id: pw
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::rmtemp.pw=ran"
+          "pw summary" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+      - name: read
+        if: always()
+        run: |
+          echo "DIFF::rmtemp.next=${{ steps.next.outcome }}"
+          echo "DIFF::rmtemp.pwo=${{ steps.pw.outcome }}"
+          echo "DIFF::rmtemp.env=${VA_X:-unset}"
+          echo "DIFF::rmtemp.out=${{ steps.next.outputs.o }}"
+  rmtempall:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: delete RUNNER_TEMP itself
+        id: del
+        continue-on-error: true
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          rm -rf "$RUNNER_TEMP" 2>/dev/null || true
+          echo "DIFF::rmtempall.gone=$([ -e "$RUNNER_TEMP" ] && echo no || echo yes)"
+      - name: next step
+        id: next
+        continue-on-error: true
+        run: |
+          echo "DIFF::rmtempall.del=${{ steps.del.outcome }}"
+          echo "DIFF::rmtempall.temp_exists=$([ -d "$RUNNER_TEMP" ] && echo yes || echo no)"
+          echo "VA_X=after-rmtempall" >> "$GITHUB_ENV"
+      - name: read
+        if: always()
+        run: |
+          echo "DIFF::rmtempall.next=${{ steps.next.outcome }}"
+          echo "DIFF::rmtempall.env=${VA_X:-unset}"
+  unread:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: summary not readable
+        id: noread
+        continue-on-error: true
+        run: |
+          echo "secret-free text" >> "$GITHUB_STEP_SUMMARY"
+          echo "VA_S=$GITHUB_STEP_SUMMARY" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then
+            icacls "$(cygpath -w "$GITHUB_STEP_SUMMARY")" /deny "${USERNAME}:(R)" > /dev/null
+            echo "DIFF::unread.readable=$(cat "$GITHUB_STEP_SUMMARY" > /dev/null 2>&1 && echo yes || echo no)"
+          else
+            chmod 000 "$GITHUB_STEP_SUMMARY"
+            echo "DIFF::unread.readable=$(cat "$GITHUB_STEP_SUMMARY" > /dev/null 2>&1 && echo yes || echo no)"
+          fi
+      - name: restore and report
+        if: always()
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            icacls "$(cygpath -w "$VA_S")" /remove:d "${USERNAME}" > /dev/null
+          else
+            chmod 644 "$VA_S"
+          fi
+          echo "DIFF::unread.outcome=${{ steps.noread.outcome }}"
+          echo "DIFF::unread.conclusion=${{ steps.noread.conclusion }}"
+  links:
+    runs-on: ubuntu-latest
+    steps:
+      - name: summary as a symlink loop
+        id: loop
+        continue-on-error: true
+        run: |
+          rm -f "$GITHUB_STEP_SUMMARY"
+          ln -s "$GITHUB_STEP_SUMMARY" "$GITHUB_STEP_SUMMARY"
+      - name: summary as a dangling symlink
+        id: dangle
+        continue-on-error: true
+        run: |
+          rm -f "$GITHUB_STEP_SUMMARY"
+          ln -s "$RUNNER_TEMP/va-nosuch-target" "$GITHUB_STEP_SUMMARY"
+      - name: summary as a symlink to a workspace file
+        id: tofile
+        continue-on-error: true
+        run: |
+          printf 'linked text\n' > "$RUNNER_TEMP/va-target.md"
+          rm -f "$GITHUB_STEP_SUMMARY"
+          ln -s "$RUNNER_TEMP/va-target.md" "$GITHUB_STEP_SUMMARY"
+      - name: summary as a symlink to a directory
+        id: todir
+        continue-on-error: true
+        run: |
+          rm -f "$GITHUB_STEP_SUMMARY"
+          ln -s "$RUNNER_TEMP" "$GITHUB_STEP_SUMMARY"
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::links.loop=${{ steps.loop.outcome }}"
+          echo "DIFF::links.dangle=${{ steps.dangle.outcome }}"
+          echo "DIFF::links.tofile=${{ steps.tofile.outcome }}"
+          echo "DIFF::links.todir=${{ steps.todir.outcome }}"

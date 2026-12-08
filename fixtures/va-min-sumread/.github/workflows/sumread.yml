@@ -1,0 +1,50 @@
+name: va-min-sumread
+on: push
+jobs:
+  unread:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: summary not readable (Linux)
+        id: chmod
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "text" >> "$GITHUB_STEP_SUMMARY"
+          echo "VA_S=$GITHUB_STEP_SUMMARY" >> "$GITHUB_ENV"
+          chmod 000 "$GITHUB_STEP_SUMMARY"
+      - name: summary not readable (Windows)
+        id: acl
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          "text" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          "VA_S=$env:GITHUB_STEP_SUMMARY" | Out-File -Append $env:GITHUB_ENV
+          icacls $env:GITHUB_STEP_SUMMARY /deny "${env:USERNAME}:(R)" | Out-Null
+          if ($LASTEXITCODE -ne 0) { Write-Output "DIFF::acl.icacls=failed" }
+          try { Get-Content $env:GITHUB_STEP_SUMMARY -ErrorAction Stop | Out-Null; Write-Output "DIFF::acl.readable=yes" } catch { Write-Output "DIFF::acl.readable=no" }
+      - name: summary is a symlink loop (Linux)
+        id: loop
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: bash
+        run: |
+          rm -f "$GITHUB_STEP_SUMMARY"
+          ln -s "$GITHUB_STEP_SUMMARY" "$GITHUB_STEP_SUMMARY"
+      - name: restore and report
+        if: always()
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            MSYS_NO_PATHCONV=1 icacls "$(cygpath -w "$VA_S")" /remove:d "$USERNAME" > /dev/null || true
+          else
+            chmod 644 "$VA_S"
+          fi
+          echo "DIFF::chmod=${{ steps.chmod.outcome }}"
+          echo "DIFF::acl=${{ steps.acl.outcome }}"
+          echo "DIFF::loop=${{ steps.loop.outcome }}"

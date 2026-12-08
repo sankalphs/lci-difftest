@@ -225,6 +225,7 @@ YT: Perl (setup-perl, prove), Elixir (setup-beam), OCaml (apt), yt-lang2: no new
 #482 setup-go go-prefixed versions pass; #483 (low) go.mod go/toolchain lines read loosely; #484 go-download-base-url ignored, cached go used (WX; setup-go@v7 outputs = ADR 0116 not done, not filed; comment #99)
 #485 setup-node cache: error texts differ (lower case, no final ., generic text for .., pnpm output appended); low
 #486-#489 setup-python != / comma / latest specs pass; pip-version/pip-install on majors without them; setup-uv .tool-versions python and uv-as-dependency version-file; comments #445 #320
+VA step summaries/problem matchers: no new bugs; comments #243 (unreadable summary file), #356 (more bad matcher files, remove-matcher), #99 (summary/remove-matcher annotations)
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
