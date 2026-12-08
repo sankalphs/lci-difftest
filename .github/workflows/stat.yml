@@ -1,0 +1,103 @@
+name: stat
+on: push
+jobs:
+  p:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::p_${{ matrix.os }}=ran"
+        shell: bash
+  f:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: planted failing check
+        shell: bash
+        run: |
+          echo "DIFF::f_${{ matrix.os }}=ran"
+          exit 3
+  fail_p:
+    needs: [p, f]
+    if: failure('p')
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::fail_p_${{ matrix.os }}=ran"
+        shell: bash
+  fail_f:
+    needs: [p, f]
+    if: failure('f')
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::fail_f_${{ matrix.os }}=ran"
+        shell: bash
+  succ_p:
+    needs: [p, f]
+    if: success('p')
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::succ_p_${{ matrix.os }}=ran"
+        shell: bash
+  succ_f:
+    needs: [p, f]
+    if: success('f')
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::succ_f_${{ matrix.os }}=ran"
+        shell: bash
+  fail_obj:
+    needs: [p, f]
+    if: failure(needs.p)
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::fail_obj_${{ matrix.os }}=ran"
+        shell: bash
+  fail_x:
+    needs: [p, f]
+    if: failure('nosuchjob')
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::fail_x_${{ matrix.os }}=ran"
+        shell: bash
+  succ_pp:
+    needs: [p]
+    if: success('p', 'p')
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::succ_pp_${{ matrix.os }}=ran"
+        shell: bash
+  report:
+    needs: [p, f, fail_p, fail_f, succ_p, succ_f, fail_obj, fail_x, succ_pp]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::res_${{ matrix.os }}=${{ needs.fail_p.result }}|${{ needs.fail_f.result }}|${{ needs.succ_p.result }}|${{ needs.succ_f.result }}|${{ needs.fail_obj.result }}|${{ needs.fail_x.result }}|${{ needs.succ_pp.result }}"
