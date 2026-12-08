@@ -1,0 +1,109 @@
+name: vp-min-struct
+on: push
+env:
+  E1: "1"
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::up=ran"
+  vp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: st
+        run: echo "o1=x" >> "$GITHUB_OUTPUT"
+      - name: values
+        env:
+          S0: "=${{ steps.st && 'Y' || 'N' }}"
+          S1: "=${{ fromJSON('[10,20]')[!!steps.st] }}"
+          S2: "=${{ fromJSON('[10,20]')[!steps.st] }}"
+          S3: "=${{ (steps.st && 'a') == 'A' }}"
+          S4: "=${{ (job && '+1') == 1 }}"
+          S5: "=${{ (job && fromJSON('[10,20]') || fromJSON('{\"1\":\"o\"}'))[env.E1] }}"
+          S6: "=${{ toJSON((job && fromJSON('[[1,2]]') || fromJSON('[[3,4]]')).*) }}"
+          S7: "=${{ (steps).st && 'Y' || 'N' }}"
+          S8: "=${{ (steps)['st'] && 'Y' || 'N' }}"
+          S9: "=${{ toJSON(fromJSON('[[10,20],[30,40]]').*[steps.st && 1 || 0]) }}"
+        run: "for k in S0 S1 S2 S3 S4 S5 S6 S7 S8 S9; do v=\"${!k}\"; v=\"${v//$'\\n'/\\\\n}\"; echo \"DIFF::$k=[$v]\"; done"
+      - name: gate g0
+        if: "steps.st && true"
+        run: echo "DIFF::if.g0=ran"
+      - name: gate g1
+        if: "fromJSON('[false,true]')[!!steps.st]"
+        run: echo "DIFF::if.g1=ran"
+      - name: gate g2
+        if: "(steps).st && true"
+        run: echo "DIFF::if.g2=ran"
+      - name: gate g3
+        if: "(job && 'a') == 'A'"
+        run: echo "DIFF::if.g3=ran"
+      - name: composite
+        uses: ./.github/actions/vp
+        with:
+          s0: "=${{ steps.st && 'Y' || 'N' }}"
+          s1: "=${{ fromJSON('[10,20]')[!!steps.st] }}"
+          s2: "=${{ fromJSON('[10,20]')[!steps.st] }}"
+          s3: "=${{ (steps.st && 'a') == 'A' }}"
+          s4: "=${{ (job && '+1') == 1 }}"
+          s5: "=${{ (job && fromJSON('[10,20]') || fromJSON('{\"1\":\"o\"}'))[env.E1] }}"
+          s6: "=${{ toJSON((job && fromJSON('[[1,2]]') || fromJSON('[[3,4]]')).*) }}"
+          s7: "=${{ (steps).st && 'Y' || 'N' }}"
+          s8: "=${{ (steps)['st'] && 'Y' || 'N' }}"
+          s9: "=${{ toJSON(fromJSON('[[10,20],[30,40]]').*[steps.st && 1 || 0]) }}"
+  if-j0:
+    needs: up
+    if: "needs.up && true"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::job.j0=ran"
+  if-j1:
+    needs: up
+    if: "fromJSON('[false,true]')[!!needs.up]"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::job.j1=ran"
+  if-j2:
+    needs: up
+    if: "(needs).up && true"
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "DIFF::job.j2=ran"
+  planted-red:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 3
