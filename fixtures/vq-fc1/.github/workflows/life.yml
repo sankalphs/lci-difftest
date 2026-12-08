@@ -1,0 +1,121 @@
+name: vq-life
+on: push
+jobs:
+  # Remove the whole command-file directory after writing to it.
+  lcmd:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - id: l1
+        continue-on-error: true
+        run: |
+          echo "VQ_L1=a" >> "$GITHUB_ENV"
+          echo "o=1" >> "$GITHUB_OUTPUT"
+          echo "$RUNNER_TEMP/vql1" >> "$GITHUB_PATH"
+          rm -rf "$(dirname "$GITHUB_ENV")"
+          echo "DIFF::l1_dir_gone=$(test -d "$(dirname "$GITHUB_ENV")" && echo no || echo yes)"
+      - id: l2
+        if: always()
+        continue-on-error: true
+        run: |
+          echo "DIFF::l2_env_file=$(test -f "$GITHUB_ENV" && echo yes || echo no)"
+          echo "DIFF::l2_path_has_vql1=$(case "$PATH" in *vql1*) echo yes;; *) echo no;; esac)"
+          echo "VQ_L2=b" >> "$GITHUB_ENV"
+          echo "o=2" >> "$GITHUB_OUTPUT"
+      - if: always()
+        env:
+          VQ_OUT: ${{ steps.l1.outputs.o }}-${{ steps.l2.outputs.o }}
+          VQ_OUTCOMES: ${{ steps.l1.outcome }}-${{ steps.l2.outcome }}
+          VQ_CTXL: ${{ env.VQ_L1 }}|${{ env.VQ_L2 }}
+        run: python tools/show.py VQ_
+  # Read-only, replaced and truncated files.
+  lfile:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - id: l3
+        continue-on-error: true
+        run: |
+          echo "VQ_L3=c" >> "$GITHUB_ENV"
+          echo "o=3" >> "$GITHUB_OUTPUT"
+          chmod a-w "$GITHUB_ENV" "$GITHUB_OUTPUT"
+      - id: l4
+        if: always()
+        continue-on-error: true
+        run: |
+          echo "VQ_L4=first" >> "$GITHUB_ENV"
+          printf 'VQ_L4R=r\n' > "$RUNNER_TEMP/vqrepl"
+          mv -f "$RUNNER_TEMP/vqrepl" "$GITHUB_ENV"
+          printf 'o=4\n' > "$RUNNER_TEMP/vqrepo"
+          mv -f "$RUNNER_TEMP/vqrepo" "$GITHUB_OUTPUT"
+      - id: l5
+        if: always()
+        continue-on-error: true
+        run: |
+          echo "VQ_L5=t" >> "$GITHUB_ENV"
+          : > "$GITHUB_ENV"
+          echo "o=5" >> "$GITHUB_OUTPUT"
+      - if: always()
+        env:
+          VQ_OUT: ${{ steps.l3.outputs.o }}-${{ steps.l4.outputs.o }}-${{ steps.l5.outputs.o }}
+          VQ_OUTCOMES: ${{ steps.l3.outcome }}-${{ steps.l4.outcome }}-${{ steps.l5.outcome }}
+          VQ_CTXL: ${{ env.VQ_L3 }}|${{ env.VQ_L4 }}|${{ env.VQ_L4R }}|${{ env.VQ_L5 }}
+        run: python tools/show.py VQ_
+  # Empty RUNNER_TEMP (every entry that can be removed).
+  lempty:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - id: l6
+        continue-on-error: true
+        run: |
+          echo "VQ_L6=e" >> "$GITHUB_ENV"
+          find "$RUNNER_TEMP" -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null || true
+          echo "DIFF::l6_done=1"
+      - id: l7
+        if: always()
+        continue-on-error: true
+        run: |
+          echo "DIFF::l7_temp_dir=$(test -d "$RUNNER_TEMP" && echo yes || echo no)"
+          echo "DIFF::l7_event=$(test -f "$GITHUB_EVENT_PATH" && echo yes || echo no)"
+          echo "VQ_L7=f" >> "$GITHUB_ENV"
+          echo "o=7" >> "$GITHUB_OUTPUT"
+      - if: always()
+        env:
+          VQ_OUT: ${{ steps.l7.outputs.o }}
+          VQ_OUTCOMES: ${{ steps.l6.outcome }}-${{ steps.l7.outcome }}
+          VQ_CTXL: ${{ env.VQ_L6 }}|${{ env.VQ_L7 }}
+        run: python tools/show.py VQ_
+  # Remove RUNNER_TEMP itself.
+  lrm:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - id: l8
+        continue-on-error: true
+        run: |
+          echo "VQ_L8=g" >> "$GITHUB_ENV"
+          cd "$GITHUB_WORKSPACE"
+          rm -rf "$RUNNER_TEMP" 2>/dev/null || true
+          echo "DIFF::l8_done=1"
+      - id: l9
+        if: always()
+        continue-on-error: true
+        run: |
+          echo "DIFF::l9_temp_dir=$(test -d "$RUNNER_TEMP" && echo yes || echo no)"
+          echo "VQ_L9=h" >> "$GITHUB_ENV"
+          echo "o=9" >> "$GITHUB_OUTPUT"
+      - if: always()
+        env:
+          VQ_OUT: ${{ steps.l9.outputs.o }}
+          VQ_OUTCOMES: ${{ steps.l8.outcome }}-${{ steps.l9.outcome }}
+          VQ_CTXL: ${{ env.VQ_L8 }}|${{ env.VQ_L9 }}
+        run: python tools/show.py VQ_

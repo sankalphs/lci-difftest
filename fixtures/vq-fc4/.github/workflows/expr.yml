@@ -1,0 +1,82 @@
+name: vq-exprtext
+on: push
+jobs:
+  gen:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    outputs:
+      e1: ${{ steps.g.outputs.e1 }}
+      e2: ${{ steps.g.outputs.e2 }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        run: |
+          python - <<'PY'
+          import os
+          d = "\x24"
+          vals = {
+              "e1": d + "{{ 1 + 2 }}",
+              "e2": d + "{{ github.event_name }}",
+              "e3": d + d + "{{ 'a' }}",
+              "e4": "pre " + d + "{{ unterminated",
+              "e5": "}} and {{",
+              "fmt": "<{0}>{{lit}}",
+              "json": '{"a": "' + d + '{{ 5 }}"}',
+          }
+          with open(os.environ["GITHUB_OUTPUT"], "a", newline="\n") as f:
+              for k, v in vals.items():
+                  f.write("%s=%s\n" % (k, v))
+          with open(os.environ["GITHUB_ENV"], "a", newline="\n") as f:
+              f.write("VQE1=%s\n" % vals["e1"])
+              f.write("VQE2=%s\n" % vals["e2"])
+          PY
+      - name: n-${{ steps.g.outputs.e1 }}
+        env:
+          VQ_E1: ${{ steps.g.outputs.e1 }}
+          VQ_E2: ${{ steps.g.outputs.e2 }}
+          VQ_E3: ${{ steps.g.outputs.e3 }}
+          VQ_E4: ${{ steps.g.outputs.e4 }}
+          VQ_E5: ${{ steps.g.outputs.e5 }}
+          VQ_FMT: ${{ format(steps.g.outputs.fmt, 'x') }}
+          VQ_FMT2: ${{ format('[{0}]', steps.g.outputs.e1) }}
+          VQ_JSON_A: ${{ fromJSON(steps.g.outputs.json).a }}
+          VQ_ENV1: ${{ env.VQE1 }}
+          VQ_ENV2: ${{ env.VQE2 }}
+        run: python tools/show.py VQ_
+      - run: |
+          printf 'DIFF::inl_e1=%s\n' '${{ steps.g.outputs.e1 }}'
+          printf 'DIFF::inl_e2=%s\n' '${{ steps.g.outputs.e2 }}'
+          printf 'DIFF::inl_e3=%s\n' '${{ steps.g.outputs.e3 }}'
+          printf 'DIFF::inl_e4=%s\n' '${{ steps.g.outputs.e4 }}'
+          printf 'DIFF::inl_e5=%s\n' '${{ steps.g.outputs.e5 }}'
+          printf 'DIFF::inl_env1=%s\n' '${{ env.VQE1 }}'
+          printf 'DIFF::inl_mix=%s\n' '${{ steps.g.outputs.e1 }}${{ steps.g.outputs.e5 }}'
+      - uses: ./.github/actions/echo
+        env: {VQ_TAG: e1}
+        with: {v: '${{ steps.g.outputs.e1 }}'}
+      - uses: ./.github/actions/echo
+        env: {VQ_TAG: e4}
+        with: {v: 'w-${{ steps.g.outputs.e4 }}'}
+      - id: c
+        uses: ./.github/actions/comp
+        with: {v: '${{ steps.g.outputs.e2 }}'}
+      - env:
+          VQ_COUT: ${{ steps.c.outputs.out }}
+          VQ_CRAW: ${{ steps.c.outputs.raw }}
+        run: python tools/show.py VQ_C
+  # Planted bug: expects the output text to be evaluated.
+  bug:
+    needs: gen
+    runs-on: ubuntu-latest
+    steps:
+      - run: test '${{ needs.gen.outputs.e1 }}' = 3
+  use:
+    needs: gen
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - run: |
+          printf 'DIFF::needs_e1=%s\n' '${{ needs.gen.outputs.e1 }}'
+          printf 'DIFF::needs_e2=%s\n' '${{ needs.gen.outputs.e2 }}'
