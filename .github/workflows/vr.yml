@@ -1,0 +1,46 @@
+name: vr-min-stepscancel
+on: push
+env:
+  KSID: st
+jobs:
+  vr:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: ok
+        run: echo "DIFF::ok=ran"
+      - id: st
+        run: |
+          echo "o1=x" >> "$GITHUB_OUTPUT"
+          sleep 100
+          echo "DIFF::st=finished"
+      - name: values
+        if: always()
+        env:
+          S0: "=${{ steps.st.outcome }}"
+          S1: "=${{ steps[format('{0}', 'st')].outcome }}"
+          S2: "=${{ steps[env.KSID].conclusion }}"
+          S3: "=${{ contains(steps.*.outcome, 'cancelled') }}"
+          S4: "=${{ join(steps.*.outcome, ',') }}"
+          S5: "=${{ fromJSON('[10,20]')[steps[env.KSID].outcome == 'cancelled'] }}"
+        run: "for k in S0 S1 S2 S3 S4 S5; do echo \"DIFF::$k=[${!k}]\"; done"
+      - name: gate g0
+        if: "always() && steps.st.outcome == 'cancelled'"
+        run: echo "DIFF::if.g0=ran"
+      - name: gate g1
+        if: "always() && steps[env.KSID].outcome == 'cancelled'"
+        run: echo "DIFF::if.g1=ran"
+      - name: gate g2
+        if: "always() && contains(steps.*.outcome, 'cancelled')"
+        run: echo "DIFF::if.g2=ran"
+      - name: gate n1
+        if: "always() && steps[env.KSID].outcome == 'success'"
+        run: echo "DIFF::if.n1=ran"
