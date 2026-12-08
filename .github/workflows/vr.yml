@@ -1,0 +1,37 @@
+name: vr-min-compcancel
+on: push
+env:
+  KSID: st
+jobs:
+  vr:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: ok
+        run: echo "DIFF::ok=ran"
+      - id: st
+        run: |
+          echo "o1=x" >> "$GITHUB_OUTPUT"
+          sleep 100
+          echo "DIFF::st=finished"
+      - name: composite
+        id: comp
+        if: always()
+        uses: ./.github/actions/vr
+        with:
+          x: "=${{ steps.st.outcome }}"
+      - name: after
+        if: always()
+        env:
+          O: "=${{ steps.comp.outcome }}"
+          C: "=${{ steps.comp.conclusion }}"
+          R: "=${{ steps.comp.outputs.r }}"
+        run: "for k in O C R; do echo \"DIFF::after.$k=[${!k}]\"; done"
