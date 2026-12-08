@@ -1,0 +1,256 @@
+name: wd-fc2
+on: push
+jobs:
+  esc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      ACTIONS_ALLOW_UNSECURE_COMMANDS: 'true'
+    steps:
+      - id: o
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          lines = [
+            '::set-output name=d_cr::x%0Dy',
+            '::set-output name=d_crlow::x%0dy',
+            '::set-output name=d_crlf::x%0D%0Ay',
+            '::set-output name=d_colon::x%3Ay%2Cz',
+            '::set-output name=d_dbl::x%25250Ay',
+            '::set-output name=d_trail::x \t ',
+            '::set-output name=d_lead::  x',
+            '::set-output name=p%3acolon::lowcolon',
+            '::set-output name=p%3Acolon::upcolon',
+            '::set-output name=p%2ccomma::lowcomma',
+            '::set-output name=p%2Ccomma::upcomma',
+            '::set-output name=p%0Dcr::propcr',
+            '::set-output name=p%250A::dblprop',
+            '##[set-output name=l%3Bsemi]x%5Dy%3Bz%0Aw',
+            '##[set-output name=l_plain;]v%25',
+            '##[set-output name=l2;name=]last_empty',
+            '##[set-output name=l3;name]noeq',
+          ]
+          sys.stdout.buffer.write(('\n'.join(lines) + '\n').encode('utf-8'))
+      - id: e
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "##[set-env name=WD_L1;]legacy%3Benv"
+          echo "##[add-path]/wdl/p%5Dq"
+          echo "::SET-ENV name=WD_U1::upper"
+          echo "::Add-Path::/wdu/mixed"
+          echo "   ::set-env name=WD_U2::lead"
+          echo "::add-path::wdrel"
+          echo "::set-env name=wd_u3,name=WD_U3::lastname"
+      - name: read
+        if: always()
+        shell: python
+        env:
+          O: ${{ toJSON(steps.o.outputs) }}
+          OC: ${{ steps.o.outcome }} ${{ steps.e.outcome }}
+        run: |
+          import os, json
+          print('DIFF::outcomes=' + os.environ['OC'], flush=True)
+          for k, v in sorted(json.loads(os.environ['O']).items()):
+              print('DIFF::o_%s=%s' % (json.dumps(k, ensure_ascii=True).strip('"').replace('\\', '/').replace('%', 'pct'), json.dumps(v, ensure_ascii=True)), flush=True)
+          src = os.environ
+          if os.name == 'nt':
+              import nt
+              src = nt.environ
+          print('DIFF::envs=' + json.dumps({k: v for k, v in sorted(src.items()) if k.upper().startswith('WD_')}, ensure_ascii=True), flush=True)
+          path = os.environ['PATH'].split(os.pathsep)
+          last = max([i for i, p in enumerate(path) if 'wd' in p] or [-1])
+          print('DIFF::path_head=' + json.dumps(path[:last + 1], ensure_ascii=True), flush=True)
+
+  setenv_reserved:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      ACTIONS_ALLOW_UNSECURE_COMMANDS: 'true'
+    steps:
+      - id: s
+        continue-on-error: true
+        shell: bash
+        run: |
+          for n in GITHUB_SHA GITHUB_REF_NAME GITHUB_JOB RUNNER_OS RUNNER_TEMP RUNNER_ARCH CI GITHUB_ACTIONS GITHUB_EVENT_NAME HOME GITHUB_ENV GITHUB_OUTPUT ImageOS; do
+            echo "::set-env name=$n::wd_fake"
+          done
+      - name: read
+        if: always()
+        shell: python
+        env:
+          OC: ${{ steps.s.outcome }}
+          CTX: ${{ env.GITHUB_SHA }}|${{ env.CI }}|${{ env.HOME }}|${{ env.RUNNER_TEMP }}
+        run: |
+          import os
+          print('DIFF::outcome=' + os.environ['OC'], flush=True)
+          print('DIFF::ctx=' + os.environ['CTX'], flush=True)
+          for n in 'GITHUB_SHA GITHUB_REF_NAME GITHUB_JOB RUNNER_OS RUNNER_TEMP RUNNER_ARCH CI GITHUB_ACTIONS GITHUB_EVENT_NAME HOME GITHUB_ENV GITHUB_OUTPUT ImageOS'.split():
+              print('DIFF::se_%s=%s' % (n, os.environ.get(n) == 'wd_fake'), flush=True)
+
+  fileenv_reserved:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: s
+        continue-on-error: true
+        shell: bash
+        run: |
+          for n in GITHUB_SHA GITHUB_REF_NAME GITHUB_JOB RUNNER_OS RUNNER_TEMP RUNNER_ARCH CI GITHUB_ACTIONS GITHUB_EVENT_NAME ImageOS; do
+            echo "$n=wd_fake" >> "$GITHUB_ENV"
+          done
+      - name: read
+        if: always()
+        shell: python
+        env:
+          OC: ${{ steps.s.outcome }}
+          CTX: ${{ env.GITHUB_SHA }}|${{ env.CI }}|${{ env.RUNNER_TEMP }}
+        run: |
+          import os
+          print('DIFF::outcome=' + os.environ['OC'], flush=True)
+          print('DIFF::ctx=' + os.environ['CTX'], flush=True)
+          for n in 'GITHUB_SHA GITHUB_REF_NAME GITHUB_JOB RUNNER_OS RUNNER_TEMP RUNNER_ARCH CI GITHUB_ACTIONS GITHUB_EVENT_NAME ImageOS'.split():
+              print('DIFF::fe_%s=%s' % (n, os.environ.get(n) == 'wd_fake'), flush=True)
+
+  setenv_path:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      ACTIONS_ALLOW_UNSECURE_COMMANDS: 'true'
+    steps:
+      - shell: bash
+        run: echo "/wdp/first" >> "$GITHUB_PATH"
+      - id: s
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          print('::set-env name=PATH::/wdp/setenv' + os.pathsep + os.environ['PATH'], flush=True)
+      - shell: bash
+        run: echo "/wdp/after" >> "$GITHUB_PATH"
+      - name: read
+        if: always()
+        shell: python
+        run: |
+          import os, json
+          path = os.environ['PATH'].split(os.pathsep)
+          last = max([i for i, p in enumerate(path) if 'wd' in p] or [-1])
+          print('DIFF::path_head=' + json.dumps(path[:last + 1], ensure_ascii=True), flush=True)
+          print('DIFF::wd_count=' + str(sum(1 for p in path if 'wdp' in p)), flush=True)
+
+  setenv_pathcase:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      ACTIONS_ALLOW_UNSECURE_COMMANDS: 'true'
+    steps:
+      - id: s
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          print('::set-env name=Path::/wdc/setenv' + os.pathsep + os.environ['PATH'], flush=True)
+      - shell: bash
+        run: echo "/wdc/after" >> "$GITHUB_PATH"
+      - name: read
+        if: always()
+        shell: python
+        run: |
+          import os, json
+          src = os.environ
+          if os.name == 'nt':
+              import nt
+              src = nt.environ
+          keys = sorted(k for k in src if k.upper() == 'PATH')
+          print('DIFF::keys=' + json.dumps(keys), flush=True)
+          for k in keys:
+              path = src[k].split(os.pathsep)
+              last = max([i for i, p in enumerate(path) if 'wd' in p] or [-1])
+              print('DIFF::head_%s=%s' % (k, json.dumps(path[:last + 1], ensure_ascii=True)), flush=True)
+
+  linuxfiles:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: c000
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "WD_C000=1" >> "$GITHUB_ENV"
+          chmod 000 "$GITHUB_ENV"
+      - id: c000o
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "a=1" >> "$GITHUB_OUTPUT"
+          chmod 000 "$GITHUB_OUTPUT"
+      - id: c000p
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "/wdx/c000" >> "$GITHUB_PATH"
+          chmod 000 "$GITHUB_PATH"
+      - id: dang
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: bash
+        run: |
+          rm -f "$GITHUB_ENV"; ln -s "$RUNNER_TEMP/wd_nosuchfile" "$GITHUB_ENV"
+      - id: dirlink
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/wd_dir"; rm -f "$GITHUB_OUTPUT"; ln -s "$RUNNER_TEMP/wd_dir" "$GITHUB_OUTPUT"
+      - id: home
+        continue-on-error: true
+        shell: bash
+        run: |
+          printf '%s\n' '~/wdh1' '$HOME/wdh2' '%TEMP%\wdh3' '${HOME}/wdh4' >> "$GITHUB_PATH"
+          if [ "$RUNNER_OS" = Windows ]; then printf '%s\n' 'C:\Windows\System32\' 'C:\Windows\system32' >> "$GITHUB_PATH"; else printf '%s\n' '/usr/bin/' '/usr/bin' >> "$GITHUB_PATH"; fi
+          echo "/wdh/end" >> "$GITHUB_PATH"
+      - name: read
+        if: always()
+        shell: python
+        env:
+          OC: ${{ steps.c000.outcome }} ${{ steps.c000o.outcome }} ${{ steps.c000p.outcome }} ${{ steps.dang.outcome }} ${{ steps.dirlink.outcome }} ${{ steps.home.outcome }}
+          A: ${{ steps.c000o.outputs.a }}
+        run: |
+          import os, json
+          print('DIFF::outcomes=' + os.environ['OC'], flush=True)
+          print('DIFF::c000_env=' + os.environ.get('WD_C000', 'unset') + ' out=' + os.environ['A'], flush=True)
+          path = os.environ['PATH'].split(os.pathsep)
+          last = max([i for i, p in enumerate(path) if 'wd' in p] or [-1])
+          print('DIFF::path_head=' + json.dumps(path[:last + 1], ensure_ascii=True), flush=True)
+
+  good:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::good=ok"
