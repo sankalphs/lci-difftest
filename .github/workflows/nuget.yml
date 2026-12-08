@@ -1,0 +1,33 @@
+# setup-dotnet source-url writes nuget.config to $GITHUB_WORKSPACE/.. (runner.workspace).
+# No SDK is installed (no dotnet-version, no global.json). The token is a literal dummy.
+name: ws-min-nugetcfg
+on: push
+jobs:
+  auth:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::auth_before=$(test -e ../nuget.config && echo yes || echo no)"
+      - uses: actions/setup-dotnet@v4
+        with:
+          source-url: https://nuget.pkg.github.com/ws-dummy-owner/index.json
+        env:
+          NUGET_AUTH_TOKEN: ws-dummy-token-not-real
+      - run: |
+          echo "DIFF::auth_after=$(test -e ../nuget.config && echo yes || echo no)"
+          echo "DIFF::auth_in_workspace=$(test -e nuget.config && echo yes || echo no)"
+          echo "DIFF::auth_feed=$(grep -c 'ws-dummy-owner' ../nuget.config)"
+          echo "DIFF::auth_user=$(grep -oE 'key="Username" value="[^"]*"' ../nuget.config)"
+  later:
+    needs: auth
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: a job without source-url
+        run: echo "DIFF::later_sees_config=$(test -e ../nuget.config && echo yes || echo no)"
