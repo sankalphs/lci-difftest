@@ -1,0 +1,105 @@
+name: wf-java
+on: push
+jobs:
+  maven:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, jv: '21'}
+          - {os: windows-latest, jv: '25'}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: sj
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+          cache: maven
+      - name: setup report
+        run: |
+          echo "DIFF::mv.maven_args=${MAVEN_ARGS-unset}"
+          echo "DIFF::mv.hit=${{ steps.sj.outputs.cache-hit }}"
+          if [ "$RUNNER_OS" = Windows ]; then echo "M=./mvnw.cmd" >> "$GITHUB_ENV"; else echo "M=./mvnw" >> "$GITHUB_ENV"; fi
+      - name: wrapper version
+        run: |
+          v=$($M -v 2>&1 | tr -d '\r' | grep -Eo 'Apache Maven [0-9.]+' | head -1)
+          echo "DIFF::mv.version=$v"
+          echo "DIFF::mv.wrapper_dist=$([ -d "$HOME/.m2/wrapper/dists" ] && echo yes || echo no)"
+      - id: verify
+        continue-on-error: true
+        run: $M -B verify
+      - id: one
+        continue-on-error: true
+        run: $M -B -Dtest=CalcTest#testAdd verify
+      - name: report
+        if: always()
+        run: |
+          set +e
+          echo "DIFF::mv.verify=${{ steps.verify.outcome }}"
+          echo "DIFF::mv.one=${{ steps.one.outcome }}"
+          for f in target/surefire-reports/TEST-*.xml; do
+            echo "DIFF::mv.report=$(basename "$f") $(grep -Eo '<testsuite [^>]*' "$f" | grep -Eo '(tests|failures|errors|skipped)="[0-9]+"' | tr '\n' ' ')"
+          done
+          $M -B -q nosuch:goal > /dev/null 2>&1; echo "DIFF::mv.nosuch_rc=$?"
+          $M -B -q -DskipTests package > /dev/null 2>&1; echo "DIFF::mv.package_rc=$?"
+          echo "DIFF::mv.jar=$(ls target/*.jar 2>/dev/null | xargs -n1 basename 2>/dev/null)"
+          exit 0
+      - name: tests (planted failure)
+        run: $M -B -q test
+
+  gradle:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, jv: '21'}
+          - {os: windows-latest, jv: '25'}
+    defaults:
+      run:
+        shell: bash
+        working-directory: g
+    steps:
+      - uses: actions/checkout@v4
+      - id: sj
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+          cache: gradle
+      - name: setup report
+        run: |
+          echo "DIFF::gr.maven_args=${MAVEN_ARGS-unset}"
+          echo "DIFF::gr.hit=${{ steps.sj.outputs.cache-hit }}"
+          echo "DIFF::gr.gradlew_x=$([ -x gradlew ] && echo yes || echo no)"
+          echo "DIFF::gr.noexec_x=$([ -x gradlew-noexec ] && echo yes || echo no)"
+      - name: version
+        run: echo "DIFF::gr.version=$(./gradlew --version | tr -d '\r' | grep -Eo '^Gradle [0-9.]+')"
+      - id: test
+        continue-on-error: true
+        run: ./gradlew test
+      - id: noexec
+        continue-on-error: true
+        run: ./gradlew-noexec --version
+      - name: report
+        if: always()
+        run: |
+          set +e
+          echo "DIFF::gr.test=${{ steps.test.outcome }}"
+          echo "DIFF::gr.noexec=${{ steps.noexec.outcome }}"
+          for f in build/test-results/test/TEST-*.xml; do
+            echo "DIFF::gr.report=$(basename "$f") $(grep -Eo '<testsuite [^>]*' "$f" | grep -Eo '(tests|failures|errors|skipped)="[0-9]+"' | tr '\n' ' ')"
+          done
+          ./gradlew-noexec --version > /dev/null 2>&1; echo "DIFF::gr.noexec_rc=$?"
+          ./gradlew nosuchtask > /dev/null 2>&1; echo "DIFF::gr.nosuch_rc=$?"
+          ./gradlew test --tests 'wf.CalcTest.testAdd' > /dev/null 2>&1; echo "DIFF::gr.one_rc=$?"
+          exit 0
+      - name: tests (planted failure)
+        run: ./gradlew test

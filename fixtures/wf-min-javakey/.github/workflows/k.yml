@@ -1,0 +1,69 @@
+name: wf-min-javakey
+on: push
+jobs:
+  key:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, jv: '21'}
+          - {os: windows-latest, jv: '25'}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: sj
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+          cache: maven
+      - env:
+          K: ${{ steps.sj.outputs.cache-primary-key }}
+          WANT: setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml', '**/.mvn/wrapper/maven-wrapper.properties', '**/.mvn/extensions.xml') }}
+        run: |
+          echo "DIFF::pkey_set=$([ -n "$K" ] && echo yes || echo no)"
+          echo "DIFF::pkey_is_hashfiles=$([ "$K" = "$WANT" ] && echo yes || echo no)"
+      - id: restore
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ steps.sj.outputs.cache-primary-key }}
+      - run: echo "DIFF::restore_with_pkey=${{ steps.restore.outcome }}"
+
+  failed-cache:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, jv: '21'}
+          - {os: windows-latest, jv: '25'}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "JH0=${JAVA_HOME-unset}" >> "$GITHUB_ENV"
+      - id: sj
+        continue-on-error: true
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+          cache: gradle
+      - env:
+          P: ${{ steps.sj.outputs.path }}
+          V: ${{ steps.sj.outputs.version }}
+          D: ${{ steps.sj.outputs.distribution }}
+        run: |
+          echo "DIFF::outcome=${{ steps.sj.outcome }}"
+          echo "DIFF::path_set=$([ -n "$P" ] && echo yes || echo no)"
+          echo "DIFF::version_set=$([ -n "$V" ] && echo yes || echo no)"
+          echo "DIFF::distribution=$D"
+          if [ -z "$P" ]; then echo "DIFF::java_home=nopath"; elif [ "$JAVA_HOME" = "$P" ]; then echo "DIFF::java_home=path"; elif [ "$JAVA_HOME" = "$JH0" ]; then echo "DIFF::java_home=before"; else echo "DIFF::java_home=other"; fi
+          echo "DIFF::maven_args=${MAVEN_ARGS-unset}"
+          echo "DIFF::java_home_major_set=$([ -n "$(printenv JAVA_HOME_${{ matrix.jv }}_X64)" ] && echo yes || echo no)"

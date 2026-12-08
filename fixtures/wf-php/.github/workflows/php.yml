@@ -1,0 +1,69 @@
+name: wf-php
+on: push
+jobs:
+  composer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: cd
+        run: |
+          d=$(composer config cache-files-dir)
+          echo "dir=$d" >> "$GITHUB_OUTPUT"
+          echo "DIFF::cache_dir=${d/#$HOME/<H>}"
+          h=$(composer config home)
+          echo "DIFF::composer_home=${h/#$HOME/<H>}"
+          echo "DIFF::composer_on_path=$(command -v composer >/dev/null && echo yes || echo no)"
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.cd.outputs.dir }}
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.json') }}
+          restore-keys: ${{ runner.os }}-composer-
+      - id: install
+        continue-on-error: true
+        run: composer install --no-interaction --no-progress --prefer-dist
+      - name: report install
+        if: always()
+        run: |
+          echo "DIFF::cache_hit=${{ steps.cache.outputs.cache-hit }}"
+          echo "DIFF::cache_pkey_prefix=$(echo '${{ steps.cache.outputs.cache-primary-key }}' | cut -d- -f1-2)"
+          echo "DIFF::install=${{ steps.install.outcome }}"
+          echo "DIFF::vendor_psr=$([ -d vendor/psr/log ] && echo yes || echo no)"
+          echo "DIFF::lock=$([ -f composer.lock ] && echo yes || echo no)"
+          echo "DIFF::lock_pkgs=$(php -r '$l=json_decode(file_get_contents("composer.lock"),true); echo implode(",", array_map(fn($p)=>$p["name"], $l["packages"]));')"
+          echo "DIFF::cache_files=$(find '${{ steps.cd.outputs.dir }}' -type f -name '*.zip' 2>/dev/null | wc -l | tr -d ' ')"
+      - name: exit codes
+        if: always()
+        run: |
+          set +e
+          composer validate --strict > v.txt 2>&1; echo "DIFF::validate_strict_rc=$?"
+          composer validate > v2.txt 2>&1; echo "DIFF::validate_rc=$?"
+          composer test > t.txt 2>&1; echo "DIFF::test_rc=$?"
+          echo "DIFF::test_summary=$(grep -E '^[0-9]+ tests,' t.txt)"
+          echo "DIFF::test_failed=$(grep '^FAIL' t.txt | tr '\n' ';')"
+          composer ok > /dev/null 2>&1; echo "DIFF::ok_rc=$?"
+          composer fail3 > /dev/null 2>&1; echo "DIFF::fail3_rc=$?"
+          composer nosuchscript > /dev/null 2>&1; echo "DIFF::nosuch_rc=$?"
+          php -l bad/Broken.php > /dev/null 2>&1; echo "DIFF::lint_rc=$?"
+          php -l src/Calc.php > /dev/null 2>&1; echo "DIFF::lint_ok_rc=$?"
+          composer dump-autoload -o > /dev/null 2>&1; echo "DIFF::dump_rc=$?"
+          echo "DIFF::classmap=$(php -r 'require "vendor/autoload.php"; echo class_exists("Wf\\Calc") ? "yes" : "no";')"
+          exit 0
+      - name: lint (planted)
+        id: lint
+        continue-on-error: true
+        run: php -l bad/Broken.php
+      - name: validate strict (planted)
+        id: validate
+        continue-on-error: true
+        run: composer validate --strict
+      - if: always()
+        run: |
+          echo "DIFF::lint_step=${{ steps.lint.outcome }}"
+          echo "DIFF::validate_step=${{ steps.validate.outcome }}"
+      - name: tests (planted failure)
+        run: composer test

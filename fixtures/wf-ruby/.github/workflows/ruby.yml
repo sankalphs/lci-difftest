@@ -1,0 +1,157 @@
+name: wf-ruby
+on: push
+env:
+  # WSL host network: node's default 250 ms connect attempt times out on some hosts
+  NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+defaults:
+  run:
+    shell: bash
+jobs:
+  test:
+    name: test ${{ matrix.ruby }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby: ['3.3', '3.4']
+    steps:
+      - uses: actions/checkout@v4
+      - name: fake ruby dir on PATH
+        run: echo "$RUNNER_TEMP/fake-ruby/bin" >> "$GITHUB_PATH"
+      - id: rb
+        continue-on-error: true
+        timeout-minutes: 8
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: ${{ matrix.ruby }}
+          bundler-cache: true
+      - name: report setup
+        env:
+          O: ${{ steps.rb.outcome }}
+          P: ${{ steps.rb.outputs.ruby-prefix }}
+        run: |
+          echo "DIFF::rb.outcome=$O"
+          bash ci/report.sh rb "$P"
+      - id: failing
+        continue-on-error: true
+        run: |
+          bundle exec rake test 2>&1 | tee "$RUNNER_TEMP/rake.txt"
+          exit "${PIPESTATUS[0]}"
+      - id: passing
+        continue-on-error: true
+        run: bundle exec ruby -Ilib test/calc_test.rb -n test_add
+      - id: notask
+        continue-on-error: true
+        run: bundle exec rake nosuchtask
+      - id: notgem
+        continue-on-error: true
+        run: bundle exec rspec --version
+      - name: report tests
+        if: always()
+        run: |
+          echo "DIFF::t.failing=${{ steps.failing.outcome }}"
+          echo "DIFF::t.passing=${{ steps.passing.outcome }}"
+          echo "DIFF::t.notask=${{ steps.notask.outcome }}"
+          echo "DIFF::t.notgem=${{ steps.notgem.outcome }}"
+          echo "DIFF::t.summary=$(grep -E '^[0-9]+ runs,' "$RUNNER_TEMP/rake.txt" || echo none)"
+
+  dotfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: rb
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+      - name: report
+        env:
+          O: ${{ steps.rb.outcome }}
+          P: ${{ steps.rb.outputs.ruby-prefix }}
+        run: |
+          echo "DIFF::dot.outcome=$O"
+          bash ci/report.sh dot "$P"
+
+  plat:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: rb
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+          working-directory: plat
+      - name: report
+        if: always()
+        env:
+          O: ${{ steps.rb.outcome }}
+          P: ${{ steps.rb.outputs.ruby-prefix }}
+        run: |
+          echo "DIFF::plat.outcome=$O"
+          bash ci/report.sh plat "$P" plat
+      - id: run
+        continue-on-error: true
+        working-directory: plat
+        run: bundle exec rake --version
+      - if: always()
+        run: echo "DIFF::plat.run=${{ steps.run.outcome }}"
+
+  rspec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: rb
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+          working-directory: rs
+      - name: report
+        if: always()
+        env:
+          O: ${{ steps.rb.outcome }}
+          P: ${{ steps.rb.outputs.ruby-prefix }}
+        run: |
+          echo "DIFF::rs.outcome=$O"
+          bash ci/report.sh rs "$P" rs
+          if [ -f rs/Gemfile.lock ]; then echo "DIFF::rs.lock=yes"; else echo "DIFF::rs.lock=no"; fi
+      - id: spec
+        continue-on-error: true
+        working-directory: rs
+        run: |
+          bundle exec rspec --no-color 2>&1 | tee "$RUNNER_TEMP/rspec.txt"
+          exit "${PIPESTATUS[0]}"
+      - if: always()
+        run: |
+          echo "DIFF::rs.spec=${{ steps.spec.outcome }}"
+          echo "DIFF::rs.summary=$(grep -E '^[0-9]+ examples?,' "$RUNNER_TEMP/rspec.txt" || echo none)"
+
+  badver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: bad
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '9.9'
+      - id: nobundler
+        continue-on-error: true
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler: none
+      - if: always()
+        env:
+          P: ${{ steps.nobundler.outputs.ruby-prefix }}
+        run: |
+          echo "DIFF::bad.outcome=${{ steps.bad.outcome }}"
+          echo "DIFF::bad.prefix=${{ steps.bad.outputs.ruby-prefix }}"
+          echo "DIFF::nob.outcome=${{ steps.nobundler.outcome }}"
+          bash ci/report.sh nob "$P"
