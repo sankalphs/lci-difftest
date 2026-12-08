@@ -1,0 +1,199 @@
+name: yy-shells3
+on: push
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      YYV: val
+    steps:
+      - id: r01
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $n = [IO.Path]::GetFileNameWithoutExtension($PSCommandPath)
+          $g = [guid]::Empty
+          Write-Output "DIFF::r01.inTemp=$($PSScriptRoot -eq $env:RUNNER_TEMP) guid=$([guid]::TryParse($n, [ref]$g)) len=$($n.Length)"
+          Write-Output "DIFF::r01.quoted=$([Environment]::CommandLine.StartsWith('`"'))"
+          "YY_PREV=$PSCommandPath" >> $env:GITHUB_ENV
+      - id: r02
+        continue-on-error: true
+        shell: pwsh
+        run: Write-Output "DIFF::r02.prevKept=$(Test-Path -LiteralPath $env:YY_PREV)"
+      - id: r03
+        continue-on-error: true
+        shell: python
+        run: |
+          import os, re, ctypes
+          d, b = os.path.split(__file__)
+          print("DIFF::r03.inTemp=%s guid=%s" % (os.path.normcase(d) == os.path.normcase(os.environ["RUNNER_TEMP"]),
+                bool(re.fullmatch(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.py", b))))
+      - id: r03b
+        continue-on-error: true
+        shell: python
+        run: |
+          import ctypes
+          f = ctypes.windll.kernel32.GetCommandLineW
+          f.restype = ctypes.c_wchar_p
+          print("DIFF::r03b.quoted=%s" % f().startswith('"'))
+      - id: r04
+        continue-on-error: true
+        shell: cmd
+        run: |
+          if /i "%~dp0"=="%RUNNER_TEMP%\" (echo DIFF::r04.inTemp=True) else (echo DIFF::r04.inTemp=False)
+          echo %CMDCMDLINE%> "%RUNNER_TEMP%\yy_r04.txt"
+      - id: r04b
+        continue-on-error: true
+        shell: pwsh
+        run: Write-Output "DIFF::r04.quoted=$((Get-Content "$env:RUNNER_TEMP\yy_r04.txt")[0].StartsWith('`"'))"
+      - id: r05
+        continue-on-error: true
+        shell: bash
+        run: |
+          d=$(cygpath -w "$(dirname "$0")")
+          b=$(basename "$0")
+          shopt -s nocasematch
+          [[ "$d" == "$RUNNER_TEMP" ]] && echo "DIFF::r05.inTemp=True" || echo "DIFF::r05.inTemp=False"
+          [[ "$b" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.sh$ ]] && echo "DIFF::r05.guid=True" || echo "DIFF::r05.guid=False"
+      - id: r06
+        continue-on-error: true
+        shell: powershell
+        run: |
+          Write-Output "DIFF::r06.inTemp=$($PSScriptRoot -eq $env:RUNNER_TEMP) quoted=$([Environment]::CommandLine.StartsWith('`"'))"
+      - id: r07
+        continue-on-error: true
+        shell: python {0} "a b" 'c d' e\"f "g""h" "" x %YYV% $YYV ~ "i\\" j\\k
+        run: |
+          import sys, json
+          print("DIFF::r07.argv=" + json.dumps(sys.argv[1:]))
+      - id: r08
+        continue-on-error: true
+        shell: node {0} "a b" 'c d' e\"f "" %YYV% $YYV
+        run: |
+          console.log("DIFF::r08.argv=" + JSON.stringify(process.argv.slice(2)));
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          for s in r01:${{ steps.r01.outcome }} r02:${{ steps.r02.outcome }} r03:${{ steps.r03.outcome }} r03b:${{ steps.r03b.outcome }} r04:${{ steps.r04.outcome }} r05:${{ steps.r05.outcome }} r06:${{ steps.r06.outcome }} r07:${{ steps.r07.outcome }} r08:${{ steps.r08.outcome }}; do
+            echo "DIFF::win.o.${s%%:*}=${s#*:}"
+          done
+
+  shimwin:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: put shims on PATH
+        shell: pwsh
+        run: Add-Content -Path $env:GITHUB_PATH -Value "$env:GITHUB_WORKSPACE\shims\win"
+      - id: s1
+        name: shell python through a python.cmd shim (planted failure)
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          print("DIFF::s1.real=python")
+          sys.exit(3)
+      - id: s2
+        name: shell pwsh through a pwsh.cmd shim (planted failure)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::s2.real=pwsh"
+          exit 4
+      - id: s3
+        name: custom node through node.cmd shim
+        continue-on-error: true
+        shell: node {0}
+        run: |
+          console.log("DIFF::s3.real=node"); process.exit(5);
+      - id: s4
+        name: shell powershell through powershell.cmd shim
+        continue-on-error: true
+        shell: powershell
+        run: |
+          Write-Output "DIFF::s4.real=powershell"
+          exit 6
+      - name: outcomes
+        if: always()
+        shell: cmd
+        run: |
+          echo DIFF::shimwin.s1=${{ steps.s1.outcome }}
+          echo DIFF::shimwin.s2=${{ steps.s2.outcome }}
+          echo DIFF::shimwin.s3=${{ steps.s3.outcome }}
+          echo DIFF::shimwin.s4=${{ steps.s4.outcome }}
+
+  lin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      YYV: val
+    steps:
+      - id: k01
+        continue-on-error: true
+        shell: python {0} "a b" 'c d' e\"f "g""h" "" x %YYV% $YYV ~ "i\\" j\\k
+        run: |
+          import sys, json
+          print("DIFF::k01.argv=" + json.dumps(sys.argv[1:]))
+      - id: k02
+        continue-on-error: true
+        shell: bash
+        run: |
+          b=$(basename "$0")
+          [[ "$(dirname "$0")" == "$RUNNER_TEMP" ]] && echo "DIFF::k02.inTemp=True" || echo "DIFF::k02.inTemp=False"
+          [[ "$b" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.sh$ ]] && echo "DIFF::k02.guid=True" || echo "DIFF::k02.guid=False"
+          echo "YY_PREV=$0" >> "$GITHUB_ENV"
+      - id: k03
+        continue-on-error: true
+        run: '[ -e "$YY_PREV" ] && echo "DIFF::k03.prevKept=True" || echo "DIFF::k03.prevKept=False"'
+      - id: k04
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $c = [Environment]::GetCommandLineArgs()
+          Write-Output ("DIFF::k04.args=" + (($c | Select-Object -Skip 1 | ForEach-Object { $_.Replace($PSCommandPath, 'X') }) -join '|'))
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::lin.o.k01=${{ steps.k01.outcome }}"
+          echo "DIFF::lin.o.k02=${{ steps.k02.outcome }}"
+          echo "DIFF::lin.o.k03=${{ steps.k03.outcome }}"
+          echo "DIFF::lin.o.k04=${{ steps.k04.outcome }}"
+
+  shimlin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: put shims on PATH
+        run: echo "$GITHUB_WORKSPACE/shims/lin" >> "$GITHUB_PATH"
+      - id: s1
+        name: shell python through a python shim (planted failure)
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          print("DIFF::s1.real=python")
+          sys.exit(3)
+      - id: s2
+        name: shell pwsh through a pwsh shim (planted failure)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::s2.real=pwsh"
+          exit 4
+      - id: s5
+        name: shell sh through an sh shim
+        continue-on-error: true
+        shell: sh
+        run: |
+          echo "DIFF::s5.real=sh"
+          exit 7
+      - name: outcomes
+        if: always()
+        shell: /usr/bin/bash -e {0}
+        run: |
+          echo "DIFF::shimlin.s1=${{ steps.s1.outcome }}"
+          echo "DIFF::shimlin.s2=${{ steps.s2.outcome }}"
+          echo "DIFF::shimlin.s5=${{ steps.s5.outcome }}"
