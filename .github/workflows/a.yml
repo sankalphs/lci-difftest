@@ -1,0 +1,43 @@
+name: wf-min-javaargs
+on: push
+jobs:
+  args:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-latest, jv: '21'}
+          - {os: windows-latest, jv: '25'}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+      - run: echo "DIFF::v6_default=${MAVEN_ARGS-unset}"
+      - run: echo "MAVEN_ARGS=-B" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+      - run: echo "DIFF::v5_after_B=${MAVEN_ARGS-unset}"
+      - id: bad_progress
+        continue-on-error: true
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+          show-download-progress: 'yes'
+      - id: bad_cachejdk
+        continue-on-error: true
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.jv }}
+          cache-jdk: 'maybe'
+      - run: |
+          echo "DIFF::bad_progress=${{ steps.bad_progress.outcome }}"
+          echo "DIFF::bad_cachejdk=${{ steps.bad_cachejdk.outcome }}"
