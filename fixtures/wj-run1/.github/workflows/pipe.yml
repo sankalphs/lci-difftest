@@ -1,0 +1,95 @@
+name: pipe
+on: push
+jobs:
+  pipe:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: def
+        name: default shell hides the failure behind a pipe
+        continue-on-error: true
+        working-directory: app
+        run: python -m unittest test_calc 2>&1 | tee ut.log
+      - id: bash
+        continue-on-error: true
+        shell: bash
+        working-directory: app
+        run: python -m unittest test_calc 2>&1 | tee ut.log
+      - id: sh
+        continue-on-error: true
+        shell: sh
+        working-directory: app
+        run: python -m unittest test_calc 2>&1 | tee ut.log
+      - id: bashmid
+        continue-on-error: true
+        shell: bash
+        working-directory: app
+        run: |
+          python -m unittest test_calc
+          echo "DIFF::bashmid.after=reached"
+      - id: bashnoe
+        continue-on-error: true
+        shell: bash {0}
+        working-directory: app
+        run: |
+          python -m unittest test_calc
+          echo "DIFF::bashnoe.after=reached"
+      - id: cmd
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        working-directory: app
+        run: |
+          python -m unittest test_calc
+          echo DIFF::cmd.after=reached
+      - id: cmdok
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        working-directory: app
+        run: |
+          python -m unittest test_calc
+          ver >nul
+      - id: py
+        continue-on-error: true
+        shell: python
+        run: |
+          import subprocess, sys
+          sys.exit(subprocess.call([sys.executable, '-m', 'unittest', 'test_calc'], cwd='app') + 2)
+      - id: pwshpipe
+        continue-on-error: true
+        shell: pwsh
+        working-directory: app
+        run: python -m unittest test_calc 2>&1 | Tee-Object -FilePath ut2.log
+      - id: benv
+        continue-on-error: true
+        shell: bash
+        env:
+          BASH_ENV: ${{ github.workspace }}/tools/benv.sh
+          BENV_TAG: t1
+        run: |
+          false
+          echo "DIFF::benv.after=reached"
+      - id: shopts
+        continue-on-error: true
+        shell: bash
+        env:
+          SHELLOPTS: noclobber
+        run: |
+          echo a > wj-clob.txt
+          echo b > wj-clob.txt
+          echo "DIFF::shopts.after=reached"
+      - id: pysafe
+        continue-on-error: true
+        shell: python
+        env:
+          PYTHONPATH: app
+        run: |
+          import calc
+          print('DIFF::pysafe.mul=' + str(calc.mul(2, 3)))
+      - if: always()
+        shell: bash
+        run: echo "DIFF::pipe.outcomes=${{ steps.def.outcome }}-${{ steps.bash.outcome }}-${{ steps.sh.outcome }}-${{ steps.bashmid.outcome }}-${{ steps.bashnoe.outcome }}-${{ steps.cmd.outcome }}-${{ steps.cmdok.outcome }}-${{ steps.py.outcome }}-${{ steps.pwshpipe.outcome }}-${{ steps.benv.outcome }}-${{ steps.shopts.outcome }}-${{ steps.pysafe.outcome }}"

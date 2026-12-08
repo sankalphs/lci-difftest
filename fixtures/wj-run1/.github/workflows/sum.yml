@@ -1,0 +1,61 @@
+name: sum
+on: push
+jobs:
+  sum:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: s1 writes and saves its path
+        run: |
+          echo "# one" >> "$GITHUB_STEP_SUMMARY"
+          echo "S1=$GITHUB_STEP_SUMMARY" >> "$GITHUB_ENV"
+          echo "DIFF::s1.size=$(wc -c < "$GITHUB_STEP_SUMMARY" | tr -d ' ')"
+      - name: s2 reads s1 file
+        run: |
+          echo "DIFF::s2.cursize=$(wc -c < "$GITHUB_STEP_SUMMARY" | tr -d ' ')"
+          echo "DIFF::s2.same=$([ "$S1" = "$GITHUB_STEP_SUMMARY" ] && echo y || echo n)"
+          echo "DIFF::s2.samedir=$([ "$(dirname "$S1")" = "$(dirname "$GITHUB_STEP_SUMMARY")" ] && echo y || echo n)"
+          echo "DIFF::s2.oldexists=$(test -f "$S1" && echo y || echo n)"
+          echo "DIFF::s2.old=$(tr -d '\r\n' < "$S1" 2>/dev/null)"
+          echo "late" >> "$S1"
+      - name: s3 fails after writing
+        id: s3
+        continue-on-error: true
+        run: |
+          echo "S3=$GITHUB_STEP_SUMMARY" >> "$GITHUB_ENV"
+          echo "## failed step" >> "$GITHUB_STEP_SUMMARY"
+          exit 3
+      - name: s4 reads s1 and s3 files
+        run: |
+          echo "DIFF::s4.s1=$(tr -d '\r\n' < "$S1" 2>/dev/null)"
+          echo "DIFF::s4.s3exists=$(test -f "$S3" && echo y || echo n)"
+          echo "DIFF::s4.s3=$(tr -d '\r\n' < "$S3" 2>/dev/null)"
+      - name: s5 pwsh view
+        shell: pwsh
+        run: |
+          "pw" | Out-File -Append -FilePath $env:GITHUB_STEP_SUMMARY
+          Write-Output "DIFF::s5.size=$((Get-Item $env:GITHUB_STEP_SUMMARY).Length)"
+      - name: s6 python truncates
+        shell: python
+        run: |
+          import os
+          p = os.environ['GITHUB_STEP_SUMMARY']
+          open(p, 'w').write('x')
+          open(p, 'w').write('yz')
+          print('DIFF::s6=' + open(p).read())
+      - name: s7 summary of an earlier step after the job went on
+        if: always()
+        run: |
+          echo "DIFF::s7.s1=$(tr -d '\r\n' < "$S1" 2>/dev/null)"
+          echo "DIFF::s7.outcome=${{ steps.s3.outcome }}"
+      - name: s8 summary env in a cmd step
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          echo cmd>>"%GITHUB_STEP_SUMMARY%"
+          for %%A in ("%GITHUB_STEP_SUMMARY%") do echo DIFF::s8.size=%%~zA

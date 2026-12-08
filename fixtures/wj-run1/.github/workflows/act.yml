@@ -1,0 +1,64 @@
+name: act
+on: push
+jobs:
+  jswd:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: sub
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/js
+        with:
+          tag: a
+      - shell: bash
+        run: echo "DIFF::jswd.run=$(basename "$PWD")"
+  jswdmissing:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: nope
+    steps:
+      - uses: actions/checkout@v4
+      - id: j
+        uses: ./.github/actions/js
+        with:
+          tag: b
+      - if: always()
+        shell: bash
+        working-directory: .
+        run: echo "DIFF::jswdmissing.j=${{ steps.j.outcome }}"
+  comp:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: c1
+        continue-on-error: true
+        uses: ./.github/actions/comp
+      - run: |
+          echo "DIFF::comp.c1sumexists=$(test -f "$COMP_SUM" && echo y || echo n)"
+          echo "DIFF::comp.c1sum=$(tr -d '\r\n' < "$COMP_SUM" 2>/dev/null)"
+          echo "DIFF::comp.cursize=$(wc -c < "$GITHUB_STEP_SUMMARY" | tr -d ' ')"
+      - id: c2
+        continue-on-error: true
+        uses: ./.github/actions/comp
+        with:
+          sh: pwsh
+          wd: sub/deep
+      - id: c3
+        continue-on-error: true
+        uses: ./.github/actions/noshell
+      - if: always()
+        run: echo "DIFF::comp.outcomes=${{ steps.c1.outcome }}-${{ steps.c2.outcome }}-${{ steps.c3.outcome }}"

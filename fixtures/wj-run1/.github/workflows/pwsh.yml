@@ -1,0 +1,77 @@
+name: pwsh
+on: push
+jobs:
+  pwshtop:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        sh: [pwsh, powershell]
+        exclude:
+          - os: ubuntu-latest
+            sh: powershell
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.sh }}
+    steps:
+      - id: p1
+        continue-on-error: true
+        run: |
+          using namespace System.Text
+          $b = [StringBuilder]::new(); [void]$b.Append('u'); Write-Output "DIFF::p1=$($b.ToString())"
+      - id: p2
+        continue-on-error: true
+        run: |
+          param([string]$x = 'dflt')
+          Write-Output "DIFF::p2=$x"
+      - id: p3
+        continue-on-error: true
+        run: |
+          #requires -Version 5.1
+          Write-Output "DIFF::p3=ok"
+      - id: p4
+        continue-on-error: true
+        run: |
+          Write-Output "DIFF::p4=before"
+          $h = @"
+          open here-string
+      - id: p5
+        continue-on-error: true
+        run: |
+          Write-Output "DIFF::p5=before"
+          <# open comment
+      - id: p6
+        continue-on-error: true
+        run: |-
+          Write-Output "DIFF::p6=tick" `
+      - id: p7
+        continue-on-error: true
+        run: |
+          if ($IsLinux) { bash -c 'exit 3' } else { cmd /c 'exit 3' }
+          exit
+      - id: p8
+        continue-on-error: true
+        run: |-
+          if ($IsLinux) { bash -c 'exit 4' } else { cmd /c 'exit 4' }
+          # trailing comment, no newline
+      - id: p9
+        continue-on-error: true
+        run: |
+          Write-Output "DIFF::p9.eap=$ErrorActionPreference"
+          Write-Output "DIFF::p9.cmd=$([bool]$MyInvocation.MyCommand.Path)"
+          Write-Output "DIFF::p9.ext=$([IO.Path]::GetExtension($PSCommandPath))"
+          Write-Output "DIFF::p9.args=$($args.Count)"
+          Write-Output "DIFF::p9.inv=$($MyInvocation.InvocationName)"
+      - id: p10
+        continue-on-error: true
+        run: |
+          function f { [CmdletBinding()] param() Write-Error 'nonterm' }
+          f
+          Write-Output "DIFF::p10=after"
+      - id: p11
+        continue-on-error: true
+        run: |
+          $LASTEXITCODE = 6
+      - if: always()
+        shell: bash
+        run: echo "DIFF::pw.outcomes=${{ steps.p1.outcome }}-${{ steps.p2.outcome }}-${{ steps.p3.outcome }}-${{ steps.p4.outcome }}-${{ steps.p5.outcome }}-${{ steps.p6.outcome }}-${{ steps.p7.outcome }}-${{ steps.p8.outcome }}-${{ steps.p9.outcome }}-${{ steps.p10.outcome }}-${{ steps.p11.outcome }}"
