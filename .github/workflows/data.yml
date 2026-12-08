@@ -1,0 +1,69 @@
+name: vs-data
+on: push
+env:
+  OUTER: wf-outer
+jobs:
+  data:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      OUTER: job-outer
+    defaults:
+      run:
+        shell: bash
+        working-directory: sub
+    steps:
+      - uses: actions/checkout@v4
+      - id: w
+        run: |
+          echo "x=outer-w" >> "$GITHUB_OUTPUT"
+          echo "DIFF::outer_wd=$(basename "$PWD")"
+      - id: d
+        uses: ./actions/d
+        env:
+          STEPENV: from-caller
+          OUTER: caller-override
+          CALLER_ONLY: caller
+        with:
+          a: given-a
+      - name: after d
+        run: |
+          echo "DIFF::d_o1=${{ steps.d.outputs.o1 }}"
+          echo "DIFF::d_o2=${{ steps.d.outputs.o2 }}"
+          echo "DIFF::d_o3=${{ steps.d.outputs.o3 }}"
+          echo "DIFF::d_o4=${{ steps.d.outputs.o4 }}"
+          echo "DIFF::d_o5=${{ toJSON(steps.d.outputs.o5) }}"
+          echo "DIFF::d_o6=${{ steps.d.outputs.o6 }}"
+          echo "DIFF::d_keys=${{ join(steps.d.outputs.*, ';') != '' }}"
+          echo "DIFF::outer_w=${{ steps.w.outputs.x }}|${{ steps.skipped.outcome || 'none' }}|${{ steps.multi.outputs.ml || 'none' }}"
+          echo "DIFF::after_env=${INNER_ENV:-unset}|${STEPENV:-unset}|$OUTER|${CALLER_ONLY:-unset}|${{ env.OUTER }}|${{ env.INNER_ENV }}"
+          echo "DIFF::after_path=$(command -v dtool >/dev/null 2>&1 && echo y || echo n)"
+          echo "DIFF::after_sum_size=$(wc -c < "$GITHUB_STEP_SUMMARY" | tr -d ' ')"
+          if [ "$(cat "$RUNNER_TEMP/vs_sum1")" = "$GITHUB_STEP_SUMMARY" ]; then echo "DIFF::after_sum=same"; else echo "DIFF::after_sum=differs"; fi
+      - id: d1
+        uses: ./actions/defs1
+        continue-on-error: true
+      - id: d2
+        uses: ./actions/defs2
+        continue-on-error: true
+      - id: d3
+        uses: ./actions/defs3
+        continue-on-error: true
+      - id: dp
+        uses: ./actions/d
+        continue-on-error: true
+        with:
+          a: pwsh-a
+          sh: pwsh
+      - id: ns
+        uses: ./actions/noshell
+        continue-on-error: true
+      - name: outcomes
+        run: echo "DIFF::outcomes=${{ steps.d1.outcome }}|${{ steps.d2.outcome }}|${{ steps.d3.outcome }}|${{ steps.dp.outcome }}|${{ steps.ns.outcome }}|${{ steps.ns.conclusion }}"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=yes"

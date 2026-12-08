@@ -1,0 +1,91 @@
+name: d
+inputs:
+  a:
+    description: a
+    required: true
+  b:
+    description: b
+    default: b-${{ github.event_name }}
+  sh:
+    description: shell for the dynamic step
+    default: bash
+outputs:
+  o1:
+    description: o1
+    value: ${{ steps.w.outputs.x }}
+  o2:
+    description: o2
+    value: ${{ env.STEPENV }}|${{ env.OUTER }}|${{ env.CALLER_ONLY }}
+  o3:
+    description: o3
+    value: ${{ steps.skipped.outputs.x }}|${{ steps.skipped.outcome }}|${{ steps.skipped.conclusion }}
+  o4:
+    description: o4
+    value: ${{ inputs.a }}-${{ inputs.b }}
+  o5:
+    description: o5
+    value: ${{ steps.multi.outputs.ml }}
+  o6:
+    description: o6
+    value: ${{ steps.w.outcome }}/${{ github.action_path != '' }}/${{ job.status }}
+runs:
+  using: composite
+  steps:
+    - id: w
+      shell: bash
+      env:
+        STEPENV: inner-override
+      run: |
+        echo "DIFF::${{ inputs.a }}.d1=$STEPENV|$OUTER|$CALLER_ONLY|${{ env.STEPENV }}|${{ env.OUTER }}|${{ env.CALLER_ONLY }}"
+        echo "DIFF::${{ inputs.a }}.d1_steps_w_outer=${{ steps.w.outputs.x || 'none' }}"
+        echo "x=wx" >> "$GITHUB_OUTPUT"
+        echo "INNER_ENV=ie" >> "$GITHUB_ENV"
+        echo "OUTER=from-inner-genv" >> "$GITHUB_ENV"
+        echo "STEPENV=from-inner-genv" >> "$GITHUB_ENV"
+        echo "CALLER_ONLY=from-inner-genv" >> "$GITHUB_ENV"
+        mkdir -p "$RUNNER_TEMP/dbin"
+        printf '#!/bin/sh\necho dtool\n' > "$RUNNER_TEMP/dbin/dtool"
+        chmod +x "$RUNNER_TEMP/dbin/dtool"
+        echo "$RUNNER_TEMP/dbin" >> "$GITHUB_PATH"
+        echo "$GITHUB_STEP_SUMMARY" > "$RUNNER_TEMP/vs_sum1"
+        echo "### inner w" >> "$GITHUB_STEP_SUMMARY"
+    - shell: bash
+      run: |
+        echo "DIFF::${{ inputs.a }}.d2=$INNER_ENV|$STEPENV|$OUTER|$CALLER_ONLY|${{ env.INNER_ENV }}|${{ env.STEPENV }}|${{ env.OUTER }}|${{ env.CALLER_ONLY }}"
+        echo "DIFF::${{ inputs.a }}.d2_path=$(command -v dtool >/dev/null 2>&1 && echo y || echo n)"
+        if [ "$(cat "$RUNNER_TEMP/vs_sum1")" = "$GITHUB_STEP_SUMMARY" ]; then echo "DIFF::${{ inputs.a }}.d2_sum=same"; else echo "DIFF::${{ inputs.a }}.d2_sum=differs"; fi
+        echo "DIFF::${{ inputs.a }}.d2_sum_size=$(wc -c < "$GITHUB_STEP_SUMMARY" | tr -d ' ')"
+    - id: skipped
+      if: false
+      shell: bash
+      run: echo "x=sk" >> "$GITHUB_OUTPUT"
+    - shell: bash
+      run: |
+        ws=$(cd "$GITHUB_WORKSPACE" && pwd -P)
+        if [ "$(pwd -P)" = "$ws" ]; then echo "DIFF::${{ inputs.a }}.d_wd0=workspace"; else echo "DIFF::${{ inputs.a }}.d_wd0=$(basename "$PWD")"; fi
+    - shell: bash
+      working-directory: sub
+      run: echo "DIFF::${{ inputs.a }}.d_wd1=$(basename "$PWD")"
+    - shell: bash
+      working-directory: ${{ github.action_path }}
+      run: echo "DIFF::${{ inputs.a }}.d_wd2=$(basename "$PWD")|$(ls action.yml)"
+    - shell: bash
+      working-directory: ${{ github.action_path }}/../../sub
+      run: echo "DIFF::${{ inputs.a }}.d_wd3=$(basename "$PWD")"
+    - shell: pwsh
+      run: Write-Output "DIFF::${{ inputs.a }}.d_pwsh=$env:INNER_ENV|$env:STEPENV|$((Get-Location).Path -eq $env:GITHUB_WORKSPACE)"
+    - id: multi
+      shell: bash
+      run: |
+        {
+          echo "ml<<EOT"
+          echo "line1"
+          echo "line2"
+          echo "EOT"
+        } >> "$GITHUB_OUTPUT"
+    - shell: ${{ inputs.sh }}
+      run: echo "DIFF::${{ inputs.a }}.d_dynsh=${{ inputs.sh }}"
+    - shell: bash
+      run: |
+        echo "DIFF::${{ inputs.a }}.d_steps=${{ steps.w.outcome }}|${{ steps.skipped.outcome }}|${{ steps.skipped.conclusion }}|${{ steps.multi.outcome }}"
+        echo "DIFF::${{ inputs.a }}.d_inputs=${{ inputs.a }}|${{ inputs.b }}|${{ inputs.sh }}|${{ inputs.missing || 'none' }}"
