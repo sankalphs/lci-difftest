@@ -1,0 +1,59 @@
+name: main
+on: push
+jobs:
+  preu:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: mkdir -p p && echo "from-caller-u" > p/pre.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: pre-u, path: p/pre.txt}
+  callu:
+    needs: preu
+    uses: ./.github/workflows/_up.yml
+    with: {os: ubuntu-latest, k: u}
+  postu:
+    needs: callu
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        id: dl
+        continue-on-error: true
+        with: {name: callee-u, path: got}
+      - uses: actions/cache/restore@v4
+        id: cr
+        with: {path: cdir, key: "wa-art-u-${{ github.sha }}"}
+      - shell: bash
+        run: |
+          echo "DIFF::u.post.dl=${{ steps.dl.outcome }}"
+          echo "DIFF::u.post.c=$(cat got/c.txt 2>/dev/null || echo none)"
+          echo "DIFF::u.post.hit=${{ steps.cr.outputs.cache-hit }}"
+          echo "DIFF::u.post.v=$(cat cdir/v.txt 2>/dev/null || echo none)"
+  prew:
+    runs-on: windows-latest
+    steps:
+      - shell: bash
+        run: mkdir -p p && echo "from-caller-w" > p/pre.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: pre-w, path: p/pre.txt}
+  callw:
+    needs: prew
+    uses: ./.github/workflows/_up.yml
+    with: {os: windows-latest, k: w}
+  postw:
+    needs: callw
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        id: dl
+        continue-on-error: true
+        with: {name: callee-w, path: got}
+      - uses: actions/cache/restore@v4
+        id: cr
+        with: {path: cdir, key: "wa-art-w-${{ github.sha }}"}
+      - shell: bash
+        run: |
+          echo "DIFF::w.post.dl=${{ steps.dl.outcome }}"
+          echo "DIFF::w.post.c=$(cat got/c.txt 2>/dev/null || echo none)"
+          echo "DIFF::w.post.hit=${{ steps.cr.outputs.cache-hit }}"
+          echo "DIFF::w.post.v=$(cat cdir/v.txt 2>/dev/null || echo none)"
