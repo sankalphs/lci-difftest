@@ -1,0 +1,50 @@
+name: vi-min-depupload2
+on: push
+jobs:
+  gen:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: homes
+        run: |
+          echo "GRADLE_USER_HOME=$RUNNER_TEMP/vi-guh" >> "$GITHUB_ENV"
+          echo "JAVA_TOOL_OPTIONS=-Duser.home=$RUNNER_TEMP/vi-home" >> "$GITHUB_ENV"
+      - name: guard
+        run: |
+          case "$GRADLE_USER_HOME" in "$RUNNER_TEMP"/vi-guh) ;; *) echo "bad GRADLE_USER_HOME"; exit 1;; esac
+          case "$JAVA_TOOL_OPTIONS" in "-Duser.home=$RUNNER_TEMP"/vi-home) ;; *) echo "bad JAVA_TOOL_OPTIONS"; exit 1;; esac
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+          dependency-graph: generate-and-upload
+      - name: planted graph file
+        run: |
+          mkdir -p dependency-graph-reports
+          echo '{"planted":true}' > "dependency-graph-reports/vi-${{ runner.os }}.json"
+  use:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: dl
+        uses: actions/download-artifact@v4
+        with:
+          pattern: dependency-graph_vi-${{ runner.os }}*
+          path: dg
+      - name: observe
+        if: always()
+        run: |
+          echo "DIFF::dl=${{ steps.dl.outcome }}"
+          echo "DIFF::files=$(find dg -type f 2>/dev/null | sed 's#.*/##' | sort | tr '\n' ' ')"
