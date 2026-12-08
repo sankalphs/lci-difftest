@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """File findings as issues on sankalphs/lci. Usage: file_issues.py <issues.json>
 issues.json: [{"key": "...", "title": "...", "body": "..."}]. Records numbers in filed.json."""
-import json, os, subprocess, sys, tempfile
+import json, os, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 FILED = os.path.join(HERE, 'filed.json')
@@ -18,6 +18,8 @@ for it in json.load(open(sys.argv[1], encoding='utf-8')):
     if it['key'] in filed:
         print('skip', it['key'], filed[it['key']]); continue
     body = it['body'] + (it['repro'] if 'repro' in it else REPRO.format(fx=it['fx']))
+    # "Sathvikar01 #N" / "Sathvikar01#N" would link to sankalphs/lci#N; point it at the other repo.
+    body = re.sub(r'Sathvikar01(?:/lci)? ?#(\d+)', r'Sathvikar01/lci#\1', body)
     with tempfile.NamedTemporaryFile('w', delete=False, suffix='.md', encoding='utf-8') as f:
         f.write(body)
     url = subprocess.run(['gh', 'issue', 'create', '-R', 'sankalphs/lci', '--title', it['title'], '--label', it.get('label', 'bug'),

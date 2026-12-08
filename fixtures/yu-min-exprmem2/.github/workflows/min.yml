@@ -1,0 +1,37 @@
+name: yu-min-exprmem2
+on: push
+jobs:
+  mem:
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        kib: [4096, 4864, 5120, 5376]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: p
+        shell: python
+        run: |
+          import os
+          n = ${{ matrix.kib }} * 1024
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('v=A' + 'b' * (n - 2) + 'Z\n')
+      - id: r
+        shell: bash
+        run: echo "DIFF::run_${{ matrix.kib }}=${{ endsWith(steps.p.outputs.v, 'bZ') }}"
+      - id: e
+        if: always()
+        shell: python
+        env:
+          V: ${{ steps.p.outputs.v }}
+        run: |
+          import os
+          print('DIFF::env_${{ matrix.kib }}=' + str(len(os.environ.get('V', ''))))
+      - id: i
+        if: always() && endsWith(steps.p.outputs.v, 'bZ')
+        shell: bash
+        run: echo "DIFF::if_${{ matrix.kib }}=ran"
+      - if: always()
+        shell: bash
+        run: echo "DIFF::outcomes_${{ matrix.kib }}=${{ steps.r.outcome }} ${{ steps.e.outcome }} ${{ steps.i.outcome }}"

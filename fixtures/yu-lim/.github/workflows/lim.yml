@@ -1,0 +1,107 @@
+name: yu-lim
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  mem:
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        mib: [3, 6, 12, 24]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: python yu.py bigout ${{ matrix.mib }}
+      - id: r
+        run: echo "DIFF::mem_${{ matrix.mib }}=${{ endsWith(steps.p.outputs.v, 'bZ') }} ${{ steps.p.outputs.z }}"
+      - if: always()
+        run: echo "DIFF::memo_${{ matrix.mib }}=${{ steps.p.outcome }} ${{ steps.r.outcome }}"
+  long:
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        kib: [100, 300]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: l
+        run: python yu.py long ${{ matrix.kib }}
+      - if: always()
+        run: echo "DIFF::long_${{ matrix.kib }}=${{ steps.l.outcome }} ${{ steps.l.outputs.c }}"
+  badutf:
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        run: python yu.py badutf
+      - if: always()
+        run: echo "DIFF::badutf=${{ steps.b.outcome }} ${{ steps.b.outputs.z }}"
+  crlf:
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        run: python yu.py crlf
+      - if: always()
+        run: echo 'DIFF::crlf=${{ steps.c.outcome }} ${{ toJSON(steps.c.outputs.z) }} ${{ toJSON(steps.c.outputs.w) }} ${{ toJSON(steps.c.outputs.y) }}'
+  keys:
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: mo
+        run: python yu.py manyout
+      - id: bk
+        run: python yu.py bigkey
+      - id: ct
+        run: python yu.py ctl
+      - if: always()
+        run: |
+          echo "DIFF::mo=${{ steps.mo.outcome }} ${{ steps.mo.outputs.k0 }} ${{ steps.mo.outputs.k9999 }}"
+          echo "DIFF::bk=${{ steps.bk.outcome }} ${{ steps.bk.outputs.z }}"
+      - if: always()
+        shell: python
+        env:
+          A: ${{ steps.ct.outputs.a }}
+          B: ${{ steps.ct.outputs.b }}
+        run: |
+          import os
+          for k in 'AB':
+              print(f'DIFF::ord_{k}=' + ' '.join(str(ord(ch)) for ch in os.environ.get(k, '')))
+  envname:
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        n: [5000, 40000]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        run: python yu.py envname ${{ matrix.n }}
+      - id: c
+        if: always()
+        run: python yu.py envcheck
+      - if: always()
+        run: echo "DIFF::envname_steps=${{ steps.s.outcome }} ${{ steps.c.outcome }}"
