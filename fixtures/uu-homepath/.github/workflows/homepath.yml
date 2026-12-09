@@ -1,0 +1,73 @@
+name: uu-homepath
+on: push
+jobs:
+  homepath:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: base
+        run: |
+          echo "DIFF::base_home_is_profile=$([ "$(cygpath -w "$HOME")" = "$USERPROFILE" ] && echo y || echo n)"
+          echo "DIFF::base_homepath_is_profile=$([ "$HOMEDRIVE$HOMEPATH" = "$USERPROFILE" ] && echo y || echo n)"
+      - name: HOMEPATH Windows
+        env:
+          HOMEDRIVE: 'C:'
+          HOMEPATH: '\Windows'
+        run: echo "DIFF::hp_windows=$(cygpath -w "$HOME" | sed "s#^$(printf '%s' "$USERPROFILE" | sed 's#\\#\\\\#g')#<UP>#")"
+      - name: HOMEPATH System32
+        env:
+          HOMEDRIVE: 'C:'
+          HOMEPATH: '\Windows\System32'
+        run: echo "DIFF::hp_sys32=$(cygpath -w "$HOME" | sed "s#^$(printf '%s' "$USERPROFILE" | sed 's#\\#\\\\#g')#<UP>#")"
+      - name: HOMEPATH System32 other case
+        env:
+          HOMEDRIVE: 'c:'
+          HOMEPATH: '\WINDOWS\system32'
+        run: echo "DIFF::hp_sys32_case=$(cygpath -w "$HOME" | sed "s#^$(printf '%s' "$USERPROFILE" | sed 's#\\#\\\\#g')#<UP>#")"
+      - name: HOMEPATH System32 trailing slash
+        env:
+          HOMEDRIVE: 'C:'
+          HOMEPATH: '\Windows\System32\'
+        run: echo "DIFF::hp_sys32_slash=$(cygpath -w "$HOME" | sed "s#^$(printf '%s' "$USERPROFILE" | sed 's#\\#\\\\#g')#<UP>#")"
+      - name: HOMEPATH missing
+        env:
+          HOMEDRIVE: 'C:'
+          HOMEPATH: '\uu-none'
+        run: echo "DIFF::hp_missing=$(cygpath -w "$HOME" | sed "s#^$(printf '%s' "$USERPROFILE" | sed 's#\\#\\\\#g')#<UP>#")"
+      - name: HOMEPATH empty
+        env:
+          HOMEDRIVE: 'C:'
+          HOMEPATH: ''
+        run: echo "DIFF::hp_empty=$(cygpath -w "$HOME" | sed "s#^$(printf '%s' "$USERPROFILE" | sed 's#\\#\\\\#g')#<UP>#")"
+      - name: HOMEDRIVE only
+        env:
+          HOMEDRIVE: 'C:\Windows'
+          HOMEPATH: ''
+        run: echo "DIFF::hd_only=$(cygpath -w "$HOME" | sed "s#^$(printf '%s' "$USERPROFILE" | sed 's#\\#\\\\#g')#<UP>#")"
+      - name: HOMEPATH file not dir
+        env:
+          HOMEDRIVE: 'C:'
+          HOMEPATH: '\Windows\win.ini'
+        run: echo "DIFF::hp_file=$(cygpath -w "$HOME" | sed "s#^$(printf '%s' "$USERPROFILE" | sed 's#\\#\\\\#g')#<UP>#")"
+      - name: USERPROFILE override
+        env:
+          HOMEDRIVE: 'C:'
+          HOMEPATH: '\uu-none'
+          USERPROFILE: 'C:\uu-profile'
+        run: echo "DIFF::up_override=$(cygpath -w "$HOME")"
+      - name: USERPROFILE empty
+        env:
+          HOMEDRIVE: 'C:'
+          HOMEPATH: '\uu-none'
+          USERPROFILE: ''
+        run: echo "DIFF::up_empty=${HOME-unset}|$(echo "$PATH" | tr ':' '\n' | sed -n 3p | sed 's#^/c/Users/[^/]*/#<UP>/#')"
+      - name: pwsh home
+        shell: pwsh
+        run: Write-Output "DIFF::pwsh_home_isset=$($null -ne $env:HOME)"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./check.sh

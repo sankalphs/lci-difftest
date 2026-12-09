@@ -271,6 +271,7 @@ UR (non-shimmed setup-dotnet / setup-rust-toolchain): no new bugs; comment on #2
 UH (real-world OSS workflows: 4 projects, fixtures uh-*, upstream LICENSE kept): no new bugs; comments on #200, #494, #429.
 #604-#607 YAML: UTF-16 workflow keeps source text / if: 'false' runs, 1_0 underscores pass, hex floats, UTF-32 refused (US, fixtures us-min-*; us-min-utf16/utf32 without b are broken); comments on #167, #293, #106. Block-scalar if: literal = ADR 0088 limit, not filed.
 UT (reuse layers on main 4e2d132b, findings/ut.md, driver ut_tool.py): no new bugs; comment on #595 (duplicate-legs also lost after setup-node).
+#608-#609 Windows Git Bash without launcher: long HOME loses HOME\bin, empty HOMEPATH/USERPROFILE treated as unset (UU, fixtures uu-min-longhome2, uu-min-homepath).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

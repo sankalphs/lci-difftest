@@ -1,0 +1,73 @@
+name: uu-launch2
+on: push
+jobs:
+  launch2:
+    strategy:
+      fail-fast: false
+      matrix:
+        launcher: ['0', '1']
+    runs-on: windows-latest
+    env:
+      LCI_GIT_BASH_LAUNCHER: ${{ matrix.launcher }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: PATH empty
+        continue-on-error: true
+        env:
+          PATH: ''
+        run: |
+          echo "DIFF::pe_n=$(IFS=:; set -- $PATH; echo $#)"
+          echo "DIFF::pe_last=$(echo "$PATH" | awk -F: '{print $NF}' | sed 's#^/c/Users/[^/]*#<UP>#')"
+      - name: HOME relative
+        env:
+          HOME: 'uuhome'
+        run: echo "DIFF::hrel=$(case "$HOME" in uuhome) echo rel;; */uuhome) echo abs;; *) echo other;; esac)|$(case "$(echo "$PATH" | tr ':' '\n' | sed -n 3p)" in uuhome/bin) echo rel-bin;; */uuhome/bin) echo abs-bin;; *) echo other;; esac)"
+      - name: HOME with semicolon
+        env:
+          HOME: 'C:\uu;semi'
+        run: echo "DIFF::hsemi=$(echo "$PATH" | tr ':' '\n' | sed -n '3,4p' | sed 's#^/c/Users/.*#<UPATH>#' | paste -sd'|')"
+      - name: HOMEDRIVE with slash, HOMEPATH relative
+        env:
+          HOMEDRIVE: 'C:\'
+          HOMEPATH: 'Windows'
+        run: echo "DIFF::hd_slash=$(h=$(cygpath -w "$HOME"); [ "$h" = "$USERPROFILE" ] && echo userprofile || echo "$h")"
+      - name: HOMEPATH is System32 with forward slashes
+        env:
+          HOMEDRIVE: ''
+          HOMEPATH: 'C:/Windows/System32'
+        run: echo "DIFF::hp_sys_fwd=$(h=$(cygpath -w "$HOME"); [ "$h" = "$USERPROFILE" ] && echo userprofile || echo "$h")"
+      - name: HOMEPATH is System32 short
+        env:
+          HOMEDRIVE: 'C:'
+          HOMEPATH: '\Windows\System32\.'
+        run: echo "DIFF::hp_sys_dot=$(h=$(cygpath -w "$HOME"); [ "$h" = "$USERPROFILE" ] && echo userprofile || echo "$h")"
+      - name: HOMEPATH is SysWOW64
+        env:
+          HOMEDRIVE: 'C:'
+          HOMEPATH: '\Windows\SysWOW64'
+        run: echo "DIFF::hp_wow=$(h=$(cygpath -w "$HOME"); [ "$h" = "$USERPROFILE" ] && echo userprofile || echo "$h")"
+      - name: SystemRoot changed
+        env:
+          HOMEDRIVE: 'C:'
+          HOMEPATH: '\Windows\System32'
+          SystemRoot: 'C:\uu-sysroot'
+        run: echo "DIFF::hp_sysroot=$(h=$(cygpath -w "$HOME"); [ "$h" = "$USERPROFILE" ] && echo userprofile || echo "$h")"
+      - name: home variable case
+        env:
+          home: 'C:\uu-lower'
+        run: echo "DIFF::hcase=$(cygpath -w "$HOME" | sed 's#^C:\\Users\\[^\\]*#<UP>#')"
+      - name: msystem lower case key
+        env:
+          msystem: 'MSYS'
+        run: echo "DIFF::mcase=$([ "$MSYSTEM" = MSYS ] && echo kept || echo overridden)|$(env | grep -ic '^msystem=')"
+      - name: plink lower case key
+        env:
+          plink_protocol: 'plink'
+        run: echo "DIFF::pcase=$(env | grep -i '^plink_protocol=' | sort | paste -sd'|')"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./check.sh

@@ -1,0 +1,49 @@
+name: uu-min-homecase
+on: push
+jobs:
+  homecase:
+    strategy:
+      fail-fast: false
+      matrix:
+        launcher: ['0', '1']
+    runs-on: windows-latest
+    env:
+      LCI_GIT_BASH_LAUNCHER: ${{ matrix.launcher }}
+    steps:
+      - name: bash, step env home (lower case)
+        shell: bash
+        env:
+          home: 'C:\uu-lower'
+        run: |
+          echo "DIFF::b_home=$(cygpath -w "$HOME" | sed 's#^C:\\Users\\[^\\]*#<UP>#')"
+          echo "DIFF::b_home_keys=$(env | grep -i '^home=' | sed 's/=.*//' | sort | paste -sd'|')"
+      - name: bash, step env Home (mixed case)
+        shell: bash
+        env:
+          Home: 'C:\uu-mixed'
+        run: |
+          echo "DIFF::bm_home=$(cygpath -w "$HOME" | sed 's#^C:\\Users\\[^\\]*#<UP>#')"
+          echo "DIFF::bm_home_keys=$(env | grep -i '^home=' | sed 's/=.*//' | sort | paste -sd'|')"
+      - name: bash, step env tmpdir (lower case)
+        shell: bash
+        env:
+          uu_var: 'x'
+          Uu_Mixed: 'y'
+        run: echo "DIFF::b_other_keys=$(env | grep -i '^uu_' | sed 's/=.*//' | sort | paste -sd'|')"
+      - name: pwsh, step env home (lower case)
+        shell: pwsh
+        env:
+          home: 'C:\uu-lower'
+        run: Write-Output "DIFF::p_home=$env:HOME"
+      - name: cmd, step env home (lower case)
+        shell: cmd
+        env:
+          home: 'C:\uu-lower'
+        run: |
+          set | findstr /b /i "home=" > "%RUNNER_TEMP%\uu_home.txt"
+          for /f "usebackq tokens=1 delims==" %%a in ("%RUNNER_TEMP%\uu_home.txt") do echo DIFF::c_home_key=%%a
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./check.sh

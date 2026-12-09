@@ -1,0 +1,136 @@
+name: uu-launch
+on: push
+jobs:
+  launch:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: base
+        run: |
+          . tools/norm.sh
+          m base_home "${HOME-unset}"
+          m base_p "$(echo "$PATH" | tr ':' '\n' | sed -n '2,3p' | paste -sd'|')"
+          m base_plink "${PLINK_PROTOCOL-unset}"
+          m base_exepath "${EXEPATH-unset}"
+      - name: home empty
+        if: runner.os == 'Windows'
+        env:
+          HOME: ''
+        run: |
+          . tools/norm.sh
+          m he_home "${HOME-unset}"
+          m he_p "$(echo "$PATH" | tr ':' '\n' | sed -n '2,3p' | paste -sd'|')"
+      - name: home missing dir
+        if: runner.os == 'Windows'
+        env:
+          HOME: 'C:\uu-nohome'
+        run: |
+          . tools/norm.sh
+          m hm_home "${HOME-unset}"
+          m hm_p "$(echo "$PATH" | tr ':' '\n' | sed -n '2,3p' | paste -sd'|')"
+      - name: home drive root
+        if: runner.os == 'Windows'
+        env:
+          HOME: 'C:\'
+        run: |
+          . tools/norm.sh
+          m hr_home "${HOME-unset}"
+          m hr_p "$(echo "$PATH" | tr ':' '\n' | sed -n '2,3p' | paste -sd'|')"
+      - name: home posix form
+        if: runner.os == 'Windows'
+        env:
+          HOME: '/c/uu-posixhome'
+        run: |
+          . tools/norm.sh
+          m hp_home "${HOME-unset}"
+          m hp_p "$(echo "$PATH" | tr ':' '\n' | sed -n '2,3p' | paste -sd'|')"
+      - name: home forward slashes
+        if: runner.os == 'Windows'
+        env:
+          HOME: 'C:/uu-fwdhome/'
+        run: |
+          . tools/norm.sh
+          m hf_home "${HOME-unset}"
+          m hf_p "$(echo "$PATH" | tr ':' '\n' | sed -n '2,3p' | paste -sd'|')"
+      - name: home long
+        if: runner.os == 'Windows'
+        env:
+          HOME: 'C:\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        run: |
+          . tools/norm.sh
+          m hl_len "${#HOME}"
+          m hl_p "$(echo "$PATH" | tr ':' '\n' | sed -n '2,3p' | sed 's/aaaaaaaaaa*/A+/' | paste -sd'|')"
+      - name: home 252
+        if: runner.os == 'Windows'
+        env:
+          HOME: 'C:\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        run: |
+          . tools/norm.sh
+          m h252_len "${#HOME}"
+          m h252_p "$(echo "$PATH" | tr ':' '\n' | sed -n '2,3p' | sed 's/aaaaaaaaaa*/A+/' | paste -sd'|')"
+      - name: home 253
+        if: runner.os == 'Windows'
+        env:
+          HOME: 'C:\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        run: |
+          . tools/norm.sh
+          m h253_len "${#HOME}"
+          m h253_p "$(echo "$PATH" | tr ':' '\n' | sed -n '2,3p' | sed 's/aaaaaaaaaa*/A+/' | paste -sd'|')"
+      - name: plink empty and msystem set
+        if: runner.os == 'Windows'
+        env:
+          PLINK_PROTOCOL: ''
+          MSYSTEM: MSYS
+          EXEPATH: 'C:\uu-exe'
+        run: |
+          . tools/norm.sh
+          m pe_plink "${PLINK_PROTOCOL-unset}"
+          m pe_msystem_overridden "$([ "$MSYSTEM" != MSYS ] && echo y || echo n)"
+          m pe_exepath "${EXEPATH-unset}"
+      - name: plink set
+        if: runner.os == 'Windows'
+        env:
+          PLINK_PROTOCOL: plink
+        run: |
+          . tools/norm.sh
+          m ps_plink "${PLINK_PROTOCOL-unset}"
+      - name: step PATH override
+        if: runner.os == 'Windows'
+        env:
+          PATH: 'C:\Windows\System32;C:\Windows'
+        run: |
+          echo "DIFF::po_p=$(echo "$PATH" | tr ':' '\n' | sed -n '2,6p' | sed 's#^/c/Users/[^/]*/#<UP>/#' | paste -sd'|')"
+      - name: step Path override (case)
+        if: runner.os == 'Windows'
+        env:
+          Path: 'C:\Windows\System32;C:\Windows'
+        run: |
+          echo "DIFF::pc_p=$(echo "$PATH" | tr ':' '\n' | sed -n '2,6p' | sed 's#^/c/Users/[^/]*/#<UP>/#' | paste -sd'|')"
+      - name: pwsh sees home
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::pwsh_plink_set=$($null -ne $env:PLINK_PROTOCOL)"
+          Write-Output "DIFF::pwsh_exepath_set=$($null -ne $env:EXEPATH)"
+      - name: gitenv writes home
+        if: runner.os == 'Windows'
+        run: |
+          echo 'HOME=C:\uu-envhome' >> "$GITHUB_ENV"
+      - name: after gitenv home
+        if: runner.os == 'Windows'
+        run: |
+          . tools/norm.sh
+          m ge_home "$HOME"
+          m ge_p "$(echo "$PATH" | tr ':' '\n' | sed -n '2,3p' | paste -sd'|')"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./check.sh
