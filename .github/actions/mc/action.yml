@@ -1,0 +1,20 @@
+name: mc
+description: composite whose inner steps change and read the event file
+runs:
+  using: composite
+  steps:
+    - shell: pwsh
+      run: ./scripts/mut.ps1 uj_c1
+    - shell: bash
+      run: echo "DIFF::c_after1=$(grep -o '"uj_[a-z0-9]*"' "$GITHUB_EVENT_PATH" | tr -d '"' | sort | tr '\n' ' ')"
+    - uses: ./.github/actions/rd
+      with:
+        tag: crd
+    - shell: bash
+      run: echo "DIFF::c_after_node=$(grep -o '"uj_[a-z0-9]*"' "$GITHUB_EVENT_PATH" | tr -d '"' | sort | tr '\n' ' ')"
+    - shell: pwsh
+      run: |
+        ./scripts/mut.ps1 uj_c2
+        Remove-Item $env:GITHUB_EVENT_PATH
+    - shell: bash
+      run: echo "DIFF::c_after_del=$(test -f "$GITHUB_EVENT_PATH" && grep -o '"uj_[a-z0-9]*"' "$GITHUB_EVENT_PATH" | tr -d '"' | sort | tr '\n' ' ' || echo missing)"

@@ -1,0 +1,29 @@
+name: UJ mutc
+on: push
+jobs:
+  mc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: ./scripts/mut.ps1 uj_job
+      - uses: ./.github/actions/mc
+      - shell: bash
+        run: echo "DIFF::j_after_comp=$(test -f "$GITHUB_EVENT_PATH" && grep -o '"uj_[a-z0-9]*"' "$GITHUB_EVENT_PATH" | tr -d '"' | sort | tr '\n' ' ' || echo missing)"
+      - uses: ./.github/actions/rd
+        with:
+          tag: jrd
+      - uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            const keys = ['uj_c1', 'uj_c2', 'uj_job', 'uj_node'];
+            console.log(`DIFF::gs_seen=${keys.filter((k) => k in context.payload).join(',') || 'none'}`);
+      - shell: bash
+        run: |
+          echo "DIFF::planted=red"
+          exit 3
