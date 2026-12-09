@@ -1,0 +1,99 @@
+name: un-rmtemp1
+on: push
+jobs:
+  rmc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - id: r1
+        continue-on-error: true
+        shell: python
+        run: |
+          import os, shutil
+          t = os.environ.get("RUNNER_TEMP", "")
+          assert len(t) > 4 and os.path.isdir(t), t
+          for n in os.listdir(t):
+              p = os.path.join(t, n)
+              try:
+                  if os.path.isdir(p) and not os.path.islink(p):
+                      shutil.rmtree(p)
+                  else:
+                      os.remove(p)
+              except OSError as e:
+                  print("rm failed:", type(e).__name__)
+          print("DIFF::rmc.left=%d" % len(os.listdir(t)))
+      - id: r2
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "DIFF::rmc.r2=ran"
+          echo "o2=v2" >> "$GITHUB_OUTPUT"
+          echo "UN_E2=e2" >> "$GITHUB_ENV"
+          echo "## r2" >> "$GITHUB_STEP_SUMMARY"
+      - id: r3
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::rmc.r3=ran [${{ steps.r2.outputs.o2 }}] [$env:UN_E2] $(Test-Path -LiteralPath $env:GITHUB_EVENT_PATH)"
+          "o3=v3" >> $env:GITHUB_OUTPUT
+      - id: r4
+        continue-on-error: true
+        shell: python
+        run: print("DIFF::rmc.r4=ran [${{ steps.r3.outputs.o3 }}]")
+      - id: outcomes
+        if: always()
+        shell: python
+        env:
+          S: ${{ toJSON(steps) }}
+        run: |
+          import json, os
+          s = json.loads(os.environ["S"])
+          print("DIFF::rmc.outcomes=" + ",".join("%s:%s" % (k, v["outcome"]) for k, v in sorted(s.items())))
+
+  rmd:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - id: r1
+        continue-on-error: true
+        shell: python
+        run: |
+          import os, shutil
+          t = os.environ.get("RUNNER_TEMP", "")
+          assert len(t) > 4 and os.path.isdir(t), t
+          shutil.rmtree(t, ignore_errors=True)
+          print("DIFF::rmd.exists=%s" % os.path.exists(t))
+      - id: r2
+        continue-on-error: true
+        shell: bash
+        run: |
+          echo "DIFF::rmd.r2=ran"
+          echo "o2=v2" >> "$GITHUB_OUTPUT"
+      - id: r3
+        continue-on-error: true
+        shell: python
+        run: |
+          import os
+          print("DIFF::rmd.r3=ran [${{ steps.r2.outputs.o2 }}] %s" % os.path.isdir(os.environ["RUNNER_TEMP"]))
+      - id: outcomes
+        if: always()
+        shell: python
+        env:
+          S: ${{ toJSON(steps) }}
+        run: |
+          import json, os
+          s = json.loads(os.environ["S"])
+          print("DIFF::rmd.outcomes=" + ",".join("%s:%s" % (k, v["outcome"]) for k, v in sorted(s.items())))
+      - id: red
+        shell: python
+        run: |
+          import sys
+          sys.exit(2)
