@@ -1,0 +1,30 @@
+name: selfcoe
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  flaky:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      # The test step says itself whether its failure is a known flake.
+      - id: test
+        run: |
+          echo "known_flake=true" >> "$GITHUB_OUTPUT"
+          python -m unittest test_calc
+        continue-on-error: ${{ steps.test.outputs.known_flake == 'true' }}
+      - id: n
+        uses: ./.github/actions/nact
+        with:
+          mode: exitcode
+        continue-on-error: ${{ steps.n.outputs.m == 'exitcode' }}
+      - if: always()
+        run: |
+          echo "DIFF::test=${{ steps.test.outcome }}/${{ steps.test.conclusion }}/${{ steps.test.outputs.known_flake }}"
+          echo "DIFF::n=${{ steps.n.outcome }}/${{ steps.n.conclusion }}/${{ steps.n.outputs.m }}"
+          echo "DIFF::status=${{ job.status }}"
