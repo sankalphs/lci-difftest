@@ -1,0 +1,77 @@
+name: uf-nodefile
+on: push
+jobs:
+  files:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: base
+        uses: actions/setup-node@v4
+        with: { node-version: 20.18.0 }
+      - { id: e1, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/e1/.nvmrc } }
+      - { id: e2, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/e2/.nvmrc } }
+      - { id: e3, continue-on-error: true, uses: actions/setup-node@v6, with: { node-version-file: vf/e3/.node-version } }
+      - { id: j1, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/j1/package.json } }
+      - { id: j2, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/j2/package.json } }
+      - { id: j3, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/j3/package.json } }
+      - { id: j4, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/j4/package.json } }
+      - { id: j4v6, continue-on-error: true, uses: actions/setup-node@v6, with: { node-version-file: vf/j4/package.json } }
+      - { id: j5, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/j5/package.json } }
+      - { id: j6, continue-on-error: true, uses: actions/setup-node@v6, with: { node-version-file: vf/j6/package.json } }
+      - { id: j7, continue-on-error: true, uses: actions/setup-node@v6, with: { node-version-file: vf/j7/package.json } }
+      - { id: x1, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/x1/sub/package.json } }
+      - { id: x2, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/x2/sub/package.json } }
+      - { id: x3, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/x3/sub/package.json } }
+      - { id: t1, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/t1/.tool-versions } }
+      - { id: t2, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/t2/.tool-versions } }
+      - { id: t3, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/t3/.tool-versions } }
+      - { id: p1, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version: 20.18.0, node-version-file: vf/none/.nvmrc } }
+      - { id: c1, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/c1/.nvmrc } }
+      - { id: r1, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/r1/.nvmrc } }
+      - name: markers
+        env:
+          S: ${{ toJSON(steps) }}
+        run: |
+          node -e '
+            const s = JSON.parse(process.env.S);
+            for (const [id, v] of Object.entries(s)) {
+              console.log("DIFF::" + id + "_outcome=" + v.outcome);
+              console.log("DIFF::" + id + "_ver=" + (v.outputs["node-version"] || "-"));
+            }'
+          echo "DIFF::node_now=$(node -v)"
+      - { id: a1, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/a1/.nvmrc } }
+      - { id: a2, continue-on-error: true, uses: actions/setup-node@v4, with: { node-version-file: vf/a2/.nvmrc } }
+      - name: alias markers
+        env:
+          A1: ${{ steps.a1.outcome }}/${{ steps.a1.outputs.node-version }}
+          A2: ${{ steps.a2.outcome }}/${{ steps.a2.outputs.node-version }}
+        run: |
+          echo "DIFF::alias_a1_outcome=${A1%%/*}"
+          echo "DIFF::alias_a2_outcome=${A2%%/*}"
+          echo "alias a1=$A1 a2=$A2 now=$(node -v)"
+
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        plant: ['0', '1']
+    steps:
+      - uses: actions/checkout@v4
+      - id: n
+        uses: actions/setup-node@v4
+        with: { node-version-file: vf/x1/sub/package.json }
+      - run: echo "DIFF::ver=${{ steps.n.outputs.node-version }}"
+        shell: bash
+      - run: npm test
+        env:
+          UF_PLANT: ${{ matrix.plant }}
+          npm_config_cache: ${{ runner.temp }}/npm-cache
