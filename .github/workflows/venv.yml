@@ -1,0 +1,99 @@
+name: venv
+on: push
+env:
+  PIP_NO_CACHE_DIR: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+defaults:
+  run:
+    shell: bash
+jobs:
+  probe:
+    name: probe ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: distutils and template packages
+        run: |
+          python -c "import distutils; print('DIFF::distutils_from=' + ('setuptools' if 'setuptools' in distutils.__file__ else 'stdlib'))"
+          if python -W error -c "import distutils" 2>/dev/null; then echo "DIFF::distutils_werror=ok"; else echo "DIFF::distutils_werror=fail"; fi
+          echo "DIFF::local_pip=$(python -m pip list --local --format=freeze | grep -ci '^pip==')"
+          echo "DIFF::has_setuptools=$(python -m pip list --format=freeze | grep -ci '^setuptools==')"
+      - name: uninstall setuptools
+        run: |
+          python -m pip uninstall -y setuptools; echo "DIFF::uninst_st_exit=$?"
+          if python -c "import setuptools" 2>/dev/null; then echo "DIFF::setuptools_after=present"; else echo "DIFF::setuptools_after=absent"; fi
+      - name: launchers
+        run: |
+          for p in pip pip3 pip3.11; do if $p --version >/dev/null 2>&1; then echo "DIFF::launcher_$p=ok"; else echo "DIFF::launcher_$p=missing"; fi; done
+      - name: pip self upgrade through the pip launcher
+        run: |
+          pip install --upgrade "pip==25.1"; echo "DIFF::pip_self_upgrade_exit=$?"
+  unpip:
+    name: unpip ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m pip uninstall -y pip; echo "DIFF::uninst_pip_exit=$?"
+          if python -m pip --version >/dev/null 2>&1; then echo "DIFF::pip_after=present"; else echo "DIFF::pip_after=absent"; fi
+  # the same python set up twice in one job (a composite or a second step does it)
+  twice:
+    name: twice ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install six
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: |
+          if python -c "import six"; then echo "DIFF::six_after_second_setup=present"; else echo "DIFF::six_after_second_setup=absent"; exit 1; fi
+  # a nested venv with --system-site-packages sees the base interpreter's packages
+  syssite:
+    name: syssite ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: |
+          python -m venv --system-site-packages "$RUNNER_TEMP/sv"
+          if [ -x "$RUNNER_TEMP/sv/bin/python" ]; then P="$RUNNER_TEMP/sv/bin/python"; else P="$RUNNER_TEMP/sv/Scripts/python.exe"; fi
+          for m in six requests pytest; do if "$P" -c "import $m" 2>/dev/null; then echo "DIFF::syssite_$m=importable"; else echo "DIFF::syssite_$m=missing"; fi; done
+  # PIP_REQUIRE_VIRTUALENV: GitHub's python is not a venv
+  reqvenv:
+    name: reqvenv ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PIP_REQUIRE_VIRTUALENV: "true"
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install six
