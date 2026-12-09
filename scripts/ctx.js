@@ -1,0 +1,34 @@
+// Prints chosen @actions/github context fields as DIFF:: markers (never the whole object).
+module.exports = function ({ context, tag }) {
+  const p = (k, v) => console.log(`DIFF::${tag}_${k}=${v}`);
+  const c = context;
+  const sha40 = (s) => typeof s === 'string' && /^[0-9a-f]{40}$/.test(s);
+  p('event', c.eventName);
+  p('sha_ok', sha40(c.sha) && c.sha === process.env.GITHUB_SHA);
+  p('ref', c.ref);
+  p('workflow', c.workflow);
+  p('action', c.action);
+  p('job', c.job);
+  p('runAttempt', `${typeof c.runAttempt}:${c.runAttempt}`);
+  p('runNumber', `${typeof c.runNumber}:${Number.isInteger(c.runNumber) && c.runNumber > 0}`);
+  p('runId', `${typeof c.runId}:${Number.isInteger(c.runId) && c.runId > 0}`);
+  p('urls', [c.apiUrl, c.serverUrl, c.graphqlUrl].join(' '));
+  p('repo', JSON.stringify(c.repo));
+  p('issue', JSON.stringify(c.issue));
+  const pl = c.payload || {};
+  const keys = ['ref', 'before', 'after', 'head_commit', 'repository', 'pusher', 'commits', 'compare', 'created', 'deleted', 'forced', 'base_ref', 'inputs', 'workflow'];
+  p('pl_has', keys.map((k) => (k in pl ? k : '-')).join(','));
+  p('pl_ref', pl.ref);
+  p('pl_repo', pl.repository && pl.repository.full_name);
+  p('pl_head_eq', !!(pl.head_commit && pl.head_commit.id === c.sha));
+  p('pl_after_eq', pl.after === c.sha);
+  p('pl_before', pl.before === '0'.repeat(40) ? 'zero' : sha40(pl.before) ? 'sha' : String(pl.before));
+  p('pl_pusher', pl.pusher ? Object.keys(pl.pusher).sort().join('+') : 'none');
+  p('pl_mut', pl.uj_added === undefined ? 'none' : pl.uj_added);
+  p('wf_ref', (process.env.GITHUB_WORKFLOW_REF || '').replace(/^[^/]+\/[^/]+\//, ''));
+  p('wf_sha_eq', process.env.GITHUB_WORKFLOW_SHA === c.sha);
+  p('env_action', process.env.GITHUB_ACTION);
+  p('actor', c.actor ? 'set' : JSON.stringify(c.actor));
+  p('pl_sender', pl.sender ? typeof pl.sender.login : 'none');
+  if (pl.inputs) p('pl_inputs', JSON.stringify(Object.keys(pl.inputs).sort().map((k) => [k, pl.inputs[k]])));
+};
