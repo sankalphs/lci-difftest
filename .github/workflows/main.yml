@@ -1,0 +1,65 @@
+name: ui-sum2
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  envset:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      UI_JOB: envset
+    steps:
+      - uses: actions/checkout@v4
+      - name: dumper
+        uses: ./.github/actions/dump
+      - name: s-envset
+        run: |
+          echo "GITHUB_STEP_SUMMARY=$RUNNER_TEMP/fake-summary.md" >> "$GITHUB_ENV"
+          printf 'envset\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "envset|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: s-after
+        run: |
+          b=$(basename "$GITHUB_STEP_SUMMARY")
+          case "$b" in step_summary_*) echo "DIFF::after.own=yes" ;; *) echo "DIFF::after.own=no:$b" ;; esac
+          printf 'after\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "after|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: s-after2
+        run: |
+          echo "DIFF::fake.exists=$(test -e "$RUNNER_TEMP/fake-summary.md" && echo yes || echo no)"
+      - name: s-maskml2
+        run: |
+          echo "::add-mask::uimlA1%0A%0AuimlB2"
+          printf 'uimlA1\n\nuimlB2\n|uimlA1|\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "maskml2|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: s-maskcrlf
+        run: |
+          echo "::add-mask::uicrA1%0D%0AuicrB2"
+          printf 'uicrA1\r\nuicrB2\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "maskcrlf|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: s-maskjoin
+        run: |
+          echo "::add-mask::uijo%0Ain42"
+          printf 'uijoin42\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "maskjoin|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: s-masktable
+        run: |
+          echo "::add-mask::uitabrow1%0Auitabrow2"
+          printf '| a |\n|---|\n| uitabrow1\nuitabrow2 |\n| end |\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "masktable|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: s-maskpad
+        run: |
+          echo "::add-mask::  uipad42  "
+          printf 'a   uipad42   b\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "maskpad|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+  call:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    uses: ./.github/workflows/callee.yml
+    with:
+      os: ${{ matrix.os }}
