@@ -268,6 +268,7 @@ VW terraform/opentofu/cmake/ninja/dart/beam setup actions (private LCI_TOOL_CACH
 #595 main regression: npm-ci reuse never applies after setup-node (7344c279, ADR 0138) (UO main 4e2d132b sweep, findings/uo.md); status comments on #546-#576 (fixed on main: #572, #548; partly: #547, #569, #576).
 UR (non-shimmed setup-dotnet / setup-rust-toolchain): no new bugs; comment on #209 (rustup override set on the user clone). setup-ruby not run (Windows Home unsupported; WSL writes ~/.gemrc).
 #596-#603 shims use newest-tag inputs/outputs for older pinned tags (actionMajor only): checkout, setup-python, setup-go v3, setup-java, setup-uv, setup-bun v1, psf/black, setup-node (UQ, fixtures uq-min-*); comments on #50, #142, #121.
+UH (real-world OSS workflows: 4 projects, fixtures uh-*, upstream LICENSE kept): no new bugs; comments on #200, #494, #429.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

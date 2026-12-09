@@ -1,0 +1,55 @@
+name: Quality
+
+on:
+  push:
+
+jobs:
+  quality:
+    name: ${{ matrix.task }} / Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [24]
+        task: [format, lint, typecheck, attw]
+
+    steps:
+      - name: uh caches under runner.temp
+        shell: bash
+        run: |
+          t="$RUNNER_TEMP"
+          for kv in PIP_CACHE_DIR=pip-cache UV_CACHE_DIR=uv-cache UV_PYTHON_INSTALL_DIR=uv-python UV_TOOL_DIR=uv-tools UV_TOOL_BIN_DIR=uv-tool-bin PRE_COMMIT_HOME=pre-commit npm_config_cache=npm-cache npm_config_store_dir=pnpm-store YARN_CACHE_FOLDER=yarn-cache npm_config_cache_dir=pnpm-cache npm_config_state_dir=pnpm-state GOPATH=gopath GOCACHE=gocache GOMODCACHE=gomodcache; do
+            echo "${kv%%=*}=$t/${kv#*=}" >> "$GITHUB_ENV"
+          done
+          if [ "$RUNNER_OS" = Linux ]; then
+            mkdir -p "$t/home"; echo "HOME=$t/home" >> "$GITHUB_ENV"
+            if ! command -v tree >/dev/null; then
+              mkdir -p "$t/uhbin"; printf '#!/bin/sh\nfind . | sort\n' > "$t/uhbin/tree"; chmod +x "$t/uhbin/tree"; echo "$t/uhbin" >> "$GITHUB_PATH"
+            fi
+          fi
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: true
+          dest: ${{ runner.temp }}/setup-pnpm
+
+      - name: Setup Node.js ${{ matrix.node }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+
+      - name: Run `${{ matrix.task }}`
+        run: pnpm run ${{ matrix.task }}
+
+      - name: uh markers
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::node_major=$(node -p 'process.versions.node.split(".")[0]' 2>&1)"
+          echo "DIFF::pnpm=$(pnpm --version 2>&1)"
+          echo "DIFF::nm=$(ls node_modules 2>/dev/null | wc -l)"
