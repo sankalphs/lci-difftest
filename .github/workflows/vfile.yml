@@ -1,0 +1,76 @@
+name: vfile
+on: push
+jobs:
+  files:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: set env
+        run: |
+          T="$RUNNER_TEMP"
+          { echo "GOPATH=$T/gopath"; echo "GOCACHE=$T/gocache"; echo "GOMODCACHE=$T/gomodcache"; } >> "$GITHUB_ENV"
+      - id: v6tc
+        continue-on-error: true
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: tc/go.mod
+          cache: false
+      - run: echo "DIFF::v6tc=${{ steps.v6tc.outcome }} ${{ steps.v6tc.outputs.go-version }} $(go version | cut -d' ' -f3)"
+      - id: v5work
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.work
+          cache: false
+      - run: echo "DIFF::v5work=${{ steps.v5work.outcome }} ${{ steps.v5work.outputs.go-version }}"
+      - id: v6work
+        continue-on-error: true
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache: false
+      - run: echo "DIFF::v6work=${{ steps.v6work.outcome }} ${{ steps.v6work.outputs.go-version }}"
+      - id: v4tv
+        continue-on-error: true
+        uses: actions/setup-go@v4
+        with:
+          go-version-file: .tool-versions
+          cache: false
+      - run: echo "DIFF::v4tv=${{ steps.v4tv.outcome }} ${{ steps.v4tv.outputs.go-version }}"
+      - id: v5tv
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: .tool-versions
+          cache: false
+      - run: echo "DIFF::v5tv=${{ steps.v5tv.outcome }} ${{ steps.v5tv.outputs.go-version }}"
+      - id: v6tv
+        continue-on-error: true
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: .tool-versions
+          cache: false
+      - run: echo "DIFF::v6tv=${{ steps.v6tv.outcome }} ${{ steps.v6tv.outputs.go-version }}"
+      - id: v4gv
+        continue-on-error: true
+        uses: actions/setup-go@v4
+        with:
+          go-version-file: .go-version
+          cache: false
+      - run: echo "DIFF::v4gv=${{ steps.v4gv.outcome }} ${{ steps.v4gv.outputs.go-version }}"
+      - id: v5cache
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.4'
+          cache-dependency-path: |
+            tc/go.mod
+            nosuch/**/go.sum
+      - run: echo "DIFF::v5cache=${{ steps.v5cache.outcome }} ${{ steps.v5cache.outputs.cache-hit }}"
