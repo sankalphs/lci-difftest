@@ -1,0 +1,36 @@
+name: uzvarcase
+on: push
+jobs:
+  pass:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::pass=ok"
+  keys:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      ALL: ${{ toJSON(vars) }}
+      DIRECT: ${{ vars.uz_lower }}
+    steps:
+      - run: echo "DIFF::direct=$DIRECT"
+      - name: keys
+        run: python -c "import json,os; d=json.loads(os.environ['ALL']); print('DIFF::keys=' + ','.join(sorted(k for k in d if k.upper().startswith('UZ_'))))"
+      # a script reads the variable from toJSON(vars) by its GitHub name (as jq .UZ_LOWER would)
+      - name: lookup
+        run: |
+          V=$(python -c "import json,os; print(json.loads(os.environ['ALL']).get('UZ_LOWER'))")
+          echo "DIFF::lookup=$V"
+          test "$V" = low
+  named:
+    name: named-${{ vars.UZ_LOWER }}-${{ vars['Uz_Lower'] }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::named=ran"
