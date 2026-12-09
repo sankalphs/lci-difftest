@@ -1,0 +1,211 @@
+name: tl-sparse
+on: push
+defaults:
+  run:
+    shell: bash
+env:
+  SHOW: |
+    show() { k=$1; d=${2:-.}; f=$(cd "$d" && find . -path ./.git -prune -o -type f -print | sed 's#^\./##' | LC_ALL=C sort | tr '\n' ','); echo "DIFF::$k.files=$f"; }
+    cfg() { k=$1; d=${2:-.}; c=$(git -C "$d" config --local --name-only --list | grep -v -E '^(gc\.auto|http\..*extraheader|core\.symlinks|core\.ignorecase|core\.autocrlf|core\.eol|core\.longpaths|core\.fscache)$' | LC_ALL=C sort | tr '\n' ','); echo "DIFF::$k.cfg=$c"; }
+jobs:
+  dashopt:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        id: co
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            --no-cone
+            src
+      - run: |
+          eval "$SHOW"
+          echo "DIFF::dashopt.outcome=${{ steps.co.outcome }}"
+          show dashopt
+          echo "DIFF::dashopt.cone=$(git config --get core.sparseCheckoutCone || echo unset)"
+          echo "DIFF::dashopt.list=$(git sparse-checkout list 2>/dev/null | tr '\n' ',')"
+
+  dashdir:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        id: co
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            src
+            -dash
+      - run: |
+          eval "$SHOW"
+          echo "DIFF::dashdir.outcome=${{ steps.co.outcome }}"
+          show dashdir
+
+  blank:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        id: co
+        continue-on-error: true
+        with:
+          sparse-checkout: "src\n   \ndocs"
+      - run: |
+          eval "$SHOW"
+          echo "DIFF::blank.outcome=${{ steps.co.outcome }}"
+          show blank
+          echo "DIFF::blank.list=$(git sparse-checkout list 2>/dev/null | tr '\n' ',')"
+
+  neg:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        id: co
+        continue-on-error: true
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/docs/
+            !/app/drop.txt
+      - run: |
+          eval "$SHOW"
+          echo "DIFF::neg.outcome=${{ steps.co.outcome }}"
+          show neg
+          echo "DIFF::neg.list=$(git sparse-checkout list 2>/dev/null | tr '\n' ',')"
+          echo "DIFF::neg.lines=$(wc -l < .git/info/sparse-checkout | tr -d ' ')"
+          echo "DIFF::neg.skipworktree=$(git ls-files -t | grep -c '^S' || true)"
+          cfg neg
+
+  full:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        id: co
+        continue-on-error: true
+        with:
+          sparse-checkout: src
+          fetch-depth: 0
+      - run: |
+          eval "$SHOW"
+          echo "DIFF::full.outcome=${{ steps.co.outcome }}"
+          show full
+          echo "DIFF::full.shallow=$(git rev-parse --is-shallow-repository)"
+          echo "DIFF::full.branch=$(git rev-parse --abbrev-ref HEAD)"
+          echo "DIFF::full.docs=$(git cat-file -p HEAD:docs/d.txt)"
+          echo "DIFF::full.lsfiles=$(git ls-files | wc -l | tr -d ' ')"
+          echo "DIFF::full.skipworktree=$(git ls-files -t | grep -c '^S' || true)"
+          echo "DIFF::full.status=$(git status --porcelain | wc -l | tr -d ' ')"
+          echo "DIFF::full.tracking=$(git rev-parse --abbrev-ref '@{upstream}' 2>/dev/null || echo none)"
+          cfg full
+
+  filt:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        id: co
+        continue-on-error: true
+        with:
+          sparse-checkout: src
+          filter: tree:0
+      - run: |
+          eval "$SHOW"
+          echo "DIFF::filt.outcome=${{ steps.co.outcome }}"
+          show filt
+          echo "DIFF::filt.pcf=$(git config --get remote.origin.partialclonefilter || echo unset)"
+          echo "DIFF::filt.docs=$(git cat-file -p HEAD:docs/d.txt)"
+
+  badfilt:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        id: co
+        continue-on-error: true
+        with:
+          filter: nope:1
+      - run: |
+          echo "DIFF::badfilt.outcome=${{ steps.co.outcome }}"
+
+  two:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: a
+      - uses: actions/checkout@v4
+        with:
+          path: b
+          sparse-checkout: src
+      - run: |
+          eval "$SHOW"
+          echo "DIFF::two.rootgit=$(git rev-parse --is-inside-work-tree 2>/dev/null || echo no)"
+          echo "DIFF::two.root=$(ls -A | LC_ALL=C sort | tr '\n' ',')"
+          echo "DIFF::two.abranch=$(git -C a rev-parse --abbrev-ref HEAD)"
+          show two.b b
+          cfg two.a a
+          cfg two.b b
+          echo junk > rootjunk.txt
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::two.after=$(ls -A | LC_ALL=C sort | tr '\n' ',')"
+          echo "DIFF::two.status=$(git status --porcelain | tr '\n' ',')"
+
+  plain:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          show-progress: false
+          set-safe-directory: false
+      - run: |
+          eval "$SHOW"
+          cfg plain
+          echo "DIFF::plain.branch=$(git rev-parse --abbrev-ref HEAD)"
+          echo "DIFF::plain.cfgworktree=$(test -f .git/config.worktree && echo yes || echo no)"
+          echo "DIFF::plain.sparse=$(git config --get core.sparseCheckout || echo unset)"
+      - run: exit 3
+        name: planted failure
