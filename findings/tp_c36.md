@@ -1,0 +1,1 @@
+Checked on main 4b225af1 (differential testing, fix verification): `vh-min-callout` job `skipout`, case `skip_all`. A call whose callee jobs are all skipped gives outputs `{}`. GitHub gives `{ "lit": "literal", "o": "x-" }`. Both OSes, same as 5b2d0a9. The `objout` and `outerr` cases of that fixture are fixed.

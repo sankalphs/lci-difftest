@@ -1,0 +1,1 @@
+Checked on main 4b225af1 (differential testing, fix verification): `n-min-wd-empty`. `empty_ctx` is fixed. `working-directory: ${{ '' }}` (`empty_lit`) still gives `job-default` on both OSes. GitHub gives `workspace-root`.

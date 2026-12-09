@@ -1,0 +1,1 @@
+Checked on main 4b225af1 (differential testing, fix verification): `i-reuse-callmatrix2`. The strategy part is fixed (`1|true`). In a callee job with no matrix, `toJSON(matrix)` is `{}`. GitHub gives `null` (`inner_1`, `inner_2`, `inner_3`, both OSes).

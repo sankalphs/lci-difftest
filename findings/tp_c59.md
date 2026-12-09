@@ -1,0 +1,1 @@
+Checked on main 4b225af1 (differential testing, fix verification): `yz-min-ctxloc` `loc_<os>` is still `true|true|true` on both OSes. GitHub gives `false|false|true`. It was already commented for d3dfd14b. It is not fixed on 4b225af1.

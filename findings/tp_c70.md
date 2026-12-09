@@ -1,0 +1,1 @@
+Checked on main 4b225af1 (differential testing, fix verification): the call with a wrong input type is now refused at load and the error names `caller.yml`, but it gives line 4 (the job line). GitHub gives line 8 (the `with:` value).

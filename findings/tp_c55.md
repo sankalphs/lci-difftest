@@ -1,0 +1,1 @@
+Checked on main 4b225af1 (differential testing, fix verification): `yn-min-java` setup-java `java-package: bogus` still passes on both OSes. GitHub fails. The Linux leg lists a `failure:version-mismatch` gap. The Windows leg lists no gap, so the difference is silent there.
