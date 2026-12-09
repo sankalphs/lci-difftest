@@ -1,0 +1,35 @@
+name: lint2
+on: push
+jobs:
+  newissues:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        shell: bash
+        run: |
+          T="$RUNNER_TEMP"
+          { echo "GOPATH=$T/gopath"; echo "GOCACHE=$T/gocache"; echo "GOMODCACHE=$T/gomodcache"; echo "GOLANGCI_LINT_CACHE=$T/lintcache"; } >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: lint only new
+        id: onlynew
+        continue-on-error: true
+        env:
+          HOME: ${{ runner.temp }}/home
+          USERPROFILE: ${{ runner.temp }}/home
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.1.6
+          working-directory: clean
+          skip-cache: true
+          only-new-issues: true
+      - name: report
+        shell: bash
+        run: echo "DIFF::onlynew=${{ steps.onlynew.outcome }}"
