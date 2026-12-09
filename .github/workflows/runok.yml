@@ -1,0 +1,79 @@
+name: runok
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  exp:
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        variant: [next, stable]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.variant == 'next' }}
+    outputs:
+      v: ${{ steps.v.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "v=${{ matrix.variant }}" >> "$GITHUB_OUTPUT"
+      - if: matrix.variant == 'next'
+        run: python -m unittest test_calc
+      - if: matrix.variant != 'next'
+        run: python -m unittest test_calc.T
+
+  tol:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      st: ${{ job.status }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest test_calc
+        continue-on-error: true
+      - uses: ./.github/actions/cfail
+        with:
+          tag: tol
+        continue-on-error: true
+      - uses: ./.github/actions/npost
+        with:
+          tag: tol
+          fail-post: '1'
+        continue-on-error: true
+      - run: echo "DIFF::tol_status=${{ job.status }}"
+
+  jc:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/npost
+        with:
+          tag: jc
+          fail-post: '1'
+      - run: echo "DIFF::jc_last=${{ job.status }}"
+
+  after:
+    needs: [exp, tol, jc]
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::after=${{ needs.exp.result }}/${{ needs.tol.result }}/${{ needs.jc.result }}/${{ needs.tol.outputs.st }}"
+
+  notify:
+    needs: [exp, tol, jc]
+    if: failure()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::notify=ran"
