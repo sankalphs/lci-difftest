@@ -1,0 +1,54 @@
+name: eq
+on: push
+jobs:
+  eq:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: py
+        continue-on-error: true
+        shell: python
+        env:
+          "=UC": eqv
+          "=Z:": 'Z:\ucz'
+          "UCA=B": abv
+        run: |
+          import os
+          for n in ["=UC", "=Z:", "UCA=B", "UCA"]:
+              print("DIFF::eq_py_%s=%r" % (n.replace("=", "EQ").replace(":", "C"), os.environ.get(n)))
+      - id: pw
+        continue-on-error: true
+        shell: pwsh
+        env:
+          "=UC": eqv
+          "UCA=B": abv
+        run: |
+          foreach ($n in '=UC', 'UCA=B', 'UCA') {
+            $v = [Environment]::GetEnvironmentVariable($n)
+            Write-Output ("DIFF::eq_pwsh_{0}={1}" -f ($n -replace '=', 'EQ'), $(if ($null -eq $v) { 'null' } else { $v }))
+          }
+      - id: cm
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        env:
+          "=UC": eqv
+          "=Z:": 'Z:\ucz'
+        run: |
+          echo DIFF::eq_cmd_eqz=%=Z:%
+          echo DIFF::eq_cmd_equc=%=UC%
+      - id: nd
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: bash
+        env:
+          "=UC": eqv
+          "UCA=B": abv
+        run: node -e "for (const n of ['=UC','UCA=B','UCA']) console.log('DIFF::eq_node_'+n.replace(/=/g,'EQ')+'='+JSON.stringify(process.env[n]))"
+      - id: ge
+        continue-on-error: true
+        shell: bash
+        run: echo "=UCG=x" >> "$GITHUB_ENV"
+      - if: always()
+        shell: bash
+        run: echo "DIFF::eq_outcomes=${{ steps.py.outcome }}-${{ steps.pw.outcome }}-${{ steps.cm.outcome }}-${{ steps.nd.outcome }}-${{ steps.ge.outcome }}"
