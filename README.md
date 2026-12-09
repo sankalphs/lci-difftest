@@ -1,0 +1,293 @@
+# up-val2
+
+Expression values in env: (UP round 2). Case keys:
+
+- L001: `0x1F`
+- L002: `0x1f`
+- L003: `0x0`
+- L004: `0x7FFFFFFF`
+- L005: `0x80000000`
+- L006: `0xFFFFFFFF`
+- L007: `0xFFFFFFFE`
+- L008: `0xabcdef`
+- L009 (nf.yml): `0o17`
+- L010 (nf.yml): `0o777`
+- L011 (nf.yml): `0o0`
+- L012: `1e3`
+- L013: `1E3`
+- L014: `1e-3`
+- L015: `1.5e2`
+- L016 (nf.yml): `2.5E+2`
+- L017: `1e308`
+- L018: `1e15`
+- L019: `1e16`
+- L020: `9007199254740993`
+- L021: `9007199254740992`
+- L022: `123456789012345678`
+- L023: `2147483647`
+- L024: `2147483648`
+- L025: `4294967296`
+- L026: `0.1`
+- L027: `0.30000000000000004`
+- L028: `1.0`
+- L029: `100.0`
+- L030: `123456789012345.6`
+- L031: `0.000001`
+- L032: `0.0000001`
+- L033: `-1`
+- L034: `-1.5`
+- L035: `-1e3`
+- L036: `-0.0`
+- L037 (nf.yml): `NaN`
+- L038 (nf.yml): `Infinity`
+- L039: `'it''s'`
+- L040: `''''`
+- L041: `''''''`
+- L042: `'\u0041'`
+- L043: `'\n'`
+- L044: `'a''''b'`
+- L045: `''`
+- L046: `'ß'`
+- L047: `' '`
+- L048: `true`
+- L049: `false`
+- L050: `null`
+- C001: `0x1F == 31`
+- C002: `0x1F == '31'`
+- C003: `0x1F == '0x1F'`
+- C004: `'0x1f' == 31`
+- C005: `0xFFFFFFFF == -1`
+- C006: `0xFFFFFFFF == '0xFFFFFFFF'`
+- C007: `'0xFFFFFFFF' == -1`
+- C008: `0x80000000 < 0`
+- C009 (nf.yml): `0o17 == '0o17'`
+- C010 (nf.yml): `0o17 == 15`
+- C011: `1e3 == '1e3'`
+- C012: `1e3 == '1000'`
+- C013: `1e3 == ' 1000 '`
+- C014: `9007199254740993 == 9007199254740992`
+- C015: `'9007199254740993' == 9007199254740992`
+- C016: `9007199254740993 == '9007199254740992'`
+- C017: `'9007199254740993' == '9007199254740992'`
+- C018 (nf.yml): `Infinity > 9007199254740993`
+- C019 (nf.yml): `'Infinity' == Infinity`
+- C020: `'-Infinity' < 0`
+- C021 (nf.yml): `NaN == NaN`
+- C022 (nf.yml): `NaN != NaN`
+- C023 (nf.yml): `NaN < 1`
+- C024 (nf.yml): `NaN > 1`
+- C025 (nf.yml): `NaN <= NaN`
+- C026 (nf.yml): `NaN >= 1`
+- C027 (nf.yml): `'NaN' == NaN`
+- C028 (nf.yml): `fromJSON('NaN') == NaN`
+- C029: `fromJSON('NaN') != fromJSON('NaN')`
+- C030 (nf.yml): `NaN == null`
+- C031 (nf.yml): `NaN == ''`
+- C032: `null == 0`
+- C033: `'' == 0`
+- C034: `'' == null`
+- C035: `null == false`
+- C036: `null < 1`
+- C037: `null > -1`
+- C038: `'' < 1`
+- C039: `'abc' < 'ABD'`
+- C040: `'ABC' < 'abd'`
+- C041: `'abc' == 'ABC'`
+- C042: `'a' < 'B'`
+- C043: `'B' < 'a'`
+- C044: `'I' == 'ı'`
+- C045: `'i' == 'İ'`
+- C046: `'ı' == 'I'`
+- C047: `'İ' == 'I'`
+- C048: `'ß' == 'SS'`
+- C049: `'ß' == 'ss'`
+- C050: `fromJSON('[]') == fromJSON('[]')`
+- C051: `fromJSON('[]') != fromJSON('[]')`
+- C052: `fromJSON('[]') == ''`
+- C053: `fromJSON('{}') == 0`
+- C054: `fromJSON('[]') < 1`
+- C055: `fromJSON('{}') == fromJSON('{}')`
+- C056: `true == 1`
+- C057: `true == '1'`
+- C058: `true == 'true'`
+- C059: `false == ''`
+- C060: `false == '0'`
+- C061: `true == 0x1`
+- C062: `1 == '1.0'`
+- C063: `1 == '01'`
+- C064: `1 == ' 1 '`
+- C065: `0 == '-0'`
+- C066: `0 == '0x0'`
+- C067: `16 == '0x10'`
+- G001: `true && fromJSON('[1]')`
+- G002: `'' || fromJSON('{"a":1}')`
+- G003: `0 || null`
+- G004: `null || 0`
+- G005 (nf.yml): `NaN || 'x'`
+- G006: `0x0 || 'x'`
+- G007: `-0.0 || 'x'`
+- G008: `'0' || 'x'`
+- G009: `0.0 || 'x'`
+- G010: `0xFFFFFFFF && 'y'`
+- G011 (nf.yml): `!NaN`
+- G012: `!0x0`
+- G013: `!'0'`
+- G014: `!fromJSON('[]')`
+- G015: `!fromJSON('{}')`
+- G016: `!' '`
+- G017: `!!'false'`
+- G018: `!!null`
+- G019: `fromJSON('[]') && 'y'`
+- G020: `fromJSON('{}') || 'n'`
+- G021 (nf.yml): `!Infinity`
+- F001: `format('{{}}')`
+- F002: `format('{{{0}}}', 1)`
+- F003: `format('{0}{0}', 'a')`
+- F004: `format('{1}', 'a')`
+- F005: `format('{ 0 }', 'a')`
+- F006: `format('{0}', 0x1F)`
+- F007: `format('{0}', 1e3)`
+- F008: `format('{0}', 9007199254740993)`
+- F009: `format('{0}', 0xFFFFFFFF)`
+- F010 (nf.yml): `format('{0}', NaN)`
+- F011 (nf.yml): `format('{0}', Infinity)`
+- F012: `format('{0}', fromJSON('[1]'))`
+- F013: `format('{0}', fromJSON('{}'))`
+- F014: `format('{0}', null)`
+- F015: `format(1, 2)`
+- F016: `format(null)`
+- F017: `format(0x1F)`
+- F018: `format('{0}', true)`
+- F019: `format('{0}', 0.1)`
+- F020: `format('{0}{1}{2}', 'a', 0x10, false)`
+- F021: `format('}}{{')`
+- F022: `format('{0}', 'it''s')`
+- F023: `join(null)`
+- F024: `join('abc')`
+- F025: `join('abc', '-')`
+- F026: `join(fromJSON('[[1,2],3]'))`
+- F027: `join(fromJSON('[{"a":1},null,true,1.5]'))`
+- F028: `join(fromJSON('[1,2]'), 0)`
+- F029: `join(fromJSON('[1,2]'), null)`
+- F030: `join(fromJSON('[1,2]'), 0x1F)`
+- F031: `join(fromJSON('[1,2]'), 1e3)`
+- F032 (nf.yml): `join(fromJSON('[1,2]'), NaN)`
+- F033: `join(fromJSON('[NaN,Infinity]'))`
+- F034: `join(fromJSON('[1e21,1e-7]'))`
+- F035: `join(0x1F)`
+- F036: `join(1e3, '-')`
+- F037: `join(fromJSON('{"a":1}'))`
+- F038: `join(fromJSON('["a","b"]'), fromJSON('["-"]'))`
+- F039: `contains(fromJSON('[1,"1",null,true]'), '1')`
+- F040: `contains(fromJSON('[31]'), 0x1F)`
+- F041: `contains(fromJSON('["31"]'), 0x1F)`
+- F042: `contains(fromJSON('["0x1F"]'), 31)`
+- F043: `contains('0x1F', 0x1F)`
+- F044: `contains(0x1F, '3')`
+- F045: `startsWith(1e3, '1000')`
+- F046: `startsWith(9007199254740993, '9.0')`
+- F047: `endsWith(0xFFFFFFFF, '1')`
+- F048: `startsWith(0xFFFFFFFF, '-')`
+- F049: `contains(null, '')`
+- F050: `contains(fromJSON('[null]'), null)`
+- F051: `contains(fromJSON('[null]'), '')`
+- F052: `contains(fromJSON('[null]'), 0)`
+- F053 (nf.yml): `contains(fromJSON('[NaN]'), NaN)`
+- F054: `contains(fromJSON('[[1]]'), fromJSON('[1]'))`
+- F055: `contains('ı', 'I')`
+- F056: `contains('I', 'ı')`
+- F057: `contains('straße', 'SS')`
+- F058: `contains('İ', 'i')`
+- F059: `startsWith('', '')`
+- F060: `contains('abc', '')`
+- F061: `contains(fromJSON('[]'), '')`
+- F062 (nf.yml): `endsWith(NaN, 'N')`
+- F063 (nf.yml): `contains(Infinity, 'fin')`
+- F064: `contains(fromJSON('[1e3]'), '1000')`
+- F065: `contains(fromJSON('["1e3"]'), 1000)`
+- F066: `contains(true, 'ru')`
+- F067: `contains(fromJSON('[true]'), 'TRUE')`
+- F068: `contains(fromJSON('{"a":1}'), 'a')`
+- P001: `github['event']['head_commit']['id'] == github.sha`
+- P002: `github['EVENT']['HEAD_COMMIT']['ID'] == github.sha`
+- P003: `github.event['head_commit'].id == github.sha`
+- P004: `github['event_name']`
+- P005: `github['Event_Name']`
+- P006: `github.event.commits[-1]`
+- P007: `github.event.nope[0]`
+- P008: `github.event.nope.x`
+- P009: `fromJSON('null')[0]`
+- P010: `fromJSON('null').a`
+- P011: `fromJSON('"abc"')[0]`
+- P012: `fromJSON('"abc"').length`
+- P013: `fromJSON('[1,2]').length`
+- P014: `fromJSON('{"length":5}').length`
+- P015: `fromJSON('{"a-b":1}')['a-b']`
+- P016: `fromJSON('{"a-b":1}').a-b`
+- P017: `fromJSON('{"a.b":1}')['a.b']`
+- P018: `fromJSON('{"a.b":1}').a.b`
+- P019: `fromJSON('{"a b":1}')['a b']`
+- P020: `fromJSON('{"":1}')['']`
+- P021: `fromJSON('{"0":"z"}')[0]`
+- P022: `fromJSON('{"0":"z"}')['0']`
+- P023: `fromJSON('{"0":"z"}')[0.0]`
+- P024: `fromJSON('{"1":"z"}')[true]`
+- P025: `fromJSON('{"true":"z"}')[true]`
+- P026: `fromJSON('{"null":"z"}')[null]`
+- P027: `fromJSON('{"31":"z"}')[0x1F]`
+- P028: `fromJSON('{"1000":"z"}')[1e3]`
+- P029: `fromJSON('[10,20,30]')[0x1]`
+- P030: `fromJSON('[10,20,30]')[1e0]`
+- P031: `fromJSON('[10,20,30]')['0x1']`
+- P032: `fromJSON('[10,20,30]')[0xFFFFFFFF]`
+- P033 (nf.yml): `fromJSON('[10,20,30]')[NaN]`
+- P034 (nf.yml): `fromJSON('[10,20,30]')[Infinity]`
+- P035: `fromJSON('[10,20,30]')['1e0']`
+- P036: `fromJSON('[10,20,30]')[' 2 ']`
+- P037: `fromJSON('[10,20,30]')[null]`
+- P038: `fromJSON('{"a":{"x":1},"b":{"x":2}}').*.x`
+- P039: `fromJSON('{"a":1,"b":2}').*`
+- P040: `fromJSON('{"a":{"b":{"c":1}}}').a.b.c`
+- P041: `fromJSON('{"a":{"b":{"c":1}}}')['a']['b']['c']`
+- P042: `fromJSON('{"a":{"b":{"c":1}}}').a['b'].c`
+- P043: `fromJSON('{"A":1}').a`
+- P044: `fromJSON('{"a":1}')['A']`
+- P045: `env['A-B']`
+- P046: `env.A-B`
+- P047: `env['A.B']`
+- P048: `env['A B']`
+- P049: `env.a-b`
+- P050: `matrix['os-name']`
+- P051: `matrix.os-name`
+- P052: `matrix['OS-NAME']`
+- P053: `steps.nope.outputs.x`
+- P054: `steps.nope`
+- P055: `steps.nope.outputs`
+- P056: `steps.nope.outputs.x == null`
+- P057: `steps.nope.outputs.x == ''`
+- P058: `steps['nope'].outputs['x']`
+- P059: `steps.nope.outcome`
+- P060: `steps.sk.outputs.x`
+- P061: `steps.sk.outcome`
+- P062: `steps.sk.outputs`
+- P063: `steps.later`
+- P064: `steps.later.outputs.x`
+- P065: `steps.o.outputs.a-b`
+- P066: `steps.o.outputs['a-b']`
+- P067: `steps.o.outputs.A-B`
+- P068: `steps.o.outputs.X`
+- P069: `steps['O'].outputs.x`
+- P070: `steps.o.outputs.*`
+- P071: `steps.*.outcome`
+- P072: `steps.o['outputs']['x']`
+- P073: `steps.o.outputs.x[0]`
+- P074: `steps.o.outputs.nope`
+- P075: `steps.o.nope`
+- P076: `matrix.*`
+- P077: `strategy['fail-fast']`
+- P078: `strategy.fail-fast`
+- P079: `runner['OS'] == runner.os`
+- P080: `job['status']`
+- P081: `github.event.head_commit.author.*`
+- P082: `github.nope`
+- P083: `github.event.head_commit['ID'] == github.sha`
