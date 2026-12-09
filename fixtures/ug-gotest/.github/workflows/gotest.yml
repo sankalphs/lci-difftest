@@ -1,0 +1,71 @@
+name: gotest
+on: push
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: set env
+        run: |
+          T="$RUNNER_TEMP"
+          { echo "GOPATH=$T/gopath"; echo "GOCACHE=$T/gocache"; echo "GOMODCACHE=$T/gomodcache"; } >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: vet
+        id: vet
+        continue-on-error: true
+        run: go vet ./...
+      - name: test
+        id: test
+        continue-on-error: true
+        run: go test ./calc/...
+      - name: gotestsum
+        id: gts
+        continue-on-error: true
+        run: go run gotest.tools/gotestsum@v1.12.0 --format testname --junitfile "$RUNNER_TEMP/j.xml" -- ./calc/...
+      - name: report
+        run: |
+          echo "DIFF::vet=${{ steps.vet.outcome }}"
+          echo "DIFF::test=${{ steps.test.outcome }}"
+          echo "DIFF::gts=${{ steps.gts.outcome }}"
+          echo "DIFF::junit_cases=$(grep -o '<testcase ' "$RUNNER_TEMP/j.xml" | wc -l | tr -d ' ')"
+          echo "DIFF::junit_fail=$(grep -o '<failure' "$RUNNER_TEMP/j.xml" | wc -l | tr -d ' ')"
+      - name: test json
+        run: |
+          set +e
+          go test -json ./calc/... > "$RUNNER_TEMP/t.json"; echo "DIFF::json_exit=$?"
+          echo "DIFF::json_fail=$(grep -c '"Action":"fail"' "$RUNNER_TEMP/t.json")"
+      - name: race
+        if: runner.os == 'Linux'
+        run: CGO_ENABLED=1 go test -race -run TestOK ./calc/...
+      - name: final fail
+        run: go test -run TestBad ./calc/...
+  pass:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: set env
+        run: |
+          T="$RUNNER_TEMP"
+          { echo "GOPATH=$T/gopath"; echo "GOCACHE=$T/gocache"; echo "GOMODCACHE=$T/gomodcache"; } >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - run: go test -run TestOK ./calc/...
