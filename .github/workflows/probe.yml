@@ -1,0 +1,210 @@
+name: uu-probe1
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: bash basics
+        run: |
+          . tools/norm.sh
+          m bash_path "$(command -v bash)"
+          m bash_var "$BASH"
+          m opts "$-"
+          m pipefail "$(set -o | awk '$1=="pipefail"{print $2}')"
+          m login "$(shopt -q login_shell && echo y || echo n)"
+          m ostype "$OSTYPE"
+          m pwd "$(pwd)"
+          m PWD "$PWD"
+          m pwd_eq_ws "$([ "$(pwd)" = "$(command -v cygpath >/dev/null && cygpath -u "$GITHUB_WORKSPACE" || echo "$GITHUB_WORKSPACE")" ] && echo y || echo n)"
+          if command -v cygpath >/dev/null; then m pwdW "$(pwd -W)"; fi
+          for v in GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE GITHUB_ENV GITHUB_PATH GITHUB_OUTPUT GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_EVENT_PATH RUNNER_WORKSPACE TEMP TMP HOME; do
+            m "form_$v" "$(uu_form "${!v}")"
+          done
+          m ws "$GITHUB_WORKSPACE"
+          m tc "$RUNNER_TOOL_CACHE"
+          m cygpath "$(command -v cygpath || echo none)"
+          for t in zip unzip rsync make jq xxd file curl wget tar gzip sed awk perl ssh gpg; do
+            m "tool_$t" "$(command -v $t >/dev/null 2>&1 && echo y || echo n)"
+          done
+          m path_entries "$(echo "$PATH" | tr ':' '\n' | head -3 | paste -sd'|')"
+      - name: msys conversion
+        if: runner.os == 'Windows'
+        run: |
+          . tools/norm.sh
+          a() { node -e 'console.log(JSON.stringify(process.argv.slice(1)))' "$@"; }
+          set -- /usr/bin --prefix=/tmp a:/b /c/Windows //server/x -I/usr/include x=/etc foo:/bar /c/a:/d/b '*.txt' /dev/null C:/x
+          m conv_default "$(a "$@")"
+          m conv_noconv "$(MSYS_NO_PATHCONV=1 a "$@")"
+          m conv_excl "$(MSYS2_ARG_CONV_EXCL='--prefix=;x=' a "$@")"
+          m conv_env "$(UU_E=/usr/bin UU_L=/c/a:/d/b UU_D=//x node -p 'process.env.UU_E+"|"+process.env.UU_L+"|"+process.env.UU_D')"
+          m cmd_echo "$(cmd //c echo hello /usr/bin | tr -d '\r')"
+          m cyg_w "$(cygpath -w /)"
+          m cyg_u "$(cygpath -u 'C:\Windows\System32')"
+          m cyg_m "$(cygpath -m /usr/bin)"
+          m py_argv "$(python -c 'import sys; print(sys.argv[1:])' /c/Windows /usr/bin)"
+      - name: write file commands
+        id: fc
+        run: |
+          mkdir -p "$RUNNER_TEMP/uufk"
+          printf '#!/bin/sh\necho fake-curl\n' > "$RUNNER_TEMP/uufk/curl"
+          printf '#!/bin/sh\necho fake-uutool\n' > "$RUNNER_TEMP/uufk/uutool"
+          chmod +x "$RUNNER_TEMP/uufk/curl" "$RUNNER_TEMP/uufk/uutool"
+          echo "$RUNNER_TEMP/uufk" >> "$GITHUB_PATH"
+          echo "/c/uu/bin" >> "$GITHUB_PATH"
+          echo "UU_TMP=/tmp/a" >> "$GITHUB_ENV"
+          echo "UU_PWD=$(pwd)" >> "$GITHUB_ENV"
+          echo "UU_RT=$RUNNER_TEMP/x" >> "$GITHUB_ENV"
+          echo "UU_LIST=/c/a:/d/b" >> "$GITHUB_ENV"
+          printf 'UU_CRV=abc\r\n' >> "$GITHUB_ENV"
+          printf 'cr=abc\r\n' >> "$GITHUB_OUTPUT"
+          printf 'lf=abc\n' >> "$GITHUB_OUTPUT"
+      - name: read in bash
+        run: |
+          . tools/norm.sh
+          m b_path "$(echo "$PATH" | tr ':' '\n' | head -6 | paste -sd'|')"
+          m b_typeP "$(type -P curl uutool | paste -sd'|')"
+          m b_curl_out "$(curl --version 2>/dev/null | head -c 9)"
+          m b_uutool "$(uutool)"
+          m b_tmp "$UU_TMP"
+          m b_pwd "$UU_PWD"
+          m b_rt "$UU_RT"
+          m b_list "$UU_LIST"
+          m b_crv_len "${#UU_CRV}"
+          v='${{ steps.fc.outputs.cr }}'; m b_out_cr_len "${#v}"
+          v='${{ steps.fc.outputs.lf }}'; m b_out_lf_len "${#v}"
+          m b_node_tmp "$(node -p 'process.env.UU_TMP+"|"+process.env.UU_LIST+"|"+process.env.UU_PWD')"
+      - name: read in pwsh
+        shell: pwsh
+        run: |
+          $f = Join-Path $env:RUNNER_TEMP 'uu_ps.txt'
+          $p = ($env:PATH -split [IO.Path]::PathSeparator | Select-Object -First 3) -join '|'
+          "ps_path=$p" | Out-File -FilePath $f -Encoding utf8NoBOM
+          "ps_tmp=$env:UU_TMP" | Out-File -FilePath $f -Append -Encoding utf8NoBOM
+          "ps_pwd=$env:UU_PWD" | Out-File -FilePath $f -Append -Encoding utf8NoBOM
+          "ps_rt=$env:UU_RT" | Out-File -FilePath $f -Append -Encoding utf8NoBOM
+          "ps_crv_len=$($env:UU_CRV.Length)" | Out-File -FilePath $f -Append -Encoding utf8NoBOM
+          "ps_loc=$((Get-Location).Path)" | Out-File -FilePath $f -Append -Encoding utf8NoBOM
+          "ps_uutool=$([bool](Get-Command uutool -ErrorAction SilentlyContinue))" | Out-File -FilePath $f -Append -Encoding utf8NoBOM
+      - name: read in cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          echo cmd_tmp=%UU_TMP%>> "%RUNNER_TEMP%\uu_cmd.txt"
+          echo cmd_pwd=%UU_PWD%>> "%RUNNER_TEMP%\uu_cmd.txt"
+          echo cmd_rt=%UU_RT%>> "%RUNNER_TEMP%\uu_cmd.txt"
+          echo cmd_cd=%CD%>> "%RUNNER_TEMP%\uu_cmd.txt"
+          for /f "tokens=1,2 delims=;" %%a in ("%PATH%") do echo cmd_path=%%a^|%%b>> "%RUNNER_TEMP%\uu_cmd.txt"
+      - name: print pwsh and cmd values
+        run: |
+          . tools/norm.sh
+          for f in "$RUNNER_TEMP/uu_ps.txt" "$RUNNER_TEMP/uu_cmd.txt"; do
+            [ -f "$f" ] || continue
+            while IFS= read -r line || [ -n "$line" ]; do
+              line=${line%$'\r'}
+              m "${line%%=*}" "${line#*=}"
+            done < "$f"
+          done
+      - name: line endings
+        run: |
+          . tools/norm.sh
+          m crlf_file "$(bash ./crlf.sh)"
+          m crlf_bytes "$(od -c crlf.sh | head -1 | tr -s ' ')"
+          x=abc
+          m script_len "${#x}"
+      - name: le sh
+        shell: sh
+        run: |
+          x=abc
+          echo "DIFF::le_sh=${#x}" #
+      - name: le bash template
+        shell: bash --noprofile --norc -eo pipefail {0}
+        run: |
+          x=abc
+          echo "DIFF::le_bash_tpl=${#x}" #
+      - name: le bash.exe
+        if: runner.os == 'Windows'
+        shell: bash.exe {0}
+        run: |
+          x=abc
+          echo "DIFF::le_bashexe=${#x}" #
+          echo "DIFF::le_bashexe_msystem_set=${MSYSTEM:+y}" #
+          echo "DIFF::le_bashexe_p0=$(echo "$PATH" | cut -d: -f1)" #
+      - name: le sh.exe
+        if: runner.os == 'Windows'
+        shell: sh.exe -e {0}
+        run: |
+          x=abc
+          echo "DIFF::le_shexe=${#x}" #
+          echo "DIFF::le_shexe_p0=$(echo "$PATH" | cut -d: -f1)" #
+      - name: sh env
+        shell: sh
+        run: |
+          echo "DIFF::sh_p0=$(echo "$PATH" | cut -d: -f1)"
+          echo "DIFF::sh_msystem_set=${MSYSTEM:+y}"
+          echo "DIFF::sh_opts=$-"
+          echo "DIFF::sh_curl=$(command -v curl | sed 's#.*/uufk/#<FK>/#')"
+  wd:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: wd1
+        continue-on-error: true
+        working-directory: sub/dir
+        run: . ../../tools/norm.sh; m wd1 "$(pwd)"; command -v cygpath >/dev/null && m wd1W "$(pwd -W)" || true
+      - id: wd2
+        continue-on-error: true
+        working-directory: sub\dir
+        run: . ../../tools/norm.sh; m wd2 "$(pwd)"; command -v cygpath >/dev/null && m wd2W "$(pwd -W)" || true
+      - id: wd3
+        continue-on-error: true
+        working-directory: ./sub/../sub/dir/
+        run: . ../../tools/norm.sh; m wd3 "$(pwd)"; command -v cygpath >/dev/null && m wd3W "$(pwd -W)" || true
+      - id: wd4
+        continue-on-error: true
+        working-directory: ~
+        run: . "$GITHUB_WORKSPACE/tools/norm.sh"; m wd4 "$(pwd)"
+      - id: wd5
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}/sub/dir
+        run: . ../../tools/norm.sh; m wd5 "$(pwd)"; command -v cygpath >/dev/null && m wd5W "$(pwd -W)" || true
+      - id: wd6
+        continue-on-error: true
+        working-directory: ${{ runner.temp }}
+        run: . "$GITHUB_WORKSPACE/tools/norm.sh"; m wd6 "$(pwd)"
+      - id: wd7
+        continue-on-error: true
+        working-directory: sub//dir
+        run: . ../../tools/norm.sh; m wd7 "$(pwd)"; command -v cygpath >/dev/null && m wd7W "$(pwd -W)" || true
+      - id: wd8
+        continue-on-error: true
+        working-directory: SUB/Dir
+        run: . "$GITHUB_WORKSPACE/tools/norm.sh"; m wd8 "$(pwd)"
+      - id: wd9
+        continue-on-error: true
+        shell: pwsh
+        working-directory: sub/dir
+        run: Write-Output "DIFF::wd9_leaf=$(Split-Path -Leaf (Get-Location).Path)"
+      - name: outcomes
+        run: |
+          echo "DIFF::wd_outcomes=${{ steps.wd1.outcome }},${{ steps.wd2.outcome }},${{ steps.wd3.outcome }},${{ steps.wd4.outcome }},${{ steps.wd5.outcome }},${{ steps.wd6.outcome }},${{ steps.wd7.outcome }},${{ steps.wd8.outcome }},${{ steps.wd9.outcome }}"
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./check.sh
