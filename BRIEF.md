@@ -286,6 +286,7 @@ UT (reuse layers on main 4e2d132b, findings/ut.md, driver ut_tool.py): no new bu
 UW (real-world round 2 JS/TS + Go: 4 upstream projects + plants): no new bugs; #272 comment skipped (fixed after 5b2d0a9). Branches fx/ta-a"b, fx/ta-a<b>, fx/ta-a|b (all at 412de8d6d4567dc7bf66a27127376bf28d66be50, #614 repro) DELETED 2026-12-09: a ref with NTFS-invalid chars breaks GitHub Windows checkouts that fetch all refs. Never push such branch names again; recreate only for a short #614 repro and delete at once.
 #632 (TH: file command file held by another process at step end is applied in lci; GitHub fails). TH: heredoc/delimiter edges match; findings/th.md has a coverage map of file-command tests by wave.
 TJ (local JS actions + real @actions/core): no new bugs. Note: harness started from Git Bash upper-cases Windows env names (Path->PATH) and sets HOME; not lci.
+#633 (TL: --isolate sparse-checkout lines starting with - go after --). TL: invalid filter: nope:1 still passes on main by source reading (#147, closed after build) -> check in fix verification of #147. WSL has no git-lfs.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
