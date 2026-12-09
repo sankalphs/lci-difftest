@@ -1,0 +1,242 @@
+name: black
+on: push
+jobs:
+  black:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private caches
+        run: |
+          echo "PIP_CACHE_DIR=$RUNNER_TEMP/uv-pip" >> "$GITHUB_ENV"
+          echo "BLACK_CACHE_DIR=$RUNNER_TEMP/uv-black-cache" >> "$GITHUB_ENV"
+      - id: dflt
+        continue-on-error: true
+        uses: psf/black@26.12.0
+      - id: good
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {src: ok/good.py}
+      - id: bad
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {src: bad/bad.py}
+      - id: broken
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {src: bad/broken.py}
+      - id: ll100
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check --line-length 100, src: ok/long.py}
+      - id: ll88
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check, src: ok/long.py}
+      - id: verbose
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check --verbose, src: ok/good.py}
+      - id: unknown
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check --nosuch-option, src: ok/good.py}
+      - id: spsq
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check, src: "'dir with space/sp.py'"}
+      - id: spdq
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check, src: '"dir with space/sp.py"'}
+      - id: several
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check, src: "ok/good.py 'dir with space/sp.py'"}
+      - id: glob
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check, src: 'ok/*.py'}
+      - id: missing
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check, src: nosuch.py}
+      - id: jup
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check, src: nb/note.ipynb, jupyter: true}
+      - id: nojup
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check, src: nb/note.ipynb}
+      - id: vexact
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {version: 24.10.0, options: --check --required-version 24, src: ok/good.py}
+      - id: vcompat
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {version: '~=24.0', options: --check --required-version 24, src: ok/good.py}
+      - id: vrange
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {version: '>=24,<25', options: --check --required-version 24, src: ok/good.py}
+      - id: vspace
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {version: '>= 24, < 25', options: --check --required-version 24, src: ok/good.py}
+      - id: vinvalid
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {version: not-a-version, src: ok/good.py}
+      - id: sumoff
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {src: ok/good.py, summary: false}
+      # black --diff prints context lines of the string; the action echoes them, so the runner reads them as commands
+      - id: cmd
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {src: cmd/cmdout.py}
+      - name: mask probe
+        run: echo "DIFF::maskprobe=uvmaskprobe42"
+      - id: enc
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {src: enc/café.py}
+      - id: codeascii
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with:
+          black_args: >-
+            --code "s  =  '%USERPROFILE% & ^ | < > * ? $HOME ~ \\\\ end'"
+      - id: codeuni
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with:
+          black_args: --code "s  =  'naïve ✓ 日本'"
+      - id: shapin
+        continue-on-error: true
+        uses: psf/black@1b2427a2b785cc4aac97c19bb4b9a0de063f9547 # 24.10.0
+        with: {options: --check --required-version 24, src: ok/good.py}
+      - id: stable
+        continue-on-error: true
+        uses: psf/black@stable
+        with: {options: --check --required-version 26, src: ok/good.py}
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::good_is_formatted=${{ steps.good.outputs.is_formatted }}"
+          echo "DIFF::good_same_count=${{ steps.good.outputs.same_count }}"
+          echo "DIFF::o_dflt=${{ steps.dflt.outcome }}"
+          echo "DIFF::o_good=${{ steps.good.outcome }}"
+          echo "DIFF::o_bad=${{ steps.bad.outcome }}"
+          echo "DIFF::o_broken=${{ steps.broken.outcome }}"
+          echo "DIFF::o_ll100=${{ steps.ll100.outcome }}"
+          echo "DIFF::o_ll88=${{ steps.ll88.outcome }}"
+          echo "DIFF::o_verbose=${{ steps.verbose.outcome }}"
+          echo "DIFF::o_unknown=${{ steps.unknown.outcome }}"
+          echo "DIFF::o_spsq=${{ steps.spsq.outcome }}"
+          echo "DIFF::o_spdq=${{ steps.spdq.outcome }}"
+          echo "DIFF::o_several=${{ steps.several.outcome }}"
+          echo "DIFF::o_glob=${{ steps.glob.outcome }}"
+          echo "DIFF::o_missing=${{ steps.missing.outcome }}"
+          echo "DIFF::o_jup=${{ steps.jup.outcome }}"
+          echo "DIFF::o_nojup=${{ steps.nojup.outcome }}"
+          echo "DIFF::o_vexact=${{ steps.vexact.outcome }}"
+          echo "DIFF::o_vcompat=${{ steps.vcompat.outcome }}"
+          echo "DIFF::o_vrange=${{ steps.vrange.outcome }}"
+          echo "DIFF::o_vspace=${{ steps.vspace.outcome }}"
+          echo "DIFF::o_vinvalid=${{ steps.vinvalid.outcome }}"
+          echo "DIFF::o_sumoff=${{ steps.sumoff.outcome }}"
+          echo "DIFF::o_cmd=${{ steps.cmd.outcome }}"
+          echo "DIFF::o_enc=${{ steps.enc.outcome }}"
+          echo "DIFF::o_codeascii=${{ steps.codeascii.outcome }}"
+          echo "DIFF::o_codeuni=${{ steps.codeuni.outcome }}"
+          echo "DIFF::o_shapin=${{ steps.shapin.outcome }}"
+          echo "DIFF::o_stable=${{ steps.stable.outcome }}"
+
+  pyproj:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private caches and pyproject (required-version 24)
+        run: |
+          echo "PIP_CACHE_DIR=$RUNNER_TEMP/uv-pip" >> "$GITHUB_ENV"
+          echo "BLACK_CACHE_DIR=$RUNNER_TEMP/uv-black-cache" >> "$GITHUB_ENV"
+          printf '[tool.black]\nrequired-version = "24"\nline-length = 100\n' > pyproject.toml
+      - id: ppreq
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {use_pyproject: true, options: --check, src: ok/long.py}
+      - run: rm pyproject.toml
+      - id: ppnone
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {use_pyproject: true, options: --check, src: ok/good.py}
+      - run: printf '[tool.black]\nline-length = 100\ntarget-version = ["py311"]\n' > pyproject.toml
+      - id: ppcfg
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check, src: ok/long.py}
+      - run: printf '[tool.black]\ntarget-version = ["py399"]\n' > pyproject.toml
+      - id: ppbadtv
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check, src: ok/good.py}
+      - id: ppboth
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {version: 24.10.0, use_pyproject: true, src: ok/good.py}
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_ppreq=${{ steps.ppreq.outcome }}"
+          echo "DIFF::o_ppnone=${{ steps.ppnone.outcome }}"
+          echo "DIFF::o_ppcfg=${{ steps.ppcfg.outcome }}"
+          echo "DIFF::o_ppbadtv=${{ steps.ppbadtv.outcome }}"
+          echo "DIFF::o_ppboth=${{ steps.ppboth.outcome }}"
+
+  withpy:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "PIP_CACHE_DIR=$RUNNER_TEMP/uv-pip" >> "$GITHUB_ENV"
+          echo "BLACK_CACHE_DIR=$RUNNER_TEMP/uv-black-cache" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - id: ver
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --version}
+      - id: tv
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {options: --check --target-version py312, src: ok/good.py}
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::py=$(python -c 'import sys; print(sys.version_info[:2])')"
+          echo "DIFF::o_ver=${{ steps.ver.outcome }}"
+          echo "DIFF::o_tv=${{ steps.tv.outcome }}"
