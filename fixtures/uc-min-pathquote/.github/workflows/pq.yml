@@ -1,0 +1,49 @@
+name: pq
+on: push
+jobs:
+  pq:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: tools in a quoted and a leading-blank GITHUB_PATH entry
+        shell: pwsh
+        run: |
+          $rt = $env:RUNNER_TEMP
+          $sep = [IO.Path]::DirectorySeparatorChar
+          foreach ($d in 'ucpq', 'ucps', 'ucpc') { New-Item -ItemType Directory -Force -Path (Join-Path $rt $d) | Out-Null }
+          if ($IsWindows) {
+            Set-Content -Path "$rt\ucpq\ucq.cmd" -Value '@echo DIFF::pq_ucq=ran' -Encoding ascii
+            Set-Content -Path "$rt\ucps\ucs.cmd" -Value '@echo DIFF::pq_ucs=ran' -Encoding ascii
+            Set-Content -Path "$rt\ucpc\ucc.cmd" -Value '@echo DIFF::pq_ucc=ran' -Encoding ascii
+            Set-Content -Path "$rt\ucpq\python.cmd" -Value '@echo DIFF::pq_python=fake' -Encoding ascii
+          } else {
+            foreach ($p in @(@('ucpq','ucq'), @('ucps','ucs'), @('ucpc','ucc'), @('ucpq','python'))) {
+              $f = Join-Path (Join-Path $rt $p[0]) $p[1]
+              $v = if ($p[1] -eq 'python') { 'fake' } else { 'ran' }
+              Set-Content -Path $f -Value "#!/bin/sh`necho DIFF::pq_$($p[1])=$v"
+              chmod +x $f
+            }
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value @(
+            ('"' + (Join-Path $rt 'ucpq') + '"'),
+            (' ' + (Join-Path $rt 'ucps')),
+            (Join-Path $rt 'ucpc'))
+      - id: c
+        continue-on-error: true
+        shell: ucc {0}
+        run: plain entry (control)
+      - id: q
+        continue-on-error: true
+        shell: ucq {0}
+        run: quoted entry
+      - id: s
+        continue-on-error: true
+        shell: ucs {0}
+        run: leading blank entry
+      - id: py
+        continue-on-error: true
+        shell: python
+        run: print("DIFF::pq_python=real")
+      - if: always()
+        shell: bash
+        run: echo "DIFF::pq_outcomes=${{ steps.c.outcome }}-${{ steps.q.outcome }}-${{ steps.s.outcome }}-${{ steps.py.outcome }}"

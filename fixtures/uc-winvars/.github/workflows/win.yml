@@ -1,0 +1,165 @@
+name: win
+on: push
+jobs:
+  presence:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: python view
+        shell: python
+        run: |
+          import os, re, tempfile
+          e = os.environ
+          for n in ["USERPROFILE", "HOMEDRIVE", "HOMEPATH", "PSModulePath", "ComSpec", "SystemRoot", "windir",
+                    "APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "CommonProgramFiles",
+                    "ALLUSERSPROFILE", "PUBLIC", "USERNAME", "COMPUTERNAME", "TEMP", "TMP", "PATHEXT", "OS",
+                    "PROCESSOR_ARCHITECTURE", "NUMBER_OF_PROCESSORS", "SystemDrive", "DriverData", "TMPDIR"]:
+              print("DIFF::pv_set_%s=%s" % (re.sub(r"\W", "_", n), n in e))
+          print("DIFF::pv_arch=%s" % e.get("PROCESSOR_ARCHITECTURE", "unset"))
+          print("DIFF::pv_os=%s" % e.get("OS", "unset"))
+          print("DIFF::pv_nproc_digit=%s" % e.get("NUMBER_OF_PROCESSORS", "").isdigit())
+          print("DIFF::pv_sysdrive=%s" % e.get("SystemDrive", "unset"))
+          print("DIFF::pv_comspec_base=%s" % os.path.basename(e.get("ComSpec", "unset")).lower())
+          print("DIFF::pv_pathext_cmd=%s" % (".CMD" in e.get("PATHEXT", "").upper().split(";")))
+          t, tmp, rt = e.get("TEMP"), e.get("TMP"), e.get("RUNNER_TEMP")
+          print("DIFF::pv_temp_eq_tmp=%s" % (t == tmp))
+          print("DIFF::pv_temp_isdir=%s" % (bool(t) and os.path.isdir(t)))
+          print("DIFF::pv_gettempdir_eq_temp=%s" % (bool(t) and os.path.normcase(tempfile.gettempdir()) == os.path.normcase(t)))
+          print("DIFF::pv_temp_has_space=%s" % (bool(t) and " " in t))
+          print("DIFF::pv_userprofile_eq_homedrive_homepath=%s" % (e.get("USERPROFILE", "").lower() == (e.get("HOMEDRIVE", "") + e.get("HOMEPATH", "")).lower()))
+      - name: cmd view
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          if defined ProgramFiles(x86) (echo DIFF::cv_pf86=defined) else (echo DIFF::cv_pf86=undef)
+          if "%TEMP%"=="%TMP%" (echo DIFF::cv_temp_eq_tmp=true) else (echo DIFF::cv_temp_eq_tmp=false)
+          if exist "%TEMP%\" (echo DIFF::cv_temp_exist=true) else (echo DIFF::cv_temp_exist=false)
+          if defined PSModulePath (echo DIFF::cv_psmp=defined) else (echo DIFF::cv_psmp=undef)
+      - name: pwsh view
+        shell: pwsh
+        run: |
+          $t = $env:TEMP
+          Write-Output ("DIFF::wv_gettemppath_eq_temp={0}" -f ([bool]$t -and ([IO.Path]::GetTempPath().TrimEnd('\') -ieq $t.TrimEnd('\'))))
+          Write-Output ("DIFF::wv_psmp_set={0}" -f [bool]$env:PSModulePath)
+          Write-Output ("DIFF::wv_psmp_has_pshome={0}" -f ([bool]$env:PSModulePath -and $env:PSModulePath.Contains($PSHOME)))
+      - name: node view
+        if: runner.os == 'Windows'
+        shell: bash
+        run: node -e "const os=require('os');const t=process.env.TEMP;console.log('DIFF::nv_tmpdir_eq_temp='+(!!t&&os.tmpdir().toLowerCase()===t.toLowerCase()));console.log('DIFF::nv_homedir_eq_userprofile='+(os.homedir().toLowerCase()===(process.env.USERPROFILE||'').toLowerCase()))"
+
+  psmod:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: make modules
+        shell: pwsh
+        run: |
+          foreach ($m in 'UcModA', 'UcModB', 'UcModC') {
+            $d = Join-Path $env:RUNNER_TEMP "ucmods$m/$m"
+            New-Item -ItemType Directory -Force -Path $d | Out-Null
+            Set-Content -Path (Join-Path $d "$m.psm1") -Value "function Get-$m { 'ok' }`nExport-ModuleMember -Function Get-$m" -Encoding ascii
+          }
+          $sep = [IO.Path]::PathSeparator
+          $mach = if ($IsWindows) { [Environment]::GetEnvironmentVariable('PSModulePath', 'Machine') } else { '' }
+          Add-Content -Path $env:GITHUB_ENV -Value ("PSModulePath=" + (Join-Path $env:RUNNER_TEMP 'ucmodsUcModA') + $sep + $mach)
+      - id: a1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Import-Module UcModA -ErrorAction Stop
+          Write-Output "DIFF::psm_a_pwsh=$(Get-UcModA)"
+      - id: a2
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          Import-Module UcModA -ErrorAction Stop
+          Write-Output "DIFF::psm_a_ps5=$(Get-UcModA)"
+          Write-Output ("DIFF::psm_a_ps5_hash=" + [bool](Get-Command Get-FileHash -ErrorAction SilentlyContinue))
+      - id: b1
+        continue-on-error: true
+        shell: pwsh
+        env:
+          psmodulepath: ${{ runner.temp }}/ucmodsUcModB
+        run: |
+          Import-Module UcModB -ErrorAction Stop
+          Write-Output "DIFF::psm_b_pwsh=$(Get-UcModB)"
+          Write-Output ("DIFF::psm_b_pwsh_hash=" + [bool](Get-Command Get-FileHash -ErrorAction SilentlyContinue))
+      - id: b2
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        env:
+          psmodulepath: ${{ runner.temp }}\ucmodsUcModB
+        run: |
+          Import-Module UcModB -ErrorAction Stop
+          Write-Output "DIFF::psm_b_ps5=$(Get-UcModB)"
+          Write-Output ("DIFF::psm_b_ps5_hash=" + [bool](Get-Command Get-FileHash -ErrorAction SilentlyContinue))
+      - name: lower-case GITHUB_ENV name
+        shell: pwsh
+        run: |
+          $sep = [IO.Path]::PathSeparator
+          Add-Content -Path $env:GITHUB_ENV -Value ("psmodulepath=" + (Join-Path $env:RUNNER_TEMP 'ucmodsUcModC') + $sep + $env:PSModulePath)
+      - id: c1
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Import-Module UcModC -ErrorAction Stop
+          Write-Output "DIFF::psm_c_pwsh=$(Get-UcModC)"
+      - if: always()
+        shell: bash
+        run: echo "DIFF::psm_outcomes=${{ steps.a1.outcome }}-${{ steps.a2.outcome }}-${{ steps.b1.outcome }}-${{ steps.b2.outcome }}-${{ steps.c1.outcome }}"
+
+  empties:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    env:
+      UCE3: ''
+    steps:
+      - shell: bash
+        run: |
+          echo "UCE=" >> "$GITHUB_ENV"
+          echo "UCE4=x" >> "$GITHUB_ENV"
+      - shell: bash
+        run: echo "UCE4=" >> "$GITHUB_ENV"
+      - name: cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        env: { UCE2: '' }
+        run: |
+          for %%v in (UCE UCE2 UCE3 UCE4 UCE5) do @(if defined %%v (echo DIFF::em_cmd_%%v=defined) else (echo DIFF::em_cmd_%%v=undef))
+      - name: powershell
+        if: runner.os == 'Windows'
+        shell: powershell
+        env: { UCE2: '' }
+        run: |
+          foreach ($v in 'UCE','UCE2','UCE3','UCE4','UCE5') {
+            $g = [Environment]::GetEnvironmentVariable($v)
+            Write-Output ("DIFF::em_ps5_{0}={1}/{2}" -f $v, (Test-Path "env:$v"), $(if ($null -eq $g) { 'null' } else { "len$($g.Length)" }))
+          }
+      - name: pwsh
+        shell: pwsh
+        env: { UCE2: '' }
+        run: |
+          foreach ($v in 'UCE','UCE2','UCE3','UCE4','UCE5') {
+            $g = [Environment]::GetEnvironmentVariable($v)
+            Write-Output ("DIFF::em_pwsh_{0}={1}/{2}" -f $v, (Test-Path "env:$v"), $(if ($null -eq $g) { 'null' } else { "len$($g.Length)" }))
+          }
+      - name: node
+        if: runner.os == 'Windows'
+        shell: bash
+        env: { UCE2: '' }
+        run: node -e "for (const v of ['UCE','UCE2','UCE3','UCE4','UCE5']) console.log('DIFF::em_node_'+v+'='+(v in process.env)+'/'+JSON.stringify(process.env[v]))"
+      - name: python
+        shell: python
+        env: { UCE2: '' }
+        run: |
+          import os
+          for v in ['UCE', 'UCE2', 'UCE3', 'UCE4', 'UCE5']:
+              print('DIFF::em_py_%s=%s/%r' % (v, v in os.environ, os.environ.get(v)))
+      - name: bash
+        shell: bash
+        env: { UCE2: '' }
+        run: |
+          for v in UCE UCE2 UCE3 UCE4 UCE5; do echo "DIFF::em_bash_$v=${!v+set}/${!v-unset}"; done
+          echo "DIFF::em_expr=[${{ env.UCE }}][${{ env.UCE3 }}][${{ env.UCE4 }}][${{ env.UCE5 }}][${{ env.UCE == '' }}][${{ env.UCE5 == null }}]"

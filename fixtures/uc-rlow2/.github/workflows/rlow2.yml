@@ -1,0 +1,52 @@
+name: rlow2
+on: push
+jobs:
+  rlow2:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: go
+        name: github_output lower
+        continue-on-error: true
+        shell: bash
+        env:
+          github_output: ucuser
+        run: |
+          bash tools/names.sh go_bash github_output
+          echo "o=1" >> "$GITHUB_OUTPUT"
+      - id: ge
+        name: github_env lower
+        continue-on-error: true
+        shell: bash
+        env:
+          github_env: ucuser
+        run: |
+          bash tools/names.sh ge_bash github_env
+          echo "UCGE=1" >> "$GITHUB_ENV"
+      - id: gp
+        name: github_path lower
+        continue-on-error: true
+        shell: bash
+        env:
+          Github_Path: ucuser
+        run: |
+          bash tools/names.sh gp_bash github_path
+          mkdir -p "$RUNNER_TEMP/ucgp"
+          echo "$RUNNER_TEMP/ucgp" >> "$GITHUB_PATH"
+      - id: gpw
+        name: github_output lower pwsh
+        continue-on-error: true
+        shell: pwsh
+        env:
+          github_output: ucuser
+        run: |
+          ./tools/names.ps1 -Tag gpw_pwsh -Names github_output
+          "p=2" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::rl_outcomes=${{ steps.go.outcome }}-${{ steps.ge.outcome }}-${{ steps.gp.outcome }}-${{ steps.gpw.outcome }}"
+          echo "DIFF::rl_outputs=${{ steps.go.outputs.o }}-${{ steps.gpw.outputs.p }}"
+          echo "DIFF::rl_ucge=${UCGE-unset}"
+          case "$PATH" in *ucgp*) echo "DIFF::rl_ucgp=onpath";; *) echo "DIFF::rl_ucgp=absent";; esac
