@@ -1,0 +1,159 @@
+name: ue-dmore2
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    outputs:
+      nul: ${{ steps.g.outputs.nul }}
+      xs: ${{ steps.g.outputs.xs }}
+      excunk: ${{ steps.g.outputs.excunk }}
+      incnon: ${{ steps.g.outputs.incnon }}
+      emptykey: ${{ steps.g.outputs.emptykey }}
+      t: ${{ steps.g.outputs.t }}
+      big: ${{ steps.g.outputs.big }}
+      excpart: ${{ steps.g.outputs.excpart }}
+    steps:
+      - id: g
+        shell: bash
+        run: |
+          echo 'nul=null' >> "$GITHUB_OUTPUT"
+          echo 'xs=[1,2]' >> "$GITHUB_OUTPUT"
+          echo 'excunk={"x":[1,2],"exclude":[{"y":1}]}' >> "$GITHUB_OUTPUT"
+          echo 'incnon={"x":[1],"include":[1]}' >> "$GITHUB_OUTPUT"
+          echo 'emptykey={"":[1]}' >> "$GITHUB_OUTPUT"
+          echo 't={"t":[1]}' >> "$GITHUB_OUTPUT"
+          echo 'big={"x":[1e2,2.0,-0.5,10000000000000000]}' >> "$GITHUB_OUTPUT"
+          echo 'excpart={"x":[1,2],"y":["a","b"],"exclude":[{"x":"1"}]}' >> "$GITHUB_OUTPUT"
+  ro_empty:
+    needs: gen
+    timeout-minutes: 3
+    runs-on: ${{ needs.gen.outputs.none }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ro_empty=${{ runner.os }}"
+  ff_null:
+    needs: gen
+    strategy:
+      fail-fast: ${{ fromJSON(needs.gen.outputs.nul) }}
+      matrix:
+        x: [1, 2]
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::ff_null_${{ matrix.x }}=${{ strategy.fail-fast }}"
+  ff_empty:
+    needs: gen
+    strategy:
+      fail-fast: ${{ needs.gen.outputs.none }}
+      matrix:
+        x: [1, 2]
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::ff_empty_${{ matrix.x }}=${{ strategy.fail-fast }}"
+  mp_null:
+    needs: gen
+    strategy:
+      max-parallel: ${{ fromJSON(needs.gen.outputs.nul) }}
+      matrix:
+        x: [1, 2]
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::mp_null_${{ matrix.x }}=${{ strategy.max-parallel }}"
+  mp_big:
+    needs: gen
+    strategy:
+      max-parallel: ${{ fromJSON('300') }}
+      matrix:
+        x: ${{ fromJSON(needs.gen.outputs.xs) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::mp_big_${{ matrix.x }}=${{ strategy.max-parallel }}"
+  excunk:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.excunk) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::excunk_${{ matrix.x }}=${{ strategy.job-total }}"
+  incnon:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.incnon) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::incnon_${{ strategy.job-index }}=${{ matrix.x }} ${{ strategy.job-total }}"
+  emptykey:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.emptykey) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          M: ${{ toJSON(matrix) }}
+        run: |
+          M="${M//$'\n'/}"; echo "DIFF::emptykey=${M// /}"
+  tmo:
+    needs: gen
+    timeout-minutes: ${{ matrix.t }}
+    strategy:
+      matrix: ${{ fromJSON(needs.gen.outputs.t) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::tmo=${{ matrix.t }}"
+  big:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.big) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::big_${{ strategy.job-index }}=${{ matrix.x }}|${{ toJSON(matrix.x) }}"
+  excpart:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.excpart) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::excpart_${{ strategy.job-index }}=${{ matrix.x }}${{ matrix.y }} ${{ strategy.job-total }}"
+  call:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix:
+        x: ${{ fromJSON(needs.gen.outputs.xs) }}
+    uses: ./.github/workflows/callee.yml
+    with:
+      v: ${{ matrix.x }}
+  after:
+    needs: [ro_empty, ff_null, ff_empty, mp_null, mp_big, excunk, incnon, emptykey, tmo, big, excpart, call]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::r_ro_empty=${{ needs.ro_empty.result }}"
+          echo "DIFF::r_ff_null=${{ needs.ff_null.result }}"
+          echo "DIFF::r_ff_empty=${{ needs.ff_empty.result }}"
+          echo "DIFF::r_mp_null=${{ needs.mp_null.result }}"
+          echo "DIFF::r_mp_big=${{ needs.mp_big.result }}"
+          echo "DIFF::r_excunk=${{ needs.excunk.result }}"
+          echo "DIFF::r_incnon=${{ needs.incnon.result }}"
+          echo "DIFF::r_emptykey=${{ needs.emptykey.result }}"
+          echo "DIFF::r_tmo=${{ needs.tmo.result }}"
+          echo "DIFF::r_big=${{ needs.big.result }}"
+          echo "DIFF::r_excpart=${{ needs.excpart.result }}"
+          echo "DIFF::r_call=${{ needs.call.result }}"
+          echo "DIFF::call_out=${{ needs.call.outputs.o }}"
