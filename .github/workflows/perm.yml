@@ -1,0 +1,48 @@
+name: perm
+on: push
+jobs:
+  modes:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - name: modes of runner dirs and files (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          echo "DIFF::umask=$(umask)"
+          echo "DIFF::rt_mode=$(stat -c %a "$RUNNER_TEMP")"
+          echo "DIFF::ws_mode=$(stat -c %a "$GITHUB_WORKSPACE")"
+          echo "DIFF::out_mode=$(stat -c %a "$GITHUB_OUTPUT")"
+          echo "DIFF::env_mode=$(stat -c %a "$GITHUB_ENV")"
+          echo "DIFF::sum_mode=$(stat -c %a "$GITHUB_STEP_SUMMARY")"
+          echo "DIFF::event_mode=$(stat -c %a "$GITHUB_EVENT_PATH")"
+          echo "DIFF::script_mode=$(stat -c %a "$0")"
+          echo "DIFF::tmpdir_set=${TMPDIR:+yes}"
+          f=$(mktemp); echo "DIFF::mktemp_mode=$(stat -c %a "$f")"; rm -f "$f"
+          touch new.txt; mkdir newd; echo "DIFF::new_file=$(stat -c %a new.txt) new_dir=$(stat -c %a newd)"
+          echo "DIFF::tracked=$(stat -c %a README.md) exec=$(stat -c %a run.sh)"
+          ./run.sh && echo "DIFF::exec_ran=yes"
+          echo "DIFF::owner_ws=$( [ -O "$GITHUB_WORKSPACE" ] && echo me || echo other)"
+          echo "DIFF::owner_rt=$( [ -O "$RUNNER_TEMP" ] && echo me || echo other)"
+      - name: python sees the same umask
+        if: runner.os == 'Linux'
+        shell: python
+        run: |
+          import os
+          u = os.umask(0); os.umask(u)
+          print(f"DIFF::py_umask={u:04o}")
+      - name: read-only things that a build leaves in runner.temp and the workspace
+        run: |
+          mkdir -p "$RUNNER_TEMP/mod/pkg@v1" ro_ws/pkg
+          echo x > "$RUNNER_TEMP/mod/pkg@v1/a.go"; echo x > ro_ws/pkg/a.go
+          chmod -R a-w "$RUNNER_TEMP/mod" ro_ws
+          echo "DIFF::ro_made=yes"
+      - name: runner.temp entries seen by a later step
+        run: |
+          echo "DIFF::rt_has_mod=$([ -d "$RUNNER_TEMP/mod" ] && echo yes || echo no)"
+          echo "DIFF::rt_count_gt0=$([ -n "$(ls -A "$RUNNER_TEMP")" ] && echo yes || echo no)"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::planted=1"; exit 3
