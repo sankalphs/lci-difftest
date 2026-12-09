@@ -1,0 +1,27 @@
+name: blackenc
+on: push
+jobs:
+  black:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private caches
+        run: |
+          echo "PIP_CACHE_DIR=$RUNNER_TEMP/uv-pip" >> "$GITHUB_ENV"
+          echo "BLACK_CACHE_DIR=$RUNNER_TEMP/uv-black-cache" >> "$GITHUB_ENV"
+      # The action runs black with pythonioencoding=utf-8 (in effect on Windows): the log shows
+      # "would reformat enc\café.py" and "Oh no! 💥 💔 💥". Compare the step log lines.
+      - id: enc
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {src: enc/café.py}
+      - name: outcomes
+        if: always()
+        run: echo "DIFF::o_enc=${{ steps.enc.outcome }}"
