@@ -1,0 +1,320 @@
+name: ux-names
+on: push
+jobs:
+  ge:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      NAMES: GITHUB_SHA GITHUB_WORKSPACE GITHUB_ENV GITHUB_OUTPUT GITHUB_PATH GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_TOKEN GITHUB_ACTION GITHUB_ACTION_PATH GITHUB_ACTION_REPOSITORY GITHUB_ACTION_REF GITHUB_EVENT_PATH GITHUB_JOB GITHUB_RUN_ID GITHUB_ACTIONS GITHUB_WORKFLOW_REF GITHUB_RETENTION_DAYS GITHUB_API_URL RUNNER_TEMP RUNNER_TOOL_CACHE RUNNER_DEBUG RUNNER_OS RUNNER_NAME RUNNER_WORKSPACE RUNNER_ENVIRONMENT ACTIONS_RUNTIME_URL ACTIONS_CACHE_URL ACTIONS_RESULTS_URL ACTIONS_ID_TOKEN_REQUEST_URL ACTIONS_CACHE_SERVICE_V2 CI ImageOS ImageVersion SHELL NODE_OPTIONS UXPLAIN
+    steps:
+      - uses: actions/checkout@v4
+      - name: poison
+        run: |
+          for n in $NAMES; do echo "$n=ux-ge-$n" >> "$GITHUB_ENV"; done
+      - name: run reads
+        run: bash scripts/cls.sh run $NAMES
+      - id: n
+        uses: ./.github/actions/uxnode
+        with:
+          prefix: node
+          names: ${{ env.NAMES }}
+      - uses: ./.github/actions/uxcomp
+        with:
+          prefix: comp
+          names: ${{ env.NAMES }}
+      - name: exprs
+        env:
+          X1: ${{ env.GITHUB_SHA == github.sha }}
+          X2: ${{ env.RUNNER_TEMP == runner.temp }}
+          X3: ${{ env.CI }}
+          X4: ${{ env.GITHUB_WORKSPACE == github.workspace }}
+          X5: ${{ github.action_path == '' }}
+          X6: ${{ runner.debug == '' || runner.debug == null }}
+          X7: ${{ env.ImageOS }}
+          X8: ${{ github.action == env.GITHUB_ACTION }}
+          X9: ${{ env.GITHUB_ACTION_PATH }}
+          X10: ${{ github.workflow_ref == env.GITHUB_WORKFLOW_REF }}
+        run: |
+          for i in 1 2 3 4 5 6 7 8 9 10; do v=X$i; echo "DIFF::expr_$i=${!v}"; done
+      - id: o
+        name: effects
+        run: |
+          echo "v=1" >> "$GITHUB_OUTPUT"
+          echo "uxsum" >> "$GITHUB_STEP_SUMMARY"
+          echo "UXAFTER=a" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/uxbin"
+          printf '#!/bin/sh\necho uxtool\n' > "$RUNNER_TEMP/uxbin/uxtool"
+          chmod +x "$RUNNER_TEMP/uxbin/uxtool"
+          echo "$RUNNER_TEMP/uxbin" >> "$GITHUB_PATH"
+          d0=$(cd "$(dirname "$0")" && pwd -P); dt=$(cd "$RUNNER_TEMP" && pwd -P)
+          echo "DIFF::script_in_temp=$([ "$d0" = "$dt" ] && echo y || echo n)"
+      - name: after effects
+        run: |
+          echo "DIFF::out_v=${{ steps.o.outputs.v }}"
+          echo "DIFF::node_out=${{ steps.n.outputs.nv }}"
+          echo "DIFF::uxafter=$UXAFTER"
+          echo "DIFF::uxtool=$(uxtool 2>/dev/null || echo none)"
+          for f in GITHUB_OUTPUT GITHUB_ENV GITHUB_STEP_SUMMARY GITHUB_PATH GITHUB_STATE; do
+            echo "DIFF::stray_$f=$([ -e "ux-ge-$f" ] && echo y || echo n)"
+          done
+          bash scripts/cls.sh after $NAMES
+
+  lvl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      NAMES: GITHUB_SHA GITHUB_ACTION GITHUB_ACTION_PATH GITHUB_ACTION_REPOSITORY GITHUB_ACTION_REF GITHUB_OUTPUT GITHUB_STATE RUNNER_TEMP ACTIONS_RUNTIME_URL ACTIONS_CACHE_URL ACTIONS_RESULTS_URL CI ImageOS SHELL UXPLAIN
+      GITHUB_SHA: ux-job-GITHUB_SHA
+      GITHUB_ACTION: ux-job-GITHUB_ACTION
+      GITHUB_ACTION_PATH: ux-job-GITHUB_ACTION_PATH
+      GITHUB_ACTION_REPOSITORY: ux-job-GITHUB_ACTION_REPOSITORY
+      GITHUB_ACTION_REF: ux-job-GITHUB_ACTION_REF
+      GITHUB_OUTPUT: ux-job-GITHUB_OUTPUT
+      GITHUB_STATE: ux-job-GITHUB_STATE
+      RUNNER_TEMP: ux-job-RUNNER_TEMP
+      ACTIONS_RUNTIME_URL: ux-job-ACTIONS_RUNTIME_URL
+      ACTIONS_CACHE_URL: ux-job-ACTIONS_CACHE_URL
+      ACTIONS_RESULTS_URL: ux-job-ACTIONS_RESULTS_URL
+      CI: ux-job-CI
+      ImageOS: ux-job-ImageOS
+      SHELL: ux-job-SHELL
+      UXPLAIN: ux-job-UXPLAIN
+    steps:
+      - uses: actions/checkout@v4
+      - name: run job level
+        run: bash scripts/cls.sh rjob $NAMES
+      - name: run step level
+        env:
+          GITHUB_SHA: ux-step-GITHUB_SHA
+          GITHUB_ACTION: ux-step-GITHUB_ACTION
+          GITHUB_ACTION_PATH: ux-step-GITHUB_ACTION_PATH
+          GITHUB_ACTION_REPOSITORY: ux-step-GITHUB_ACTION_REPOSITORY
+          GITHUB_ACTION_REF: ux-step-GITHUB_ACTION_REF
+          GITHUB_OUTPUT: ux-step-GITHUB_OUTPUT
+          GITHUB_STATE: ux-step-GITHUB_STATE
+          RUNNER_TEMP: ux-step-RUNNER_TEMP
+          ACTIONS_RUNTIME_URL: ux-step-ACTIONS_RUNTIME_URL
+          ACTIONS_CACHE_URL: ux-step-ACTIONS_CACHE_URL
+          ACTIONS_RESULTS_URL: ux-step-ACTIONS_RESULTS_URL
+          CI: ux-step-CI
+          ImageOS: ux-step-ImageOS
+          SHELL: ux-step-SHELL
+          UXPLAIN: ux-step-UXPLAIN
+        run: bash scripts/cls.sh rstep $NAMES
+      - name: node job level
+        uses: ./.github/actions/uxnode
+        with:
+          prefix: njob
+          names: ${{ env.NAMES }}
+      - name: node step level
+        uses: ./.github/actions/uxnode
+        env:
+          GITHUB_SHA: ux-step-GITHUB_SHA
+          GITHUB_ACTION: ux-step-GITHUB_ACTION
+          GITHUB_ACTION_PATH: ux-step-GITHUB_ACTION_PATH
+          GITHUB_ACTION_REPOSITORY: ux-step-GITHUB_ACTION_REPOSITORY
+          GITHUB_ACTION_REF: ux-step-GITHUB_ACTION_REF
+          GITHUB_OUTPUT: ux-step-GITHUB_OUTPUT
+          GITHUB_STATE: ux-step-GITHUB_STATE
+          RUNNER_TEMP: ux-step-RUNNER_TEMP
+          ACTIONS_RUNTIME_URL: ux-step-ACTIONS_RUNTIME_URL
+          ACTIONS_CACHE_URL: ux-step-ACTIONS_CACHE_URL
+          ACTIONS_RESULTS_URL: ux-step-ACTIONS_RESULTS_URL
+          CI: ux-step-CI
+          ImageOS: ux-step-ImageOS
+          SHELL: ux-step-SHELL
+          UXPLAIN: ux-step-UXPLAIN
+        with:
+          prefix: nstep
+          names: ${{ env.NAMES }}
+      - name: comp step level
+        uses: ./.github/actions/uxcomp
+        env:
+          GITHUB_SHA: ux-step-GITHUB_SHA
+          GITHUB_ACTION: ux-step-GITHUB_ACTION
+          GITHUB_ACTION_PATH: ux-step-GITHUB_ACTION_PATH
+          GITHUB_ACTION_REPOSITORY: ux-step-GITHUB_ACTION_REPOSITORY
+          GITHUB_ACTION_REF: ux-step-GITHUB_ACTION_REF
+          GITHUB_OUTPUT: ux-step-GITHUB_OUTPUT
+          GITHUB_STATE: ux-step-GITHUB_STATE
+          RUNNER_TEMP: ux-step-RUNNER_TEMP
+          ACTIONS_RUNTIME_URL: ux-step-ACTIONS_RUNTIME_URL
+          ACTIONS_CACHE_URL: ux-step-ACTIONS_CACHE_URL
+          ACTIONS_RESULTS_URL: ux-step-ACTIONS_RESULTS_URL
+          CI: ux-step-CI
+          ImageOS: ux-step-ImageOS
+          SHELL: ux-step-SHELL
+          UXPLAIN: ux-step-UXPLAIN
+        with:
+          prefix: cstep
+          names: ${{ env.NAMES }}
+
+  nodeopts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      NODE_OPTIONS: --max-http-header-size=20000
+    steps:
+      - uses: actions/checkout@v4
+      - name: node job
+        uses: ./.github/actions/uxnode
+        with:
+          prefix: nojob
+          names: NODE_OPTIONS
+      - name: node step
+        uses: ./.github/actions/uxnode
+        env:
+          NODE_OPTIONS: --max-http-header-size=30000
+        with:
+          prefix: nostep
+          names: NODE_OPTIONS
+      - name: ge write
+        run: |
+          echo "NODE_OPTIONS=--max-http-header-size=50000" >> "$GITHUB_ENV"
+          echo "node_options=--max-http-header-size=51000" >> "$GITHUB_ENV"
+          echo "Node_Options=--max-http-header-size=52000" >> "$GITHUB_ENV"
+      - name: node after ge
+        uses: ./.github/actions/uxnode
+        with:
+          prefix: noge
+          names: NODE_OPTIONS node_options Node_Options
+      - name: comp nodeopts
+        uses: ./.github/actions/uxcompno
+
+  tmp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: poison tmp
+        run: |
+          for n in TEMP TMP TMPDIR HOME; do
+            d="$RUNNER_TEMP/ux-ge-$n"; mkdir -p "$d"; echo "$n=$d" >> "$GITHUB_ENV"
+          done
+          echo "SHELL=ux-ge-SHELL" >> "$GITHUB_ENV"
+      - name: bash tmp
+        run: |
+          bash scripts/cls.sh btmp TEMP TMP TMPDIR HOME SHELL
+          d0=$(cd "$(dirname "$0")" && pwd -P); dt=$(cd "$RUNNER_TEMP" && pwd -P)
+          echo "DIFF::tmp_script_in_temp=$([ "$d0" = "$dt" ] && echo y || echo n)"
+          t=$(mktemp); echo "DIFF::mktemp=$(basename "$(dirname "$t")" | sed 's/^ux-.*/ux/;t;s/.*/other/')"; rm -f "$t"
+      - name: python tmp
+        shell: python
+        run: |
+          import tempfile, os
+          def cls(v):
+              if v is None: return 'unset'
+              b = v.replace('\\', '/').rstrip('/').split('/')[-1]
+              return b[3:].split('-')[0] if b.startswith('ux-') else ('empty' if b == '' else 'runner')
+          print('DIFF::py_gettempdir=' + cls(tempfile.gettempdir()))
+          print('DIFF::py_home=' + cls(os.path.expanduser('~')))
+          print('DIFF::py_pwd=' + cls(os.environ.get('PWD')))
+      - name: pwsh tmp
+        shell: pwsh
+        run: |
+          $b = Split-Path -Leaf ([IO.Path]::GetTempPath().TrimEnd('\','/'))
+          $c = if ($b.StartsWith('ux-')) { $b.Substring(3).Split('-')[0] } else { 'runner' }
+          Write-Output "DIFF::pwsh_gettemppath=$c"
+      - name: node tmp
+        uses: ./.github/actions/uxnode
+        with:
+          prefix: ntmp
+          names: TEMP TMP TMPDIR HOME SHELL
+      - name: python step pwd
+        shell: python
+        env:
+          PWD: ux-step-PWD
+        run: |
+          import os
+          v = os.environ.get('PWD')
+          print('DIFF::py_steppwd=' + ('unset' if v is None else ('step' if v == 'ux-step-PWD' else 'runner')))
+      - name: node step pwd
+        uses: ./.github/actions/uxnode
+        env:
+          PWD: ux-step-PWD
+        with:
+          prefix: npwd
+          names: PWD
+
+  case:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: run lower path
+        env:
+          path: ux-step-path
+        run: |
+          source scripts/cls.sh lp path PATH
+          p0=${PATH%%:*}; p0=${p0##*/}
+          echo "DIFF::lp_PATH0=$(case $p0 in ux-*) echo ux;; *) echo other;; esac)"
+          echo "DIFF::lp_ls=$(command -v ls >/dev/null 2>&1 && echo found || echo missing)"
+      - name: node lower path
+        uses: ./.github/actions/uxnode
+        env:
+          path: ux-step-path
+        with:
+          prefix: nlp
+          names: path
+      - name: msys names
+        env:
+          MSYSTEM: ux-step-MSYSTEM
+          EXEPATH: ux-step-EXEPATH
+          PLINK_PROTOCOL: ux-step-PLINK
+        run: bash scripts/cls.sh msys MSYSTEM EXEPATH PLINK_PROTOCOL
+      - name: ge lower path linux
+        if: runner.os == 'Linux'
+        run: |
+          echo "path=ux-ge-path" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/ux-ge-pathdir" >> "$GITHUB_PATH"
+      - name: read lower path linux
+        if: runner.os == 'Linux'
+        run: |
+          bash scripts/cls.sh gelp path
+          echo "DIFF::gelp_PATH0=$(echo "$PATH" | cut -d: -f1 | sed 's#.*/##')"
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: unit test
+        run: test "$(bash scripts/add.sh 2 2)" = 4 && echo "DIFF::add=ok"
+      - name: planted failing test
+        run: test "$(bash scripts/add.sh 2 3)" = 6

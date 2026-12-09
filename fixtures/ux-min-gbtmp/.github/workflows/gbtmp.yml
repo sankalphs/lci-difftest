@@ -1,0 +1,57 @@
+name: ux-min-gbtmp
+on: push
+jobs:
+  gbtmp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: baseline
+        run: |
+          echo "DIFF::base_keys=$(env | grep -io '^\(tmp\|temp\|tmpdir\)=' | sort | tr '\n' ,)"
+          echo "DIFF::base_tmp_eq_temp=$([ "$TMP" = "$TEMP" ] && echo y || echo n)"
+          echo "DIFF::base_tmp_is_slash_tmp=$([ "$TMP" = /tmp ] && echo y || echo n)"
+          echo "DIFF::base_mount_tmp=$(mount 2>/dev/null | grep -c ' on /tmp ' || true)"
+      - name: poison
+        shell: pwsh
+        run: |
+          foreach ($n in 'TMP','TEMP') {
+            $d = Join-Path $env:RUNNER_TEMP "ux-ge-$n"
+            New-Item -ItemType Directory -Force $d | Out-Null
+            "$n=$d" >> $env:GITHUB_ENV
+          }
+      - name: bash reads
+        run: |
+          rtw=$RUNNER_TEMP; rtp=$(cygpath -u "$RUNNER_TEMP" 2>/dev/null || echo "$RUNNER_TEMP")
+          up=${USERPROFILE:-/none}; upp=$(cygpath -u "$up" 2>/dev/null || echo "$up")
+          n() { local v=$1; v=${v//"$rtw"/<RT>}; v=${v//"$rtp"/<RT>}; v=${v//"$up"/%USERPROFILE%}; v=${v//"$upp"/%USERPROFILE%}; echo "$v"; }
+          echo "DIFF::keys=$(env | grep -io '^\(tmp\|temp\|tmpdir\)=' | sort | tr '\n' ,)"
+          echo "DIFF::bash_TMP=$(n "$TMP")"
+          echo "DIFF::bash_TEMP=$(n "$TEMP")"
+          echo "DIFF::bash_TMPDIR=$(n "${TMPDIR-unset}")"
+      - name: launcher bash
+        if: runner.os == 'Windows'
+        shell: C:\PROGRA~1\Git\bin\bash.exe --noprofile --norc -e -o pipefail {0}
+        run: |
+          echo "DIFF::launcher_TMP=$(basename "$TMP")"
+          echo "DIFF::launcher_TEMP=$(basename "$TEMP")"
+      - name: usr bash
+        if: runner.os == 'Windows'
+        shell: C:\PROGRA~1\Git\usr\bin\bash.exe --noprofile --norc -e -o pipefail {0}
+        run: |
+          echo "DIFF::usr_TMP=$(basename "$TMP")"
+          echo "DIFF::usr_TEMP=$(basename "$TEMP")"
+      - name: python reads
+        shell: python
+        run: |
+          import os
+          print('DIFF::py_TMP=' + os.path.basename(os.environ.get('TMP', 'unset')))
+          print('DIFF::py_TEMP=' + os.path.basename(os.environ.get('TEMP', 'unset')))
+      - uses: actions/checkout@v4
+      - name: planted failing test
+        run: test "$(bash scripts/add.sh 2 3)" = 6
