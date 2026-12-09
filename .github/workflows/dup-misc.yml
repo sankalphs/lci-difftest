@@ -1,0 +1,206 @@
+name: dup-misc
+on: push
+jobs:
+  # fail-fast (default true) + max-parallel 1: leg a fails, GitHub cancels b and c
+  ff-lin:
+    name: ff-lin ${{ matrix.v }}
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1
+      matrix:
+        v: [a, b, c]
+    steps:
+      - run: exit 3
+  # fail-fast false: every leg fails
+  nff-lin:
+    name: nff-lin ${{ matrix.v }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        v: [a, b]
+    steps:
+      - run: exit 3
+  # passing legs with a job output used by a later job
+  outs-lin:
+    name: outs-lin ${{ matrix.v }}
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1
+      matrix:
+        v: [a, b]
+    outputs:
+      o: ${{ steps.s.outputs.o }}
+    steps:
+      - id: s
+        shell: bash
+        run: echo "o=same" >> "$GITHUB_OUTPUT"
+  use-lin:
+    needs: outs-lin
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::outs_o=${{ needs.outs-lin.outputs.o }}"
+          echo "DIFF::outs_result=${{ needs.outs-lin.result }}"
+  # strategy.job-index read in a bare step if: leg 1 fails
+  strat-lin:
+    name: strat-lin ${{ matrix.v }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        v: [a, b]
+    steps:
+      - run: echo "DIFF::strat_ran=yes"
+      - if: strategy.job-index == 1
+        run: exit 5
+  # matrix.* filter: leg b fails
+  star-lin:
+    name: star-lin ${{ matrix.v }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        v: [a, b]
+    steps:
+      - shell: bash
+        run: |
+          case "${{ join(matrix.*, ',') }}" in *b*) exit 6;; esac
+          echo "DIFF::star_ok=yes"
+  # include extra key on leg b only: leg b fails
+  incl-lin:
+    name: incl-lin ${{ matrix.v }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        v: [a, b]
+        include:
+          - v: b
+            extra: boom
+    steps:
+      - shell: bash
+        run: test -z "${{ matrix.extra }}"
+  # job defaults.run.working-directory from the matrix: d2/t.sh fails
+  defwd-lin:
+    name: defwd-lin ${{ matrix.dir }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        dir: [d1, d2]
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./t.sh
+
+  # fail-fast (default true) + max-parallel 1: leg a fails, GitHub cancels b and c
+  ff-win:
+    name: ff-win ${{ matrix.v }}
+    runs-on: windows-latest
+    strategy:
+      max-parallel: 1
+      matrix:
+        v: [a, b, c]
+    steps:
+      - run: exit 3
+  # fail-fast false: every leg fails
+  nff-win:
+    name: nff-win ${{ matrix.v }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        v: [a, b]
+    steps:
+      - run: exit 3
+  # passing legs with a job output used by a later job
+  outs-win:
+    name: outs-win ${{ matrix.v }}
+    runs-on: windows-latest
+    strategy:
+      max-parallel: 1
+      matrix:
+        v: [a, b]
+    outputs:
+      o: ${{ steps.s.outputs.o }}
+    steps:
+      - id: s
+        shell: bash
+        run: echo "o=same" >> "$GITHUB_OUTPUT"
+  use-win:
+    needs: outs-win
+    runs-on: windows-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::outs_o=${{ needs.outs-win.outputs.o }}"
+          echo "DIFF::outs_result=${{ needs.outs-win.result }}"
+  # strategy.job-index read in a bare step if: leg 1 fails
+  strat-win:
+    name: strat-win ${{ matrix.v }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        v: [a, b]
+    steps:
+      - run: echo "DIFF::strat_ran=yes"
+      - if: strategy.job-index == 1
+        run: exit 5
+  # matrix.* filter: leg b fails
+  star-win:
+    name: star-win ${{ matrix.v }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        v: [a, b]
+    steps:
+      - shell: bash
+        run: |
+          case "${{ join(matrix.*, ',') }}" in *b*) exit 6;; esac
+          echo "DIFF::star_ok=yes"
+  # include extra key on leg b only: leg b fails
+  incl-win:
+    name: incl-win ${{ matrix.v }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        v: [a, b]
+        include:
+          - v: b
+            extra: boom
+    steps:
+      - shell: bash
+        run: test -z "${{ matrix.extra }}"
+  # job defaults.run.working-directory from the matrix: d2/t.sh fails
+  defwd-win:
+    name: defwd-win ${{ matrix.dir }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        dir: [d1, d2]
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./t.sh
