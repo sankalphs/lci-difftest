@@ -1,0 +1,44 @@
+name: hashnames
+on: push
+jobs:
+  hash:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - name: make files (Git Bash keeps the names on Windows)
+        run: |
+          mkdir -p t/sub 'dd.' && echo hi > t/plain.txt
+          echo hi > 'dot.'; echo hi > 'sp '; echo hi > 'dd./in.txt'; echo hi > nul; echo hi > t/sub/con.txt
+          echo hi > 't/x.'; echo hi > t/aux.txt
+      - id: dot
+        continue-on-error: true
+        run: echo "DIFF::h_dot=${{ hashFiles('dot.') }}"
+      - id: ddir
+        continue-on-error: true
+        run: echo "DIFF::h_ddir=${{ hashFiles('dd./in.txt') }}"
+      - id: ddirglob
+        continue-on-error: true
+        run: echo "DIFF::h_ddirglob=${{ hashFiles('dd./*') }}"
+      - id: nul
+        continue-on-error: true
+        run: echo "DIFF::h_nul=${{ hashFiles('nul') }}"
+      - id: con
+        continue-on-error: true
+        run: echo "DIFF::h_con=${{ hashFiles('t/sub/con.txt') }}"
+      - id: aux
+        continue-on-error: true
+        run: echo "DIFF::h_aux=${{ hashFiles('t/aux.txt') }}"
+      - id: tree
+        continue-on-error: true
+        run: echo "DIFF::h_tree=${{ hashFiles('t/**') }}"
+      - id: plain
+        run: echo "DIFF::h_plain=${{ hashFiles('t/plain.txt') }}"
+      - name: outcomes
+        run: |
+          echo "DIFF::o=${{ steps.dot.outcome }} ${{ steps.ddir.outcome }} ${{ steps.ddirglob.outcome }} ${{ steps.nul.outcome }} ${{ steps.con.outcome }} ${{ steps.aux.outcome }} ${{ steps.tree.outcome }}"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::planted=1"; exit 3

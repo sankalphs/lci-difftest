@@ -1,0 +1,41 @@
+name: enc
+on: push
+jobs:
+  out:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - name: NUL and other control bytes in plain output and commands
+        id: ctl
+        run: |
+          printf 'DIFF::nul_mid=a\0b\n'
+          printf '\0DIFF::nul_lead=x\n'
+          printf 'DIFF::bs=a\bb\n'
+          printf 'DIFF::vt=a\vb\n'
+          printf '::set-output name=nul_out::a\0b\n'
+          printf 'x\0\n::notice title=n0::after a NUL line\n'
+          printf '::add-mask::sec\0ret\n'
+          echo "DIFF::masked_probe=secret sec"
+          printf 'last line without newline DIFF::tail=1'
+      - name: outputs seen later
+        run: |
+          echo "DIFF::nul_out_len=${#NUL_OUT}"
+          echo "DIFF::nul_out_hex=$(printf '%s' "$NUL_OUT" | od -An -tx1 | tr -d ' \n')"
+        env:
+          NUL_OUT: ${{ steps.ctl.outputs.nul_out }}
+      - name: python output with no PYTHONIOENCODING (non-ASCII, surrogate escape)
+        shell: python
+        run: |
+          import sys, os
+          print("DIFF::py_enc=" + sys.stdout.encoding.lower().replace("-", ""))
+          sys.stdout.flush()
+          sys.stdout.buffer.write(b"DIFF::py_raw=caf\xc3\xa9 \xe9\n")
+          sys.stdout.buffer.flush()
+          print("DIFF::py_errors=" + sys.stdout.errors)
+      - name: invalid UTF-8 only, exit 0
+        run: printf '\xff\xfe\xfd\n\x80\n' ; printf 'DIFF::after_bad=1\n'
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: printf '\xff\n'; echo "DIFF::planted=1"; exit 3

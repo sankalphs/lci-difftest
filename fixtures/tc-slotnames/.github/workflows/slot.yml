@@ -1,0 +1,36 @@
+name: slotnames
+on: push
+jobs:
+  leave:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - name: leftovers of an earlier run
+        run: |
+          chk() { if ls -d -- "$2" >/dev/null 2>&1 && ls -a -- "$(dirname -- "$2")" | grep -qxF -- "$(basename -- "$2")"; then echo "DIFF::before_$1=yes"; else echo "DIFF::before_$1=no"; fi; }
+          chk nul nul; chk dot dot.; chk sp 'sp '; chk con sub/con.txt; chk aux aux; chk dotdir ddir./f.txt
+          chk long "$(cat long.txt)/f.txt"; chk plain plain.txt
+          echo "DIFF::status=[$(git status --porcelain --ignored | tr '\n' ' ')]"
+          echo "DIFF::entries=$(ls -A | tr '\n' ' ')"
+      - name: leave odd names (a Windows habit like > nul in Git Bash makes a real file)
+        run: |
+          mkdir -p sub aux ddir.
+          echo hi > nul; echo hi > dot.; echo hi > 'sp '; echo hi > sub/con.txt; echo hi > aux/x.txt; echo hi > ddir./f.txt
+          echo hi > plain.txt
+          d=deep; for i in $(seq 1 30); do d="$d/dir_number_$i"; done; echo "$d" > long.txt
+          mkdir -p "$d" && echo hi > "$d/f.txt" && echo "DIFF::long_made=yes"
+          echo "DIFF::made=$(ls -A | tr '\n' ' ')"
+      - name: hashFiles over the odd names
+        run: |
+          echo "DIFF::h_dot=${{ hashFiles('dot.') }}"
+          echo "DIFF::h_sp=${{ hashFiles('sp ') }}"
+          echo "DIFF::h_nul=${{ hashFiles('nul') }}"
+          echo "DIFF::h_con=${{ hashFiles('sub/con.txt') }}"
+          echo "DIFF::h_ddir=${{ hashFiles('ddir./*') }}"
+          echo "DIFF::h_plain=${{ hashFiles('plain.txt') }}"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::planted=1"; exit 3

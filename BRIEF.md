@@ -278,6 +278,7 @@ UT (reuse layers on main 4e2d132b, findings/ut.md, driver ut_tool.py): no new bu
 #615 (UY, main only from source: #137 job-output limit counts UTF-16 of values; GitHub 2 x UTF-8 of names+values). UY: comment on #99 (INPUT_ > 32766 warning on Windows); no other new bugs in size/count limits.
 #616-#618 (UV: setup-bun multi-line bun-version; black output workflow commands not run; black no PYTHONIOENCODING on Windows). UV: comment on #354; #55/#320 skipped (ADR 0082). Unconfirmed: black summary.
 #620 (TB: ::stop-commands:: token not unescaped / not masked). TB: problem matchers not tested (5b2d0a9 has no engine, #96; #356). fx/tb-pre must stay (self-ref action).
+#621-#624 (TC: Windows --isolate slot keeps trailing dot/space names; hashFiles over dot/space/nul names; slot keeps read-only + case rename; Linux RUNNER_TEMP 0700). fx/tc-* with Windows-invalid names were published with xu_pub.py (cacheinfo).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
