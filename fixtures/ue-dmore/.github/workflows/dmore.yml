@@ -1,0 +1,161 @@
+name: ue-dmore
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    outputs:
+      xs: ${{ steps.g.outputs.xs }}
+      m: ${{ steps.g.outputs.m }}
+      base: ${{ steps.g.outputs.base }}
+    steps:
+      - id: g
+        shell: bash
+        run: |
+          echo 'xs=[1,2]' >> "$GITHUB_OUTPUT"
+          echo 'm={"x":[1,2,3]}' >> "$GITHUB_OUTPUT"
+          echo 'base=ubuntu' >> "$GITHUB_OUTPUT"
+  m1:
+    needs: gen
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        x: ${{ fromJSON(needs.gen.outputs.xs) }}
+    runs-on: ubuntu-latest
+    outputs:
+      next: ${{ steps.s.outputs.next }}
+    steps:
+      - id: s
+        shell: bash
+        run: echo "next={\"y\":[${{ matrix.x }},9]}" >> "$GITHUB_OUTPUT"
+  m2:
+    needs: m1
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.m1.outputs.next) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::m2_${{ strategy.job-index }}=${{ matrix.y }} ${{ strategy.job-total }}"
+  ffdefault:
+    needs: gen
+    strategy:
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          if [ "${{ matrix.x }}" = 1 ]; then exit 1; fi
+          sleep 45
+          echo "DIFF::ffdefault_${{ matrix.x }}=done"
+  coeff:
+    needs: gen
+    continue-on-error: ${{ matrix.x == 1 }}
+    strategy:
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          if [ "${{ matrix.x }}" = 1 ]; then exit 1; fi
+          echo "DIFF::coeff_${{ matrix.x }}=done"
+  failout:
+    needs: gen
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.s.outputs.v }}
+      w: ${{ steps.t.outputs.w }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          echo "v=${{ matrix.x }}" >> "$GITHUB_OUTPUT"
+          if [ "${{ matrix.x }}" = 3 ]; then exit 1; fi
+      - id: t
+        shell: bash
+        run: echo "w=${{ matrix.x }}" >> "$GITHUB_OUTPUT"
+  statinc:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix:
+        x: ${{ fromJSON(needs.gen.outputs.xs) }}
+        include:
+          - x: 1
+            extra: e
+          - x: 5
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::statinc_${{ strategy.job-index }}=x=${{ matrix.x }} extra=${{ matrix.extra }} ${{ strategy.job-total }}"
+  statexc:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix:
+        x: ${{ fromJSON(needs.gen.outputs.xs) }}
+        y: [a, b]
+        exclude:
+          - x: 2
+            y: b
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::statexc_${{ strategy.job-index }}=${{ matrix.x }}${{ matrix.y }} ${{ strategy.job-total }}"
+  rostat:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [1, 2]
+    runs-on: ${{ format('{0}-latest', needs.gen.outputs.base) }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::rostat_${{ matrix.v }}=${{ runner.os }} ${{ strategy.job-index }}/${{ strategy.job-total }}"
+  romix:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [1, 2]
+    runs-on: ${{ matrix.v == 1 && format('{0}-latest', needs.gen.outputs.base) || 'windows-latest' }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::romix_${{ matrix.v }}=${{ runner.os }}"
+  stepif:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ubuntu-latest
+    steps:
+      - if: matrix.x != 2
+        shell: bash
+        run: echo "DIFF::stepif_${{ matrix.x }}=ran"
+      - if: ${{ needs.gen.outputs.m != '' && matrix.x == 2 }}
+        shell: bash
+        run: echo "DIFF::stepif2_${{ matrix.x }}=ran"
+  report:
+    needs: [m1, m2, ffdefault, coeff, failout, statinc, statexc, rostat, romix, stepif]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::m1_next=${{ needs.m1.outputs.next }}"
+          echo "DIFF::failout_v=${{ needs.failout.outputs.v }}"
+          echo "DIFF::failout_w=${{ needs.failout.outputs.w }}"
+          echo "DIFF::r_m2=${{ needs.m2.result }}"
+          echo "DIFF::r_ffdefault=${{ needs.ffdefault.result }}"
+          echo "DIFF::r_coeff=${{ needs.coeff.result }}"
+          echo "DIFF::r_failout=${{ needs.failout.result }}"
+          echo "DIFF::r_statinc=${{ needs.statinc.result }}"
+          echo "DIFF::r_statexc=${{ needs.statexc.result }}"
+          echo "DIFF::r_rostat=${{ needs.rostat.result }}"
+          echo "DIFF::r_romix=${{ needs.romix.result }}"
+          echo "DIFF::r_stepif=${{ needs.stepif.result }}"

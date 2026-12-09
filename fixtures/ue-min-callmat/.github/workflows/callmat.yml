@@ -1,0 +1,35 @@
+name: ue-callmat
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    outputs:
+      xs: ${{ steps.g.outputs.xs }}
+    steps:
+      - id: g
+        shell: bash
+        run: echo 'xs=[1,2]' >> "$GITHUB_OUTPUT"
+  call:
+    needs: gen
+    strategy:
+      matrix:
+        x: ${{ fromJSON(needs.gen.outputs.xs) }}
+    uses: ./.github/workflows/callee.yml
+    with:
+      v: ${{ matrix.x }}
+  callnowith:
+    needs: gen
+    strategy:
+      matrix: ${{ fromJSON(format('{{"x":{0}}}', needs.gen.outputs.xs)) }}
+    uses: ./.github/workflows/callee.yml
+    with:
+      v: 7
+  after:
+    needs: [call, callnowith]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::r_call=${{ needs.call.result }}"
+          echo "DIFF::r_callnowith=${{ needs.callnowith.result }}"

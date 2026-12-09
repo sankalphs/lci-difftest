@@ -1,0 +1,111 @@
+name: ue-drun
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    outputs:
+      os: ${{ steps.g.outputs.os }}
+      arr: ${{ steps.g.outputs.arr }}
+      mat: ${{ steps.g.outputs.mat }}
+      mat2: ${{ steps.g.outputs.mat2 }}
+      upper: ${{ steps.g.outputs.upper }}
+      base: ${{ steps.g.outputs.base }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        shell: bash
+        run: bash tool.sh "$GITHUB_OUTPUT"
+  pskip:
+    if: false
+    runs-on: ubuntu-latest
+    outputs:
+      os: ubuntu-latest
+    steps:
+      - run: echo never
+  ro_out:
+    needs: gen
+    runs-on: ${{ needs.gen.outputs.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ro_out=${{ runner.os }}"
+  ro_arr:
+    needs: gen
+    runs-on: ${{ fromJSON(needs.gen.outputs.arr) }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ro_arr=${{ runner.os }}"
+  ro_mat:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.mat) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ro_mat_${{ matrix.n }}=${{ runner.os }} ${{ strategy.job-index }}/${{ strategy.job-total }}"
+  ro_matwin:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.mat2) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ro_matwin_${{ strategy.job-index }}=${{ runner.os }} ${{ matrix.os }} ${{ strategy.job-total }}"
+  ro_upper:
+    needs: gen
+    runs-on: ${{ needs.gen.outputs.upper }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ro_upper=${{ runner.os }}"
+  ro_fmt:
+    needs: gen
+    runs-on: ${{ format('{0}-latest', needs.gen.outputs.base) }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ro_fmt=${{ runner.os }}"
+  ro_labels:
+    needs: gen
+    runs-on:
+      labels: ${{ fromJSON(needs.gen.outputs.arr) }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ro_labels=${{ runner.os }}"
+  ro_labstr:
+    needs: gen
+    runs-on:
+      labels: ${{ needs.gen.outputs.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ro_labstr=${{ runner.os }}"
+  ro_skipped:
+    needs: [gen, pskip]
+    if: always()
+    runs-on: ${{ needs.pskip.outputs.os || needs.gen.outputs.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ro_skipped=${{ runner.os }}"
+  ro_ifnot:
+    needs: gen
+    if: needs.gen.outputs.os == 'nope'
+    runs-on: ${{ needs.gen.outputs.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ro_ifnot=${{ runner.os }}"
+  after:
+    needs: [ro_out, ro_arr, ro_mat, ro_matwin, ro_upper, ro_fmt, ro_labels, ro_labstr, ro_skipped, ro_ifnot]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::r_out=${{ needs.ro_out.result }}"
+          echo "DIFF::r_arr=${{ needs.ro_arr.result }}"
+          echo "DIFF::r_mat=${{ needs.ro_mat.result }}"
+          echo "DIFF::r_matwin=${{ needs.ro_matwin.result }}"
+          echo "DIFF::r_upper=${{ needs.ro_upper.result }}"
+          echo "DIFF::r_fmt=${{ needs.ro_fmt.result }}"
+          echo "DIFF::r_labels=${{ needs.ro_labels.result }}"
+          echo "DIFF::r_labstr=${{ needs.ro_labstr.result }}"
+          echo "DIFF::r_skipped=${{ needs.ro_skipped.result }}"
+          echo "DIFF::r_ifnot=${{ needs.ro_ifnot.result }}"

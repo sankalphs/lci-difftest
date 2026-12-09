@@ -1,0 +1,168 @@
+name: ue-dmix
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    outputs:
+      cfgs: ${{ steps.g.outputs.cfgs }}
+      inc: ${{ steps.g.outputs.inc }}
+      exc: ${{ steps.g.outputs.exc }}
+      item: ${{ steps.g.outputs.item }}
+      fft: ${{ steps.g.outputs.fft }}
+      fff: ${{ steps.g.outputs.fff }}
+      mp: ${{ steps.g.outputs.mp }}
+      mpz: ${{ steps.g.outputs.mpz }}
+      coe: ${{ steps.g.outputs.coe }}
+      coestr: ${{ steps.g.outputs.coestr }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        shell: bash
+        run: bash tool.sh "$GITHUB_OUTPUT"
+  mixkey:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        cfg: ${{ fromJSON(needs.gen.outputs.cfgs) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::mixkey_${{ strategy.job-index }}=${{ matrix.cfg }} ${{ strategy.job-total }}"
+  incexpr:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [1, 2]
+        include: ${{ fromJSON(needs.gen.outputs.inc) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::incexpr_${{ strategy.job-index }}=v=${{ matrix.v }} tag=${{ matrix.tag }} ${{ strategy.job-total }}"
+  excexpr:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [1, 2, 3]
+        exclude: ${{ fromJSON(needs.gen.outputs.exc) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::excexpr_${{ strategy.job-index }}=v=${{ matrix.v }} ${{ strategy.job-total }}"
+  incitem:
+    needs: gen
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [1, 2]
+        include:
+          - ${{ fromJSON(needs.gen.outputs.item) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::incitem_${{ strategy.job-index }}=v=${{ matrix.v }} t=${{ matrix.t }} ${{ strategy.job-total }}"
+  ffdyn:
+    needs: gen
+    strategy:
+      fail-fast: ${{ fromJSON(needs.gen.outputs.fft) }}
+      matrix:
+        x: [1, 2]
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::ffdyn_ff_${{ matrix.x }}=${{ strategy.fail-fast }}"
+          if [ "${{ matrix.x }}" = 1 ]; then exit 1; fi
+          sleep 40
+          echo "DIFF::ffdyn_done_${{ matrix.x }}=yes"
+  ffstr:
+    needs: gen
+    strategy:
+      fail-fast: ${{ needs.gen.outputs.fff }}
+      matrix:
+        x: [1, 2]
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::ffstr_${{ matrix.x }}=${{ strategy.fail-fast }}"
+          if [ "${{ matrix.x }}" = 1 ]; then exit 1; fi
+          echo "DIFF::ffstr_done_${{ matrix.x }}=yes"
+  mpdyn:
+    needs: gen
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.gen.outputs.mp) }}
+      matrix:
+        x: [1, 2]
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::mpdyn_${{ matrix.x }}=${{ strategy.max-parallel }}"
+  mpstr:
+    needs: gen
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ needs.gen.outputs.mp }}
+      matrix:
+        x: [1, 2]
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::mpstr_${{ matrix.x }}=${{ strategy.max-parallel }}"
+  mpzero:
+    needs: gen
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(needs.gen.outputs.mpz) }}
+      matrix:
+        x: [1, 2]
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::mpzero_${{ matrix.x }}=${{ strategy.max-parallel }}"
+  coedyn:
+    needs: gen
+    continue-on-error: ${{ matrix.x }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.coe) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::coedyn_${{ strategy.job-index }}=${{ matrix.x }}"
+          exit 1
+  coestr:
+    needs: gen
+    continue-on-error: ${{ matrix.x }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.coestr) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::coestr_${{ strategy.job-index }}=${{ matrix.x }}"
+          exit 1
+  after:
+    needs: [mixkey, incexpr, excexpr, incitem, ffdyn, ffstr, mpdyn, mpstr, mpzero, coedyn, coestr]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::r_mixkey=${{ needs.mixkey.result }}"
+          echo "DIFF::r_incexpr=${{ needs.incexpr.result }}"
+          echo "DIFF::r_excexpr=${{ needs.excexpr.result }}"
+          echo "DIFF::r_incitem=${{ needs.incitem.result }}"
+          echo "DIFF::r_ffdyn=${{ needs.ffdyn.result }}"
+          echo "DIFF::r_ffstr=${{ needs.ffstr.result }}"
+          echo "DIFF::r_mpdyn=${{ needs.mpdyn.result }}"
+          echo "DIFF::r_mpstr=${{ needs.mpstr.result }}"
+          echo "DIFF::r_mpzero=${{ needs.mpzero.result }}"
+          echo "DIFF::r_coedyn=${{ needs.coedyn.result }}"
+          echo "DIFF::r_coestr=${{ needs.coestr.result }}"
