@@ -265,6 +265,7 @@ VW terraform/opentofu/cmake/ninja/dart/beam setup actions (private LCI_TOOL_CACH
 #588-#589 artifact shims use newest-v4 inputs/outputs for older v4 tags (UM, fixtures um-min-dlv4, um-min-upout); comment on #99.
 #590-#591 composite shell with leading blank runs; job defaults.run.shell at plan time has no github.job (UN, fixtures un-min-compshell, un-defs4); comments on #586, #162. UN finding 1 (composite run step without shell: runs earlier inner steps) not filed: ADR 0043 run-time classification.
 #592-#594 expressions: number literals refused at load (main), github['Event_Name'] null (main regression of #530), server-rule hex/-0.0 wrap to Int32 (UP, fixtures up-min-*); comment on #530.
+#595 main regression: npm-ci reuse never applies after setup-node (7344c279, ADR 0138) (UO main 4e2d132b sweep, findings/uo.md); status comments on #546-#576 (fixed on main: #572, #548; partly: #547, #569, #576).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
