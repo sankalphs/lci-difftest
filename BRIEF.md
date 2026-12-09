@@ -287,6 +287,7 @@ UW (real-world round 2 JS/TS + Go: 4 upstream projects + plants): no new bugs; #
 #632 (TH: file command file held by another process at step end is applied in lci; GitHub fails). TH: heredoc/delimiter edges match; findings/th.md has a coverage map of file-command tests by wave.
 TJ (local JS actions + real @actions/core): no new bugs. Note: harness started from Git Bash upper-cases Windows env names (Path->PATH) and sets HOME; not lci.
 #633 (TL: --isolate sparse-checkout lines starting with - go after --). TL: invalid filter: nope:1 still passes on main by source reading (#147, closed after build) -> check in fix verification of #147. WSL has no git-lfs.
+#634 (TK: job/step id starting with __ runs; GitHub refuses). TK: comment on #204 (expression job names: empty -> id, leading blanks trimmed).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
