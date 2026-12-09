@@ -1,0 +1,45 @@
+name: ub-min-stderrmask
+on: push
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: stdout add-mask (control)
+        run: |
+          echo "::add-mask::ub-out-sec"
+          echo "DIFF::out=[ub-out-sec]"
+      - name: bash stderr add-mask, then stdout
+        run: |
+          for i in 1 2 3 4 5; do
+            echo "::add-mask::ub-err$i-sec" >&2
+            echo "DIFF::bash$i=[ub-err$i-sec]"
+          done
+      - name: bash stderr add-mask, sleep, then stdout
+        run: |
+          echo "::add-mask::ub-slp-sec" >&2
+          sleep 2
+          echo "DIFF::bash_sleep=[ub-slp-sec]"
+      - name: python stderr add-mask, then stdout
+        shell: python
+        run: |
+          import sys
+          sys.stderr.write("::add-mask::ub-py-sec\n"); sys.stderr.flush()
+          print("DIFF::py=[ub-py-sec]", flush=True)
+      - name: pwsh stderr add-mask, then stdout
+        shell: pwsh
+        run: |
+          [Console]::Error.WriteLine("::add-mask::ub-pw-sec")
+          Write-Output "DIFF::pw=[ub-pw-sec]"
+      - name: later step
+        run: echo "DIFF::later=[ub-err1-sec] [ub-py-sec] [ub-pw-sec]"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=ran"
