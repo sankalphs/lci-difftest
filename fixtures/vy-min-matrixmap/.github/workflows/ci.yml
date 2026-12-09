@@ -1,0 +1,36 @@
+name: matrixmap
+on: push
+jobs:
+  a:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        cfg: [&m {VY_P: 0x10, VY_Q: 1.50, VY_R: True, VY_S: 1e3}]
+        w: [&w {x: 0x11, y: TRUE}]
+    env: *m
+    outputs: *m
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/show
+        with: *w
+      - shell: python
+        run: |
+          import os, json
+          for k in sorted(os.environ):
+            if k.startswith('VY_'): print('DIFF::%s.%s=%s' % (os.environ['GITHUB_JOB'], k, json.dumps(os.environ[k])))
+  b:
+    needs: a
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      VY_OUT_P: ${{ needs.a.outputs.VY_P }}
+      VY_OUT_Q: ${{ needs.a.outputs.VY_Q }}
+    steps:
+      - shell: python
+        run: |
+          import os, json
+          for k in sorted(os.environ):
+            if k.startswith('VY_'): print('DIFF::%s.%s=%s' % (os.environ['GITHUB_JOB'], k, json.dumps(os.environ[k])))
