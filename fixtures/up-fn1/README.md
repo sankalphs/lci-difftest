@@ -1,0 +1,55 @@
+# up-fn1
+
+case() (5b2d0a9 refuses it, #128) and hashFiles with 0..n patterns.
+
+- K001: `case(true, 'a', 'b')`
+- K002: `case(false, 'a', 'b')`
+- K003: `case(false, 'a', true, 'b', 'c')`
+- K004: `case(1, 'a', 'b')`
+- K005: `case('x', 'a', 'b')`
+- K006: `case(null, 'a', 'b')`
+- K007: `case(0x0, 'a', 'b')`
+- K008: `case(1 == 1, fromJSON('[1]'), 'b')`
+- K009: `case(false, 'a', fromJSON('{"k":1}'))`
+- K010: `case(true, 1e3, 2)`
+- K011: `case(true, 'a', fromJSON('x'))`
+- K012: `case(false, fromJSON('x'), 'b')`
+- K013: `case(fromJSON('true'), 'a', 'b')`
+- K014: `case('true', 'a', 'b')`
+- K015: `CASE(true, 'a', 'b')`
+- K016: `case(true, null, 'b')`
+- K017: `case(steps.nope.outputs.x == '', 'e', 'n')`
+- K018: `case(matrix.os == 'ubuntu-latest', 'u', 'w')`
+- K019: `case(false, 'a', false, 'b', null)`
+- K020: `case(0, 'a', 'b')`
+- K021: `case('', 'a', 'b')`
+- K022: `case(fromJSON('[]'), 'a', 'b')`
+- K023: `case(true, case(false, 'x', 'y'), 'z')`
+- K024: `case(!false, 'a', 'b')`
+- K025: `case(true && 'x', 'a', 'b')`
+- K026: `case(fromJSON('1') == 1, 'a', 'b')`
+- K027: `case(contains('abc', 'B'), 'a', 'b')`
+- K028: `format('{0}', case(true, 0xFFFFFFFF, 0))`
+- K029: `hashFiles('nomatch-*')`
+- K030: `hashFiles('a.txt')`
+- K031: `hashFiles('a.txt', 'b.txt')`
+- K032: `hashFiles('a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt')`
+- K033: `hashFiles('*.txt', '!b.txt')`
+- K034: `hashFiles('b.txt', 'a.txt')`
+- K035: `hashFiles('a.txt', 'a.txt')`
+- K036: `hashFiles('*.txt')`
+- K037: `hashFiles('**/*.txt')`
+- K038: `hashFiles('A.TXT')`
+- K039: `hashFiles('nomatch', 'a.txt')`
+- K040: `hashFiles('')`
+- K041: `hashFiles('a.txt', '')`
+- K042: `hashFiles('!a.txt')`
+- K043: `hashFiles(format('{0}/a.txt', github.workspace))`
+- K044: `hashFiles('./a.txt')`
+- K045: `hashFiles('sub/../a.txt')`
+- K046: `hashFiles('/a.txt')`
+- z1: `hashFiles()`
+- z2: `case(true, 'a')`
+- z3: `case(true, 'a', false, 'b')`
+- z4: `case()`
+- z5: `case(true)`
