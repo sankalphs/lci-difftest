@@ -1,0 +1,84 @@
+name: gopathbin
+on: push
+jobs:
+  bad:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: set env
+        run: |
+          T="$RUNNER_TEMP"; s=':'; [ "$RUNNER_OS" = Windows ] && s=';'
+          echo x > "$T/afile"
+          { echo "GOCACHE=$T/gocache"; echo "GOMODCACHE=$T/gomodcache"; echo "UG_LIST=$T/gp1$s$T/gp2"; } >> "$GITHUB_ENV"
+      - id: under_file_v5
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        env:
+          GOPATH: ${{ runner.temp }}/afile/gp
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - id: under_file_v6
+        continue-on-error: true
+        uses: actions/setup-go@v6
+        env:
+          GOPATH: ${{ runner.temp }}/afile/gp
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - id: list_v5
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        env:
+          GOPATH: ${{ env.UG_LIST }}
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - id: relative_v5
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        env:
+          GOPATH: relgp
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: report
+        run: |
+          echo "DIFF::under_file_v5=${{ steps.under_file_v5.outcome }}"
+          echo "DIFF::under_file_v6=${{ steps.under_file_v6.outcome }}"
+          echo "DIFF::list_v5=${{ steps.list_v5.outcome }}"
+          echo "DIFF::relative_v5=${{ steps.relative_v5.outcome }}"
+          echo "DIFF::relgp_dir=$([ -d relgp/bin ] && echo yes || echo no)"
+          echo "DIFF::relgp_on_path=$(echo "$PATH" | tr ':' '\n' | grep -c '^relgp/bin$' || true)"
+  ok:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: set env
+        run: |
+          T="$RUNNER_TEMP"
+          { echo "GOCACHE=$T/gocache"; echo "GOMODCACHE=$T/gomodcache"; } >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        env:
+          GOPATH: ${{ runner.temp }}/stepgp
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: report
+        run: |
+          echo "DIFF::stepgp_bin=$([ -d "$RUNNER_TEMP/stepgp/bin" ] && echo yes || echo no)"
+          echo "DIFF::stepgp_on_path=$(echo "$PATH" | tr ':' '\n' | grep -c 'stepgp/bin$' || true)"
