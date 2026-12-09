@@ -1,0 +1,45 @@
+name: ti-ctx
+on:
+  push:
+    tags: ['fxtag-ti-**']
+jobs:
+  ctx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      V_ref: ${{ github.ref }}
+      V_ref_name: ${{ github.ref_name }}
+      V_ref_type: ${{ github.ref_type }}
+      V_ref_protected: ${{ toJSON(github.ref_protected) }}
+      V_base_ref: ${{ toJSON(github.base_ref) }}
+      V_head_ref: ${{ toJSON(github.head_ref) }}
+      V_ev_ref: ${{ github.event.ref }}
+      V_ev_base_ref: ${{ toJSON(github.event.base_ref) }}
+      V_ev_created: ${{ toJSON(github.event.created) }}
+      V_ev_deleted: ${{ toJSON(github.event.deleted) }}
+      V_ev_forced: ${{ toJSON(github.event.forced) }}
+      V_ev_before: ${{ github.event.before }}
+      V_sha_is_after: ${{ github.sha == github.event.after }}
+      V_sha_is_head: ${{ github.sha == github.event.head_commit.id }}
+      V_head_msg: ${{ toJSON(github.event.head_commit.message) }}
+      V_ncommits: ${{ toJSON(github.event.commits[0].message) }}
+      V_starts: ${{ startsWith(github.ref, 'refs/tags/fxtag-ti-') }}
+    steps:
+      - name: show
+        shell: python
+        run: |
+          import os
+          for k in sorted(os.environ):
+              if k.startswith('V_'):
+                  print('DIFF::' + k + '=' + os.environ[k])
+          for k in ('GITHUB_REF', 'GITHUB_REF_NAME', 'GITHUB_REF_TYPE', 'GITHUB_REF_PROTECTED', 'GITHUB_BASE_REF', 'GITHUB_HEAD_REF'):
+              print('DIFF::env_' + k + '=' + os.environ.get(k, '<unset>'))
+      - name: planted failure on release candidates
+        if: contains(github.ref_name, '-rc')
+        shell: bash
+        run: |
+          echo "DIFF::rc_fail=1"
+          exit 4
