@@ -1,1 +1,1 @@
-console.log(require("x"));
+console.log(require("x")); // v2
