@@ -1,0 +1,35 @@
+name: blackcmd
+on: push
+jobs:
+  black:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private caches
+        run: |
+          echo "PIP_CACHE_DIR=$RUNNER_TEMP/uv-pip" >> "$GITHUB_ENV"
+          echo "BLACK_CACHE_DIR=$RUNNER_TEMP/uv-black-cache" >> "$GITHUB_ENV"
+      # black --diff prints the string lines as diff context; the action echoes black's output,
+      # so the runner reads ::warning and ::add-mask from it
+      - id: cmd
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {src: cmd/cmdout.py}
+      - name: mask probe
+        run: echo "DIFF::maskprobe=uvmaskprobe42"
+      # control: the same formatted file gives no diff and no command
+      - id: good
+        uses: psf/black@26.12.0
+        with: {src: cmd/good.py}
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_cmd=${{ steps.cmd.outcome }}"
+          echo "DIFF::o_good=${{ steps.good.outcome }}"
