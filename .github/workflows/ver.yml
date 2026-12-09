@@ -1,0 +1,117 @@
+name: um-ver
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          rm -rf umv && mkdir -p umv/pa umv/pb umv/pc umv/pd
+          echo a > umv/pa/a.txt; echo b > umv/pb/b.txt; echo c > umv/pc/c.txt; echo d > umv/pd/d.txt
+      - id: u40
+        uses: actions/upload-artifact@v4.0.0
+        with: {name: "um-a-${{ runner.os }}", path: umv/pa/a.txt}
+      - id: u44
+        uses: actions/upload-artifact@v4.4.3
+        with: {name: "um-b-${{ runner.os }}", path: umv/pb/b.txt}
+      - id: u45
+        uses: actions/upload-artifact@v4.5.0
+        with: {name: "um-c-${{ runner.os }}", path: umv/pc/c.txt}
+      - id: u4
+        uses: actions/upload-artifact@v4
+        with: {name: "um-d-${{ runner.os }}", path: umv/pd/d.txt}
+      - name: outputs by tag
+        env:
+          A_ID: ${{ steps.u40.outputs.artifact-id }}
+          A_URL: ${{ steps.u40.outputs.artifact-url }}
+          A_DG: ${{ steps.u40.outputs.artifact-digest }}
+          B_ID: ${{ steps.u44.outputs.artifact-id }}
+          B_URL: ${{ steps.u44.outputs.artifact-url }}
+          B_DG: ${{ steps.u44.outputs.artifact-digest }}
+          C_DG: ${{ steps.u45.outputs.artifact-digest }}
+          D_URL: ${{ steps.u4.outputs.artifact-url }}
+          D_DG: ${{ steps.u4.outputs.artifact-digest }}
+        run: |
+          s() { if [ -n "$1" ]; then echo set; else echo empty; fi; }
+          echo "DIFF::u40_id=$(s "$A_ID")"
+          echo "DIFF::u40_url=$(s "$A_URL")"
+          echo "DIFF::u40_digest=$(s "$A_DG")"
+          echo "DIFF::u443_id=$(s "$B_ID")"
+          echo "DIFF::u443_url=$(s "$B_URL")"
+          echo "DIFF::u443_digest=$(s "$B_DG")"
+          echo "DIFF::u450_digest=$(s "$C_DG")"
+          echo "DIFF::u4_url=$(s "$D_URL")"
+          echo "DIFF::u4_digest=$(s "$D_DG")"
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: rm -rf umd && mkdir umd
+      # v4.0.0 has no pattern input: it downloads every artifact of the run.
+      - id: d40p
+        continue-on-error: true
+        uses: actions/download-artifact@v4.0.0
+        with: {pattern: "um-a-${{ runner.os }}", path: umd/d40p}
+      # v4.0.0 has no merge-multiple input: one directory per artifact.
+      - id: d40m
+        continue-on-error: true
+        uses: actions/download-artifact@v4.0.0
+        with: {merge-multiple: true, path: umd/d40m}
+      # v4.0.0 does not read merge-multiple, so a bad value is no error.
+      - id: d40bad
+        continue-on-error: true
+        uses: actions/download-artifact@v4.0.0
+        with: {merge-multiple: "yes", path: umd/d40bad}
+      # v4.1.x/v4.2.x have no artifact-ids input: they download every artifact.
+      - id: d421
+        continue-on-error: true
+        uses: actions/download-artifact@v4.2.1
+        with: {artifact-ids: "999999999", path: umd/d421}
+      - id: d419
+        continue-on-error: true
+        uses: actions/download-artifact@v4.1.9
+        with: {artifact-ids: "999999999", pattern: "um-b-${{ runner.os }}", path: umd/d419}
+      # control: v4.3.0 reads artifact-ids (no ID found fails)
+      - id: d430
+        continue-on-error: true
+        uses: actions/download-artifact@v4.3.0
+        with: {artifact-ids: "999999999", path: umd/d430}
+      # control: v4.1.0 reads pattern
+      - id: d410
+        continue-on-error: true
+        uses: actions/download-artifact@v4.1.0
+        with: {pattern: "um-a-${{ runner.os }}", merge-multiple: true, path: umd/d410}
+      - name: results
+        run: |
+          e() { if [ -e "$1" ]; then echo y; else echo n; fi; }
+          O=$RUNNER_OS
+          echo "DIFF::d40p=${{ steps.d40p.outcome }}"
+          echo "DIFF::d40p_a=$(e umd/d40p/um-a-$O/a.txt)"
+          echo "DIFF::d40p_b=$(e umd/d40p/um-b-$O/b.txt)"
+          echo "DIFF::d40m=${{ steps.d40m.outcome }}"
+          echo "DIFF::d40m_flat=$(e umd/d40m/a.txt)"
+          echo "DIFF::d40m_sub=$(e umd/d40m/um-a-$O/a.txt)"
+          echo "DIFF::d40bad=${{ steps.d40bad.outcome }}"
+          echo "DIFF::d40bad_sub=$(e umd/d40bad/um-a-$O/a.txt)"
+          echo "DIFF::d421=${{ steps.d421.outcome }}"
+          echo "DIFF::d421_a=$(e umd/d421/um-a-$O/a.txt)"
+          echo "DIFF::d421_d=$(e umd/d421/um-d-$O/d.txt)"
+          echo "DIFF::d419=${{ steps.d419.outcome }}"
+          echo "DIFF::d419_a=$(e umd/d419/um-a-$O/a.txt)"
+          echo "DIFF::d419_b=$(e umd/d419/um-b-$O/b.txt)"
+          echo "DIFF::d430=${{ steps.d430.outcome }}"
+          echo "DIFF::d410=${{ steps.d410.outcome }}"
+          echo "DIFF::d410_flat=$(e umd/d410/a.txt)"
+          echo "DIFF::d410_b=$(e umd/d410/b.txt)"
+      - name: planted failure (expects artifact a flat in d40m)
+        run: test -f umd/d40m/a.txt
