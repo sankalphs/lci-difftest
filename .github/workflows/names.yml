@@ -1,0 +1,41 @@
+name: names
+on: push
+jobs:
+  n:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - { id: nm, continue-on-error: true, uses: ./.github/actions/n, with: { mode: names } }
+      - shell: python
+        run: |
+          import os
+          def p(k, v): print(f"DIFF::next.{k}={v}")
+          for k in ('TJ A', 'tj_lower', 'TJ_LOWER', 'TJ-DASH', 'TJ.DOT'):
+              p('env.' + k.replace(' ', '_'), os.environ.get(k, 'unset'))
+          parts = os.environ['PATH'].split(os.pathsep)
+          p('path0', parts[0])
+          p('path1', os.path.basename(parts[1]))
+          p('path_empty_entries', sum(1 for x in parts if x == ''))
+      - shell: bash
+        run: |
+          echo "DIFF::next.o_ab=${{ steps.nm.outputs['a b'] }}"
+          echo "DIFF::next.o_up=${{ steps.nm.outputs.a-up }}"
+          echo "DIFF::next.o_xy=${{ steps.nm.outputs['x.y'] }}"
+      - { id: s1, continue-on-error: true, uses: ./.github/actions/n, with: { mode: outeq } }
+      - { id: s2, continue-on-error: true, uses: ./.github/actions/n, with: { mode: envlt } }
+      - { id: s3, continue-on-error: true, uses: ./.github/actions/n, with: { mode: stateeq } }
+      - { id: s4, continue-on-error: true, uses: ./.github/actions/n, with: { mode: outnl } }
+      - { id: io, continue-on-error: true, uses: ./.github/actions/n, with: { mode: io } }
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o.nm=${{ steps.nm.outcome }}"
+          echo "DIFF::o.s1=${{ steps.s1.outcome }} a=${{ steps.s1.outputs.a }}"
+          echo "DIFF::o.s2=${{ steps.s2.outcome }} L=${L:-unset}"
+          echo "DIFF::o.s3=${{ steps.s3.outcome }}"
+          echo "DIFF::o.s4=${{ steps.s4.outcome }} n=${{ steps.s4.outputs.n }}"
+          echo "DIFF::o.io=${{ steps.io.outcome }} e=${{ steps.io.outputs.echoed }}"
