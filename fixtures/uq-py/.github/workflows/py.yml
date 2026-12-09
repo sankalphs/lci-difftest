@@ -1,0 +1,113 @@
+name: uq-py
+on: push
+jobs:
+  ue400:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v4.0.0
+        with:
+          python-version: '3.11'
+          update-environment: false
+      - shell: bash
+        run: |
+          echo "DIFF::ue400_loc=${pythonLocation:+set}"
+          echo "DIFF::ue400_py=$(python -c 'import sys;print("%d.%d" % sys.version_info[:2])')"
+  ue410:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v4.1.0
+        with:
+          python-version: '3.11'
+          update-environment: false
+      - shell: bash
+        run: echo "DIFF::ue410_loc=${pythonLocation:+set}"
+  bools:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: ck400
+        continue-on-error: true
+        uses: actions/setup-python@v4.0.0
+        with:
+          python-version: '3.11'
+          check-latest: maybe
+      - id: ck410
+        continue-on-error: true
+        uses: actions/setup-python@v4.1.0
+        with:
+          python-version: '3.11'
+          check-latest: maybe
+      - id: ck420
+        continue-on-error: true
+        uses: actions/setup-python@v4.2.0
+        with:
+          python-version: '3.11'
+          check-latest: maybe
+      - id: ue400
+        continue-on-error: true
+        uses: actions/setup-python@v4.0.0
+        with:
+          python-version: '3.11'
+          update-environment: maybe
+      - id: ft500
+        continue-on-error: true
+        uses: actions/setup-python@v5.0.0
+        with:
+          python-version: '3.11'
+          freethreaded: maybe
+      - id: ft550
+        continue-on-error: true
+        uses: actions/setup-python@v5.5.0
+        with:
+          python-version: '3.11'
+          freethreaded: maybe
+      - shell: bash
+        run: |
+          echo "DIFF::b_ck400=${{ steps.ck400.outcome }}"
+          echo "DIFF::b_ck410=${{ steps.ck410.outcome }}"
+          echo "DIFF::b_ck420=${{ steps.ck420.outcome }}"
+          echo "DIFF::b_ue400=${{ steps.ue400.outcome }}"
+          echo "DIFF::b_ft500=${{ steps.ft500.outcome }}"
+          echo "DIFF::b_ft550=${{ steps.ft550.outcome }}"
+  ft540:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: p
+        uses: actions/setup-python@v5.4.0
+        with:
+          python-version: '3.13'
+          freethreaded: true
+      - shell: bash
+        env:
+          V: ${{ steps.p.outputs.python-version }}
+        run: |
+          echo "DIFF::ft540_out_t=$(case "$V" in *t) echo y;; *) echo n;; esac)"
+          echo "DIFF::ft540_gil=$(python -c 'import sysconfig;print(sysconfig.get_config_var("Py_GIL_DISABLED"))')"
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - shell: bash
+        run: python calc.py

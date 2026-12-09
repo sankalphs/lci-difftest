@@ -1,0 +1,96 @@
+name: uq-go
+on: push
+jobs:
+  vf300:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        uses: actions/setup-go@v3.0.0
+        with:
+          go-version-file: go.mod
+      - shell: bash
+        env:
+          V: ${{ steps.g.outputs.go-version }}
+        run: |
+          echo "DIFF::vf300_out=${V:+set}"
+          mm=$(go env GOVERSION | sed -E 's/^go([0-9]+\.[0-9]+).*/\1/')
+          echo "DIFF::vf300_is121=$([ "$mm" = 1.21 ] && echo y || echo n)"
+  vf310:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        uses: actions/setup-go@v3.1.0
+        with:
+          go-version-file: go.mod
+      - shell: bash
+        env:
+          V: ${{ steps.g.outputs.go-version }}
+        run: |
+          echo "DIFF::vf310_out=${V:+set}"
+          mm=$(go env GOVERSION | sed -E 's/^go([0-9]+\.[0-9]+).*/\1/')
+          echo "DIFF::vf310_is121=$([ "$mm" = 1.21 ] && echo y || echo n)"
+  cache:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g310
+        uses: actions/setup-go@v3.1.0
+        with:
+          go-version: '1.21'
+          cache: true
+      - id: g320
+        uses: actions/setup-go@v3.2.0
+        with:
+          go-version: '1.21'
+      - shell: bash
+        env:
+          C310: ${{ steps.g310.outputs.cache-hit }}
+          C320: ${{ steps.g320.outputs.cache-hit }}
+        run: |
+          echo "DIFF::ch310=${C310:-none}"
+          echo "DIFF::ch320=${C320:-none}"
+  dl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: g630
+        continue-on-error: true
+        uses: actions/setup-go@v6.3.0
+        with:
+          go-version: '1.22.12'
+          cache: false
+          go-download-base-url: https://uq-bad.invalid/go
+      - shell: bash
+        run: |
+          echo "DIFF::dl630=${{ steps.g630.outcome }}"
+          echo "DIFF::dl630_ver=$(go env GOVERSION)"
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.21'
+          cache: false
+      - run: go test ./...

@@ -1,0 +1,43 @@
+name: uq-min-go
+on: push
+jobs:
+  vf:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        tag: [v3.0.0, v3.1.0]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        if: matrix.tag == 'v3.0.0'
+        uses: actions/setup-go@v3.0.0
+        with:
+          go-version-file: go.mod
+      - id: b
+        if: matrix.tag == 'v3.1.0'
+        uses: actions/setup-go@v3.1.0
+        with:
+          go-version-file: go.mod
+      - shell: bash
+        env:
+          V: ${{ steps.a.outputs.go-version }}${{ steps.b.outputs.go-version }}
+        run: |
+          mm=$(go env GOVERSION | sed -E 's/^go([0-9]+\.[0-9]+).*/\1/')
+          echo "DIFF::is121_${{ matrix.tag }}=$([ "$mm" = 1.21 ] && echo y || echo n)"
+          echo "DIFF::out_${{ matrix.tag }}=${V:+set}"
+  cache:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        uses: actions/setup-go@v3.2.0
+        with:
+          go-version: '1.21'
+      - shell: bash
+        run: echo "DIFF::ch320=${{ steps.g.outputs.cache-hit || 'none' }}"
