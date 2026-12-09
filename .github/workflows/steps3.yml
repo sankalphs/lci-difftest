@@ -1,0 +1,90 @@
+name: steps3
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  ids:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s1
+        run: echo "v=outer" >> "$GITHUB_OUTPUT"
+      - id: outer
+        run: echo outer
+      - id: c
+        uses: ./.github/actions/cids
+      - if: always()
+        run: |
+          echo "DIFF::ids_s1=${{ steps.s1.outcome }}/${{ steps.s1.conclusion }}/${{ steps.s1.outputs.v }}"
+          echo "DIFF::ids_c=${{ steps.c.outcome }}/${{ steps.c.outputs.o }}"
+          echo "DIFF::ids_status=${{ job.status }}"
+
+  selfcoe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: a
+        run: |
+          echo "tolerate=yes" >> "$GITHUB_OUTPUT"
+          exit 3
+        continue-on-error: ${{ steps.a.outputs.tolerate == 'yes' }}
+      - id: b
+        if: always()
+        run: exit 3
+        continue-on-error: ${{ steps.b.outcome == null }}
+      - id: c
+        if: always()
+        run: exit 3
+        continue-on-error: ${{ steps.c.outcome == 'failure' }}
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::a=${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
+          echo "DIFF::b=${{ steps.b.outcome }}/${{ steps.b.conclusion }}"
+          echo "DIFF::c=${{ steps.c.outcome }}/${{ steps.c.conclusion }}"
+          echo "DIFF::selfcoe_status=${{ job.status }}"
+
+  filecmd:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: f
+        run: |
+          echo "TE_FOO=from_failed" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/te_bin"
+          echo "$RUNNER_TEMP/te_bin" >> "$GITHUB_PATH"
+          echo "v=kept" >> "$GITHUB_OUTPUT"
+          echo "### summary from a failed step" >> "$GITHUB_STEP_SUMMARY"
+          exit 3
+        continue-on-error: true
+      - id: bad
+        run: |
+          echo "TE_BAR=before_bad" >> "$GITHUB_ENV"
+          printf 'x<<EOF\nno end\n' >> "$GITHUB_OUTPUT"
+        continue-on-error: true
+      - id: r
+        run: |
+          case ":$PATH:" in *te_bin*) p=yes ;; *) p=no ;; esac
+          echo "DIFF::foo=${TE_FOO:-unset} bar=${TE_BAR:-unset} path=$p"
+      - id: h
+        run: |
+          echo "TE_HARD=from_hard" >> "$GITHUB_ENV"
+          echo "v=hard" >> "$GITHUB_OUTPUT"
+          exit 4
+      - if: always()
+        run: |
+          echo "DIFF::hard=${TE_HARD:-unset}/${{ env.TE_HARD }}/${{ steps.h.outputs.v }}"
+          echo "DIFF::f=${{ steps.f.outcome }}/${{ steps.f.conclusion }}/${{ steps.f.outputs.v }}"
+          echo "DIFF::bad=${{ steps.bad.outcome }}/${{ steps.bad.conclusion }}/${{ steps.bad.outputs.x }}"
+          echo "DIFF::filecmd_status=${{ job.status }}"
