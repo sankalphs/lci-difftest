@@ -1,0 +1,145 @@
+name: UJ ctx
+run-name: q ${{ inputs.case || 'push' }}
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      case:
+        type: string
+        default: ''
+      flag:
+        type: boolean
+        default: false
+      word:
+        type: string
+        default: dflt
+jobs:
+  probe:
+    name: Probe ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: echo "DIFF::r1_action=$GITHUB_ACTION|${{ github.action }}"
+      - uses: ./.github/actions/ctx
+        with:
+          tag: a
+      - id: gs8
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            require('./scripts/ctx.js')({ context, tag: 'g8' });
+            return { job: context.job, wf: context.workflow, action: context.action };
+      - uses: actions/github-script@v7
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            require('./scripts/ctx.js')({ context, tag: 'g7' })
+      - shell: bash
+        run: echo "DIFF::r2_action=$GITHUB_ACTION"
+      - id: l1
+        uses: ./.github/actions/ctx
+        with:
+          tag: l1
+      - uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            require('./scripts/ctx.js')({ context, tag: 'g8b' })
+      - id: comp
+        uses: ./.github/actions/comp
+      - shell: bash
+        run: |
+          echo "DIFF::ret_job=${{ fromJSON(steps.gs8.outputs.result).job }}"
+          echo "DIFF::ret_wf=${{ fromJSON(steps.gs8.outputs.result).wf }}"
+          echo "DIFF::ret_action=${{ fromJSON(steps.gs8.outputs.result).action }}"
+
+  mut:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/ctx
+        with:
+          tag: m0
+      - name: mutate event file
+        shell: pwsh
+        run: |
+          $f = $env:GITHUB_EVENT_PATH
+          $t = [IO.File]::ReadAllText($f)
+          $i = $t.IndexOf('{')
+          [IO.File]::WriteAllText($f, $t.Substring(0, $i + 1) + '"uj_added":"yes",' + $t.Substring($i + 1))
+          Write-Output "DIFF::m_same_step=$((Select-String -Path $f -Pattern uj_added -SimpleMatch | Measure-Object).Count)"
+      - shell: bash
+        run: |
+          echo "DIFF::m_expr=[${{ github.event.uj_added }}]"
+          echo "DIFF::m_file=$(grep -c uj_added "$GITHUB_EVENT_PATH")"
+      - uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            const p = (k, v) => console.log(`DIFF::${k}=${v}`);
+            p('m_gs', context.payload.uj_added === undefined ? 'none' : context.payload.uj_added);
+            p('m_gs_after_eq', context.payload.after === context.sha);
+
+  fresh:
+    needs: mut
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            const p = (k, v) => console.log(`DIFF::${k}=${v}`);
+            p('f_mut', context.payload.uj_added === undefined ? 'none' : context.payload.uj_added);
+            p('f_job', context.job);
+            p('f_action', context.action);
+
+  call:
+    uses: ./.github/workflows/callee.yml
+
+  token:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: t
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          script: |
+            console.log('DIFF::t_ran=yes');
+            return 'ok';
+      - shell: bash
+        run: echo "DIFF::t_out=${{ steps.t.outcome }}|${{ steps.t.outputs.result }}"
+
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            console.log(`DIFF::red_job=${context.job}`);
+            if (context.eventName) throw new Error('planted failure for ' + context.job);
+      - if: always()
+        shell: bash
+        run: echo "DIFF::red_after=${{ job.status }}"
