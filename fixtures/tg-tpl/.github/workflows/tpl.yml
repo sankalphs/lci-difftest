@@ -1,0 +1,172 @@
+name: tpl
+on: push
+jobs:
+  tpl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # pwsh -File: extension, fix-ups, exit code of a failing native command mid script
+      - id: pf1
+        continue-on-error: true
+        shell: pwsh -NoProfile -File {0}
+        run: |
+          Write-Output "DIFF::pf1_ext=$([IO.Path]::GetExtension($PSCommandPath))"
+          Write-Output "DIFF::pf1_eap=$ErrorActionPreference"
+          Write-Output "DIFF::pf1_ed=$($PSVersionTable.PSEdition)"
+          python -c "import sys; sys.exit(3)"
+          Write-Output "DIFF::pf1_lec=$LASTEXITCODE"
+      - id: pf2
+        continue-on-error: true
+        shell: pwsh -NoProfile -File {0}
+        run: |
+          Write-Output "DIFF::pf2_start=1"
+          throw "planted"
+          Write-Output "DIFF::pf2_after=1"
+      - id: pf3
+        continue-on-error: true
+        shell: pwsh -NoProfile -NonInteractive -Command {0}
+        run: |
+          Write-Output "DIFF::pf3_ext=$([IO.Path]::GetExtension($PSCommandPath))"
+          python -c "import sys; sys.exit(4)"
+          Write-Output "DIFF::pf3_lec=$LASTEXITCODE"
+      - id: pf4
+        continue-on-error: true
+        shell: pwsh -NoProfile -File {0} extra1 "two words"
+        run: |
+          Write-Output "DIFF::pf4_n=$($args.Count)"
+          Write-Output "DIFF::pf4_a=$($args -join '|')"
+          exit 5
+
+      # bash -x with -eo pipefail
+      - id: bx
+        continue-on-error: true
+        shell: bash --noprofile --norc -eo pipefail -x {0}
+        run: |
+          echo "DIFF::bx_flags=$-"
+          echo "DIFF::bx_ext=${0##*.}"
+          false | true
+          echo "DIFF::bx_after=1"
+      - id: be
+        continue-on-error: true
+        shell: bash -e {0}
+        run: |
+          echo "DIFF::be_flags=$-"
+          case "$0" in *.sh) echo "DIFF::be_ext=sh";; *) echo "DIFF::be_ext=none";; esac
+          false | true
+          echo "DIFF::be_pipe=1"
+          false
+          echo "DIFF::be_after=1"
+
+      # interpreter that is not on PATH; paths with spaces / quotes
+      - id: nop
+        continue-on-error: true
+        shell: tg-no-such-interp {0}
+        run: echo "DIFF::nop_ran=1"
+      - id: qprog
+        continue-on-error: true
+        shell: '"bash" -e {0}'
+        run: echo "DIFF::qprog_ran=1"
+      - id: sp1
+        continue-on-error: true
+        shell: /usr/bin/tg dir/py {0}
+        run: print("DIFF::sp1_ran=1")
+      - id: sp2
+        continue-on-error: true
+        shell: '"/usr/bin/python3" {0}'
+        run: print("DIFF::sp2_ran=1")
+
+      # python custom: extension, exception exit code
+      - id: pyu
+        continue-on-error: true
+        shell: python -u {0}
+        run: |
+          import os, sys
+          print("DIFF::pyu_ext=" + (os.path.splitext(__file__)[1] or "none"))
+          print("DIFF::pyu_unbuf=" + str(not sys.stdout.line_buffering and sys.stdout.write_through))
+          raise ValueError("planted")
+      - id: pyb
+        continue-on-error: true
+        shell: python
+        run: |
+          import sys
+          sys.exit("planted message")
+
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o_pf=${{ steps.pf1.outcome }},${{ steps.pf2.outcome }},${{ steps.pf3.outcome }},${{ steps.pf4.outcome }}"
+          echo "DIFF::o_b=${{ steps.bx.outcome }},${{ steps.be.outcome }}"
+          echo "DIFF::o_p=${{ steps.nop.outcome }},${{ steps.qprog.outcome }},${{ steps.sp1.outcome }},${{ steps.sp2.outcome }}"
+          echo "DIFF::o_py=${{ steps.pyu.outcome }},${{ steps.pyb.outcome }}"
+
+  wincmd:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: cc1
+        continue-on-error: true
+        shell: cmd /c call {0}
+        run: |
+          echo DIFF::cc1_ext=%~x0
+          echo
+          dir tg-nosuchfile >nul 2>&1
+          echo DIFF::cc1_el=%ERRORLEVEL%
+          dir tg-nosuchfile2 >nul 2>&1
+      - id: cc2
+        continue-on-error: true
+        shell: cmd /c {0}
+        run: |
+          echo DIFF::cc2_ext=%~x0
+          ver >nul
+          exit /b 7
+      - id: cc3
+        continue-on-error: true
+        shell: cmd /D /C "{0}"
+        run: |
+          echo DIFF::cc3_ext=%~x0
+          dir tg-nosuchfile >nul 2>&1
+          echo DIFF::cc3_last=1
+      - id: ps51
+        continue-on-error: true
+        shell: powershell -NoProfile -ExecutionPolicy Bypass -File {0}
+        run: |
+          Write-Output "DIFF::ps51_ed=$($PSVersionTable.PSEdition)"
+          Write-Output "DIFF::ps51_eap=$ErrorActionPreference"
+          cmd /c exit 6
+      - id: pfp
+        continue-on-error: true
+        shell: C:\Program Files\PowerShell\7\pwsh.exe -File {0}
+        run: Write-Output "DIFF::pfp_ran=1"
+      - id: pfq
+        continue-on-error: true
+        shell: '"C:\Program Files\PowerShell\7\pwsh.exe" -File {0}'
+        run: Write-Output "DIFF::pfq_ran=1"
+      - id: wdc
+        continue-on-error: true
+        working-directory: 'C:'
+        shell: cmd
+        run: echo DIFF::wdc_ran=1
+      - id: wdcs
+        continue-on-error: true
+        working-directory: 'C:Windows'
+        shell: cmd
+        run: echo DIFF::wdcs_ran=1
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::w_cc=${{ steps.cc1.outcome }},${{ steps.cc2.outcome }},${{ steps.cc3.outcome }},${{ steps.ps51.outcome }}"
+          echo "DIFF::w_p=${{ steps.pfp.outcome }},${{ steps.pfq.outcome }}"
+          echo "DIFF::w_wd=${{ steps.wdc.outcome }},${{ steps.wdcs.outcome }}"
+
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: python {0}
+        run: raise SystemExit(2)

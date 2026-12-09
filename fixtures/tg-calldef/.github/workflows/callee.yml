@@ -1,0 +1,48 @@
+name: callee
+on:
+  workflow_call:
+    inputs:
+      os:
+        type: string
+        required: true
+defaults:
+  run:
+    shell: bash
+    working-directory: sub
+jobs:
+  wfdef:
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s1
+        continue-on-error: true
+        run: |
+          echo "DIFF::wf_cwd=$(basename "$PWD")"
+          case "$-" in *e*) echo "DIFF::wf_e=1";; *) echo "DIFF::wf_e=0";; esac
+          echo "DIFF::wf_pipefail=$(set -o | grep pipefail | tr -s ' \t' ' ')"
+          false | true
+          echo "DIFF::wf_after_pipe=1"
+      - id: s2
+        working-directory: deep
+        continue-on-error: true
+        run: echo "DIFF::wf_step_wd=$(basename "$PWD")"
+      - if: always()
+        shell: bash
+        working-directory: .
+        run: echo "DIFF::wf_o=${{ steps.s1.outcome }},${{ steps.s2.outcome }}"
+  jobdef:
+    runs-on: ${{ inputs.os }}
+    defaults:
+      run:
+        working-directory: sub/deep
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: echo "DIFF::jd_cwd=$(basename "$PWD")"
+  planted:
+    runs-on: ${{ inputs.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::pl_cwd=$(basename "$PWD")"
+          exit 3
