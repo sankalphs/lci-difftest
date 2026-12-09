@@ -1,0 +1,38 @@
+name: task
+on: push
+jobs:
+  # The checkout commit output as a job output.
+  sha:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    outputs:
+      sha: ${{ steps.co.outputs.commit }}
+    steps:
+      - id: co
+        uses: actions/checkout@v4
+      - shell: bash
+        run: echo "DIFF::co_commit_set=${{ steps.co.outputs.commit != '' }}"
+  usesha:
+    needs: sha
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::needs_sha_is_head=${{ needs.sha.outputs.sha == github.sha }}"
+          test "${{ needs.sha.outputs.sha }}" = "${{ github.sha }}"
+  # Control: a plain github.sha read turns the task cache off.
+  plain:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - shell: bash
+        env:
+          X: ${{ github.sha }}
+        run: echo "DIFF::sha_len=${#X}"

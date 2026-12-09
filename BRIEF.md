@@ -293,6 +293,7 @@ TM (fix verification #404-#480 on main 4b225af1): 66 fixed, #468 partly (Windows
 #636-#637 (TN, main-only regressions on 4b225af1: Windows case-variant uses: copy fails (from #192 fix eca4d1a2); setup-go v7 1.22rc1 no match (from #141 fix 54443827)). TN: 67/72 fixed; comments on #536, #549 (partly), #595 (more evidence); #557 unverifiable while #595 open.
 #639-#640 (TO, main-only regressions on 4b225af1: a call refused at plan time stops the whole run (from #317/#318 fixes); post of pre: node action in 2+ deep remote composite gets outer with: (from #385/#386 fixes)). TO: 97/107 fixed; comments on #317 #318 #385 #386 #320 #329 #343 #358 #341 #147 #121 #50.
 #641 (TR, fix verification #233-#299 on main 4b225af1: 63 fixed, partly #237/#239/#243/#244 (comments posted); regression #641 post order in nested remote composite, from e4b2475f (#199 fix), ys-life2 job rnest).
+TQ (fix verification #166-#232 on main 4b225af1: 60 fixed, partly #196 (comment posted), 0 regressions; not checked #188/#218/#222 (rules); note: setup-uv@v6 post step fails on GitHub without uv cache, lci runs no post (same on 5b2d0a9), not filed).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
