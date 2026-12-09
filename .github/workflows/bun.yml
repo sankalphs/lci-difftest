@@ -1,0 +1,158 @@
+name: bun
+on: push
+jobs:
+  bun:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private caches
+        run: echo "BUN_INSTALL_CACHE_DIR=$RUNNER_TEMP/uv-bun-cache" >> "$GITHUB_ENV"
+      - id: latest
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version: latest}
+      - id: canary
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version: canary}
+      - id: b14
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version: '1.4', no-cache: true}
+      - id: b14x
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version: '1.4.x', no-cache: true}
+      - id: caret
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version: '^1.4.0', no-cache: true}
+      - id: one
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version: '1', no-cache: true}
+      # setup-bun reads the whole input; compare-versions refuses a value with a line break
+      - id: multi
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with:
+          no-cache: true
+          bun-version: |
+            1.4.x
+            1.4.5
+      - id: multi2
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with:
+          no-cache: true
+          bun-version: |
+            1.4.5
+            1.4.5
+      - id: invalid
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version: notaversion, no-cache: true}
+      - id: sha
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version: a7733435c, no-cache: true}
+      - id: vfboth
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version: '1.4.5', bun-version-file: nope/.bun-version, no-cache: true}
+      - id: tvbundler
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version-file: vf/tvbundler/.tool-versions, no-cache: true}
+      - id: tvok
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version-file: vf/tvok/.tool-versions, no-cache: true}
+      - id: regbad
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version: '1.4.5', no-cache: true, registries: not a url}
+      - id: regtwo
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+          no-cache: true
+          registries: |
+            https://registry.npmjs.org/
+            https://registry.example.com/
+      - id: regok
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+          no-cache: true
+          registries: '@uvscope:https://registry.example.com/|uvdummytoken'
+      - name: bunfig after registries
+        run: |
+          if [ -f bunfig.toml ]; then echo "DIFF::bunfig_reg=yes"; echo "DIFF::bunfig_reg_scope=$(grep -c '@uvscope' bunfig.toml)"; else echo "DIFF::bunfig_reg=no"; fi
+          rm -f bunfig.toml
+      - id: final
+        continue-on-error: true
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version: '1.4.5', no-cache: true}
+      - name: outputs and PATH
+        run: |
+          echo "DIFF::latest_version=${{ steps.latest.outputs.bun-version }}"
+          echo "DIFF::latest_revision=${{ steps.latest.outputs.bun-revision }}"
+          echo "DIFF::b14_version=${{ steps.b14.outputs.bun-version }}"
+          echo "DIFF::one_version=${{ steps.one.outputs.bun-version }}"
+          echo "DIFF::tvok_version=${{ steps.tvok.outputs.bun-version }}"
+          echo "DIFF::final_version=${{ steps.final.outputs.bun-version }}"
+          echo "DIFF::final_revision=${{ steps.final.outputs.bun-revision }}"
+          p='${{ steps.final.outputs.bun-path }}'
+          echo "DIFF::final_path_set=$([ -n "$p" ] && echo yes || echo no)"
+          echo "DIFF::bun_on_path=$(bun --version)"
+          bunx --version >/dev/null 2>&1; echo "DIFF::bunx_rc=$?"
+      - name: bun install frozen
+        id: install
+        continue-on-error: true
+        working-directory: proj
+        run: |
+          bun install --frozen-lockfile
+          echo "DIFF::uvlib_installed=$([ -f node_modules/uvlib/index.js ] && echo yes || echo no)"
+      - name: bun install stale lockfile (planted)
+        id: stale
+        continue-on-error: true
+        working-directory: stale
+        run: bun install --frozen-lockfile
+      - name: bun test (planted failure)
+        id: test
+        continue-on-error: true
+        working-directory: proj
+        run: bun test
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_latest=${{ steps.latest.outcome }}"
+          echo "DIFF::o_canary=${{ steps.canary.outcome }}"
+          echo "DIFF::o_b14=${{ steps.b14.outcome }}"
+          echo "DIFF::o_b14x=${{ steps.b14x.outcome }}"
+          echo "DIFF::o_caret=${{ steps.caret.outcome }}"
+          echo "DIFF::o_one=${{ steps.one.outcome }}"
+          echo "DIFF::o_multi=${{ steps.multi.outcome }}"
+          echo "DIFF::o_multi2=${{ steps.multi2.outcome }}"
+          echo "DIFF::o_invalid=${{ steps.invalid.outcome }}"
+          echo "DIFF::o_sha=${{ steps.sha.outcome }}"
+          echo "DIFF::o_vfboth=${{ steps.vfboth.outcome }}"
+          echo "DIFF::o_tvbundler=${{ steps.tvbundler.outcome }}"
+          echo "DIFF::o_tvok=${{ steps.tvok.outcome }}"
+          echo "DIFF::o_regbad=${{ steps.regbad.outcome }}"
+          echo "DIFF::o_regtwo=${{ steps.regtwo.outcome }}"
+          echo "DIFF::o_regok=${{ steps.regok.outcome }}"
+          echo "DIFF::o_final=${{ steps.final.outcome }}"
+          echo "DIFF::o_install=${{ steps.install.outcome }}"
+          echo "DIFF::o_stale=${{ steps.stale.outcome }}"
+          echo "DIFF::o_test=${{ steps.test.outcome }}"
