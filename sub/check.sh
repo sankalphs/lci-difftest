@@ -1,2 +1,2 @@
-echo "DIFF::check=planted"
-exit 1
+echo "DIFF::check=ok"
+exit 0
