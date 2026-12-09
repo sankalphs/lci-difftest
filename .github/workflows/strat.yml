@@ -1,0 +1,80 @@
+name: strat
+on: push
+jobs:
+  nomx:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::nomx_${{ runner.os }}=ok"
+  bare:
+    runs-on: ubuntu-latest
+    name: bare-${{ strategy.job-index }}-${{ strategy.job-total }}-${{ strategy.fail-fast }}
+    env:
+      J: ${{ strategy.job-index }}/${{ strategy.job-total }}/${{ strategy.fail-fast }}
+    steps:
+      - run: echo "DIFF::bare=${{ strategy.job-index }}/${{ strategy.job-total }}/${{ strategy.fail-fast }}|$J|${{ toJSON(strategy.job-index) }}|${{ strategy.job-index == 0 }}|${{ strategy.fail-fast == true }}"
+  bare-w:
+    runs-on: windows-latest
+    name: barew-${{ strategy.job-index }}-${{ strategy.job-total }}-${{ strategy.fail-fast }}
+    steps:
+      - run: echo "DIFF::barew=${{ strategy.job-index }}/${{ strategy.job-total }}/${{ strategy.fail-fast }}|${{ strategy.job-index == 0 }}"
+  ffonly:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+    steps:
+      - run: echo "DIFF::ffonly=${{ strategy.job-index }}/${{ strategy.job-total }}/${{ strategy.fail-fast }}/${{ toJSON(matrix) }}"
+  incl:
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [a, b, c]
+        exclude:
+          - v: b
+        include:
+          - v: a
+            extra: x
+          - os: ubuntu-latest
+            v: new
+          - os: windows-latest
+            v: c
+            extra: y
+    runs-on: ${{ matrix.os }}
+    name: incl ${{ strategy.job-index }} ${{ matrix.v }} ${{ matrix.os }}
+    timeout-minutes: ${{ strategy.job-total }}
+    continue-on-error: ${{ strategy.job-index == 99 }}
+    steps:
+      - run: echo "DIFF::incl_${{ matrix.os }}_${{ matrix.v }}=${{ strategy.job-index }}/${{ strategy.job-total }}/${{ strategy.fail-fast }}/${{ strategy.max-parallel }}/${{ matrix.extra }}/${{ github.job }}"
+  inclonly:
+    strategy:
+      matrix:
+        include:
+          - os: ubuntu-latest
+            k: one
+          - os: windows-latest
+            k: two
+          - os: ubuntu-latest
+            k: three
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::inclonly_${{ matrix.k }}=${{ strategy.job-index }}/${{ strategy.job-total }}/${{ strategy.fail-fast }}/${{ strategy.max-parallel }}"
+  ffexpr:
+    strategy:
+      fail-fast: ${{ github.event_name == 'push' }}
+      max-parallel: ${{ fromJSON('2') }}
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::ffexpr_${{ runner.os }}=${{ strategy.job-index }}/${{ strategy.job-total }}/${{ strategy.fail-fast }}/${{ strategy.max-parallel }}"
+  call:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    uses: ./.github/workflows/_callee.yml
+    with:
+      os: ${{ matrix.os }}

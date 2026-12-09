@@ -1,0 +1,55 @@
+name: ids
+on: push
+jobs:
+  _lead:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      o: ${{ steps.MyStep.outputs.o }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: MyStep
+        run: echo "o=v1" >> "$GITHUB_OUTPUT"
+      - id: _
+        run: echo "u=v2" >> "$GITHUB_OUTPUT"
+      - id: a-
+        run: echo "d=v3" >> "$GITHUB_OUTPUT"
+      - run: |
+          echo "DIFF::lead_job_${{ runner.os }}=${{ github.job }}|$GITHUB_JOB"
+          echo "DIFF::lead_steps_${{ runner.os }}=${{ steps.mystep.outputs.o }}|${{ steps.MYSTEP.outputs.o }}|${{ steps['mYsTeP'].outcome }}|${{ steps._.outputs.u }}|${{ steps.a-.outputs.d }}|${{ steps['A-'].outputs.d }}"
+          echo "DIFF::lead_action_${{ runner.os }}=${{ github.action }}|$GITHUB_ACTION"
+      - run: echo "DIFF::lead_action2_${{ runner.os }}=${{ github.action }}|$GITHUB_ACTION"
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::lead_action3_${{ runner.os }}=${{ github.action }}|$GITHUB_ACTION"
+  a-:
+    needs: _LEAD
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::dash_${{ runner.os }}=${{ github.job }}|${{ needs._lead.result }}|${{ needs['_LEAD'].outputs.o }}|${{ needs._Lead.outputs.o }}"
+        shell: bash
+  a--b:
+    needs: [a-, _lead]
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::ddash_${{ runner.os }}=${{ github.job }}|${{ needs.a-.result }}|${{ needs.A-.result }}|${{ join(needs.*.result, ',') }}"
+        shell: bash
+  j12345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678:
+    needs: a--b
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::long_${{ runner.os }}=${{ github.job }}"
+        shell: bash
