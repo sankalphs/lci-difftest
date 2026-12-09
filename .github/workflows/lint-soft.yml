@@ -1,0 +1,44 @@
+name: lint-soft
+on:
+  push:
+
+permissions:
+  contents: read
+  # Optional: allow read access to pull request. Use with `only-new-issues` option.
+  pull-requests: read
+
+jobs:
+  golangci:
+    if: github.server_url == 'https://github.com'
+    name: lint-soft
+    runs-on: ubuntu-latest
+    steps:
+      - name: uw caches under runner.temp
+        shell: bash
+        run: |
+          t="$RUNNER_TEMP"; s="${UW_HOSTSHARE:-$RUNNER_TEMP}"
+          for kv in npm_config_cache=npm-cache YARN_CACHE_FOLDER=yarn-cache npm_config_cache_dir=pnpm-cache npm_config_state_dir=pnpm-state GOCACHE=gocache GOLANGCI_LINT_CACHE=golangci-lint-cache GIT_CONFIG_GLOBAL=gitconfig; do
+            echo "${kv%%=*}=$t/${kv#*=}" >> "$GITHUB_ENV"
+          done
+          for kv in npm_config_store_dir=pnpm-store GOPATH=gopath GOMODCACHE=gomodcache; do
+            echo "${kv%%=*}=$s/${kv#*=}" >> "$GITHUB_ENV"
+          done
+          if [ "$RUNNER_OS" = Linux ]; then
+            mkdir -p "$t/home"; echo "HOME=$t/home" >> "$GITHUB_ENV"
+          fi
+          if [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p "$t/appdata" "$t/localappdata"
+            echo "APPDATA=$(cygpath -w "$t/appdata")" >> "$GITHUB_ENV"
+            echo "LOCALAPPDATA=$(cygpath -w "$t/localappdata")" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6.0.0
+        with:
+          go-version: stable
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v8
+        with:
+          # Optional: golangci-lint command line arguments.
+          args: --config .golangci-soft.yml --issues-exit-code=0
+          # Optional: show only new issues if it's a pull request. The default value is `false`.
+          only-new-issues: true
