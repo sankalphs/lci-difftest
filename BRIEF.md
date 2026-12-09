@@ -283,6 +283,7 @@ UT (reuse layers on main 4e2d132b, findings/ut.md, driver ut_tool.py): no new bu
 #628 (TE: step continue-on-error from its own steps.<id>.outputs not seen). TE: status functions/outcome/conclusion/needs.result otherwise match.
 #629-#630 (TF: environment name expression error runs green; environment.url expression error passes). TF: comment on #99 (invalid url warning). Env-level vars/secrets not applied is documented (Sathvikar01/lci#72).
 #631 (TG: Windows drive-relative working-directory C:/D:a joined to workspace). TG: shell/working-directory matrix otherwise covered (XN, YY, YF, VT, WJ, ZK/XV) or matching. Git Bash converts LCI_STATE_DIR=/tmp/... for wsl: set MSYS2_ENV_CONV_EXCL.
+UW (real-world round 2 JS/TS + Go: 4 upstream projects + plants): no new bugs; #272 comment skipped (fixed after 5b2d0a9). Note: branch fx/ta-a"b breaks the GitHub Windows checkout of other fx branches? (UW saw it fail).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

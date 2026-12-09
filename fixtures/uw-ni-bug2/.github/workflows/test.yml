@@ -1,0 +1,58 @@
+name: Test
+
+on:
+  push:
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      matrix:
+        node-version: [24.x, lts/*]
+        os: [ubuntu-latest]
+
+    steps:
+      - name: uw caches under runner.temp
+        shell: bash
+        run: |
+          t="$RUNNER_TEMP"; s="${UW_HOSTSHARE:-$RUNNER_TEMP}"
+          for kv in npm_config_cache=npm-cache YARN_CACHE_FOLDER=yarn-cache npm_config_cache_dir=pnpm-cache npm_config_state_dir=pnpm-state GOCACHE=gocache GOLANGCI_LINT_CACHE=golangci-lint-cache GIT_CONFIG_GLOBAL=gitconfig; do
+            echo "${kv%%=*}=$t/${kv#*=}" >> "$GITHUB_ENV"
+          done
+          for kv in npm_config_store_dir=pnpm-store pnpm_config_store_dir=pnpm-store GOPATH=gopath GOMODCACHE=gomodcache; do
+            echo "${kv%%=*}=$s/${kv#*=}" >> "$GITHUB_ENV"
+          done
+          if [ "$RUNNER_OS" = Linux ]; then
+            mkdir -p "$t/home"; echo "HOME=$t/home" >> "$GITHUB_ENV"
+          fi
+          if [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p "$t/appdata" "$t/localappdata"
+            echo "APPDATA=$(cygpath -w "$t/appdata")" >> "$GITHUB_ENV"
+            echo "LOCALAPPDATA=$(cygpath -w "$t/localappdata")" >> "$GITHUB_ENV"
+          fi
+      - uses: actions/checkout@v6
+      - name: Install pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          dest: ${{ runner.temp }}/setup-pnpm
+      - name: Use Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Install
+        run: pnpm install
+      - name: Lint
+        run: pnpm run lint
+      - name: Typecheck
+        run: pnpm run typecheck
+      - name: Test
+        run: pnpm run test
+
+      - name: uw markers
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::node=$(node -v)"
+          echo "DIFF::pnpm=$(pnpm -v)"
+          case "$(pnpm store path 2>&1)" in *pnpm-store*) echo "DIFF::store=configured";; *) echo "DIFF::store=default";; esac
