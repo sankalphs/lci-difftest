@@ -1,0 +1,126 @@
+name: goenv
+on: push
+jobs:
+  env:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: set env
+        run: |
+          T="$RUNNER_TEMP"
+          { echo "GOPATH=$T/gopath"; echo "GOCACHE=$T/gocache"; echo "GOMODCACHE=$T/gomodcache"; } >> "$GITHUB_ENV"
+      - id: sg
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: show
+        run: |
+          t="${RUNNER_TEMP//\\//}"
+          n() { local v="${1//\\//}"; echo "${v/#$t/T}"; }
+          echo "DIFF::out_go_version=${{ steps.sg.outputs.go-version }}"
+          echo "DIFF::out_cache_hit=${{ steps.sg.outputs.cache-hit }}"
+          echo "DIFF::go_version=$(go version | cut -d' ' -f3)"
+          echo "DIFF::gopath=$(n "$(go env GOPATH)")"
+          echo "DIFF::gobin=$(go env GOBIN)"
+          echo "DIFF::gotoolchain=$(go env GOTOOLCHAIN)"
+          echo "DIFF::goflags=$(go env GOFLAGS)"
+          echo "DIFF::gocache=$(n "$(go env GOCACHE)")"
+          echo "DIFF::gomodcache=$(n "$(go env GOMODCACHE)")"
+          echo "DIFF::gopath_bin_dir=$([ -d "$(go env GOPATH)/bin" ] && echo yes || echo no)"
+          echo "DIFF::env_gotoolchain=${GOTOOLCHAIN-unset}"
+          echo "DIFF::env_goflags=${GOFLAGS-unset}"
+          echo "DIFF::env_go111module=${GO111MODULE-unset}"
+      - name: install
+        run: |
+          go install ./cmd/hello
+          t="$RUNNER_TEMP"; w="$(command -v hello || echo missing)"
+          if [ "$RUNNER_OS" = Windows ]; then t=$(cygpath -u "$t"); fi
+          echo "DIFF::hello_path=${w/#$t/T}"
+          echo "DIFF::hello=$(hello 2>&1 || echo missing)"
+      - name: install gobin
+        env:
+          GOBIN: ${{ runner.temp }}/gobin
+        run: |
+          go install ./cmd/hello2
+          echo "DIFF::hello2_built=$(ls "$GOBIN" | tr -d '\r' | sed 's/\.exe$//' | tr '\n' ' ')"
+          echo "DIFF::hello2_found=$(command -v hello2 >/dev/null && echo yes || echo no)"
+      - name: install gobin later step
+        run: echo "DIFF::hello2_later=$(command -v hello2 >/dev/null && echo yes || echo no)"
+  gplist:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: set env
+        run: |
+          T="$RUNNER_TEMP"; s=':'; [ "$RUNNER_OS" = Windows ] && s=';'
+          { echo "GOPATH=$T/gp1$s$T/gp2"; echo "GOCACHE=$T/gocache"; echo "GOMODCACHE=$T/gomodcache"; } >> "$GITHUB_ENV"
+      - id: sg
+        continue-on-error: true
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: show
+        run: |
+          echo "DIFF::gp_setup=${{ steps.sg.outcome }}"
+          T="$RUNNER_TEMP"; s=':'; [ "$RUNNER_OS" = Windows ] && s=';'
+          go install ./cmd/hello
+          echo "DIFF::gp_hello=$(command -v hello >/dev/null && echo found || echo missing)"
+          echo "DIFF::gp_joined_dir=$([ -d "$T/gp1$s$T/gp2" ] && echo yes || echo no)"
+          echo "DIFF::gp_joined_bin=$([ -d "$T/gp1$s$T/gp2/bin" ] && echo yes || echo no)"
+          echo "DIFF::gp1_bin=$([ -d "$T/gp1/bin" ] && echo yes || echo no)"
+          echo "DIFF::gp2_bin=$([ -d "$T/gp2/bin" ] && echo yes || echo no)"
+          echo "DIFF::gp2_bin_path=$(echo "$PATH" | tr ':' '\n' | grep -c 'gp2/bin$' || true)"
+  tcenv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      GOTOOLCHAIN: go1.24.6
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: set env
+        run: |
+          T="$RUNNER_TEMP"
+          { echo "GOPATH=$T/gopath"; echo "GOCACHE=$T/gocache"; echo "GOMODCACHE=$T/gomodcache"; } >> "$GITHUB_ENV"
+      - id: v5
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: after v5
+        run: |
+          echo "DIFF::v5_out=${{ steps.v5.outputs.go-version }}"
+          echo "DIFF::v5_go=$(go version | cut -d' ' -f3)"
+          echo "DIFF::v5_env_tc=${GOTOOLCHAIN-unset}"
+      - id: v6
+        uses: actions/setup-go@v6
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: after v6
+        run: |
+          echo "DIFF::v6_out=${{ steps.v6.outputs.go-version }}"
+          echo "DIFF::v6_go=$(go version | cut -d' ' -f3)"
+          echo "DIFF::v6_env_tc=${GOTOOLCHAIN-unset}"
+          echo "DIFF::v6_dl=$(ls "$RUNNER_TEMP/gomodcache/golang.org/" 2>/dev/null | tr '\n' ' ')"
