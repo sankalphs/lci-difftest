@@ -1,0 +1,57 @@
+name: scope
+on: push
+jobs:
+  scope:
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # control: exclusive handle (FileShare.None) on GITHUB_ENV past the step end
+      - id: excl
+        continue-on-error: true
+        run: |
+          "TH_EXCL_BEFORE=1" | Out-File -Append -Encoding utf8NoBOM $env:GITHUB_ENV
+          $flag = Join-Path $env:RUNNER_TEMP 'r_excl'
+          $cmd = "`$s = [IO.File]::Open('$env:GITHUB_ENV', 'Append', 'Write', 'None'); `$b = [Text.Encoding]::UTF8.GetBytes(""TH_EXCL=1``n""); `$s.Write(`$b, 0, `$b.Length); `$s.Flush(); New-Item -ItemType File '$flag' | Out-Null; Start-Sleep 20; `$s.Close()"
+          $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+          $sp = @{ FilePath = 'pwsh'; ArgumentList = @('-NoProfile', '-EncodedCommand', $enc) }
+          if (-not $IsWindows) { $sp.RedirectStandardOutput = "$flag.out"; $sp.RedirectStandardError = "$flag.err" }
+          Start-Process @sp
+          foreach ($i in 1..50) { if (Test-Path $flag) { break }; Start-Sleep -Milliseconds 200 }
+          Write-Output "DIFF::excl_ready=$(Test-Path $flag)"
+      # FileShare.Read writer (the .NET default for a writing FileStream) on GITHUB_ENV
+      - id: shr
+        continue-on-error: true
+        run: |
+          $flag = Join-Path $env:RUNNER_TEMP 'r_shr'
+          $cmd = "`$s = [IO.File]::Open('$env:GITHUB_ENV', 'Append', 'Write', 'Read'); `$b = [Text.Encoding]::UTF8.GetBytes(""TH_SHR=1``n""); `$s.Write(`$b, 0, `$b.Length); `$s.Flush(); New-Item -ItemType File '$flag' | Out-Null; Start-Sleep 20; `$s.Close()"
+          $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+          $sp = @{ FilePath = 'pwsh'; ArgumentList = @('-NoProfile', '-EncodedCommand', $enc) }
+          if (-not $IsWindows) { $sp.RedirectStandardOutput = "$flag.out"; $sp.RedirectStandardError = "$flag.err" }
+          Start-Process @sp
+          foreach ($i in 1..50) { if (Test-Path $flag) { break }; Start-Sleep -Milliseconds 200 }
+          Write-Output "DIFF::shr_ready=$(Test-Path $flag)"
+      # a held GITHUB_STEP_SUMMARY (the runner reads it with a StreamReader)
+      - id: sum
+        continue-on-error: true
+        run: |
+          $flag = Join-Path $env:RUNNER_TEMP 'r_sum'
+          $cmd = "`$w = [IO.StreamWriter]::new('$env:GITHUB_STEP_SUMMARY', `$true); `$w.Write(""th summary``n""); `$w.Flush(); New-Item -ItemType File '$flag' | Out-Null; Start-Sleep 20; `$w.Close()"
+          $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+          $sp = @{ FilePath = 'pwsh'; ArgumentList = @('-NoProfile', '-EncodedCommand', $enc) }
+          if (-not $IsWindows) { $sp.RedirectStandardOutput = "$flag.out"; $sp.RedirectStandardError = "$flag.err" }
+          Start-Process @sp
+          foreach ($i in 1..50) { if (Test-Path $flag) { break }; Start-Sleep -Milliseconds 200 }
+          Write-Output "DIFF::sum_ready=$(Test-Path $flag)"
+      - if: always()
+        run: |
+          Write-Output "DIFF::outcomes=${{ steps.excl.outcome }}-${{ steps.shr.outcome }}-${{ steps.sum.outcome }}"
+          Write-Output "DIFF::excl_before=$(if ($env:TH_EXCL_BEFORE) { $env:TH_EXCL_BEFORE } else { 'unset' })"
+          Write-Output "DIFF::excl=$(if ($env:TH_EXCL) { $env:TH_EXCL } else { 'unset' })"
+          Write-Output "DIFF::shr=$(if ($env:TH_SHR) { $env:TH_SHR } else { 'unset' })"
