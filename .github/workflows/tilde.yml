@@ -1,0 +1,67 @@
+name: uu-tilde
+on: push
+jobs:
+  tilde:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: make a folder named ~ in the workspace
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/~/sub"
+          echo "UU_POSIX=/c/uu/x" >> "$GITHUB_ENV"
+          echo "UU_LIST=/c/a:/d/b" >> "$GITHUB_ENV"
+          echo "UU_MIXED=C:/uu/x" >> "$GITHUB_ENV"
+          echo "UU_BS=C:\\uu\\x" >> "$GITHUB_ENV"
+      - id: t1
+        continue-on-error: true
+        working-directory: '~'
+        run: echo "DIFF::t1=$(case "$(pwd)" in */~) echo tilde-folder;; *) echo other;; esac)"
+      - id: t2
+        continue-on-error: true
+        working-directory: '~/sub'
+        run: echo "DIFF::t2=$(case "$(pwd)" in */~/sub) echo tilde-folder;; *) echo other;; esac)"
+      - id: t3
+        continue-on-error: true
+        working-directory: '~\sub'
+        run: echo "DIFF::t3=$(case "$(pwd)" in */~/sub) echo tilde-folder;; *) echo other;; esac)"
+      - id: t4
+        continue-on-error: true
+        shell: pwsh
+        working-directory: '~/sub'
+        run: Write-Output "DIFF::t4=$(Split-Path -Leaf (Split-Path -Parent (Get-Location).Path))"
+      - name: outcomes
+        run: echo "DIFF::t_outcomes=${{ steps.t1.outcome }},${{ steps.t2.outcome }},${{ steps.t3.outcome }},${{ steps.t4.outcome }}"
+      - name: env values raw in bash
+        run: |
+          echo "DIFF::b_posix=$UU_POSIX"
+          echo "DIFF::b_list=$UU_LIST"
+          echo "DIFF::b_mixed=$UU_MIXED"
+          echo "DIFF::b_bs=$UU_BS"
+      - name: env values raw in pwsh
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::p_posix=$env:UU_POSIX"
+          Write-Output "DIFF::p_list=$env:UU_LIST"
+          Write-Output "DIFF::p_mixed=$env:UU_MIXED"
+          Write-Output "DIFF::p_bs=$env:UU_BS"
+      - name: env values raw in cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          echo DIFF::c_posix=%UU_POSIX%
+          echo DIFF::c_list=%UU_LIST%
+          echo DIFF::c_mixed=%UU_MIXED%
+          echo DIFF::c_bs=%UU_BS%
+      - name: env values seen by node from bash
+        run: node -e "for (const k of ['UU_POSIX','UU_LIST','UU_MIXED','UU_BS']) console.log('DIFF::n_' + k + '=' + process.env[k])"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./check.sh
