@@ -249,6 +249,7 @@ VT default shells + runner env: no new bugs; comment #254 (bash -eo pipefail arg
 VU github-script + @actions/core/github/glob toolkit (posts, state, masks, context): no new bugs.
 #538-#541 --isolate checkout: git@ submodule over SSH (GitHub rewrites to HTTPS); job timeout does not kill checkout git children (hook/ssh); stale index.lock/shallow.lock fail second checkout; clean:false unmerged index fails. Comments #69, #454, #147. VV checkout deep. vv-subssh hangs its WSL leg (kill ssh); reopen PR 37 before rerunning vv-misc.
 VW terraform/opentofu/cmake/ninja/dart/beam setup actions (private LCI_TOOL_CACHE via findings/vw_tool.py): no new bugs; comments #499 (setup-opentofu cache:true renames tofu in the kept tool-cache entry), #161 (get-cmake cache service warnings). No VS on host: msvc-dev-cmd untested.
+#543-#544 pull_request types: []/~ skipped (GitHub: default types); push paths diff against a differently named upstream (checkout -b feat origin/main). Comment #172. VX event filters (#542 is a Sathvikar01 PR).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
