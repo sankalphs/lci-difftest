@@ -275,6 +275,7 @@ UT (reuse layers on main 4e2d132b, findings/ut.md, driver ut_tool.py): no new bu
 #610 toolchains: local finds the node action runtime on the step PATH (GITHUB_PATH fake node, step env PATH) (UX, fixture ux-min-nodepath); comments on #500, #130, #64, #161. Note: ADR text "#N" refers to Sathvikar01/lci numbers.
 #611 (UZ: .lci.yml vars names keep case; case-duplicate names pick a random value). UZ #175 comment skipped: fixed after 5b2d0a9 (c0b301c3).
 #612-#614 (TA: uses: revision refs ~1/^/HEAD; action.yml dir beside action.yaml; NTFS chars in ref on Windows). TA #378/#206 comments skipped (closed after 5b2d0a9; #206 fixed on main). Branches fx/ta-* left as action library.
+#615 (UY, main only from source: #137 job-output limit counts UTF-16 of values; GitHub 2 x UTF-8 of names+values). UY: comment on #99 (INPUT_ > 32766 warning on Windows); no other new bugs in size/count limits.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
