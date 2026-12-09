@@ -1,0 +1,142 @@
+name: un-comp1
+on: push
+defaults:
+  run:
+    shell: python
+jobs:
+  cs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: c1
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c1, sh: '', body: 'echo DIFF::c1.mid=ok'}
+      - id: c2
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c2, sh: 'BASH', body: 'echo DIFF::c2.mid=ok'}
+      - id: c3
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c3, sh: ' bash', body: 'echo DIFF::c3.mid=ok'}
+      - id: c4
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c4, sh: 'bash ', body: 'echo DIFF::c4.mid=ok'}
+      - id: c5
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c5, sh: 'python -u {0}', body: 'print("DIFF::c5.mid=ok")'}
+      - id: c6
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c6, sh: 'perl', body: 'echo DIFF::c6.mid=ok'}
+      - id: c7
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c7, sh: 'pwsh', body: 'echo DIFF::c7.mid=ok'}
+      - id: c8
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c8, sh: 'python', body: 'print("DIFF::c8.mid=ok")'}
+      - id: c9
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c9, sh: "${{ matrix.os == 'windows-latest' && 'cmd' || 'sh' }}", body: 'echo DIFF::c9.mid=ok'}
+      - id: c10
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c10, sh: 'bash -c "echo DIFF::c10.mid=tmpl"', body: 'echo DIFF::c10.mid=ok'}
+      - id: c11
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c11, sh: 'sh -e {0}', body: 'echo DIFF::c11.mid=ok'}
+      - id: c12
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c12, sh: 'Python', body: 'print("DIFF::c12.mid=ok")'}
+      - id: c13
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c13, sh: "${{ matrix.os == 'windows-latest' && 'powershell' || 'pwsh' }}", body: 'echo DIFF::c13.mid=ok'}
+      - id: c14
+        continue-on-error: true
+        uses: ./.github/actions/comp-sh
+        with: {tag: c14, sh: 'python {0} a1', body: "import sys; print('DIFF::c14.mid=ok', sys.argv[1:])"}
+      - id: outcomes
+        if: always()
+        env:
+          S: ${{ toJSON(steps) }}
+        run: |
+          import json, os
+          s = json.loads(os.environ["S"])
+          print("DIFF::outcomes=" + ",".join("%s:%s" % (k, v["outcome"]) for k, v in sorted(s.items())))
+
+  mix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: ${{ matrix.os == 'windows-latest' && 'cmd' || 'sh' }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: x1
+        continue-on-error: true
+        uses: ./.github/actions/comp-mix
+      - id: x2
+        continue-on-error: true
+        run: echo DIFF::jdef=ok %~x0 ${0##*.}
+      - id: x3
+        continue-on-error: true
+        uses: ./.github/actions/comp-mix
+        with:
+          code: '4'
+      - id: outcomes
+        if: always()
+        shell: python
+        env:
+          S: ${{ toJSON(steps) }}
+        run: |
+          import json, os
+          s = json.loads(os.environ["S"])
+          print("DIFF::outcomes=" + ",".join("%s:%s" % (k, v["outcome"]) for k, v in sorted(s.items())))
+
+  ns:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - id: n1
+        continue-on-error: true
+        uses: ./.github/actions/comp-noshell
+      - id: n2
+        if: always()
+        shell: bash
+        run: echo "DIFF::n2=${{ steps.n1.outcome }}"
+
+  wfdef:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: d1
+        run: |
+          import os, sys
+          print("DIFF::wfdef=ok", os.path.splitext(__file__)[1])
+          sys.exit(5)

@@ -263,6 +263,7 @@ VW terraform/opentofu/cmake/ninja/dart/beam setup actions (private LCI_TOOL_CACH
 #584 shared-workspace checkout submodules: true passes with an orphan gitlink or a malformed .gitmodules (UK, fixtures uk-gl-*, published with findings/yv_pub.py).
 #585-#587 action.yml empty/null values (false green), composite shell ""/branding "" (false red), runs.main trailing separator (UL, fixtures ul-min-*); comments on #507, #104.
 #588-#589 artifact shims use newest-v4 inputs/outputs for older v4 tags (UM, fixtures um-min-dlv4, um-min-upout); comment on #99.
+#590-#591 composite shell with leading blank runs; job defaults.run.shell at plan time has no github.job (UN, fixtures un-min-compshell, un-defs4); comments on #586, #162. UN finding 1 (composite run step without shell: runs earlier inner steps) not filed: ADR 0043 run-time classification.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

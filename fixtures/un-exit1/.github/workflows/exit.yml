@@ -1,0 +1,82 @@
+name: un-exit1
+on: push
+jobs:
+  e:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: e1
+        continue-on-error: true
+        shell: sh
+        run: exit 256
+      - id: e2
+        continue-on-error: true
+        shell: sh
+        run: exit 257
+      - id: e3
+        continue-on-error: true
+        shell: python
+        run: raise ValueError("planted")
+      - id: e4
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Get-Item -LiteralPath ./un-no-such-file
+      - id: e5
+        continue-on-error: true
+        shell: pwsh
+        run: Get-Item -LiteralPath ./un-no-such-file -ErrorAction SilentlyContinue
+      - id: e6
+        continue-on-error: true
+        shell: python
+        run: |
+          import subprocess, sys
+          r = subprocess.run([sys.executable, "-c", "import sys; sys.exit(6)"])
+          print("DIFF::e6=%d" % r.returncode)
+      - id: outcomes
+        if: always()
+        shell: bash
+        run: echo "DIFF::outcomes=${{ steps.e1.outcome }},${{ steps.e2.outcome }},${{ steps.e3.outcome }},${{ steps.e4.outcome }},${{ steps.e5.outcome }},${{ steps.e6.outcome }}"
+  w:
+    runs-on: windows-latest
+    steps:
+      - id: c1
+        continue-on-error: true
+        shell: cmd
+        run: |
+          dir un-no-such-file >nul 2>&1
+          if errorlevel 1 echo DIFF::c1=el1
+      - id: c2
+        continue-on-error: true
+        shell: cmd
+        run: |
+          dir un-no-such-file >nul 2>&1
+          if not errorlevel 1 echo DIFF::c2=el0
+      - id: c3
+        continue-on-error: true
+        shell: cmd
+        run: |
+          cmd /c exit 3
+          exit /b
+      - id: c4
+        continue-on-error: true
+        shell: cmd
+        run: |
+          cmd /c exit 4
+          goto :eof
+      - id: c5
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Get-Item -LiteralPath ./un-no-such-file
+      - id: outcomes
+        if: always()
+        shell: bash
+        run: echo "DIFF::wout=${{ steps.c1.outcome }},${{ steps.c2.outcome }},${{ steps.c3.outcome }},${{ steps.c4.outcome }},${{ steps.c5.outcome }}"
+      - shell: python
+        run: raise SystemExit(2)
