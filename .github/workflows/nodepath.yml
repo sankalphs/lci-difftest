@@ -1,0 +1,90 @@
+name: ux-min-nodepath
+on: push
+jobs:
+  fakenode:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: fake node on GITHUB_PATH
+        run: |
+          d="$RUNNER_TEMP/ux-ge-fakenode"; mkdir -p "$d"
+          printf '#!/bin/sh\necho "DIFF::fakenode_ran=$*"\nexit 0\n' > "$d/node"
+          chmod +x "$d/node"
+          printf '@echo DIFF::fakenode_ran=%%*\r\n@exit /b 0\r\n' > "$d/node.cmd"
+          echo "$d" >> "$GITHUB_PATH"
+      - name: node action after fake node
+        id: n
+        uses: ./.github/actions/uxnode
+        with:
+          prefix: fk
+          names: UXNONE
+      - name: result
+        if: always()
+        run: echo "DIFF::fk_outcome=${{ steps.n.outcome }} nv=${{ steps.n.outputs.nv }}"
+
+  steppath:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: node action with a step PATH without node
+        id: n
+        uses: ./.github/actions/uxnode
+        env:
+          PATH: ${{ runner.temp }}/ux-step-PATH
+        with:
+          prefix: sp
+          names: UXNONE
+      - name: result
+        if: always()
+        run: echo "DIFF::sp_outcome=${{ steps.n.outcome }}"
+
+  control:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: node action, no PATH change
+        id: n
+        uses: ./.github/actions/uxnode
+        with:
+          prefix: ctl
+          names: UXNONE
+      - name: result
+        if: always()
+        run: echo "DIFF::ctl_outcome=${{ steps.n.outcome }} nv=${{ steps.n.outputs.nv }}"
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: unit test
+        run: test "$(bash scripts/add.sh 2 2)" = 4 && echo "DIFF::add=ok"
+      - name: planted failing test
+        run: test "$(bash scripts/add.sh 2 3)" = 6
