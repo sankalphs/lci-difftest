@@ -1,0 +1,118 @@
+name: UJ io
+on: push
+jobs:
+  io:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: h
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            const fs = require('fs');
+            const path = require('path');
+            const p = (k, v) => console.log(`DIFF::${k}=${v}`);
+            const base = path.join(process.env.RUNNER_TEMP, 'ujio');
+            await io.rmRF(base);
+            await io.mkdirP(path.join(base, 'a', 'b'));
+            fs.writeFileSync(path.join(base, 'a', 'b', 'f.txt'), 'x');
+            await io.cp(path.join(base, 'a'), path.join(base, 'c'), { recursive: true });
+            p('cp_tree', fs.existsSync(path.join(base, 'c', 'b', 'f.txt')));
+            await io.mkdirP(path.join(base, 'd'));
+            await io.cp(path.join(base, 'a'), path.join(base, 'd'), { recursive: true, copySourceDirectory: false });
+            p('cp_nosrc', fs.readdirSync(path.join(base, 'd')).sort().join(','));
+            await io.mv(path.join(base, 'c'), path.join(base, 'e'));
+            p('mv', [fs.existsSync(path.join(base, 'c')), fs.existsSync(path.join(base, 'e', 'b', 'f.txt'))].join(','));
+            try { await io.cp(path.join(base, 'a'), path.join(base, 'z')); p('cp_dir_norec', 'ok'); } catch (e) { p('cp_dir_norec', e.message.replace(base, 'BASE').split(path.sep).join('/')); }
+            await io.rmRF(path.join(base, 'e'));
+            p('rmrf', fs.existsSync(path.join(base, 'e')));
+            p('which_git', path.basename(await io.which('git', true)).toLowerCase().replace(/\.exe$/, ''));
+            p('which_none', JSON.stringify(await io.which('uj-no-such-tool')));
+            try { await io.which('uj-no-such-tool', true); } catch (e) { p('which_none_err', e.message); }
+            const bin = path.join(base, 'bin');
+            await io.mkdirP(bin);
+            if (process.platform === 'win32') fs.writeFileSync(path.join(bin, 'ujtool.cmd'), '@echo ujtool-ran %1\r\n');
+            else { fs.writeFileSync(path.join(bin, 'ujtool'), '#!/bin/sh\necho ujtool-ran $1\n'); fs.chmodSync(path.join(bin, 'ujtool'), 0o755); }
+            core.addPath(bin);
+            p('which_added', path.basename(await io.which('ujtool')).toLowerCase());
+            const r = await exec.getExecOutput('ujtool', ['arg1'], { silent: true });
+            p('exec_added', r.stdout.trim() + '|' + r.exitCode);
+            const h1 = await exec.getExecOutput('git', ['hash-object', '--stdin'], { input: Buffer.from('uj-stdin\n'), silent: true });
+            p('exec_stdin', h1.stdout.trim());
+            const c1 = await exec.getExecOutput('git', ['rev-parse', '--show-prefix'], { cwd: path.join(process.env.GITHUB_WORKSPACE, 'sub'), silent: true });
+            p('exec_cwd', c1.stdout.trim());
+            const e1 = await exec.getExecOutput('git', ['config', '--get', 'uj.k'], { env: { ...process.env, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'uj.k', GIT_CONFIG_VALUE_0: 'v1' }, silent: true });
+            p('exec_env', e1.stdout.trim());
+            const f1 = await exec.getExecOutput('git', ['rev-parse', 'uj-no-ref'], { ignoreReturnCode: true, silent: true });
+            p('exec_fail_code', f1.exitCode);
+            try { await exec.exec('git', ['rev-parse', 'uj-no-ref'], { silent: true }); } catch (e) { p('exec_fail_msg', e.message.replace(/'[^']*git(\.exe)?'/i, "'GIT'")); }
+            const g = await glob.create('**/*.txt\n!sub/skip.txt');
+            p('glob', (await g.glob()).map((f) => path.relative(process.env.GITHUB_WORKSPACE, f).split(path.sep).join('/')).sort().join(','));
+            core.exportVariable('GITHUB_REPOSITORY', 'evil/repo');
+            core.exportVariable('GITHUB_API_URL', 'https://evil.example/api');
+            core.exportVariable('GITHUB_SERVER_URL', 'https://evil.example');
+            core.exportVariable('GITHUB_GRAPHQL_URL', 'https://evil.example/graphql');
+            core.exportVariable('GITHUB_RUN_ID', '7');
+            core.exportVariable('GITHUB_RUN_NUMBER', '8');
+            core.exportVariable('GITHUB_RUN_ATTEMPT', '9');
+            core.exportVariable('GITHUB_WORKFLOW', 'evil wf');
+            core.exportVariable('GITHUB_JOB', 'eviljob');
+            core.exportVariable('GITHUB_EVENT_PATH', path.join(base, 'fake.json'));
+            core.exportVariable('GITHUB_REPOSITORY_OWNER', 'evil');
+            core.exportVariable('GITHUB_WORKFLOW_REF', 'evil/repo/.github/workflows/x.yml@refs/heads/x');
+            core.exportVariable('GITHUB_RETENTION_DAYS', '1');
+            core.exportVariable('UJ_PLAIN', 'plain');
+            fs.writeFileSync(path.join(base, 'fake.json'), '{"uj_fake": true}');
+            return 'done';
+      - shell: bash
+        run: |
+          echo "DIFF::run_tool=$(ujtool arg2)"
+          echo "DIFF::run_env=$GITHUB_REPOSITORY|$GITHUB_RUN_ID|$GITHUB_RUN_NUMBER|$GITHUB_WORKFLOW|$GITHUB_JOB|$GITHUB_REPOSITORY_OWNER|$GITHUB_RETENTION_DAYS|$UJ_PLAIN"
+          echo "DIFF::run_env_urls=$GITHUB_API_URL|$GITHUB_SERVER_URL|$GITHUB_GRAPHQL_URL"
+          echo "DIFF::run_env_ref=${GITHUB_WORKFLOW_REF#*/*/}"
+          echo "DIFF::run_env_ev=$(grep -c uj_fake "$GITHUB_EVENT_PATH")"
+      - uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            const p = (k, v) => console.log(`DIFF::${k}=${v}`);
+            p('x_repo', JSON.stringify(context.repo));
+            p('x_urls', [context.apiUrl, context.serverUrl, context.graphqlUrl].join(' '));
+            p('x_run', [context.runId > 100, context.runNumber, context.runAttempt].join(','));
+            p('x_wf', context.workflow + '|' + context.job);
+            p('x_fake', context.payload.uj_fake === true);
+            p('x_ret', process.env.GITHUB_RETENTION_DAYS);
+            p('x_octo_base', github.request.endpoint.DEFAULTS.baseUrl);
+
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: s
+        continue-on-error: true
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            core.setOutput('before', 'kept');
+            await exec.exec('git', ['rev-parse', 'uj-no-ref']);
+      - shell: bash
+        run: echo "DIFF::pl_s=${{ steps.s.outcome }}|${{ steps.s.outputs.before }}"
+      - id: u
+        uses: actions/github-script@v8
+        with:
+          github-token: dummy-not-a-token
+          script: |
+            Promise.reject(new Error('planted unhandled'));
+            return 'r';
+      - if: always()
+        shell: bash
+        run: echo "DIFF::pl_u=${{ steps.u.outcome }}|${{ steps.u.outputs.result }}"
