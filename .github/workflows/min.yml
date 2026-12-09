@@ -1,0 +1,43 @@
+name: uu-min-longhome2
+on: push
+jobs:
+  longhome:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: HOME of 253 characters
+        env:
+          HOME: 'C:\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        run: echo "DIFF::h253=$(echo "$PATH" | tr ':' '\n' | sed -n 3p | grep -q '/aaaaaaaaaa*/bin$' && echo home-bin-added || echo home-bin-missing)"
+      - name: HOME of 253 characters, launcher kept
+        env:
+          HOME: 'C:\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+          LCI_GIT_BASH_LAUNCHER: '1'
+        run: echo "DIFF::h253_launcher=$(echo "$PATH" | tr ':' '\n' | sed -n 3p | grep -q '/aaaaaaaaaa*/bin$' && echo home-bin-added || echo home-bin-missing)"
+      - name: HOME of 258 characters
+        env:
+          HOME: 'C:\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        run: echo "DIFF::h258=$(echo "$PATH" | tr ':' '\n' | sed -n 3p | grep -q '/aaaaaaaaaa*/bin$' && echo home-bin-added || echo home-bin-missing)"
+      - name: set a HOME of 255 characters under runner.temp
+        run: |
+          w=$(cygpath -w "$RUNNER_TEMP")
+          pad=$(printf 'h%.0s' $(seq 1 $((255 - ${#w} - 1))))
+          h="$w\\$pad"
+          mkdir -p "$(cygpath -u "$h")/bin"
+          printf '#!/bin/sh\necho found\n' > "$(cygpath -u "$h")/bin/uuhometool"
+          echo "HOME=$h" >> "$GITHUB_ENV"
+      - name: tool in HOME bin
+        run: |
+          echo "DIFF::home_win_len=$(cygpath -w "$HOME" | tr -d '\n' | wc -c)"
+          echo "DIFF::hometool=$(uuhometool 2>/dev/null || echo missing)"
+      - name: remove the long HOME directory
+        if: always()
+        shell: pwsh
+        run: Get-ChildItem -LiteralPath $env:RUNNER_TEMP -Directory -Filter 'hhhhhhhhhh*' | Remove-Item -Recurse -Force
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./check.sh
