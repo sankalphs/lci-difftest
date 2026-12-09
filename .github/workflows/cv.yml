@@ -1,0 +1,43 @@
+name: uzcv
+on: push
+jobs:
+  pass:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::pass=ok"
+  cv:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/cv
+      - run: echo "DIFF::cv_after=ran"
+  defs:
+    strategy:
+      fail-fast: ${{ vars.UZ_FLAG == 'true' }}
+      max-parallel: ${{ fromJSON(vars.UZ_TO) }}
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency: uzdefs-${{ vars.UZ_FLAG }}-${{ matrix.os }}-${{ github.sha }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: ${{ vars.UZ_WD }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::defs_wd=$(basename "$PWD")"
+  call:
+    uses: ./.github/workflows/callee.yml
+    secrets:
+      s: ${{ vars.UZ_FLAG }}
+  # planted: fails on purpose
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 3
