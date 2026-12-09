@@ -1,0 +1,11 @@
+const fs = require('fs'), crypto = require('crypto');
+const tag = process.env.INPUT_TAG || 'x';
+const v = process.env.INPUT_V || '';
+const h = crypto.createHash('sha256').update(v).digest('hex').slice(0, 16);
+let k = 0;
+for (const n of Object.keys(process.env)) if (/^INPUT_K\d+$/.test(n)) k++;
+console.log(`DIFF::${tag}_in=${v.length} ${h} k=${k} z=${v.endsWith('Z')}`);
+const sn = parseInt(process.env.INPUT_STATE || '0', 10);
+if (sn) fs.appendFileSync(process.env.GITHUB_STATE, `big=${'s'.repeat(sn - 1)}Z\n`);
+const on = parseInt(process.env.INPUT_OUT || '0', 10);
+if (on) fs.appendFileSync(process.env.GITHUB_OUTPUT, `o=${'o'.repeat(on - 1)}Z\n`);
