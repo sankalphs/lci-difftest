@@ -1,0 +1,119 @@
+name: uu-probe2
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  probe2:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: cwd values
+        id: p
+        run: |
+          . tools/norm.sh
+          m cwd_now "$(pwd)"
+          m cwd_var "$PWD"
+          if command -v cygpath >/dev/null; then
+            w=$(pwd -W); m drive_case "$(case "${w:0:1}" in [A-Z]) echo upper;; *) echo lower;; esac)"
+          fi
+          echo "dir=$(pwd)" >> "$GITHUB_OUTPUT"
+          echo "wdir=$(command -v cygpath >/dev/null && pwd -W || pwd)" >> "$GITHUB_OUTPUT"
+      - id: wposix
+        continue-on-error: true
+        working-directory: ${{ steps.p.outputs.dir }}/sub
+        run: . "$GITHUB_WORKSPACE/tools/norm.sh"; m wposix "$(pwd)"
+      - id: wmixed
+        continue-on-error: true
+        working-directory: ${{ steps.p.outputs.wdir }}/sub
+        run: . "$GITHUB_WORKSPACE/tools/norm.sh"; m wmixed "$(pwd)"
+      - id: wtilde
+        continue-on-error: true
+        working-directory: ~/sub
+        run: . "$GITHUB_WORKSPACE/tools/norm.sh"; m wtilde "$(pwd)"
+      - id: wtilde2
+        continue-on-error: true
+        working-directory: ~\sub
+        run: . "$GITHUB_WORKSPACE/tools/norm.sh"; m wtilde2 "$(pwd)"
+      - id: wdot
+        continue-on-error: true
+        working-directory: .
+        run: . "$GITHUB_WORKSPACE/tools/norm.sh"; m wdot "$(pwd)"
+      - id: wpwsh
+        continue-on-error: true
+        shell: pwsh
+        working-directory: ${{ steps.p.outputs.dir }}/sub
+        run: Write-Output "DIFF::wpwsh_leaf=$(Split-Path -Leaf (Get-Location).Path)"
+      - name: outcomes
+        run: echo "DIFF::w_outcomes=${{ steps.wposix.outcome }},${{ steps.wmixed.outcome }},${{ steps.wtilde.outcome }},${{ steps.wtilde2.outcome }},${{ steps.wdot.outcome }},${{ steps.wpwsh.outcome }}"
+      - name: raw forms in pwsh
+        shell: pwsh
+        run: |
+          $f = Join-Path $env:RUNNER_TEMP 'uu_forms.txt'
+          foreach ($v in 'GITHUB_WORKSPACE','RUNNER_TEMP','RUNNER_TOOL_CACHE','GITHUB_ENV','GITHUB_PATH','GITHUB_OUTPUT','GITHUB_STATE','GITHUB_STEP_SUMMARY','GITHUB_EVENT_PATH','RUNNER_WORKSPACE','GITHUB_ACTION_PATH') {
+            "psform_$v=$([Environment]::GetEnvironmentVariable($v))" | Out-File -FilePath $f -Append -Encoding utf8NoBOM
+          }
+          "psform_location=$((Get-Location).Path)" | Out-File -FilePath $f -Append -Encoding utf8NoBOM
+          "pwsh_home_isset=$($null -ne $env:HOME)" | Out-File -FilePath $f -Append -Encoding utf8NoBOM
+      - name: raw forms in cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          echo cmdform_GITHUB_WORKSPACE=%GITHUB_WORKSPACE%>> "%RUNNER_TEMP%\uu_forms.txt"
+          echo cmdform_RUNNER_TEMP=%RUNNER_TEMP%>> "%RUNNER_TEMP%\uu_forms.txt"
+          echo cmdform_GITHUB_ENV=%GITHUB_ENV%>> "%RUNNER_TEMP%\uu_forms.txt"
+          echo cmdform_GITHUB_PATH=%GITHUB_PATH%>> "%RUNNER_TEMP%\uu_forms.txt"
+          echo cmdform_GITHUB_OUTPUT=%GITHUB_OUTPUT%>> "%RUNNER_TEMP%\uu_forms.txt"
+          echo cmdform_cd=%CD%>> "%RUNNER_TEMP%\uu_forms.txt"
+      - name: print forms
+        run: |
+          . tools/norm.sh
+          while IFS= read -r line || [ -n "$line" ]; do
+            line=${line%$'\r'}
+            k=${line%%=*}; v=${line#*=}
+            m "$k" "$(uu_form "$v")"
+            if [ "$k" = psform_location ] || [ "$k" = cmdform_cd ]; then m "${k}_val" "$v"; fi
+            if [ "$k" = pwsh_home_isset ]; then m "$k" "$v"; fi
+          done < "$RUNNER_TEMP/uu_forms.txt"
+      - name: pwsh writes files
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'uuenc'
+          New-Item -ItemType Directory -Force -Path $d | Out-Null
+          "h$([char]0xe9)llo" > (Join-Path $d 'p_redir.txt')
+          "h$([char]0xe9)llo" | Out-File -FilePath (Join-Path $d 'p_outfile_unicode.txt') -Encoding unicode
+          Set-Content -Path (Join-Path $d 'p_setcontent.txt') -Value "h$([char]0xe9)llo"
+          "h$([char]0xe9)llo" | Out-File -FilePath (Join-Path $d 'p_outfile_utf8bom.txt') -Encoding utf8BOM
+      - name: windows powershell writes files
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'uuenc'
+          "h$([char]0xe9)llo" > (Join-Path $d 'w_redir.txt')
+          Set-Content -Path (Join-Path $d 'w_setcontent.txt') -Value "h$([char]0xe9)llo"
+          "h$([char]0xe9)llo" | Out-File -FilePath (Join-Path $d 'w_outfile.txt')
+          "h$([char]0xe9)llo" | Out-File -FilePath (Join-Path $d 'w_outfile_utf8.txt') -Encoding utf8
+      - name: bash reads the files
+        run: |
+          for f in "$RUNNER_TEMP"/uuenc/*.txt; do
+            n=$(basename "$f" .txt)
+            hex=$(od -An -tx1 "$f" | tr -d ' \n' | head -c 40)
+            IFS= read -r l < "$f" || true
+            l=${l%$'\r'}
+            echo "DIFF::enc_${n}=${hex}"
+            echo "DIFF::read_${n}=$(LC_ALL=C; echo ${#l})"
+          done
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./check.sh
+        shell: bash
