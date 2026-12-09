@@ -1,0 +1,97 @@
+name: post
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  pfail:
+    runs-on: ubuntu-latest
+    outputs:
+      st: ${{ job.status }}
+      po: ${{ steps.p.outcome }}/${{ steps.p.conclusion }}/${{ steps.p.outputs.m }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        uses: ./.github/actions/npost
+        with:
+          fail-post: '1'
+      - run: echo "DIFF::pfail_last=${{ job.status }}"
+
+  pfailcoe:
+    runs-on: ubuntu-latest
+    outputs:
+      st: ${{ job.status }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        uses: ./.github/actions/npost
+        with:
+          fail-post: '1'
+        continue-on-error: true
+      - run: echo "DIFF::pfailcoe_last=${{ job.status }}"
+
+  coestep:
+    runs-on: ubuntu-latest
+    outputs:
+      st: ${{ job.status }}
+      fo: ${{ steps.f.outcome }}/${{ steps.f.conclusion }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        run: python -m unittest test_calc
+        continue-on-error: true
+
+  hardfail:
+    runs-on: ubuntu-latest
+    outputs:
+      st: ${{ job.status }}
+      fo: ${{ steps.f.outcome }}/${{ steps.f.conclusion }}
+      ok: ${{ steps.ok.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ok
+        run: echo "v=set" >> "$GITHUB_OUTPUT"
+      - id: f
+        run: python -m unittest test_calc
+      - id: p
+        if: always()
+        uses: ./.github/actions/npost
+        with:
+          js: ${{ job.status }}
+
+  jobcoe:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    outputs:
+      st: ${{ job.status }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        uses: ./.github/actions/npost
+        with:
+          fail-post: '1'
+
+  report:
+    needs: [pfail, pfailcoe, coestep, hardfail, jobcoe]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::pfail=${{ needs.pfail.result }}/${{ needs.pfail.outputs.st }}/${{ needs.pfail.outputs.po }}"
+          echo "DIFF::pfailcoe=${{ needs.pfailcoe.result }}/${{ needs.pfailcoe.outputs.st }}"
+          echo "DIFF::coestep=${{ needs.coestep.result }}/${{ needs.coestep.outputs.st }}/${{ needs.coestep.outputs.fo }}"
+          echo "DIFF::hardfail=${{ needs.hardfail.result }}/${{ needs.hardfail.outputs.st }}/${{ needs.hardfail.outputs.fo }}/${{ needs.hardfail.outputs.ok }}"
+          echo "DIFF::jobcoe=${{ needs.jobcoe.result }}/${{ needs.jobcoe.outputs.st }}"
+
+  after_pfail:
+    needs: pfail
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after_pfail=${{ needs.pfail.result }}"
+
+  after_jobcoe:
+    needs: jobcoe
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after_jobcoe=${{ needs.jobcoe.result }}"
