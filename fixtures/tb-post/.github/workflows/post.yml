@@ -1,0 +1,58 @@
+name: tb-post
+on: push
+jobs:
+  j1:
+    # a failed post step, then post-if: failure() / success() of earlier posts
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/succ
+        with: {name: j1a}
+      - uses: ./.github/actions/fail
+        with: {name: j1f}
+      - uses: ./.github/actions/dflt
+        with: {name: j1z, mode: failpost}
+      - run: echo "DIFF::j1_last=ran"
+  j4:
+    # does the post inherit the main step's timeout-minutes?
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dflt
+        timeout-minutes: 1
+        with: {name: j4z, mode: sleeppost}
+      - run: echo "DIFF::j4_last=ran"
+  j7:
+    # continue-on-error post failure, then post-if: success() of an earlier action
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/succ
+        with: {name: j7a}
+      - uses: ./.github/actions/fail
+        with: {name: j7f}
+      - uses: ./.github/actions/dflt
+        continue-on-error: true
+        with: {name: j7z, mode: failpost}
+  j8:
+    # a failed post under a job-level continue-on-error
+    continue-on-error: true
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/fail
+        with: {name: j8f}
+      - uses: ./.github/actions/dflt
+        with: {name: j8z, mode: failpost}
+  ok:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/succ
+        with: {name: oka}
+      - run: echo "DIFF::ok=1"

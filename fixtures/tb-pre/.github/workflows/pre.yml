@@ -1,0 +1,46 @@
+name: tb-pre
+on: push
+jobs:
+  q1:
+    # with: and step env: read steps/env values that exist only after the pre ran
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    env:
+      JV: job
+    steps:
+      - id: a
+        shell: bash
+        run: |
+          echo "v=A" >> "$GITHUB_OUTPUT"
+          echo "E1=e1" >> "$GITHUB_ENV"
+      - uses: sankalphs/lci-difftest/.github/actions/p@fx/tb-pre
+        env:
+          STEPV: "${{ steps.a.outputs.v }}|${{ env.E1 }}|${{ env.JV }}|${{ job.status }}"
+        with:
+          name: q1
+          v: "${{ steps.a.outputs.v }}|${{ env.E1 }}|${{ env.JV }}|${{ job.status }}"
+  q2:
+    # does the pre hook get the step's timeout-minutes?
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::q2_first=ran"
+      - uses: sankalphs/lci-difftest/.github/actions/p@fx/tb-pre
+        timeout-minutes: 1
+        with: {name: q2, mode: sleeppre}
+      - run: echo "DIFF::q2_last=ran"
+  q3:
+    # main skipped after a failed step: pre saw job.status at job start
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: exit 1
+      - uses: sankalphs/lci-difftest/.github/actions/p@fx/tb-pre
+        with:
+          name: q3
+          v: "${{ job.status }}"
+  ok:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::ok=1"
