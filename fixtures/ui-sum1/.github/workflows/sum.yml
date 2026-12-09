@@ -1,0 +1,207 @@
+name: ui-sum1
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  sum:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      UI_JOB: sum
+    steps:
+      - uses: actions/checkout@v4
+      - name: dumper
+        uses: ./.github/actions/dump
+      - name: c-plain
+        run: |
+          printf 'hello\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "plain|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-nonl
+        run: |
+          printf 'abc' >> "$GITHUB_STEP_SUMMARY"
+          echo "nonl|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-crlf
+        run: |
+          printf 'a\r\nb\r\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "crlf|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-lonecr
+        run: |
+          printf 'a\rb\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "lonecr|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-bom8
+        run: |
+          printf '\xef\xbb\xbfbom\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "bom8|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-midbom8
+        run: |
+          printf 'a\xef\xbb\xbfb\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "midbom8|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-u16bom
+        run: |
+          printf '\xff\xfeh\x00i\x00\n\x00' >> "$GITHUB_STEP_SUMMARY"
+          echo "u16bom|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-u16mid
+        run: |
+          printf '\xff\xfea\x00\xff\xfeb\x00\n\x00' >> "$GITHUB_STEP_SUMMARY"
+          echo "u16mid|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-u16nobom
+        run: |
+          printf 'h\x00i\x00\n\x00' >> "$GITHUB_STEP_SUMMARY"
+          echo "u16nobom|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-badutf8
+        run: |
+          printf 'x\xffy\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "badutf8|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-nul
+        run: |
+          printf 'a\x00b\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "nul|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-ws
+        run: |
+          printf '   \n' >> "$GITHUB_STEP_SUMMARY"
+          echo "ws|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-mask
+        run: |
+          echo "::add-mask::uidummysecret42"
+          printf 'k uidummysecret42 k\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "mask|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-masklater
+        run: |
+          printf 'k uidummylater42 k\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "::add-mask::uidummylater42"
+          echo "masklater|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-maskml
+        run: |
+          echo "::add-mask::uiline1aa%0Auiline2bb"
+          printf 'uiline1aa\nuiline2bb\nx uiline1aa y\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "maskml|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-maskcr
+        run: |
+          echo "::add-mask::uicrmask42"
+          printf 'uicr\rmask42 / uicrmask42\r\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "maskcr|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-masku16
+        run: |
+          echo "::add-mask::uisec16"
+          printf '\xff\xfeu\x00i\x00s\x00e\x00c\x001\x006\x00\n\x00' >> "$GITHUB_STEP_SUMMARY"
+          echo "masku16|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-maskprev-w
+        run: |
+          printf 'p uidummyprev42 p\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "maskprev|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-maskprev-m
+        run: echo "::add-mask::uidummyprev42"
+      - name: c-stop
+        run: |
+          echo "::stop-commands::uistoptok1"
+          echo "::add-mask::uidummystop42"
+          echo "::uistoptok1::"
+          printf 'q uidummystop42 q\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "stop|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-fail
+        continue-on-error: true
+        run: |
+          printf 'failed\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "fail|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+          exit 3
+      - name: c-deleted
+        run: |
+          printf 'gone\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "deleted|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+          rm -f "$GITHUB_STEP_SUMMARY"
+      - name: c-trunc
+        run: |
+          printf 'gone\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "trunc|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+          : > "$GITHUB_STEP_SUMMARY"
+      - name: c-bg
+        run: |
+          printf 'early\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "bg|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+          F="$GITHUB_STEP_SUMMARY"
+          (sleep 4; printf 'late\n' >> "$F") > /dev/null 2>&1 < /dev/null &
+      - name: c-other
+        run: |
+          P=$(grep '^plain|' "$RUNNER_TEMP/ui-paths-$UI_JOB.txt" | cut -d'|' -f2-)
+          printf 'other\n' >> "$P"
+          printf 'own\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "other|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: c-pwsh
+        shell: pwsh
+        run: |
+          "pw1" | Out-File -Append $env:GITHUB_STEP_SUMMARY
+          Add-Content -Path "$env:RUNNER_TEMP/ui-paths-$env:UI_JOB.txt" -Value "pwsh|$env:GITHUB_STEP_SUMMARY"
+      - name: c-comp
+        uses: ./.github/actions/comp
+      - name: c-compjs
+        uses: ./.github/actions/compjs
+      - name: c-js
+        uses: ./.github/actions/js
+      - name: c-timeout
+        continue-on-error: true
+        timeout-minutes: 1
+        run: |
+          printf 'tmo\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "timeout|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+          sleep 90
+      - name: c-wait
+        run: sleep 5
+
+  fail:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      UI_JOB: fail
+    steps:
+      - uses: actions/checkout@v4
+      - name: dumper
+        uses: ./.github/actions/dump
+      - name: f-fail
+        run: |
+          printf 'ffail\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "ffail|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+          exit 1
+      - name: f-always
+        if: always()
+        run: |
+          echo "DIFF::falways.size0=$(wc -c < "$GITHUB_STEP_SUMMARY" | tr -d ' ')"
+          printf 'falways\n' >> "$GITHUB_STEP_SUMMARY"
+          echo "falways|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+      - name: f-skipped
+        run: echo "skipped|$GITHUB_STEP_SUMMARY" >> "$RUNNER_TEMP/ui-paths-$UI_JOB.txt"
+
+  big:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      UI_JOB: big
+    steps:
+      - uses: actions/checkout@v4
+      - name: b-step
+        run: |
+          head -c 1048577 /dev/zero | tr '\0' 'z' >> "$GITHUB_STEP_SUMMARY"
+          echo "DIFF::bstep.size=$(wc -c < "$GITHUB_STEP_SUMMARY" | tr -d ' ')"
+      - name: b-comp
+        uses: ./.github/actions/comp
+        with:
+          big: 'yes'
+      - name: b-js
+        uses: ./.github/actions/js
+        with:
+          tag: bjs
+          big: 'yes'
+      - name: b-fail
+        continue-on-error: true
+        run: |
+          head -c 1126400 /dev/zero | tr '\0' 'z' >> "$GITHUB_STEP_SUMMARY"
+          exit 2
