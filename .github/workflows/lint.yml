@@ -1,0 +1,120 @@
+name: lint
+on: push
+jobs:
+  v6:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        shell: bash
+        run: |
+          T="$RUNNER_TEMP"
+          { echo "GOPATH=$T/gopath"; echo "GOCACHE=$T/gocache"; echo "GOMODCACHE=$T/gomodcache"; echo "GOLANGCI_LINT_CACHE=$T/lintcache"; } >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: lint clean
+        id: clean
+        continue-on-error: true
+        env:
+          HOME: ${{ runner.temp }}/home
+          USERPROFILE: ${{ runner.temp }}/home
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: v1.64.8
+          working-directory: clean
+          skip-cache: true
+      - name: lint bad
+        id: bad
+        continue-on-error: true
+        env:
+          HOME: ${{ runner.temp }}/home
+          USERPROFILE: ${{ runner.temp }}/home
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: v1.64.8
+          working-directory: bad
+          skip-cache: true
+          args: --timeout=3m
+      - name: lint missing dir
+        id: nowd
+        continue-on-error: true
+        env:
+          HOME: ${{ runner.temp }}/home
+          USERPROFILE: ${{ runner.temp }}/home
+        uses: golangci/golangci-lint-action@v6
+        with:
+          version: v1.64.8
+          working-directory: nosuch
+          skip-cache: true
+      - name: report
+        shell: bash
+        run: |
+          echo "DIFF::v6_clean=${{ steps.clean.outcome }}"
+          echo "DIFF::v6_bad=${{ steps.bad.outcome }}"
+          echo "DIFF::v6_nowd=${{ steps.nowd.outcome }}"
+          echo "DIFF::v6_lintcache=$([ -d "$RUNNER_TEMP/lintcache" ] && echo yes || echo no)"
+  v8:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: env
+        shell: bash
+        run: |
+          T="$RUNNER_TEMP"
+          { echo "GOPATH=$T/gopath"; echo "GOCACHE=$T/gocache"; echo "GOMODCACHE=$T/gomodcache"; echo "GOLANGCI_LINT_CACHE=$T/lintcache"; } >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24.4'
+          cache: false
+      - name: lint clean
+        id: clean
+        continue-on-error: true
+        env:
+          HOME: ${{ runner.temp }}/home
+          USERPROFILE: ${{ runner.temp }}/home
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.1.6
+          working-directory: clean
+          skip-cache: true
+          only-new-issues: false
+          install-mode: binary
+      - name: lint bad
+        id: bad
+        continue-on-error: true
+        env:
+          HOME: ${{ runner.temp }}/home
+          USERPROFILE: ${{ runner.temp }}/home
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.1.6
+          working-directory: bad
+          skip-cache: true
+          args: --timeout=3m
+      - name: lint bad cached home
+        id: cached
+        continue-on-error: true
+        env:
+          HOME: ${{ runner.temp }}/home
+          USERPROFILE: ${{ runner.temp }}/home
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: v2.1.6
+          working-directory: bad
+      - name: report
+        shell: bash
+        run: |
+          echo "DIFF::v8_clean=${{ steps.clean.outcome }}"
+          echo "DIFF::v8_bad=${{ steps.bad.outcome }}"
+          echo "DIFF::v8_cached=${{ steps.cached.outcome }}"
+          echo "DIFF::v8_lintcache=$([ -d "$RUNNER_TEMP/lintcache" ] && echo yes || echo no)"
