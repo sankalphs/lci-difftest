@@ -1,0 +1,33 @@
+name: vz-nest
+on: push
+env:
+  npm_config_cache: .npmcache
+  NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+jobs:
+  nest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: install
+        working-directory: nest
+        run: npm ci
+      - name: check
+        working-directory: nest
+        run: |
+          echo "DIFF::nest_a=$(node packages/a/index.js 2>&1 | head -c 80)"
+          echo "DIFF::nest_root=$(node -p "require('x')")"
+          echo "DIFF::nested_dir=$(ls packages/a/node_modules 2>/dev/null | tr '\n' ' ' || true)"
+          npm ls >/dev/null 2>&1; echo "DIFF::nest_ls=$?"
+      - name: planted test needs x 2 in a
+        working-directory: nest
+        run: test "$(node packages/a/index.js)" = "x@2.0.0"
