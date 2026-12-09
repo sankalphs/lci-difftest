@@ -1,0 +1,69 @@
+name: kw
+on: push
+jobs:
+  'true':
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      o: ${{ steps.true.outputs.o }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - id: 'true'
+        run: echo "o=T" >> "$GITHUB_OUTPUT"
+      - id: 'false'
+        run: echo "o=F" >> "$GITHUB_OUTPUT"
+      - id: 'null'
+        run: echo "o=N" >> "$GITHUB_OUTPUT"
+      - id: NaN
+        run: echo "o=NA" >> "$GITHUB_OUTPUT"
+      - id: Infinity
+        run: echo "o=INF" >> "$GITHUB_OUTPUT"
+      - id: if
+        run: echo "o=IF" >> "$GITHUB_OUTPUT"
+      - id: TRUE_x
+        run: echo "o=TX" >> "$GITHUB_OUTPUT"
+      - run: |
+          echo "DIFF::kw_steps_${{ runner.os }}=${{ steps.true.outputs.o }}|${{ steps.false.outputs.o }}|${{ steps.null.outputs.o }}|${{ steps.NaN.outputs.o }}|${{ steps.Infinity.outputs.o }}|${{ steps.if.outputs.o }}|${{ steps.TRUE_x.outputs.o }}"
+          echo "DIFF::kw_steps2_${{ runner.os }}=${{ steps['true'].outputs.o }}|${{ steps.TRUE.outputs.o }}|${{ steps.Null.outcome }}|${{ steps.nan.outputs.o }}|${{ steps.infinity.outputs.o }}"
+  'null':
+    needs: 'true'
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      o: z
+    steps:
+      - run: echo "DIFF::kw_needs_${{ runner.os }}=${{ github.job }}|${{ needs.true.result }}|${{ needs.true.outputs.o }}|${{ needs['true'].outputs.o }}|${{ needs.TRUE.result }}"
+        shell: bash
+  NaN:
+    needs: ['null', 'true']
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        'true': [t]
+        'null': [n]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::kw_nan_${{ runner.os }}=${{ github.job }}|${{ needs.null.outputs.o }}|${{ needs.true.outputs.o }}|${{ matrix.true }}|${{ matrix.null }}|${{ matrix['true'] }}"
+        shell: bash
+  Infinity:
+    needs: NaN
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::kw_inf_${{ runner.os }}=${{ github.job }}|${{ needs.NaN.result }}|${{ needs.nan.result }}|${{ needs.Infinity.result }}"
+        shell: bash
+  call:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    uses: ./.github/workflows/_callee.yml
+    with:
+      os: ${{ matrix.os }}
