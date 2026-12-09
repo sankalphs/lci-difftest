@@ -1,0 +1,109 @@
+name: look
+on: push
+jobs:
+  look:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: make tools (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $rt = $env:RUNNER_TEMP
+          function Make($dir, $tool) {
+            New-Item -ItemType Directory -Force -Path $dir | Out-Null
+            Set-Content -Path (Join-Path $dir "$tool.cmd") -Value "@echo DIFF::pl_$tool=ran" -Encoding ascii
+          }
+          Make "$rt\ucpc" 'ucc'
+          Make "$rt\ucpq" 'ucq'
+          Make "$rt\ucps" 'ucs'
+          Make "$rt\ucpf" 'ucf'
+          Make "$rt\ucpr" 'ucr'
+          Make "$rt\ucpv" 'ucv'
+          Make "$rt\ucpx" 'ucx'
+          Make "$env:TEMP\ucpe" 'uce'
+          $lines = @(
+            "$rt\ucpc",
+            "`"$rt\ucpq`"",
+            " $rt\ucps",
+            ("$rt\ucpf" -replace '\\', '/'),
+            '%RUNNER_TEMP%\ucpr',
+            '%UCPV%\ucpv',
+            "\\?\$rt\ucpx",
+            '%TEMP%\ucpe'
+          )
+          Add-Content -Path $env:GITHUB_ENV -Value "UCPV=$rt"
+          Add-Content -Path $env:GITHUB_PATH -Value $lines
+      - name: make tools (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          rt=$RUNNER_TEMP
+          make() { mkdir -p "$1"; printf '#!/bin/sh\necho "DIFF::pl_%s=ran"\n' "$2" > "$1/$2"; chmod +x "$1/$2"; }
+          make "$rt/ucpc" ucc
+          make "$rt/ucpq" ucq
+          make "$rt/ucps" ucs
+          make "$rt/ucpr" ucr
+          make "$rt/ucpv" ucv
+          {
+            echo "$rt/ucpc"
+            echo "\"$rt/ucpq\""
+            echo " $rt/ucps"
+            echo '%RUNNER_TEMP%/ucpr'
+            echo '%UCPV%/ucpv'
+          } >> "$GITHUB_PATH"
+          echo "UCPV=$rt" >> "$GITHUB_ENV"
+      - id: c
+        continue-on-error: true
+        shell: ucc {0}
+        run: control
+      - id: q
+        continue-on-error: true
+        shell: ucq {0}
+        run: quoted entry
+      - id: s
+        continue-on-error: true
+        shell: ucs {0}
+        run: leading blank entry
+      - id: f
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: ucf {0}
+        run: forward slashes entry
+      - id: r
+        continue-on-error: true
+        shell: ucr {0}
+        run: percent RUNNER_TEMP entry
+      - id: v
+        continue-on-error: true
+        shell: ucv {0}
+        run: percent GITHUB_ENV var entry
+      - id: x
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: ucx {0}
+        run: long path prefix entry
+      - id: e
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: uce {0}
+        run: percent TEMP entry
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::pl_outcomes=c:${{ steps.c.outcome }} q:${{ steps.q.outcome }} s:${{ steps.s.outcome }} f:${{ steps.f.outcome }} r:${{ steps.r.outcome }} v:${{ steps.v.outcome }} x:${{ steps.x.outcome }} e:${{ steps.e.outcome }}"
+      - name: process lookup cmd
+        if: always() && runner.os == 'Windows'
+        continue-on-error: true
+        shell: cmd
+        run: |
+          for %%t in (ucc ucq ucs ucf ucr ucv ucx uce) do @(where %%t >nul 2>nul && echo DIFF::pl_cmd_%%t=found || echo DIFF::pl_cmd_%%t=missing)
+      - name: process lookup pwsh
+        if: always()
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          foreach ($t in 'ucc','ucq','ucs','ucf','ucr','ucv','ucx','uce') {
+            $c = Get-Command $t -CommandType Application -ErrorAction SilentlyContinue
+            Write-Output ("DIFF::pl_pwsh_{0}={1}" -f $t, $(if ($c) { 'found' } else { 'missing' }))
+          }
