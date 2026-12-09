@@ -1,0 +1,36 @@
+name: snap
+on: push
+env:
+  npm_config_cache: .npmcache
+  NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+jobs:
+  # npm ci reuse (ADR 0071) after setup-node; commit 3 changes is-number 7.0.0 -> 6.0.0
+  npm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: install
+        run: npm ci
+      - name: check
+        shell: bash
+        run: echo "DIFF::npm=$(node -p "require('is-number/package.json').version")"
+  # npm ci reuse with the host node (no setup-node) in h/; WSL has no host node
+  npmhost:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: h
+    steps:
+      - uses: actions/checkout@v4
+      - name: install
+        run: npm ci
+      - name: check
+        shell: bash
+        run: echo "DIFF::npmhost=$(node -p "require('is-number/package.json').version")"
