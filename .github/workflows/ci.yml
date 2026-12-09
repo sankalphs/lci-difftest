@@ -1,0 +1,168 @@
+name: uf-pm2
+on: push
+jobs:
+  pnpm:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        plant: ['0', '1']
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private dirs
+        run: |
+          t="$RUNNER_TEMP"
+          {
+            echo "npm_config_cache=$t/npm-cache"
+            echo "npm_config_store_dir=$t/pnpm-store"
+            echo "npm_config_cache_dir=$t/pnpm-cache"
+            echo "npm_config_state_dir=$t/pnpm-state"
+            echo "COREPACK_HOME=$t/corepack"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with: { node-version: 20.18.0 }
+      - id: ps
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: app/package.json
+          dest: ${{ runner.temp }}/setup-pnpm
+          run_install: |
+            - cwd: app
+              args: [--frozen-lockfile]
+      - id: sn
+        uses: actions/setup-node@v4
+        with: { node-version: 20.18.0, cache: pnpm, cache-dependency-path: '**/pnpm-lock.yaml' }
+      - name: markers
+        env:
+          DEST: ${{ steps.ps.outputs.dest }}
+          BIN: ${{ steps.ps.outputs.bin_dest }}
+          HIT: ${{ steps.sn.outputs.cache-hit }}
+        run: |
+          rt=$(printf '%s' "$RUNNER_TEMP" | tr '\\' '/')
+          rel() { printf '%s' "$1" | tr '\\' '/' | sed "s#^$rt#<T>#"; }
+          echo "DIFF::dest=$(rel "$DEST")"
+          echo "DIFF::bin_dest=$(rel "$BIN")"
+          echo "DIFF::pnpm_home=$(rel "$PNPM_HOME")"
+          echo "DIFF::pnpm_v=$(pnpm -v)"
+          echo "DIFF::pnpm_dir=$(rel "$(dirname "$(command -v pnpm)")")"
+          echo "DIFF::cache_hit=$HIT"
+          echo "DIFF::store=$(rel "$(pnpm store path)")"
+          echo "DIFF::app_modules=$([ -d app/node_modules ] && echo yes || echo no)"
+      - id: pass
+        working-directory: app
+        run: pnpm test
+      - id: plant
+        continue-on-error: true
+        working-directory: app
+        env: { UF_PLANT: '1' }
+        run: pnpm test
+      - id: frozen
+        continue-on-error: true
+        working-directory: bad
+        run: pnpm install --frozen-lockfile
+      - env:
+          P: ${{ steps.plant.outcome }}
+          F: ${{ steps.frozen.outcome }}
+        run: |
+          echo "DIFF::plant=$P"
+          echo "DIFF::frozen=$F"
+      - name: real test
+        working-directory: app
+        env: { UF_PLANT: '${{ matrix.plant }}' }
+        run: pnpm test
+
+  standalone:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private dirs
+        run: |
+          t="$RUNNER_TEMP"
+          {
+            echo "npm_config_cache=$t/npm-cache"
+            echo "npm_config_store_dir=$t/pnpm-store"
+            echo "npm_config_cache_dir=$t/pnpm-cache"
+            echo "npm_config_state_dir=$t/pnpm-state"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with: { node-version: 20.18.0 }
+      - id: ps
+        continue-on-error: true
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+          standalone: true
+          cache: true
+          cache_dependency_path: app/pnpm-lock.yaml
+          package_json_file: app/package.json
+          dest: ${{ runner.temp }}/setup-pnpm
+      - name: markers
+        env:
+          O: ${{ steps.ps.outcome }}
+        run: |
+          echo "DIFF::ps_outcome=$O"
+          echo "DIFF::pnpm_v=$(pnpm -v)"
+          echo "DIFF::exe=$(basename "$(command -v pnpm)")"
+          cd app && pnpm install --frozen-lockfile && echo "DIFF::install=ok"
+
+  yarn:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private dirs
+        run: |
+          t="$RUNNER_TEMP"
+          {
+            echo "npm_config_cache=$t/npm-cache"
+            echo "COREPACK_HOME=$t/corepack"
+            echo "COREPACK_ENABLE_DOWNLOAD_PROMPT=0"
+            echo "YARN_CACHE_FOLDER=$t/yarn-cache"
+            echo "YARN_GLOBAL_FOLDER=$t/yarn-global"
+          } >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with: { node-version: 20.18.0 }
+      - name: corepack shims
+        run: |
+          d="$RUNNER_TEMP/cpbin"; mkdir -p "$d"
+          corepack enable --install-directory "$d"
+          echo "$d" >> "$GITHUB_PATH"
+      - id: sy
+        uses: actions/setup-node@v4
+        with: { node-version: 20.18.0, cache: yarn, cache-dependency-path: '**/yarn.lock' }
+      - name: markers
+        env:
+          HIT: ${{ steps.sy.outputs.cache-hit }}
+        run: |
+          echo "DIFF::cache_hit=$HIT"
+          echo "DIFF::y1_v=$(cd y1 && yarn -v)"
+          echo "DIFF::y2_v=$(cd y2 && yarn -v)"
+          rt=$(printf '%s' "$RUNNER_TEMP" | tr '\\' '/')
+          echo "DIFF::y1_cache=$(cd y1 && yarn cache dir | tr '\\' '/' | sed "s#^$rt#<T>#")"
+      - working-directory: y1
+        run: yarn install --frozen-lockfile
+      - working-directory: y1
+        run: yarn test
+      - id: plant
+        continue-on-error: true
+        working-directory: y1
+        env: { UF_PLANT: '1' }
+        run: yarn test
+      - run: echo "DIFF::plant=${{ steps.plant.outcome }}"
