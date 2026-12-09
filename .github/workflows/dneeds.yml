@@ -1,0 +1,188 @@
+name: ue-dneeds
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    outputs:
+      m: ${{ steps.g.outputs.m }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        shell: bash
+        run: bash tool.sh "$GITHUB_OUTPUT"
+  bad:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: exit 1
+  mout:
+    needs: gen
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.s.outputs.v }}
+      only: ${{ steps.s.outputs.only }}
+      idx: ${{ strategy.job-index }}
+      mx: ${{ matrix.x }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          echo "v=${{ matrix.x }}" >> "$GITHUB_OUTPUT"
+          if [ "${{ matrix.x }}" = 1 ]; then echo "only=first" >> "$GITHUB_OUTPUT"; fi
+          echo "DIFF::mout_${{ matrix.x }}=ran"
+  mfail:
+    needs: gen
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ubuntu-latest
+    outputs:
+      last: ${{ matrix.x }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::mfail_${{ matrix.x }}=ran"
+          if [ "${{ matrix.x }}" = 2 ]; then exit 1; fi
+  mcoe:
+    needs: gen
+    continue-on-error: ${{ matrix.x == 2 }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::mcoe_${{ matrix.x }}=ran"
+          if [ "${{ matrix.x }}" = 2 ]; then exit 1; fi
+  mskip:
+    needs: gen
+    if: false
+    strategy:
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::mskip=ran"
+  mneedfail:
+    needs: [gen, bad]
+    strategy:
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::mneedfail=ran"
+  mifout:
+    needs: gen
+    if: ${{ fromJSON(needs.gen.outputs.m).x[0] == 1 }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::mifout_${{ matrix.x }}=ran"
+  mname:
+    needs: gen
+    name: nm-${{ matrix.x }}-${{ needs.gen.outputs.m != '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::mname_${{ matrix.x }}=ran"
+  pskip:
+    if: false
+    runs-on: ubuntu-latest
+    outputs:
+      m: '{"x":[1]}'
+    steps:
+      - run: echo never
+  pfail:
+    runs-on: ubuntu-latest
+    outputs:
+      m: ${{ steps.s.outputs.m }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          echo 'm={"x":[7,8]}' >> "$GITHUB_OUTPUT"
+          exit 1
+  c_pskip:
+    needs: pskip
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.pskip.outputs.m) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::c_pskip_${{ matrix.x }}=ran"
+  c_pfail:
+    needs: pfail
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.pfail.outputs.m) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::c_pfail_${{ matrix.x }}=ran"
+  c_pfail_noalways:
+    needs: pfail
+    strategy:
+      matrix: ${{ fromJSON(needs.pfail.outputs.m) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::c_pfail_noalways=ran"
+  dep_mfail:
+    needs: mfail
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::dep_mfail=ran"
+  dep_mcoe:
+    needs: mcoe
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::dep_mcoe=ran"
+  dep_mskip:
+    needs: mskip
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::dep_mskip=${{ needs.mskip.result }}"
+  report:
+    needs: [mout, mfail, mcoe, mskip, mneedfail, mifout, mname, c_pskip, c_pfail, c_pfail_noalways]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        env:
+          O: ${{ toJSON(needs.mout.outputs) }}
+        run: |
+          echo "DIFF::mout_v=${{ needs.mout.outputs.v }}"
+          echo "DIFF::mout_only=${{ needs.mout.outputs.only }}"
+          echo "DIFF::mout_idx=${{ needs.mout.outputs.idx }}"
+          echo "DIFF::mout_mx=${{ needs.mout.outputs.mx }}"
+          O="${O//$'\n'/}"; echo "DIFF::mout_json=${O// /}"
+          echo "DIFF::mfail_last=${{ needs.mfail.outputs.last }}"
+          echo "DIFF::r_mout=${{ needs.mout.result }}"
+          echo "DIFF::r_mfail=${{ needs.mfail.result }}"
+          echo "DIFF::r_mcoe=${{ needs.mcoe.result }}"
+          echo "DIFF::r_mskip=${{ needs.mskip.result }}"
+          echo "DIFF::r_mneedfail=${{ needs.mneedfail.result }}"
+          echo "DIFF::r_mifout=${{ needs.mifout.result }}"
+          echo "DIFF::r_mname=${{ needs.mname.result }}"
+          echo "DIFF::r_c_pskip=${{ needs.c_pskip.result }}"
+          echo "DIFF::r_c_pfail=${{ needs.c_pfail.result }}"
+          echo "DIFF::r_c_pfail_noalways=${{ needs.c_pfail_noalways.result }}"
