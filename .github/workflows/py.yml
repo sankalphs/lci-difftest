@@ -1,0 +1,68 @@
+name: uq-min-py
+on: push
+jobs:
+  ue:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        tag: [v4.0.0, v4.1.0]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - if: matrix.tag == 'v4.0.0'
+        uses: actions/setup-python@v4.0.0
+        with:
+          python-version: '3.11'
+          update-environment: false
+      - if: matrix.tag == 'v4.1.0'
+        uses: actions/setup-python@v4.1.0
+        with:
+          python-version: '3.11'
+          update-environment: false
+      - shell: bash
+        run: echo "DIFF::loc_${{ matrix.tag }}=${pythonLocation:+set}"
+  ft:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        tag: [v5.4.0, v5.5.0]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: a
+        if: matrix.tag == 'v5.4.0'
+        uses: actions/setup-python@v5.4.0
+        with:
+          python-version: '3.13'
+          freethreaded: true
+      - id: b
+        if: matrix.tag == 'v5.5.0'
+        uses: actions/setup-python@v5.5.0
+        with:
+          python-version: '3.13'
+          freethreaded: true
+      - shell: bash
+        env:
+          V: ${{ steps.a.outputs.python-version }}${{ steps.b.outputs.python-version }}
+        run: echo "DIFF::ft_${{ matrix.tag }}=$(case "$V" in *t) echo t;; *) echo plain;; esac)"
+  ck:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: c410
+        continue-on-error: true
+        uses: actions/setup-python@v4.1.0
+        with:
+          python-version: '3.11'
+          check-latest: maybe
+      - id: c420
+        continue-on-error: true
+        uses: actions/setup-python@v4.2.0
+        with:
+          python-version: '3.11'
+          check-latest: maybe
+      - shell: bash
+        run: echo "DIFF::ck=${{ steps.c410.outcome }}/${{ steps.c420.outcome }}"
