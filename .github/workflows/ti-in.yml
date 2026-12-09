@@ -1,0 +1,97 @@
+name: ti-in
+run-name: q ${{ inputs.case }}
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      case: {type: string, default: in}
+      s: {type: string}
+      sd: {type: string, default: abc}
+      b: {type: boolean}
+      bd: {type: boolean, default: true}
+      bf: {type: boolean, default: false}
+      n: {type: number}
+      nd: {type: number, default: 5}
+      c: {type: choice, options: [red, green, blue]}
+      cd: {type: choice, options: [red, green, blue], default: green}
+      e: {type: environment}
+      my-in: {type: string, default: kebab}
+      UPin: {type: string, default: up}
+      nt: {default: nt}
+      ntn: {description: no type no default}
+jobs:
+  in:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      V_s: ${{ toJSON(inputs.s) }}
+      V_es: ${{ toJSON(github.event.inputs.s) }}
+      V_sd: ${{ toJSON(inputs.sd) }}
+      V_b: ${{ toJSON(inputs.b) }}
+      V_eb: ${{ toJSON(github.event.inputs.b) }}
+      V_bd: ${{ toJSON(inputs.bd) }}
+      V_ebd: ${{ toJSON(github.event.inputs.bd) }}
+      V_bf: ${{ toJSON(inputs.bf) }}
+      V_ebf: ${{ toJSON(github.event.inputs.bf) }}
+      V_b_fmt: ${{ format('{0}', inputs.b) }}
+      V_b_eqt: ${{ inputs.b == true }}
+      V_b_eqs: ${{ inputs.b == 'true' }}
+      V_b_not: ${{ !inputs.b }}
+      V_bf_not: ${{ !inputs.bf }}
+      V_ebf_not: ${{ !github.event.inputs.bf }}
+      V_n: ${{ toJSON(inputs.n) }}
+      V_en: ${{ toJSON(github.event.inputs.n) }}
+      V_nd: ${{ toJSON(inputs.nd) }}
+      V_c: ${{ toJSON(inputs.c) }}
+      V_ec: ${{ toJSON(github.event.inputs.c) }}
+      V_cd: ${{ toJSON(inputs.cd) }}
+      V_e: ${{ toJSON(inputs.e) }}
+      V_ee: ${{ toJSON(github.event.inputs.e) }}
+      V_myin: ${{ toJSON(inputs.my-in) }}
+      V_emyin: ${{ toJSON(github.event.inputs.my-in) }}
+      V_up: ${{ toJSON(inputs.UPin) }}
+      V_up_lc: ${{ toJSON(inputs.upin) }}
+      V_nt: ${{ toJSON(inputs.nt) }}
+      V_ent: ${{ toJSON(github.event.inputs.nt) }}
+      V_ntn: ${{ toJSON(inputs.ntn) }}
+      V_entn: ${{ toJSON(github.event.inputs.ntn) }}
+      V_plain_s: ${{ inputs.s }}
+      V_plain_b: ${{ inputs.b }}
+      V_plain_n: ${{ inputs.n }}
+      V_plain_ntn: ${{ inputs.ntn }}
+      ALLIN: ${{ toJSON(inputs) }}
+      ALLEV: ${{ toJSON(github.event.inputs) }}
+    steps:
+      - name: show
+        shell: python
+        run: |
+          import json, os
+          for k in sorted(os.environ):
+              if k.startswith('V_'):
+                  print('DIFF::' + k + '=' + os.environ[k])
+          for k in ('INPUT_S', 'INPUT_CASE', 'INPUT_SD', 'INPUT_MY-IN', 'INPUT_MY_IN', 'INPUT_UPIN'):
+              print('DIFF::env_' + k + '=' + os.environ.get(k, '<unset>'))
+          a = json.loads(os.environ['ALLIN'])
+          print('DIFF::allin=' + json.dumps(a, sort_keys=True))
+          e = json.loads(os.environ['ALLEV'])
+          print('DIFF::allev=' + json.dumps(e, sort_keys=True))
+          p = json.load(open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8'))
+          print('DIFF::payload_inputs=' + json.dumps(p.get('inputs', '<absent>'), sort_keys=True))
+      - name: gate
+        shell: bash
+        run: |
+          echo "DIFF::if_b=${{ inputs.b && 'yes' || 'no' }}"
+          echo "DIFF::if_eb=${{ github.event.inputs.b && 'yes' || 'no' }}"
+          echo "DIFF::if_n=${{ inputs.n && 'yes' || 'no' }}"
+          echo "DIFF::if_ntn=${{ inputs.ntn && 'yes' || 'no' }}"
+          echo "DIFF::if_e=${{ inputs.e && 'yes' || 'no' }}"
+      - name: planted failure when b is true
+        if: inputs.b
+        shell: bash
+        run: |
+          echo "DIFF::planted=ran"
+          exit 3
