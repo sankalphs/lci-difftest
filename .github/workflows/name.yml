@@ -1,0 +1,33 @@
+name: tf-min-envname
+on: push
+jobs:
+  mk:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      bad: ${{ steps.s.outputs.bad }}
+    steps:
+      - id: s
+        shell: bash
+        run: echo "bad={" >> "$GITHUB_OUTPUT"
+  x:
+    needs: mk
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    environment: ${{ fromJSON(needs.mk.outputs.bad) }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ran=1"
+  after:
+    needs: x
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::x_result=${{ needs.x.result }}"
