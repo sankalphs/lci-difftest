@@ -1,0 +1,101 @@
+name: vw-cmake
+on: push
+jobs:
+  getcmake:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: gc
+        uses: lukka/get-cmake@v4.5.1
+        with:
+          cmakeVersion: '~3.31.0'
+          ninjaVersion: '1.12.1'
+      - name: versions
+        run: |
+          echo "DIFF::gc=${{ steps.gc.outcome }}"
+          echo "DIFF::cmake=$(cmake --version | head -1)"
+          echo "DIFF::ninja=$(ninja --version)"
+          echo "DIFF::cmake_out_set=${{ steps.gc.outputs.cmake-path != '' }}"
+          echo "DIFF::ninja_out_set=${{ steps.gc.outputs.ninja-path != '' }}"
+          echo "DIFF::cmake_out_ver=$("$CP/cmake" --version | head -1)"
+        env:
+          CP: ${{ steps.gc.outputs.cmake-path }}
+      - name: pwsh lookup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::pwsh_cmake=$((cmake --version)[0])"
+          Write-Output "DIFF::pwsh_ninja=$(ninja --version)"
+      - name: cmd lookup
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "delims=" %%v in ('ninja --version') do echo DIFF::cmd_ninja=%%v
+      - name: configure none
+        run: |
+          b="$RUNNER_TEMP/vw-b1"; rm -rf "$b"
+          cmake -S proj -B "$b" -G Ninja > /dev/null
+          cmake --build "$b" | grep -o 'hello-from-ninja'
+          echo "B=$b" >> "$GITHUB_ENV"
+      - id: brokentarget
+        continue-on-error: true
+        run: cmake --build "$B" --target broken
+      - id: script
+        continue-on-error: true
+        run: cmake -P proj/fail.cmake
+      - id: cbad
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: |
+          b="$RUNNER_TEMP/vw-c"; rm -rf "$b"
+          cmake -S cproj -B "$b" -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null
+          cmake --build "$b" --target good
+          "$b/good"
+          cmake --build "$b" --target bad
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::broken=${{ steps.brokentarget.outcome }}"
+          echo "DIFF::script=${{ steps.script.outcome }}"
+          echo "DIFF::cbad=${{ steps.cbad.outcome }}"
+
+  setupninja:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: sn
+        uses: seanmiddleditch/gha-setup-ninja@v6
+        with:
+          version: 1.11.1
+          destination: ${{ runner.temp }}/vw-ninja
+      - name: versions
+        run: |
+          echo "DIFF::sn=${{ steps.sn.outcome }}"
+          echo "DIFF::sn_ninja=$(ninja --version)"
+          echo "DIFF::sn_dir=$(ls "$RUNNER_TEMP/vw-ninja" | tr '\n' ' ')"
+      - name: build
+        run: |
+          d="$RUNNER_TEMP/vw-nin"; rm -rf "$d"; cp -r nin "$d"; cd "$d"
+          ninja
+          echo "DIFF::copied=$(cat out.txt)"
+      - id: fail
+        continue-on-error: true
+        run: cd "$RUNNER_TEMP/vw-nin" && ninja broken
+      - if: always()
+        run: echo "DIFF::sn_fail=${{ steps.fail.outcome }}"

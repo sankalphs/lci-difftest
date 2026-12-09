@@ -1,0 +1,38 @@
+name: vw-beam
+on: push
+# Linux only (setup-beam on Windows runs the OTP installer). ImageOS set on the step (#68).
+jobs:
+  strict:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        otp: ['26.2.5.21', '26']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          echo "MIX_HOME=$RUNNER_TEMP/vw-mix" >> "$GITHUB_ENV"
+          echo "HEX_HOME=$RUNNER_TEMP/vw-hex" >> "$GITHUB_ENV"
+      - id: s
+        continue-on-error: true
+        uses: erlef/setup-beam@v1
+        env:
+          ImageOS: ubuntu24
+        with:
+          otp-version: ${{ matrix.otp }}
+          elixir-version: '1.16.3'
+          version-type: strict
+          install-hex: false
+          install-rebar: false
+      - if: always()
+        run: |
+          echo "DIFF::s=${{ steps.s.outcome }}"
+          echo "DIFF::s.otp=${{ steps.s.outputs.otp-version }}"
+          echo "DIFF::s.elixir=${{ steps.s.outputs.elixir-version }}"
+          echo "DIFF::otp_release=$(erl -noshell -eval 'io:put_chars(erlang:system_info(otp_release)), halt().' 2>/dev/null || echo none)"
+          echo "DIFF::elixir=$(elixir -e 'IO.puts(System.version())' 2>/dev/null || echo none)"
+          echo "DIFF::install_dir_env=${INSTALL_DIR_FOR_OTP:+set}/${INSTALL_DIR_FOR_ELIXIR:+set}"

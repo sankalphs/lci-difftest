@@ -1,0 +1,97 @@
+name: vw-tofu
+on: push
+jobs:
+  first:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: echo "TF_CLI_CONFIG_FILE=$RUNNER_TEMP/vw-tofu.rc" >> "$GITHUB_ENV"
+      - id: setup
+        uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version_file: .opentofu-version
+          cache: true
+      - name: setup outputs
+        run: |
+          echo "DIFF::setup=${{ steps.setup.outcome }}"
+          echo "DIFF::setup_stdout=[${{ steps.setup.outputs.stdout }}]"
+          echo "DIFF::setup_stderr=[${{ steps.setup.outputs.stderr }}]"
+          echo "DIFF::setup_exitcode=[${{ steps.setup.outputs.exitcode }}]"
+          echo "DIFF::dir=$(ls "$TOFU_CLI_PATH" | grep -i tofu | tr '\n' ' ')"
+      - id: ver
+        run: tofu version
+      - id: bad
+        continue-on-error: true
+        working-directory: tf
+        run: tofu init -backend=false -no-color -input=false > /dev/null && tofu validate -no-color
+      - name: report
+        if: always()
+        env:
+          OUT: ${{ steps.ver.outputs.stdout }}
+        run: |
+          echo "DIFF::ver=${{ steps.ver.outcome }}/${{ steps.ver.outputs.exitcode }}/$(printf '%s\n' "$OUT" | head -1)"
+          echo "DIFF::bad=${{ steps.bad.outcome }}/${{ steps.bad.outputs.exitcode }}/${{ contains(steps.bad.outputs.stderr, 'undeclared input variable') }}"
+
+  second:
+    needs: first
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: echo "TF_CLI_CONFIG_FILE=$RUNNER_TEMP/vw-tofu.rc" >> "$GITHUB_ENV"
+      - id: setup
+        continue-on-error: true
+        uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.8.8
+          cache: true
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::second_setup=${{ steps.setup.outcome }}"
+          b="$TOFU_CLI_PATH/tofu-bin"; [ -e "$b" ] || b="$b.exe"
+          echo "DIFF::second_bin_exists=$(test -e "$b" && echo yes || echo no)"
+          echo "DIFF::second_bin_is_script=$(head -c 2 "$b" 2>/dev/null | grep -c '#!')"
+
+  missingfile:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: echo "TF_CLI_CONFIG_FILE=$RUNNER_TEMP/vw-tofu.rc" >> "$GITHUB_ENV"
+      - id: setup
+        uses: opentofu/setup-opentofu@v1
+        with:
+          tofu_version: 1.8.8
+          tofu_version_file: no-such-file
+          tofu_wrapper: false
+      - run: |
+          echo "DIFF::mf_setup=${{ steps.setup.outcome }}"
+          echo "DIFF::mf_ver=$(tofu version | head -1)"
+          echo "DIFF::mf_stderr=[${{ steps.setup.outputs.stderr }}]"

@@ -1,0 +1,75 @@
+name: vw-dart
+on: push
+jobs:
+  dart:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private home
+        run: |
+          h="$RUNNER_TEMP/vw-home"; rm -rf "$h"; mkdir -p "$h/AppData/Local" "$h/AppData/Roaming"
+          echo "HOME=$h" >> "$GITHUB_ENV"
+          if [ "$RUNNER_OS" = Windows ]; then
+            echo "USERPROFILE=$RUNNER_TEMP\\vw-home" >> "$GITHUB_ENV"
+            echo "APPDATA=$RUNNER_TEMP\\vw-home\\AppData\\Roaming" >> "$GITHUB_ENV"
+            echo "LOCALAPPDATA=$RUNNER_TEMP\\vw-home\\AppData\\Local" >> "$GITHUB_ENV"
+          fi
+      - id: sd
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 3.5.4
+      - name: env
+        run: |
+          echo "DIFF::sd=${{ steps.sd.outcome }}"
+          echo "DIFF::out_ver=${{ steps.sd.outputs.dart-version }}"
+          echo "DIFF::dart=$(dart --version 2>&1 | grep -o 'Dart SDK version: [0-9.]*')"
+          echo "DIFF::pub_cache_set=${PUB_CACHE:+yes}"
+          echo "DIFF::pub_cache_in_home=$(case "$PUB_CACHE" in *vw-home*) echo yes;; *) echo no;; esac)"
+          echo "DIFF::dart_home_set=${DART_HOME:+yes}"
+          echo "DIFF::which=$(basename "$(command -v dart)")"
+          echo "DIFF::path_has_pub_bin=$(echo "$PATH" | tr ':;' '\n\n' | grep -ci 'pub.cache.bin\|Pub.Cache.bin')"
+      - name: run ok
+        run: echo "DIFF::ok=$(dart bin/ok.dart)"
+      - id: exit3
+        continue-on-error: true
+        run: dart bin/exit3.dart
+      - id: analyze
+        continue-on-error: true
+        run: dart analyze bin/bad.dart
+      - id: runbad
+        continue-on-error: true
+        run: dart bin/bad.dart
+      - name: pwsh
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Write-Output "DIFF::pwsh_dart=$((dart bin/ok.dart))"
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::exit3=${{ steps.exit3.outcome }}"
+          echo "DIFF::analyze=${{ steps.analyze.outcome }}"
+          echo "DIFF::runbad=${{ steps.runbad.outcome }}"
+
+  badsdk:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - id: sd
+        continue-on-error: true
+        uses: dart-lang/setup-dart@v1
+        with:
+          sdk: 0.0.1-nope
+      - shell: bash
+        run: echo "DIFF::badsdk=${{ steps.sd.outcome }}/${{ steps.sd.outputs.dart-version }}"
