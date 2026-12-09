@@ -1,0 +1,1 @@
+Still present on main 4b225af1 (found by differential testing, fix verification): Fixture `wa-min-stratwith`: caller matrix job `osx` with a called job `deploy` that its `if:` skips: lci names it `osx / deploy`, GitHub `osx (xb) / deploy` (Windows) and `osx (xa) / deploy` (Linux). The `show` jobs have the right name now. Same name on 5b2d0a9. Status (skipped) matches.

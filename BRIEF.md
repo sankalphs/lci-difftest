@@ -289,6 +289,7 @@ TJ (local JS actions + real @actions/core): no new bugs. Note: harness started f
 #633 (TL: --isolate sparse-checkout lines starting with - go after --). TL: invalid filter: nope:1 still passes on main by source reading (#147, closed after build) -> check in fix verification of #147. WSL has no git-lfs.
 #634 (TK: job/step id starting with __ runs; GitHub refuses). TK: comment on #204 (expression job names: empty -> id, leading blanks trimmed).
 #635 (TI: whitespace-only dispatch input is a value in lci). TI: tag filters/contexts match; a dispatch-only workflow on a non-default branch gets 404 -> add a push trigger and gate jobs on workflow_dispatch.
+TM (fix verification #404-#480 on main 4b225af1): 66 fixed, #468 partly (Windows Unicode case = ADR 0024), #471 not checked (needs PR pushes), 0 regressions. Comments posted on #271 (moved --tag commits []) and #37 (skipped called job leg name).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
