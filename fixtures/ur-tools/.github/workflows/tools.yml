@@ -1,0 +1,140 @@
+# UR: unshimmed setup actions run as real actions (setup-dotnet, actions-rust-lang/setup-rust-toolchain).
+# All installs go to $RUNNER_TEMP (written to GITHUB_ENV in the first step); a guard step stops the job
+# before any action when a redirect is missing.
+name: ur-tools
+on: push
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_ADD_GLOBAL_TOOLS_TO_PATH: 'false'
+  DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+  DOTNET_CLI_UI_LANGUAGE: en
+jobs:
+  dotnet:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: redirect
+        run: |
+          mkdir -p "$RUNNER_TEMP/ur-mark-dotnet"
+          {
+            echo "DOTNET_INSTALL_DIR=$RUNNER_TEMP/ur-dn"
+            echo "DOTNET_CLI_HOME=$RUNNER_TEMP/ur-cli"
+            echo "NUGET_PACKAGES=$RUNNER_TEMP/ur-nuget"
+            echo "NUGET_HTTP_CACHE_PATH=$RUNNER_TEMP/ur-nhttp"
+            echo "NUGET_PLUGINS_CACHE_PATH=$RUNNER_TEMP/ur-nplug"
+          } >> "$GITHUB_ENV"
+      - name: guard
+        run: |
+          for v in DOTNET_INSTALL_DIR DOTNET_CLI_HOME NUGET_PACKAGES NUGET_HTTP_CACHE_PATH NUGET_PLUGINS_CACHE_PATH; do
+            val="${!v}"
+            case "$val" in "$RUNNER_TEMP"/ur-*) ;; *) echo "guard: $v not under RUNNER_TEMP"; exit 1;; esac
+          done
+      - id: sd
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: after setup
+        run: |
+          echo "DIFF::dn_out_major=$(echo '${{ steps.sd.outputs.dotnet-version }}' | cut -d. -f1-2)"
+          echo "DIFF::dn_out_set=$([ -n '${{ steps.sd.outputs.dotnet-version }}' ] && echo yes || echo no)"
+          echo "DIFF::dn_root_is_install=$([ "$DOTNET_ROOT" = "$DOTNET_INSTALL_DIR" ] && echo yes || echo no:$DOTNET_ROOT)"
+          d=$(command -v dotnet)
+          case "$d" in *ur-dn*) echo "DIFF::dn_which=install";; *) echo "DIFF::dn_which=other";; esac
+          echo "DIFF::dn_ver_major=$(dotnet --version | cut -d. -f1-2)"
+      - id: build
+        name: build (node reuse and compiler server on)
+        run: dotnet build dn/tests -c Release
+      - name: probe build servers
+        if: always()
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -File dn/procs.ps1 > "$RUNNER_TEMP/ur-procs.txt" || true
+          else
+            ps -eo pid,pgid,sid,args | grep -E '[M]SBuild|[V]BCSCompiler|[d]otnet' | cut -c1-200 > "$RUNNER_TEMP/ur-procs.txt" || true
+          fi
+          cat "$RUNNER_TEMP/ur-procs.txt"
+          echo "nodereuse=$(grep -c -i 'nodeReuse' "$RUNNER_TEMP/ur-procs.txt")"
+          echo "vbcs=$(grep -c -i 'VBCSCompiler' "$RUNNER_TEMP/ur-procs.txt")"
+      - id: test
+        name: test (planted failure)
+        run: |
+          set -o pipefail
+          dotnet test dn/tests -c Release --no-build 2>&1 | tee "$RUNNER_TEMP/ur-test.log"
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::build=${{ steps.build.outcome }}"
+          echo "DIFF::test=${{ steps.test.outcome }}"
+          echo "DIFF::test_counts=$(grep -o -E 'Failed: +[0-9]+, Passed: +[0-9]+' "$RUNNER_TEMP/ur-test.log" | tr -s ' ' | head -1)"
+          echo "DIFF::test_failname=$(grep -o -E 'CalcTests\.[A-Za-z]+ \[FAIL\]' "$RUNNER_TEMP/ur-test.log" | head -1)"
+
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: redirect
+        run: |
+          mkdir -p "$RUNNER_TEMP/ur-mark-rust"
+          {
+            echo "RUSTUP_HOME=$RUNNER_TEMP/ur-rustup"
+            echo "CARGO_HOME=$RUNNER_TEMP/ur-cargo"
+          } >> "$GITHUB_ENV"
+      - name: guard
+        run: |
+          for v in RUSTUP_HOME CARGO_HOME; do
+            val="${!v}"
+            case "$val" in "$RUNNER_TEMP"/ur-*) ;; *) echo "guard: $v not under RUNNER_TEMP"; exit 1;; esac
+          done
+          command -v rustup || { echo "guard: no rustup on PATH (the action would run rustup-init)"; exit 1; }
+      - id: srt
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: ${{ runner.os == 'Windows' && '1.90.0-x86_64-pc-windows-gnu' || '1.90.0' }}
+          rust-src-dir: rs
+          cache: false
+      - name: after setup
+        working-directory: rs
+        run: |
+          echo "DIFF::rustc_out=${{ steps.srt.outputs.rustc-version }}"
+          echo "DIFF::cargo_out=${{ steps.srt.outputs.cargo-version }}"
+          echo "DIFF::cachekey=${{ steps.srt.outputs.cachekey }}"
+          echo "DIFF::rustup_out_set=$([ -n '${{ steps.srt.outputs.rustup-version }}' ] && echo yes || echo no)"
+          for v in CARGO_INCREMENTAL CARGO_PROFILE_DEV_DEBUG CARGO_TERM_COLOR RUST_BACKTRACE RUSTFLAGS CARGO_UNSTABLE_SPARSE_REGISTRY CARGO_REGISTRIES_CRATES_IO_PROTOCOL RUSTUP_TOOLCHAIN; do
+            echo "DIFF::env_$v=${!v-<unset>}"
+          done
+          echo "DIFF::active=$(rustup show active-toolchain | cut -d' ' -f1 | sed 's/-x86_64.*//')"
+          echo "DIFF::overrides=$(rustup override list | grep -c -v 'no overrides')"
+          echo "DIFF::rustc_here=$(rustc --version | cut -d' ' -f1-2)"
+      - id: planted
+        name: cargo test (planted failure)
+        continue-on-error: true
+        working-directory: rs
+        run: |
+          set -o pipefail
+          cargo test --color never 2>&1 | tee "$RUNNER_TEMP/ur-cargo-test.log"
+      - id: pass
+        name: cargo test (skip the planted test)
+        working-directory: rs
+        run: cargo test --color never -- --skip planted
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::planted=${{ steps.planted.outcome }}"
+          echo "DIFF::pass=${{ steps.pass.outcome }}"
+          echo "DIFF::planted_result=$(grep -o -E 'test result: FAILED\. [0-9]+ passed; [0-9]+ failed' "$RUNNER_TEMP/ur-cargo-test.log" | head -1)"
+          echo "DIFF::planted_name=$(grep -o -E '^    tests::[a-z_]+' "$RUNNER_TEMP/ur-cargo-test.log" | head -1 | tr -d ' ')"

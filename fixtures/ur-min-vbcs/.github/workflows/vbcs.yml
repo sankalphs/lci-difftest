@@ -1,0 +1,54 @@
+# UR: does the C# compiler server (VBCSCompiler) of job a still run when job b starts?
+# GitHub ends it at the end of job a (Cleaning up orphan processes). Ubuntu only, preinstalled dotnet.
+name: ur-min-vbcs
+on: push
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  DOTNET_ADD_GLOBAL_TOOLS_TO_PATH: 'false'
+  DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false'
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    outputs:
+      pids: ${{ steps.p.outputs.pids }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: redirect
+        run: |
+          {
+            echo "DOTNET_CLI_HOME=$RUNNER_TEMP/ur-cli"
+            echo "NUGET_PACKAGES=$RUNNER_TEMP/ur-nuget"
+            echo "NUGET_HTTP_CACHE_PATH=$RUNNER_TEMP/ur-nhttp"
+            echo "NUGET_PLUGINS_CACHE_PATH=$RUNNER_TEMP/ur-nplug"
+          } >> "$GITHUB_ENV"
+      - name: guard
+        run: |
+          for v in DOTNET_CLI_HOME NUGET_PACKAGES NUGET_HTTP_CACHE_PATH NUGET_PLUGINS_CACHE_PATH; do
+            case "${!v}" in "$RUNNER_TEMP"/ur-*) ;; *) echo "guard: $v"; exit 1;; esac
+          done
+      - run: dotnet build app
+      - id: p
+        name: compiler server pids of this job
+        run: |
+          pids=""
+          for p in $(pgrep -f 'VBCSCompiler.dll|MSBuild.dll'); do
+            if tr '\0' '\n' < /proc/$p/environ 2>/dev/null | grep -qxF "RUNNER_TEMP=$RUNNER_TEMP"; then pids="$pids $p"; fi
+          done
+          echo "pids=$pids" >> "$GITHUB_OUTPUT"
+          echo "DIFF::a_servers=$([ -n "$pids" ] && echo yes || echo no)"
+  b:
+    needs: a
+    runs-on: ubuntu-latest
+    steps:
+      - name: are the servers of job a alive
+        env:
+          PIDS: ${{ needs.a.outputs.pids }}
+        run: |
+          alive=0
+          for p in $PIDS; do
+            if [ -r /proc/$p/cmdline ] && tr '\0' ' ' < /proc/$p/cmdline | grep -qE 'VBCSCompiler|MSBuild'; then
+              alive=$((alive+1)); echo "alive: $p $(tr '\0' ' ' < /proc/$p/cmdline | cut -c1-120)"
+            fi
+          done
+          echo "DIFF::b_sees_a_servers=$alive"
