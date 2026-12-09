@@ -1,0 +1,108 @@
+name: vz-keys
+on: push
+env:
+  npm_config_cache: .npmcache
+  NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+jobs:
+  keys:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # 1. npm ci in a workspace member installs only that member; npm ci in the root installs all
+      - name: ws member ci
+        working-directory: ws/packages/a
+        run: npm ci
+      - name: ws root ci
+        working-directory: ws
+        run: npm ci
+      - name: ws check
+        working-directory: ws
+        run: |
+          echo "DIFF::ws_x=$(node -p "require('x')" 2>/dev/null || echo missing)"
+          npm ls >/dev/null 2>&1; echo "DIFF::ws_ls=$?"
+      # 2. git-ignored package.json that a step writes: a root postinstall added
+      - name: ign prepare 1
+        working-directory: ign
+        run: cp package.ci.json package.json
+      - name: ign ci 1
+        working-directory: ign
+        run: npm ci
+      - name: ign prepare 2
+        working-directory: ign
+        run: cp package.post.json package.json
+      - name: ign ci 2
+        working-directory: ign
+        run: npm ci
+      - name: ign check
+        working-directory: ign
+        run: echo "DIFF::ign_post=$(cat post.txt 2>/dev/null || echo missing)"
+      # 3. git-ignored package.json out of sync with the lock: npm ci must fail
+      - name: ign2 prepare 1
+        working-directory: ign2
+        run: cp package.ci.json package.json
+      - name: ign2 ci 1
+        working-directory: ign2
+        run: npm ci
+      - name: ign2 prepare 2
+        working-directory: ign2
+        run: cp package.dep.json package.json
+      - name: ign2 ci 2
+        id: ign2
+        continue-on-error: true
+        working-directory: ign2
+        run: npm ci
+      - name: ign2 check
+        run: echo "DIFF::ign2_outcome=${{ steps.ign2.outcome }}"
+      # 4. .npmrc omit=${VZ_OMIT}: same file, other env value
+      - name: rc ci dev omitted
+        working-directory: rc
+        env:
+          VZ_OMIT: dev
+        run: npm ci
+      - name: rc ci nothing omitted
+        working-directory: rc
+        env:
+          VZ_OMIT: optional
+        run: npm ci
+      - name: rc check
+        working-directory: rc
+        env:
+          VZ_OMIT: optional
+        run: echo "DIFF::rc_d=$(node -p "require('d')" 2>/dev/null || echo missing)"
+      - name: rc omit flag (control)
+        working-directory: rc
+        env:
+          VZ_OMIT: optional
+        run: npm ci --omit=dev
+      - name: rc plain again (control)
+        working-directory: rc
+        env:
+          VZ_OMIT: optional
+        run: npm ci
+      - name: rc check 2
+        working-directory: rc
+        env:
+          VZ_OMIT: optional
+        run: echo "DIFF::rc_d2=$(node -p "require('d')" 2>/dev/null || echo missing)"
+      # 5. the shell is not in the key
+      - name: sh ci bash
+        working-directory: sh
+        run: npm ci
+      - name: sh ci python
+        id: py
+        continue-on-error: true
+        working-directory: sh
+        shell: python
+        run: npm ci
+      - name: sh check
+        run: echo "DIFF::sh_py=${{ steps.py.outcome }}"
