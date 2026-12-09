@@ -1,0 +1,35 @@
+name: ux-min-acturl
+on: push
+jobs:
+  acturl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: before (no user value)
+        uses: ./.github/actions/urls
+        env:
+          UXP: base
+      - name: poison
+        run: |
+          for n in ACTIONS_RUNTIME_URL ACTIONS_CACHE_URL ACTIONS_RESULTS_URL ACTIONS_CACHE_SERVICE_V2 ACTIONS_ID_TOKEN_REQUEST_URL; do
+            echo "$n=ux-ge-$n" >> "$GITHUB_ENV"
+          done
+      - name: node after GITHUB_ENV
+        uses: ./.github/actions/urls
+        env:
+          UXP: ge
+      - name: run step after GITHUB_ENV
+        run: |
+          for n in ACTIONS_RUNTIME_URL ACTIONS_CACHE_URL ACTIONS_RESULTS_URL ACTIONS_CACHE_SERVICE_V2; do
+            v=${!n-}; case $v in ux-*) c=dummy;; '') c=empty;; *) c=other;; esac
+            echo "DIFF::run_$n=$c"
+          done
+      - name: planted failing test
+        run: test "$(bash scripts/add.sh 2 3)" = 6
