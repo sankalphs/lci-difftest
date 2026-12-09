@@ -1,0 +1,128 @@
+name: uk-case
+on: push
+jobs:
+  wd:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: other-case workspace forms
+        shell: bash
+        run: |
+          x="$GITHUB_WORKSPACE"
+          echo "UPWS=${x^^}" >> "$GITHUB_ENV"
+          echo "LOWWS=${x,}" >> "$GITHUB_ENV"
+      - id: b
+        continue-on-error: true
+        working-directory: SUB
+        shell: bash
+        run: |
+          echo "DIFF::wd_bash=$(basename "$PWD")"
+          echo "DIFF::wd_bash_cat=$(cat a.txt)"
+      - id: p
+        continue-on-error: true
+        working-directory: SUB
+        shell: pwsh
+        run: Write-Output "DIFF::wd_pwsh=$(Split-Path -Leaf (Get-Location).Path)"
+      - id: py
+        continue-on-error: true
+        working-directory: SUB
+        shell: python
+        run: |
+          import os
+          print("DIFF::wd_py=" + os.path.basename(os.getcwd()))
+      - id: c
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        working-directory: SUB
+        shell: cmd
+        run: for %%I in (.) do @echo DIFF::wd_cmd=%%~nxI
+      - id: up
+        continue-on-error: true
+        working-directory: ${{ env.UPWS }}/sub
+        shell: bash
+        run: |
+          echo "DIFF::up_bash=$(basename "$PWD")"
+          echo "DIFF::up_cat=$(cat a.txt)"
+      - id: low
+        continue-on-error: true
+        working-directory: ${{ env.LOWWS }}/sub
+        shell: bash
+        run: echo "DIFF::low_cat=$(cat a.txt)"
+      - name: outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::wd_outcomes=${{ steps.b.outcome }},${{ steps.p.outcome }},${{ steps.py.outcome }},${{ steps.c.outcome }},${{ steps.up.outcome }},${{ steps.low.outcome }}"
+  hf:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: other-case workspace forms
+        shell: bash
+        run: |
+          x="$GITHUB_WORKSPACE"
+          echo "UPWS=${x^^}" >> "$GITHUB_ENV"
+          echo "LOWWS=${x,}" >> "$GITHUB_ENV"
+      - name: hashFiles case
+        shell: bash
+        run: |
+          echo "DIFF::hf_ref_empty=${{ hashFiles('sub/a.txt') == '' }}"
+          echo "DIFF::hf_rel_up_eq=${{ hashFiles('SUB/*.TXT') == hashFiles('sub/*.txt') }}"
+          echo "DIFF::hf_rel_up_empty=${{ hashFiles('SUB/*.TXT') == '' }}"
+          echo "DIFF::hf_star_up_eq=${{ hashFiles('**/A.TXT') == hashFiles('sub/a.txt') }}"
+          echo "DIFF::hf_star_up_empty=${{ hashFiles('**/A.TXT') == '' }}"
+          echo "DIFF::hf_lit_up_eq=${{ hashFiles('SUB/A.TXT') == hashFiles('sub/a.txt') }}"
+          echo "DIFF::hf_lit_up_empty=${{ hashFiles('SUB/A.TXT') == '' }}"
+          echo "DIFF::hf_abs_eq=${{ hashFiles(format('{0}/sub/a.txt', github.workspace)) == hashFiles('sub/a.txt') }}"
+          echo "DIFF::hf_absup_eq=${{ hashFiles(format('{0}/sub/a.txt', env.UPWS)) == hashFiles('sub/a.txt') }}"
+          echo "DIFF::hf_absup_empty=${{ hashFiles(format('{0}/sub/a.txt', env.UPWS)) == '' }}"
+          echo "DIFF::hf_abslow_eq=${{ hashFiles(format('{0}/sub/a.txt', env.LOWWS)) == hashFiles('sub/a.txt') }}"
+          echo "DIFF::hf_abslow_empty=${{ hashFiles(format('{0}/sub/a.txt', env.LOWWS)) == '' }}"
+          echo "DIFF::hf_absupglob_empty=${{ hashFiles(format('{0}/sub/*.txt', env.UPWS)) == '' }}"
+  la-upper:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: ./ACT
+      - name: after
+        if: always()
+        shell: bash
+        run: echo "DIFF::la_upper=${{ steps.a.outcome }}"
+  la-file:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: ./act2
+      - name: after
+        if: always()
+        shell: bash
+        run: echo "DIFF::la_file=${{ steps.a.outcome }}"
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: planted bug
+        shell: bash
+        run: test "$(cat sub/a.txt)" = "b"

@@ -260,6 +260,7 @@ VW terraform/opentofu/cmake/ninja/dart/beam setup actions (private LCI_TOOL_CACH
 #578 setup-go shim passes when GOPATH/bin cannot be created or `go env GOPATH` fails (UG, fixture ug-min-gopathbin); comments on #272, #209, #117.
 #579 multi-line ::add-mask:: value collapses line breaks in the stored step summary (UI, fixture ui-min-maskml); comment on #122.
 #580-#583 setup-node: empty version file, non-object package.json fields, devEngines null/number, cache failure drops PATH/outputs (UF, fixtures uf-min-*); comments on #161, #368, #51, #55. UJ (github-script context): no new bugs.
+#584 shared-workspace checkout submodules: true passes with an orphan gitlink or a malformed .gitmodules (UK, fixtures uk-gl-*, published with findings/yv_pub.py).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

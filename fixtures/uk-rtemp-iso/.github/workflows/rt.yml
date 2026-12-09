@@ -1,0 +1,113 @@
+name: uk-rtemp
+on: push
+jobs:
+  wipe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: s1 write
+        run: |
+          echo hello > "${RUNNER_TEMP:?}/uk-keep.txt"
+          echo "DIFF::w_ev1=$(test -f "$GITHUB_EVENT_PATH" && echo yes || echo no)"
+      - name: s2 pwsh sees it
+        shell: pwsh
+        run: Write-Output "DIFF::w_keep2=$(Test-Path (Join-Path $env:RUNNER_TEMP 'uk-keep.txt'))"
+      - name: s3 empty runner.temp
+        run: |
+          rm -rf "${RUNNER_TEMP:?}"/* "${RUNNER_TEMP:?}"/.[!.]* 2>/dev/null || true
+          echo "DIFF::w_keep3=$(test -e "${RUNNER_TEMP:?}/uk-keep.txt" && echo yes || echo no)"
+      - name: s4 file commands
+        id: o
+        run: |
+          echo "DIFF::w_ev4=$(test -f "$GITHUB_EVENT_PATH" && echo yes || echo no)"
+          echo "DIFF::w_dirs4=$(test -d "$(dirname "$GITHUB_OUTPUT")" && echo yes || echo no)"
+          echo "out=o1" >> "$GITHUB_OUTPUT"
+          echo "UKE=e1" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/ukbin" >> "$GITHUB_PATH"
+          echo "## uk" >> "$GITHUB_STEP_SUMMARY"
+      - name: s5 read back
+        run: |
+          echo "DIFF::w_out5=${{ steps.o.outputs.out }}"
+          echo "DIFF::w_env5=${UKE:-unset}"
+          echo "DIFF::w_path5=$(echo "$PATH" | grep -c ukbin)"
+      - name: s6 pwsh after wipe
+        shell: pwsh
+        run: Write-Output "DIFF::w_pw6=ok"
+      - name: s7 python after wipe
+        shell: python
+        run: print("DIFF::w_py7=ok")
+  rmdir:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: s1 remove runner.temp
+        run: |
+          cd "${GITHUB_WORKSPACE:?}"
+          rm -rf "${RUNNER_TEMP:?}" 2>/dev/null || true
+          echo "DIFF::r_gone1=$(test -d "${RUNNER_TEMP:?}" && echo no || echo yes)"
+      - name: s2 file commands
+        id: o
+        continue-on-error: true
+        run: |
+          echo "DIFF::r_ran2=yes"
+          echo "out=o2" >> "$GITHUB_OUTPUT"
+          echo "UKR=r2" >> "$GITHUB_ENV"
+      - name: s3 read back
+        if: always()
+        run: |
+          echo "DIFF::r_o2=${{ steps.o.outcome }}"
+          echo "DIFF::r_out3=${{ steps.o.outputs.out }}"
+          echo "DIFF::r_env3=${UKR:-unset}"
+      - name: s4 pwsh
+        if: always()
+        shell: pwsh
+        run: Write-Output "DIFF::r_pw4=ok"
+  pwipe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: s1 empty runner.temp (pwsh)
+        run: |
+          if (-not $env:RUNNER_TEMP) { exit 9 }
+          Set-Content -Path (Join-Path $env:RUNNER_TEMP 'uk-p.txt') -Value x
+          Get-ChildItem -Force -LiteralPath $env:RUNNER_TEMP | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Output "DIFF::p_keep1=$(Test-Path (Join-Path $env:RUNNER_TEMP 'uk-p.txt'))"
+      - name: s2 file commands
+        id: o
+        run: |
+          "out=p2" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "UKP=p2" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: s3 read back
+        run: |
+          Write-Output "DIFF::p_out3=${{ steps.o.outputs.out }}"
+          Write-Output "DIFF::p_env3=$env:UKP"
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: planted bug
+        shell: bash
+        run: |
+          echo "DIFF::planted=red"
+          exit 3
