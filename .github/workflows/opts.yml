@@ -1,0 +1,104 @@
+name: um-opts
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          rm -rf umo && mkdir -p umo/p1 umo/p2 umo/p3 umo/ret umo/ids
+          echo one > umo/p1/f.txt; echo two > umo/p2/f.txt; echo three > umo/p3/f.txt; echo r > umo/ret/r.txt
+      - id: u1
+        uses: actions/upload-artifact@v4
+        with: {name: "um-ow-${{ runner.os }}", path: umo/p1}
+      - id: u2
+        uses: actions/upload-artifact@v4
+        with: {name: "um-ow-${{ runner.os }}", path: umo/p2, overwrite: true}
+      - id: u3
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: {name: "um-ow-${{ runner.os }}", path: umo/p3}
+      - id: u4
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: {name: "um-ret-${{ runner.os }}", path: umo/ret, retention-days: 400}
+      - id: u5
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: {name: "um-none-${{ runner.os }}", path: "umo/nothing/**", if-no-files-found: warn}
+      - env:
+          ID1: ${{ steps.u1.outputs.artifact-id }}
+          ID2: ${{ steps.u2.outputs.artifact-id }}
+          ID5: ${{ steps.u5.outputs.artifact-id }}
+        run: |
+          if [ "$ID1" != "$ID2" ]; then echo "DIFF::ow_id_changed=yes"; else echo "DIFF::ow_id_changed=no"; fi
+          echo "DIFF::u3=${{ steps.u3.outcome }}"
+          echo "DIFF::u4=${{ steps.u4.outcome }}"
+          echo "DIFF::u5=${{ steps.u5.outcome }}"
+          echo "DIFF::u5_id=${ID5:-empty}"
+          printf 'ID1=%s\nID2=%s\n' "$ID1" "$ID2" > umo/ids/ids.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: "um-ids-${{ runner.os }}", path: umo/ids/ids.txt}
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: rm -rf umd2 && mkdir umd2
+      - uses: actions/download-artifact@v4
+        with: {name: "um-ids-${{ runner.os }}", path: umd2/ids}
+      - run: cat umd2/ids/ids.txt >> "$GITHUB_ENV"
+      - id: dold
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {artifact-ids: "${{ env.ID1 }}", path: umd2/dold}
+      - id: dnew
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {artifact-ids: "${{ env.ID2 }}", path: umd2/dnew}
+      - id: ddup
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {artifact-ids: "${{ env.ID2 }},${{ env.ID2 }}", path: umd2/ddup}
+      - id: dmix
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {artifact-ids: "${{ env.ID2 }}, 999999999", path: umd2/dmix}
+      - id: dsp
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {artifact-ids: " ${{ env.ID2 }} , ", path: umd2/dsp}
+      - id: d5id
+        continue-on-error: true
+        uses: actions/download-artifact@v5
+        with: {artifact-ids: "${{ env.ID2 }}", path: umd2/d5id}
+      - id: dname
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {name: "um-ow-${{ runner.os }}", path: umd2/dname}
+      - name: results
+        run: |
+          c() { if [ -f "$1" ]; then tr -d '\r\n' < "$1"; else echo none; fi; }
+          O=$RUNNER_OS
+          echo "DIFF::dold=${{ steps.dold.outcome }}"
+          echo "DIFF::dnew=${{ steps.dnew.outcome }}"
+          echo "DIFF::dnew_f=$(c umd2/dnew/um-ow-$O/f.txt)"
+          echo "DIFF::ddup=${{ steps.ddup.outcome }}"
+          echo "DIFF::ddup_f=$(c umd2/ddup/um-ow-$O/f.txt)"
+          echo "DIFF::dmix=${{ steps.dmix.outcome }}"
+          echo "DIFF::dmix_f=$(c umd2/dmix/um-ow-$O/f.txt)"
+          echo "DIFF::dsp=${{ steps.dsp.outcome }}"
+          echo "DIFF::d5id=${{ steps.d5id.outcome }}"
+          echo "DIFF::d5id_flat=$(c umd2/d5id/f.txt)"
+          echo "DIFF::dname_f=$(c umd2/dname/f.txt)"
+      - name: planted failure (expects the first upload)
+        run: test "$(tr -d '\r\n' < umd2/dname/f.txt)" = one
