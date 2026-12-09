@@ -1,0 +1,38 @@
+name: blackenc2
+on: push
+jobs:
+  black:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private caches
+        run: |
+          echo "PIP_CACHE_DIR=$RUNNER_TEMP/uv-pip" >> "$GITHUB_ENV"
+          echo "BLACK_CACHE_DIR=$RUNNER_TEMP/uv-black-cache" >> "$GITHUB_ENV"
+      # encoding of a piped python in a run step (no PYTHONIOENCODING): same on GitHub and lci?
+      - name: pipe encoding
+        run: |
+          echo "DIFF::pipe_enc=$(python -c 'import sys; print(sys.stdout.encoding)')"
+          echo "DIFF::pipe_enc_utf8=$(PYTHONIOENCODING=utf-8 python -c 'import sys; print(sys.stdout.encoding)')"
+      # 1: as the action is used; 2: with the env var that the action's composite step sets
+      - id: enc
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        with: {src: enc/café.py}
+      - id: enc2
+        continue-on-error: true
+        uses: psf/black@26.12.0
+        env: {PYTHONIOENCODING: utf-8}
+        with: {src: enc/café.py}
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_enc=${{ steps.enc.outcome }}"
+          echo "DIFF::o_enc2=${{ steps.enc2.outcome }}"
