@@ -1,0 +1,43 @@
+name: um-min-dlv4
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: rm -rf mu && mkdir -p mu/a mu/b && echo a > mu/a/a.txt && echo b > mu/b/b.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: "um-ma-${{ runner.os }}", path: mu/a/a.txt}
+      - uses: actions/upload-artifact@v4
+        with: {name: "um-mb-${{ runner.os }}", path: mu/b/b.txt}
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: rm -rf md && mkdir md
+      # v4.2.1 has no artifact-ids input (added in v4.3.0): it downloads every artifact of the run.
+      - id: d421
+        continue-on-error: true
+        uses: actions/download-artifact@v4.2.1
+        with: {artifact-ids: "999999999", path: md/d421}
+      # v4.0.0 has no pattern and no merge-multiple input (added in v4.1.0).
+      - id: d400
+        continue-on-error: true
+        uses: actions/download-artifact@v4.0.0
+        with: {pattern: "um-ma-${{ runner.os }}", merge-multiple: true, path: md/d400}
+      - run: |
+          e() { if [ -e "$1" ]; then echo y; else echo n; fi; }
+          echo "DIFF::d421=${{ steps.d421.outcome }}"
+          echo "DIFF::d421_b=$(e md/d421/um-mb-$RUNNER_OS/b.txt)"
+          echo "DIFF::d400=${{ steps.d400.outcome }}"
+          echo "DIFF::d400_flat_a=$(e md/d400/a.txt)"
+          echo "DIFF::d400_sub_b=$(e md/d400/um-mb-$RUNNER_OS/b.txt)"
