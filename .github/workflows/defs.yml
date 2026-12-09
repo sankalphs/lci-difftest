@@ -1,0 +1,155 @@
+name: un-defs1
+on: push
+env:
+  UN_SH: python
+  UN_TPL: python -u {0}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    outputs:
+      sh: ${{ steps.o.outputs.sh }}
+    steps:
+      - id: o
+        run: echo "sh=python" >> "$GITHUB_OUTPUT"
+
+  j1:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ env.UN_SH }}
+    steps:
+      - &poly
+        run: |
+          """:"
+          echo "DIFF::${GITHUB_JOB}=sh ${0##*.} $-"
+          exit 0
+          ":"""
+          import os, sys
+          print("DIFF::%s=python %s %s" % (os.environ["GITHUB_JOB"], os.path.splitext(__file__)[1], sys.flags.unbuffered))
+
+  j2:
+    runs-on: ubuntu-latest
+    env:
+      UN_SH2: python
+    defaults:
+      run:
+        shell: ${{ env.UN_SH2 }}
+    steps:
+      - *poly
+
+  j3:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ github.event_name == 'push' && 'python' || 'bash' }}
+    steps:
+      - *poly
+
+  j4:
+    needs: a
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ needs.a.outputs.sh }}
+    steps:
+      - *poly
+
+  j5:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ vars.UN_NOPE || 'python' }}
+    steps:
+      - *poly
+
+  j6:
+    strategy:
+      matrix:
+        k: [x]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ strategy.job-index == 0 && 'python' || 'bash' }}
+    steps:
+      - *poly
+
+  j7:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ env.UN_TPL }}
+    steps:
+      - *poly
+
+  j8:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ env.UN_SH }}
+    steps:
+      - env:
+          UN_SH: sh
+        run: |
+          """:"
+          echo "DIFF::j8=sh ${0##*.} $-"
+          exit 0
+          ":"""
+          print("DIFF::j8=python")
+      - run: echo "UN_SH=sh" >> "$GITHUB_ENV"
+        shell: bash
+      - run: |
+          """:"
+          echo "DIFF::j8b=sh ${0##*.} $-"
+          exit 0
+          ":"""
+          print("DIFF::j8b=python")
+
+  j9:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ env.UN_NOPE }}
+    steps:
+      - *poly
+
+  j10:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ inputs.sh || 'python' }}
+    steps:
+      - *poly
+
+  j11:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ github.job == 'j11' && 'python' || 'sh' }}
+    steps:
+      - *poly
+
+  j12:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ format('{0}', 'sh') }}
+        working-directory: ${{ env.UN_SH }}
+    steps:
+      - run: echo "DIFF::j12=pre"
+        working-directory: .
+        shell: bash
+      - run: mkdir -p python
+        working-directory: .
+        shell: bash
+      - run: echo "DIFF::j12b=${PWD##*/} $-"
+
+  red:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: ${{ env.UN_SH }}
+    steps:
+      - run: |
+          import os, sys
+          print("DIFF::red=python", os.path.splitext(__file__)[1])
+          sys.exit(3)
