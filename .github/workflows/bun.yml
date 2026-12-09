@@ -1,0 +1,47 @@
+name: buninst
+on: push
+jobs:
+  bun:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private caches
+        run: echo "BUN_INSTALL_CACHE_DIR=$RUNNER_TEMP/uv-bun-cache" >> "$GITHUB_ENV"
+      - id: setup
+        uses: oven-sh/setup-bun@v2
+        with: {bun-version: '1.4.5', no-cache: true}
+      - name: PATH
+        run: |
+          set +e
+          echo "DIFF::bun_on_path=$(bun --version)"
+          bunx --version >/dev/null 2>&1; echo "DIFF::bunx_rc=$?"
+      - name: bun install frozen
+        id: install
+        continue-on-error: true
+        working-directory: proj
+        run: |
+          bun install --frozen-lockfile
+          echo "DIFF::uvlib_installed=$([ -f node_modules/uvlib/index.js ] && echo yes || echo no)"
+      - name: bun install stale lockfile (planted)
+        id: stale
+        continue-on-error: true
+        working-directory: stale
+        run: bun install --frozen-lockfile
+      - name: bun test (planted failure)
+        id: test
+        continue-on-error: true
+        working-directory: proj
+        run: bun test
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_install=${{ steps.install.outcome }}"
+          echo "DIFF::o_stale=${{ steps.stale.outcome }}"
+          echo "DIFF::o_test=${{ steps.test.outcome }}"
