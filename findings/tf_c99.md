@@ -1,0 +1,1 @@
+Found by differential testing (lci 5b2d0a9): `environment.url: not a url` gives a GitHub warning annotation `Environment URL 'not a url' is not a valid http(s) URL, so it will not be shown as a link in the workflow graph.` (tf-env job `urlbad`, run https://github.com/sankalphs/lci-difftest/actions/runs/48276163177); lci gives nothing. Job results match (success).
