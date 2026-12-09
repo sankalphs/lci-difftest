@@ -1,0 +1,77 @@
+name: core
+on: push
+jobs:
+  tk:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/c
+        with:
+          mode: inputs
+          ml: |
+            one
+
+              two
+            three
+      - id: o
+        uses: ./.github/actions/c
+        with:
+          mode: outs
+      - shell: bash
+        run: |
+          echo "DIFF::next.obj=${{ steps.o.outputs.obj }}"
+          echo "DIFF::next.obj_a=${{ fromJSON(steps.o.outputs.obj).b[1] }}"
+          echo "DIFF::next.num=${{ steps.o.outputs.num }}"
+          echo "DIFF::next.num_gt=${{ steps.o.outputs.num > 42 }}"
+          echo "DIFF::next.ml=${{ toJSON(steps.o.outputs.ml) }}"
+          echo "DIFF::next.nul=${{ toJSON(steps.o.outputs.nul) }}"
+          echo "DIFF::next.undef=${{ toJSON(steps.o.outputs.undef) }}"
+          echo "DIFF::next.bool=${{ steps.o.outputs.bool }}"
+          echo "DIFF::next.bool_eq=${{ steps.o.outputs.bool == false }}"
+          echo "DIFF::next.keys=${{ join(steps.o.outputs.*, '|') }}"
+          echo "DIFF::next.env_obj=$TJ_OBJ"
+          echo "DIFF::next.env_num=$TJ_NUM"
+          echo "DIFF::next.env_ml=$(printf '%s' "$TJ_ML" | od -An -c | tr -s ' ')"
+          echo "DIFF::next.path0=$(basename "$(echo "$PATH" | cut -d: -f1)")"
+          echo "DIFF::next.sec=tjsec-${{ runner.os == 'Windows' && 'win32' || 'linux' }}"
+          echo "DIFF::next.ctx_env_obj=${{ env.TJ_OBJ }}"
+      - uses: ./.github/actions/c
+        with:
+          mode: summary
+      - uses: ./.github/actions/c
+        with:
+          mode: annot
+      - id: f1
+        continue-on-error: true
+        uses: ./.github/actions/c
+        with:
+          mode: failret
+      - id: f2
+        continue-on-error: true
+        uses: ./.github/actions/c
+        with:
+          mode: failexit0
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::o.f1=${{ steps.f1.outcome }}"
+          echo "DIFF::o.f2=${{ steps.f2.outcome }}"
+
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/c
+        with:
+          mode: failret
+      - if: always()
+        shell: bash
+        run: echo "DIFF::red.always=ran"
