@@ -1,0 +1,60 @@
+name: tc
+on: push
+jobs:
+  flip:
+    name: flip ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: grep -q '^ok$' flip/v.txt
+  # the script is named relative to the directory that cd enters
+  cdsub:
+    name: cdsub ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: cd sub && bash ./check.sh
+  # control: the same script through working-directory
+  wdsub:
+    name: wdsub ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        working-directory: sub
+        run: bash ./check.sh
+  # host env read by forms other than $NAME / ${NAME} / $env:NAME / %NAME%
+  envs:
+    name: envs ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: if printenv UA_TC_A | grep -q bad; then exit 1; fi
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: if "%UA_TC_B:~0,3%"=="bad" exit /b 1
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: if ((Get-Item env:UA_TC_C -ErrorAction SilentlyContinue).Value -eq 'bad') { exit 1 }
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: if ([Environment]::GetEnvironmentVariable('UA_TC_D') -eq 'bad') { exit 1 }

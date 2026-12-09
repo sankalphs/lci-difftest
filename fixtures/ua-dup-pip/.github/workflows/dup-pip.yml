@@ -1,0 +1,53 @@
+name: dup-pip
+on: push
+env:
+  PIP_NO_CACHE_DIR: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  # lci only (ADR 0076): no venv, setup-python uses the interpreter as GitHub does
+  LCI_PYTHON_VENV: "0"
+jobs:
+  # leg [''] fails (six not installed); leg [six] passes on GitHub
+  pipinst-a:
+    name: pipinst-a ${{ matrix.os }} [${{ matrix.extra }}]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        extra: ['', 'six']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          pip-install: ${{ matrix.extra }}
+      - run: python -c "import six; print('DIFF::six=yes')"
+  # leg [idna] passes, leg [''] fails on GitHub
+  pipinst-b:
+    name: pipinst-b ${{ matrix.os }} [${{ matrix.extra }}]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        extra: ['idna', '']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          pip-install: ${{ matrix.extra }}
+      - run: python -c "import idna; print('DIFF::idna=yes')"
+  # leg 25.0 fails (pip 25.0 is the planted bug), leg 25.1 passes on GitHub
+  pipver:
+    name: pipver ${{ matrix.os }} ${{ matrix.pipv }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        pipv: ['25.0', '25.1']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          pip-version: ${{ matrix.pipv }}
+      - run: python -c "import pip, sys; print('DIFF::pip=' + pip.__version__); sys.exit(1 if pip.__version__ == '25.0' else 0)"
