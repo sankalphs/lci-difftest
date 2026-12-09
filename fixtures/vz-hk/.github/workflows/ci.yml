@@ -1,0 +1,35 @@
+name: vz-hk
+on: push
+env:
+  npm_config_cache: .npmcache
+  NODE_OPTIONS: --network-family-autoselection-attempt-timeout=5000
+  VZ_GENV: g1
+jobs:
+  hook:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: install
+        run: npm ci
+        env:
+          VZ_FLAG: f1
+      - name: check
+        run: |
+          echo "DIFF::flag=$(cat node_modules/vz-hook/flag.txt)"
+          echo "DIFF::input=$(cat node_modules/vz-hook/input.txt)"
+          echo "DIFF::gen=$(cat vz-generated.txt 2>/dev/null || echo missing)"
+          echo "DIFF::tmp=$(cat "$RUNNER_TEMP/vz-post.txt" 2>/dev/null || echo missing)"
+          echo "DIFF::bin=$(node_modules/.bin/vz-hook)"
+          npm ls >/dev/null 2>&1; echo "DIFF::ls=$?"
+      - name: planted check of generated file
+        run: grep -q "gen-f" vz-generated.txt && test -f "$RUNNER_TEMP/vz-post.txt"
