@@ -1,0 +1,40 @@
+name: long
+on: push
+jobs:
+  t:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        n: [65000, 70000, 356206]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: long stderr line, then more lines
+        run: |
+          head -c ${{ matrix.n }} /dev/zero | tr '\0' x >&2
+          echo >&2
+          echo "DIFF::after_stderr=ok"
+          echo "second line on stderr" >&2
+          echo "DIFF::after_stderr2=ok"
+      - name: long stdout line, then more lines
+        run: |
+          head -c ${{ matrix.n }} /dev/zero | tr '\0' y
+          echo
+          echo "DIFF::after_stdout=ok"
+      - name: long line without newline, then a line
+        run: |
+          head -c ${{ matrix.n }} /dev/zero | tr '\0' z
+          echo "DIFF::glued=ok"
+          echo "DIFF::after_glued=ok"
+      - name: failing step after a long line
+        id: fail
+        continue-on-error: true
+        run: |
+          head -c ${{ matrix.n }} /dev/zero | tr '\0' w >&2
+          echo >&2
+          echo "::error::the reason after the long line"
+          echo "DIFF::fail_tail=ok"
+          exit 3
