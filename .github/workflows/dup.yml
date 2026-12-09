@@ -1,0 +1,148 @@
+name: dup
+on: push
+jobs:
+  dupsame:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          echo "ucfoo=1" >> "$GITHUB_ENV"
+          echo "UCFOO=2" >> "$GITHUB_ENV"
+      - name: read bash
+        shell: bash
+        env: { CTXJSON: "${{ toJSON(env) }}" }
+        run: |
+          bash tools/names.sh ds_bash ucfoo
+          echo "DIFF::ds_bash_vals=${ucfoo-unset}/${UCFOO-unset}"
+          echo "DIFF::ds_expr=${{ env.ucfoo }}|${{ env.UCFOO }}|${{ env.UcFoo }}"
+          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
+          $py tools/ctxkeys.py ds_ctx
+      - name: read pwsh
+        shell: pwsh
+        run: ./tools/names.ps1 -Tag ds_pwsh -Names ucfoo
+      - name: read powershell
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: ./tools/names.ps1 -Tag ds_ps5 -Names ucfoo
+      - name: read node
+        if: runner.os == 'Windows'
+        shell: bash
+        run: node tools/names.js ds_node ucfoo
+      - name: read cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: for /f "delims=" %%a in ('set ucfoo 2^>nul') do @echo DIFF::ds_cmd=%%a
+
+  duptwo:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: echo "UcBar=3" >> "$GITHUB_ENV"
+      - shell: bash
+        run: echo "UCBAR=4" >> "$GITHUB_ENV"
+      - name: read bash
+        shell: bash
+        env: { CTXJSON: "${{ toJSON(env) }}" }
+        run: |
+          bash tools/names.sh dt_bash ucbar
+          echo "DIFF::dt_bash_vals=${UcBar-unset}/${UCBAR-unset}"
+          echo "DIFF::dt_expr=${{ env.ucbar }}|${{ env.UcBar }}|${{ env.UCBAR }}"
+          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
+          $py tools/ctxkeys.py dt_ctx
+      - name: read pwsh
+        shell: pwsh
+        run: ./tools/names.ps1 -Tag dt_pwsh -Names ucbar
+      - name: read node
+        if: runner.os == 'Windows'
+        shell: bash
+        run: node tools/names.js dt_node ucbar
+      - name: read cmd
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: for /f "delims=" %%a in ('set ucbar 2^>nul') do @echo DIFF::dt_cmd=%%a
+
+  jobstep:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    env:
+      UCJ: job
+    steps:
+      - uses: actions/checkout@v4
+      - name: step env lower
+        shell: bash
+        env:
+          ucj: step
+          CTXJSON: "${{ toJSON(env) }}"
+        run: |
+          bash tools/names.sh js1_bash ucj
+          echo "DIFF::js1_bash_vals=${ucj-unset}/${UCJ-unset}"
+          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
+          $py tools/ctxkeys.py js1_ctx
+      - name: step env lower node
+        if: runner.os == 'Windows'
+        shell: bash
+        env: { ucj: step }
+        run: node tools/names.js js1_node ucj
+      - name: github_env lower
+        shell: bash
+        run: echo "ucj=ge" >> "$GITHUB_ENV"
+      - name: read after
+        shell: bash
+        env: { CTXJSON: "${{ toJSON(env) }}" }
+        run: |
+          bash tools/names.sh js2_bash ucj
+          echo "DIFF::js2_bash_vals=${ucj-unset}/${UCJ-unset}"
+          echo "DIFF::js2_expr=${{ env.ucj }}|${{ env.UCJ }}"
+          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
+          $py tools/ctxkeys.py js2_ctx
+      - name: read after pwsh
+        shell: pwsh
+        run: ./tools/names.ps1 -Tag js2_pwsh -Names ucj
+      - name: step env mixed over both
+        shell: bash
+        env:
+          Ucj: mixed
+          CTXJSON: "${{ toJSON(env) }}"
+        run: |
+          bash tools/names.sh js3_bash ucj
+          if [ "$RUNNER_OS" = Windows ]; then py=python; else py=python3; fi
+          $py tools/ctxkeys.py js3_ctx
+
+  composite:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    env:
+      UCJ: job
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/uccomp
+        env:
+          ucj: step
+      - uses: ./.github/actions/ucnode
+        env:
+          ucj: step
+      - uses: ./.github/actions/ucnode
+      - shell: bash
+        run: echo "ucn=ge" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/ucnode
+        env:
+          UCN: step
+
+  ctxonly:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    env:
+      UCX: job
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::cx_expr=${{ env.ucx }}|${{ env.UCX }}|${{ env['Ucx'] }}"
+          echo "DIFF::cx_bash=${ucx-unset}/${UCX-unset}"
+      - shell: bash
+        env:
+          UCY: "${{ env.ucx }}-y"
+        run: echo "DIFF::cx_step_env=${UCY-unset}"
