@@ -1,0 +1,39 @@
+name: ue-emptykey
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    outputs:
+      m: ${{ steps.g.outputs.m }}
+      m2: ${{ steps.g.outputs.m2 }}
+    steps:
+      - id: g
+        shell: bash
+        run: |
+          echo 'm={"":[1]}' >> "$GITHUB_OUTPUT"
+          echo 'm2={"x":[1],"include":[{"":"v"}]}' >> "$GITHUB_OUTPUT"
+  ek:
+    needs: gen
+    strategy:
+      matrix: ${{ fromJSON(needs.gen.outputs.m) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::ek=ran"
+  ekinc:
+    needs: gen
+    strategy:
+      matrix: ${{ fromJSON(needs.gen.outputs.m2) }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::ekinc=ran"
+  after:
+    needs: [ek, ekinc]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::r_ek=${{ needs.ek.result }}"
+          echo "DIFF::r_ekinc=${{ needs.ekinc.result }}"
