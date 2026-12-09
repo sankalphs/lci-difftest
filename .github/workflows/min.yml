@@ -1,0 +1,45 @@
+name: uu-min-longhome
+on: push
+jobs:
+  longhome:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: HOME of 253 characters
+        env:
+          HOME: 'C:\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        run: echo "DIFF::h253=$(echo "$PATH" | tr ':' '\n' | sed -n 3p | sed 's/aaaa*/A+/')"
+      - name: HOME of 253 characters, launcher kept
+        env:
+          HOME: 'C:\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+          LCI_GIT_BASH_LAUNCHER: '1'
+        run: echo "DIFF::h253_launcher=$(echo "$PATH" | tr ':' '\n' | sed -n 3p | sed 's/aaaa*/A+/')"
+      - name: HOME of 258 characters
+        env:
+          HOME: 'C:\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        run: echo "DIFF::h258=$(echo "$PATH" | tr ':' '\n' | sed -n 3p | sed 's/aaaa*/A+/')"
+      - name: set a HOME of 255 characters under runner.temp
+        run: |
+          w=$(cygpath -w "$RUNNER_TEMP")
+          pad=$(printf 'h%.0s' $(seq 1 $((255 - ${#w} - 1))))
+          h="$w\\$pad"
+          mkdir -p "$(cygpath -u "$h")/bin"
+          printf '#!/bin/sh\necho found\n' > "$(cygpath -u "$h")/bin/uuhometool"
+          echo "HOME=$h" >> "$GITHUB_ENV"
+      - name: tool in HOME bin
+        run: |
+          echo "DIFF::home_len=${#HOME}"
+          echo "DIFF::hometool=$(uuhometool 2>/dev/null || echo missing)"
+      - name: launcher variables in pwsh
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::pwsh_plink_set=$($null -ne $env:PLINK_PROTOCOL)"
+          Write-Output "DIFF::pwsh_exepath_set=$($null -ne $env:EXEPATH)"
+          Write-Output "DIFF::pwsh_msystem_set=$($null -ne $env:MSYSTEM)"
+  planted:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ./check.sh
