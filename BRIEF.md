@@ -262,6 +262,7 @@ VW terraform/opentofu/cmake/ninja/dart/beam setup actions (private LCI_TOOL_CACH
 #580-#583 setup-node: empty version file, non-object package.json fields, devEngines null/number, cache failure drops PATH/outputs (UF, fixtures uf-min-*); comments on #161, #368, #51, #55. UJ (github-script context): no new bugs.
 #584 shared-workspace checkout submodules: true passes with an orphan gitlink or a malformed .gitmodules (UK, fixtures uk-gl-*, published with findings/yv_pub.py).
 #585-#587 action.yml empty/null values (false green), composite shell ""/branding "" (false red), runs.main trailing separator (UL, fixtures ul-min-*); comments on #507, #104.
+#588-#589 artifact shims use newest-v4 inputs/outputs for older v4 tags (UM, fixtures um-min-dlv4, um-min-upout); comment on #99.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

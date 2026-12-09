@@ -1,0 +1,29 @@
+name: um-probe-one-linux
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up1:
+    runs-on: ubuntu-latest
+    steps:
+      - run: rm -rf p1l && mkdir p1l && echo o > p1l/o.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: um-one-l, path: p1l/o.txt}
+  down1:
+    needs: up1
+    runs-on: ubuntu-latest
+    steps:
+      - run: rm -rf q1l && mkdir q1l
+      # the run has exactly one artifact: v5 puts it into path itself, v4 into path/<name>
+      - uses: actions/download-artifact@v5
+        with: {path: q1l/v5}
+      - uses: actions/download-artifact@v4
+        with: {path: q1l/v4}
+      - uses: actions/download-artifact@v5
+        with: {path: q1l/v5m, merge-multiple: false}
+      - run: |
+          l() { (cd "$1" && find . -type f | LC_ALL=C sort | tr '\n' ' '); }
+          echo "DIFF::v5=$(l q1l/v5)"
+          echo "DIFF::v4=$(l q1l/v4)"
+          echo "DIFF::v5m=$(l q1l/v5m)"

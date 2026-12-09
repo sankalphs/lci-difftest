@@ -1,0 +1,74 @@
+name: um-probe
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  same:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          rm -rf ps && mkdir -p ps/s ps/c1 ps/c2/x ps/k1 ps/k2
+          echo s > ps/s/s.txt
+          echo one > ps/c1/same.txt; echo two > ps/c2/same.txt
+          echo file > ps/k1/x; echo deep > ps/c2/x/y.txt
+          echo k1 > ps/k1/k.txt; echo k2 > ps/k2/k.txt
+      # download in the same job right after the upload
+      - uses: actions/upload-artifact@v4
+        with: {name: "um-s-${{ runner.os }}", path: ps/s}
+      - id: sname
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {name: "um-s-${{ runner.os }}", path: ps/dsame}
+      - id: spat
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {pattern: "um-s-${{ runner.os }}", path: ps/dpat}
+      # clash: same file name in two artifacts (winner not compared)
+      - uses: actions/upload-artifact@v4
+        with: {name: "um-k1-${{ runner.os }}", path: ps/k1/k.txt}
+      - uses: actions/upload-artifact@v4
+        with: {name: "um-k2-${{ runner.os }}", path: ps/k2/k.txt}
+      # clash: file x in one artifact, directory x/ in the other
+      - uses: actions/upload-artifact@v4
+        with: {name: "um-fx-${{ runner.os }}", path: ps/k1/x}
+      - uses: actions/upload-artifact@v4
+        with: {name: "um-dx-${{ runner.os }}", path: ps/c2}
+      - run: |
+          echo "DIFF::sname=${{ steps.sname.outcome }}"
+          echo "DIFF::spat=${{ steps.spat.outcome }}"
+          echo "DIFF::sname_f=$(cat ps/dsame/s.txt 2>/dev/null || echo none)"
+          echo "DIFF::spat_f=$(cat ps/dpat/um-s-$RUNNER_OS/s.txt 2>/dev/null || echo none)"
+  clash:
+    needs: same
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: rm -rf pc && mkdir pc
+      - id: kk
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {pattern: "um-k?-${{ runner.os }}", merge-multiple: true, path: pc/kk}
+      - id: fxdx
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {pattern: "um-?x-${{ runner.os }}", merge-multiple: true, path: pc/fxdx}
+      - id: dxfx
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: {pattern: "um-[fd]x-${{ runner.os }}", merge-multiple: true, path: pc/dxfx}
+      - run: |
+          l() { if [ -d "$1" ]; then (cd "$1" && find . -type f | LC_ALL=C sort | tr '\n' ' '); else echo nodir; fi; }
+          echo "DIFF::kk=${{ steps.kk.outcome }}"
+          echo "DIFF::kk_files=$(l pc/kk)"
+          echo "DIFF::fxdx=${{ steps.fxdx.outcome }}"
+          echo "DIFF::dxfx=${{ steps.dxfx.outcome }}"
+      - name: planted failure
+        run: test -f pc/kk/missing.txt
