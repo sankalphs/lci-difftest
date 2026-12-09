@@ -1,0 +1,92 @@
+name: jobs2
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  cfg:
+    runs-on: ubuntu-latest
+    outputs:
+      coe: ${{ steps.c.outputs.coe }}
+    steps:
+      - id: c
+        run: echo "coe=true" >> "$GITHUB_OUTPUT"
+
+  rt:
+    needs: cfg
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ fromJSON(needs.cfg.outputs.coe) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest test_calc
+
+  rtnot:
+    needs: cfg
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ !fromJSON(needs.cfg.outputs.coe) }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest test_calc.T
+
+  allcoe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: [a, b]
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    outputs:
+      v: ${{ steps.v.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: echo "v=${{ matrix.v }}" >> "$GITHUB_OUTPUT"
+      - run: python -m unittest test_calc
+
+  allmix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            exp: true
+          - os: windows-latest
+            exp: false
+    runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.exp }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.exp
+        run: python -m unittest test_calc
+      - if: ${{ !matrix.exp }}
+        run: python -m unittest test_calc.T
+
+  sum:
+    needs: [rt, rtnot, allcoe, allmix]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::sum=${{ needs.rt.result }}/${{ needs.rtnot.result }}/${{ needs.allcoe.result }}/${{ needs.allcoe.outputs.v }}/${{ needs.allmix.result }}/${{ contains(needs.*.result, 'failure') }}"
+
+  gate:
+    needs: [rt, rtnot, allcoe, allmix]
+    if: ${{ !contains(needs.*.result, 'failure') && !cancelled() }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::gate=ran"
