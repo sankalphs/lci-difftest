@@ -1,0 +1,140 @@
+name: jobs
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  m:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        leg: [a, b, c]
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.leg == 'b' }}
+    outputs:
+      o: ${{ steps.o.outputs.o }}
+      st: ${{ job.status }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: o
+        run: echo "o=${{ matrix.leg }}" >> "$GITHUB_OUTPUT"
+      - if: matrix.leg != 'a'
+        run: python -m unittest test_calc
+
+  mcoe:
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        leg: [a, b, c]
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.leg != 'c' }}
+    outputs:
+      o: ${{ steps.o.outputs.o }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: o
+        run: echo "o=${{ matrix.leg }}" >> "$GITHUB_OUTPUT"
+      - if: matrix.leg != 'c'
+        run: python -m unittest test_calc
+
+  jc:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    outputs:
+      st: ${{ job.status }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest test_calc
+
+  jcstep:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    outputs:
+      st: ${{ job.status }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest test_calc
+        continue-on-error: true
+
+  d1:
+    needs: m
+    if: ${{ !failure() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d1=ran"
+  d2:
+    needs: m
+    if: success() || failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d2=${{ needs.m.result }}/${{ needs.m.outputs.o }}/${{ needs.m.outputs.st }}"
+  d3:
+    needs: jc
+    if: ${{ !failure() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d3=${{ needs.jc.result }}/${{ needs.jc.outputs.st }}"
+  d4:
+    needs: jc
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d4=ran"
+  d5:
+    needs: [jc, jcstep]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d5=${{ needs.jc.result }}/${{ needs.jcstep.result }}/${{ needs.jcstep.outputs.st }}"
+  d6:
+    needs: d4
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d6=ran"
+  d7:
+    needs: d4
+    if: ${{ !failure() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d7=${{ needs.d4.result }}"
+  d8:
+    needs: [m, jc, mcoe]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d8=${{ needs.m.result }}/${{ needs.jc.result }}/${{ needs.mcoe.result }}/${{ needs.mcoe.outputs.o }}"
+  jskip:
+    needs: m
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::jskip=ran"
+  jcskip:
+    needs: m
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::jcskip=ran"
+  d9:
+    needs: [jskip, jcskip]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d9=${{ needs.jskip.result }}/${{ needs.jcskip.result }}"
+  d10:
+    needs: [jskip, jcskip]
+    if: ${{ !cancelled() && !failure() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d10=ran"
+  d11:
+    needs: mcoe
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d11=${{ needs.mcoe.result }}"
+  d12:
+    needs: [jc, d3]
+    if: failure() || success()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::d12=${{ needs.jc.result }}/${{ needs.d3.result }}"

@@ -1,0 +1,175 @@
+name: steps
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  green:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m unittest test_calc.T
+      - id: f1
+        run: |
+          echo "v=one" >> "$GITHUB_OUTPUT"
+          exit 3
+        continue-on-error: true
+      - id: f2
+        run: exit 4
+        continue-on-error: ${{ steps.f1.outcome == 'failure' }}
+      - id: sk
+        if: false
+        run: exit 5
+        continue-on-error: true
+      - id: ae
+        run: echo "::error::annotation only"
+      - id: se
+        run: echo "to stderr" >&2
+      - id: lg
+        run: echo "##[error]legacy error line"
+      - id: pc
+        run: exit 0
+        continue-on-error: true
+      - id: n1
+        uses: ./.github/actions/nact
+        with:
+          mode: errexit0
+      - id: n2
+        uses: ./.github/actions/nact
+        with:
+          mode: exitcode
+        continue-on-error: true
+      - id: n3
+        uses: ./.github/actions/nact
+        with:
+          mode: throw
+        continue-on-error: true
+      - id: n4
+        uses: ./.github/actions/nact
+        with:
+          mode: exit2
+        continue-on-error: true
+      - id: n5
+        uses: ./.github/actions/nact
+        with:
+          mode: stderr
+      - id: ee
+        env:
+          X: ${{ fromJSON('x') }}
+        run: echo "DIFF::ee_ran=yes"
+        continue-on-error: true
+      - id: wd
+        working-directory: nosuchdir
+        run: echo "DIFF::wd_ran=yes"
+        continue-on-error: true
+      - id: we
+        uses: ./.github/actions/nact
+        with:
+          mode: ${{ fromJSON('x') }}
+        continue-on-error: true
+      - id: own
+        env:
+          OWN: ${{ steps.own.outcome }}
+        run: echo "DIFF::own=[$OWN]"
+      - id: js
+        env:
+          JS: ${{ job.status }}
+        run: echo "DIFF::js_env=$JS"
+      - id: fl
+        if: failure()
+        run: echo "DIFF::fl_ran=yes"
+      - id: jsif
+        if: job.status == 'success' && steps.f1.outcome == 'failure' && steps.f1.conclusion == 'success'
+        run: echo "DIFF::jsif_ran=yes"
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::f1=${{ steps.f1.outcome }}/${{ steps.f1.conclusion }}/${{ steps.f1.outputs.v }}"
+          echo "DIFF::f2=${{ steps.f2.outcome }}/${{ steps.f2.conclusion }}"
+          echo "DIFF::sk=${{ steps.sk.outcome }}/${{ steps.sk.conclusion }}"
+          echo "DIFF::ae=${{ steps.ae.outcome }}/${{ steps.ae.conclusion }}"
+          echo "DIFF::se=${{ steps.se.outcome }}/${{ steps.se.conclusion }}"
+          echo "DIFF::lg=${{ steps.lg.outcome }}/${{ steps.lg.conclusion }}"
+          echo "DIFF::pc=${{ steps.pc.outcome }}/${{ steps.pc.conclusion }}"
+          echo "DIFF::n1=${{ steps.n1.outcome }}/${{ steps.n1.conclusion }}/${{ steps.n1.outputs.m }}"
+          echo "DIFF::n2=${{ steps.n2.outcome }}/${{ steps.n2.conclusion }}/${{ steps.n2.outputs.m }}"
+          echo "DIFF::n3=${{ steps.n3.outcome }}/${{ steps.n3.conclusion }}/${{ steps.n3.outputs.m }}"
+          echo "DIFF::n4=${{ steps.n4.outcome }}/${{ steps.n4.conclusion }}/${{ steps.n4.outputs.m }}"
+          echo "DIFF::n5=${{ steps.n5.outcome }}/${{ steps.n5.conclusion }}"
+          echo "DIFF::ee=${{ steps.ee.outcome }}/${{ steps.ee.conclusion }}"
+          echo "DIFF::wd=${{ steps.wd.outcome }}/${{ steps.wd.conclusion }}"
+          echo "DIFF::we=${{ steps.we.outcome }}/${{ steps.we.conclusion }}/${{ steps.we.outputs.m }}"
+          echo "DIFF::own_after=${{ steps.own.outcome }}"
+          echo "DIFF::fl=${{ steps.fl.outcome }}/${{ steps.fl.conclusion }}"
+          echo "DIFF::jsif=${{ steps.jsif.outcome }}"
+          echo "DIFF::job_status=${{ job.status }}"
+
+  red:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: t
+        run: python -m unittest test_calc
+      - id: a
+        if: always()
+        env:
+          JS: ${{ job.status }}
+        run: echo "DIFF::a_js=$JS"
+      - id: b
+        if: always()
+        run: exit 1
+        continue-on-error: ${{ job.status == 'failure' }}
+      - id: c
+        if: failure() && steps.t.conclusion == 'failure'
+        run: echo "DIFF::c_ran=yes"
+      - id: d
+        if: cancelled() || failure()
+        run: echo "DIFF::d_ran=yes"
+      - id: e
+        run: exit 1
+        continue-on-error: true
+      - id: g
+        if: success() || steps.e.outcome == 'skipped'
+        run: echo "DIFF::g_ran=yes"
+      - id: h
+        if: always() && steps.b.outcome == 'failure'
+        run: exit 0
+        continue-on-error: ${{ fromJSON('x') }}
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::t=${{ steps.t.outcome }}/${{ steps.t.conclusion }}"
+          echo "DIFF::b=${{ steps.b.outcome }}/${{ steps.b.conclusion }}"
+          echo "DIFF::e=${{ steps.e.outcome }}/${{ steps.e.conclusion }}"
+          echo "DIFF::g=${{ steps.g.outcome }}/${{ steps.g.conclusion }}"
+          echo "DIFF::h=${{ steps.h.outcome }}/${{ steps.h.conclusion }}"
+          echo "DIFF::red_status=${{ job.status }}"
+
+  coeval:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        c: ['1', '0', 'null', '"true"', '""', 'true']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: f
+        run: exit 3
+        continue-on-error: ${{ fromJSON(matrix.c) }}
+      - id: p
+        run: exit 0
+        continue-on-error: ${{ fromJSON(matrix.c) }}
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::f=${{ steps.f.outcome }}/${{ steps.f.conclusion }}"
+          echo "DIFF::p=${{ steps.p.outcome }}/${{ steps.p.conclusion }}"
+          echo "DIFF::st=${{ job.status }}"

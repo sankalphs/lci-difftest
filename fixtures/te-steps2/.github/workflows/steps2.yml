@@ -1,0 +1,162 @@
+name: steps2
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  wd:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: wd
+        working-directory: nosuchdir
+        run: echo "DIFF::wd_ran=yes"
+        continue-on-error: true
+      - if: always()
+        run: |
+          echo "DIFF::wd=${{ steps.wd.outcome }}/${{ steps.wd.conclusion }}"
+          echo "DIFF::wd_status=${{ job.status }}"
+
+  we:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: we
+        uses: ./.github/actions/nact
+        with:
+          mode: ${{ fromJSON('x') }}
+        continue-on-error: true
+      - if: always()
+        run: |
+          echo "DIFF::we=${{ steps.we.outcome }}/${{ steps.we.conclusion }}/${{ steps.we.outputs.m }}"
+          echo "DIFF::we_status=${{ job.status }}"
+
+  cwe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        uses: ./.github/actions/cfail
+        with:
+          tag: ${{ fromJSON('x') }}
+        continue-on-error: true
+      - if: always()
+        run: |
+          echo "DIFF::cwe=${{ steps.c.outcome }}/${{ steps.c.conclusion }}/${{ steps.c.outputs.o }}"
+          echo "DIFF::cwe_status=${{ job.status }}"
+
+  ctx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: f1
+        run: exit 3
+        continue-on-error: true
+      - id: my-step
+        run: exit 4
+        continue-on-error: true
+      - id: own
+        env:
+          OWN: ${{ steps.own.outcome }}
+          FWD: ${{ steps.later.outcome }}
+        run: echo "DIFF::own=[$OWN][$FWD]"
+      - id: js
+        env:
+          JS: ${{ job.status }}
+        run: echo "DIFF::js_env=$JS"
+      - id: fl
+        if: failure()
+        run: echo "DIFF::fl_ran=yes"
+      - id: jsif
+        if: job.status == 'success' && steps.f1.outcome == 'failure' && steps.f1.conclusion == 'success'
+        run: echo "DIFF::jsif_ran=yes"
+      - id: ce
+        uses: ./.github/actions/cerr
+      - id: ff
+        if: ${{ failure() }}
+        run: exit 1
+        continue-on-error: true
+      - id: later
+        run: echo later
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::case=${{ steps.F1.outcome }}/${{ steps['F1'].conclusion }}/${{ steps.my-step.outcome }}/${{ steps['my-step'].conclusion }}"
+          echo "DIFF::own_after=${{ steps.own.outcome }}"
+          echo "DIFF::fl=${{ steps.fl.outcome }}/${{ steps.fl.conclusion }}"
+          echo "DIFF::jsif=${{ steps.jsif.outcome }}"
+          echo "DIFF::ce=${{ steps.ce.outcome }}/${{ steps.ce.conclusion }}/${{ steps.ce.outputs.o }}"
+          echo "DIFF::ff=${{ steps.ff.outcome }}/${{ steps.ff.conclusion }}"
+          echo "DIFF::ctx_status=${{ job.status }}"
+
+  winsh:
+    runs-on: windows-latest
+    steps:
+      - id: p1
+        shell: pwsh
+        run: '[Console]::Error.WriteLine("to stderr")'
+      - id: p2
+        shell: pwsh
+        run: Write-Error "an error record"
+        continue-on-error: true
+      - id: p3
+        shell: pwsh
+        run: |
+          cmd /c "exit 5"
+          Write-Output "after native failure"
+        continue-on-error: true
+      - id: p4
+        shell: cmd
+        run: echo to-stderr 1>&2
+      - id: p5
+        shell: powershell
+        run: Write-Error "ps5 error record"
+        continue-on-error: true
+      - id: p6
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          Write-Error "continued"
+          Write-Output "still here"
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::p=${{ steps.p1.outcome }}/${{ steps.p2.outcome }}/${{ steps.p3.outcome }}/${{ steps.p4.outcome }}/${{ steps.p5.outcome }}/${{ steps.p6.outcome }}"
+          echo "DIFF::winsh_status=${{ job.status }}"
+
+  coeval:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        c: ['1', 'null', '"true"', '""']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: p
+        run: exit 0
+        continue-on-error: ${{ fromJSON(matrix.c) }}
+      - id: sk
+        if: false
+        run: exit 1
+        continue-on-error: ${{ fromJSON(matrix.c) }}
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::p=${{ steps.p.outcome }}/${{ steps.p.conclusion }}"
+          echo "DIFF::sk=${{ steps.sk.outcome }}/${{ steps.sk.conclusion }}"
+          echo "DIFF::st=${{ job.status }}"

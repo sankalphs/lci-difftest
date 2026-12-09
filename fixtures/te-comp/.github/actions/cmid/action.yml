@@ -1,0 +1,27 @@
+name: cmid
+description: nested composite, inner composite fails under continue-on-error
+inputs:
+  tag:
+    description: marker prefix
+    required: true
+outputs:
+  o:
+    description: inner outcome
+    value: ${{ steps.m1.outcome }}/${{ steps.m1.conclusion }}/${{ steps.m1.outputs.o }}
+runs:
+  using: composite
+  steps:
+    - id: m1
+      uses: ./.github/actions/cfail
+      with:
+        tag: ${{ inputs.tag }}_m1
+      continue-on-error: true
+    - shell: bash
+      run: echo "DIFF::${{ inputs.tag }}_m2=ran js=${{ job.status }} m1=${{ steps.m1.outcome }}/${{ steps.m1.conclusion }}"
+    - if: failure()
+      shell: bash
+      run: echo "DIFF::${{ inputs.tag }}_m3=ran"
+    - id: m4
+      uses: ./.github/actions/cstat
+      with:
+        tag: ${{ inputs.tag }}_m4
