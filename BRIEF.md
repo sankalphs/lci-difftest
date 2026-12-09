@@ -273,6 +273,7 @@ UH (real-world OSS workflows: 4 projects, fixtures uh-*, upstream LICENSE kept):
 UT (reuse layers on main 4e2d132b, findings/ut.md, driver ut_tool.py): no new bugs; comment on #595 (duplicate-legs also lost after setup-node).
 #608-#609 Windows Git Bash without launcher: long HOME loses HOME\bin, empty HOMEPATH/USERPROFILE treated as unset (UU, fixtures uu-min-longhome2, uu-min-homepath).
 #610 toolchains: local finds the node action runtime on the step PATH (GITHUB_PATH fake node, step env PATH) (UX, fixture ux-min-nodepath); comments on #500, #130, #64, #161. Note: ADR text "#N" refers to Sathvikar01/lci numbers.
+#611 (UZ: .lci.yml vars names keep case; case-duplicate names pick a random value). UZ #175 comment skipped: fixed after 5b2d0a9 (c0b301c3).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

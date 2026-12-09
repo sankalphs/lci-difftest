@@ -1,0 +1,155 @@
+name: uzvars
+on: push
+env:
+  W_FLAG: ${{ vars.UZ_FLAG }}
+  W_EXPR: ${{ vars.UZ_EXPR }}
+concurrency:
+  group: uz-${{ vars.UZ_FLAG }}-${{ github.ref }}
+jobs:
+  ctx:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      J_ML: ${{ vars.UZ_ML }}
+      J_CRLF: ${{ vars.UZ_CRLF }}
+    defaults:
+      run:
+        shell: bash
+    outputs:
+      o: ${{ vars.UZ_EXPR }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: values
+        env:
+          S_SP: ${{ vars.UZ_SP }}
+          S_UNI: ${{ vars.UZ_UNI }}
+          S_EXPR: ${{ vars.UZ_EXPR }}
+          S_FMT: ${{ format('<{0}>', vars.UZ_EXPR) }}
+          S_TAB: ${{ vars.UZ_TAB }}
+          S_LOWER: ${{ vars.uz_lower }}
+          S_LOWER2: ${{ vars['Uz_Lower'] }}
+          S_MISSING_JSON: ${{ toJSON(vars.UZ_MISSING) }}
+          S_MISSING_NULL: ${{ vars.UZ_MISSING == null }}
+          S_MISSING_EMPTY: ${{ vars.UZ_MISSING == '' }}
+          S_NUM7: ${{ vars.UZ_NUM == 7 }}
+          S_NUM: ${{ vars.UZ_NUM }}
+          S_HEX16: ${{ vars.UZ_HEX == 16 }}
+          S_HEX: ${{ vars.UZ_HEX }}
+          S_TO: ${{ vars.UZ_TO }}
+          S_FLAG: ${{ vars.UZ_FLAG }}
+          S_FLAGTRUE: ${{ vars.UZ_FLAG == true }}
+          S_FLAGSTR: ${{ vars.UZ_FLAG == 'TRUE' }}
+          S_JSONB: ${{ fromJSON(vars.UZ_JSON).b[1] }}
+          S_JSONC: ${{ fromJSON(vars.UZ_JSON).c }}
+          S_CONT: ${{ contains(vars.UZ_JSON, '"C"') }}
+          S_TOJ_ML: ${{ toJSON(vars.UZ_ML) }}
+          S_TOJ_CRLF: ${{ toJSON(vars.UZ_CRLF) }}
+          S_TOJ_UNI: ${{ toJSON(vars.UZ_UNI) }}
+          S_TOJ_FLAG: ${{ toJSON(vars.UZ_FLAG) }}
+          S_TOJ_NUM: ${{ toJSON(vars.UZ_NUM) }}
+          S_LONG: ${{ vars.UZ_LONG }}
+          S_LONGFMT: ${{ format('{0}{1}', vars.UZ_LONG, 'END') }}
+          S_SECRET: ${{ secrets.UZ_FLAG }}
+          S_WFLAG: ${{ env.W_FLAG }}
+          S_WEXPR: ${{ env.W_EXPR }}
+          S_HASH: ${{ hashFiles(vars.UZ_GLOB) }}
+          S_ALL: ${{ toJSON(vars) }}
+        run: python .github/show.py S_ J_ W_
+      - name: n ${{ vars.UZ_EXPR }}
+        run: echo 'DIFF::run_expr=${{ vars.UZ_EXPR }}'
+      - name: wd
+        working-directory: ${{ vars.UZ_WD }}
+        run: echo "DIFF::wd=$(basename "$PWD")"
+      - name: if-expr
+        if: ${{ vars.UZ_EXPR }}
+        run: echo DIFF::if_expr=ran
+      - name: if-missing
+        if: vars.UZ_MISSING
+        run: echo DIFF::if_missing=ran
+      - name: if-sp
+        if: vars.UZ_SP == '  pad  '
+        run: echo DIFF::if_sp=ran
+      - name: if-sp-trim
+        if: vars.UZ_SP == 'pad'
+        run: echo DIFF::if_sp_trim=ran
+      - name: coe-str
+        continue-on-error: ${{ vars.UZ_FLAG == 'true' }}
+        timeout-minutes: ${{ vars.UZ_TO }}
+        run: exit 4
+      - name: comp
+        uses: ./.github/actions/comp
+        with:
+          x: ${{ vars.UZ_EXPR }}
+          y: ${{ vars.UZ_ML }}
+  out:
+    needs: ctx
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          O: ${{ needs.ctx.outputs.o }}
+        run: printf 'DIFF::needs_o=%s\n' "$O"
+  gated:
+    if: vars.UZ_FLAG == 'true' && vars.uz_lower == 'LOW'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo DIFF::gated=ran
+  notgated:
+    if: vars.UZ_FLAG != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo DIFF::notgated=ran
+  mx:
+    strategy:
+      matrix:
+        v: ${{ fromJSON(vars.UZ_MATRIX) }}
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    name: mx ${{ matrix.v }} ${{ matrix.os }}
+    timeout-minutes: ${{ fromJSON(vars.UZ_TO) }}
+    steps:
+      - run: echo "DIFF::mx_${{ matrix.v }}_${{ runner.os }}=ok"
+  mxe:
+    strategy:
+      matrix:
+        e: ${{ fromJSON(vars.UZ_MXEXPR) }}
+    runs-on: ubuntu-latest
+    name: mxe ${{ matrix.e }}
+    steps:
+      - env:
+          E: ${{ matrix.e }}
+        run: printf 'DIFF::mxe_%s=%s\n' "${{ strategy.job-index }}" "$E"
+  inc:
+    strategy:
+      matrix:
+        include: ${{ fromJSON(vars.UZ_INC) }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::inc_${{ matrix.k }}=${{ runner.os }}"
+  ro:
+    runs-on: ${{ vars.UZ_OS }}
+    timeout-minutes: ${{ vars.UZ_TO }}
+    continue-on-error: ${{ vars.UZ_FLAG == 'true' }}
+    concurrency:
+      group: ${{ vars.UZ_EXPR }}-${{ github.sha }}
+    steps:
+      - run: echo DIFF::ro=ran
+      - run: exit 5
+  after-ro:
+    needs: ro
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after_ro=${{ needs.ro.result }}"
+  call:
+    uses: ./.github/workflows/callee.yml
+    with:
+      v: ${{ vars.UZ_EXPR }}
+  after-call:
+    needs: call
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          O: ${{ needs.call.outputs.o }}
+          P: ${{ needs.call.outputs.p }}
+        run: printf 'DIFF::call_o=%s\nDIFF::call_p=%s\n' "$O" "$P"
