@@ -1,0 +1,36 @@
+name: rz-min-homewrite
+on: push
+jobs:
+  home:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: git config --global after export HOME, and from a subprocess with its own HOME
+        run: |
+          set +e
+          ( export HOME="$RUNNER_TEMP/h1"; mkdir -p "$HOME"; git config --global rz.sh v
+            echo "DIFF::sh_file=$([ -f "$HOME/.gitconfig" ] && echo yes || echo no)" )
+          py=$(command -v python3 || command -v python)
+          "$py" - <<'EOF'
+          import os, subprocess
+          d = os.path.join(os.environ["RUNNER_TEMP"], "h2")
+          os.makedirs(d, exist_ok=True)
+          env = dict(os.environ, HOME=d, USERPROFILE=d)
+          subprocess.run(["git", "config", "--global", "rz.py", "v"], env=env, check=True)
+          print("DIFF::py_file=" + ("yes" if os.path.isfile(os.path.join(d, ".gitconfig")) else "no"))
+          r = subprocess.run(["git", "config", "--global", "--get", "user.name"], env=env, capture_output=True)
+          print("DIFF::py_global_user_rc=%d" % r.returncode)
+          EOF
+      - name: later step of the job
+        run: |
+          set +e
+          echo "DIFF::later_sh=$(git config --get rz.sh || echo unset)"
+          echo "DIFF::later_py=$(git config --get rz.py || echo unset)"
+      - name: planted bug, expects rz.sh in the job global config
+        run: test "$(git config --get rz.sh)" = v
