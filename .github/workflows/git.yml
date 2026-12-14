@@ -1,0 +1,167 @@
+name: rz-git1
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  cfg:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: defaults
+        run: |
+          set +e
+          names=$(git config --global --list --name-only 2>/dev/null | grep -vE '^(http|credential|include)\.' | sort | tr '\n' ',')
+          echo "DIFF::global_names=$names"
+          git config --global --list >/dev/null 2>&1; echo "DIFF::global_list_rc=$?"
+          echo "DIFF::autocrlf=$(git config --show-scope --get core.autocrlf | tr '\t' ':' || echo unset)"
+          echo "DIFF::eol=$(git config --show-scope --get core.eol | tr '\t' ':' || echo unset)"
+          echo "DIFF::head_abbrev=$(git rev-parse --abbrev-ref HEAD)"
+          echo "DIFF::log_ident=$(git log -1 --format=%an/%ae/%cn/%ce)"
+          echo "DIFF::safe_dirs=$(git config --get-all safe.directory | wc -l | tr -d ' ')"
+          echo "DIFF::hooks_path=$(git config --get core.hooksPath || echo unset)"
+          echo "DIFF::user_name_set=$(git config --get user.name >/dev/null && echo yes || echo no)"
+          echo "DIFF::git_env=$(env | grep -E '^GIT_' | cut -d= -f1 | grep -vE '^GIT_CONFIG_(COUNT|KEY_0|VALUE_0)$' | sort | tr '\n' ',')"
+          echo "DIFF::status_lines=$(git status --porcelain | wc -l | tr -d ' ')"
+      - name: global write
+        run: |
+          set +e
+          git config --global rz.k one; echo "DIFF::gw_rc=$?"
+          echo "DIFF::gw_same_step=$(git config --global --get rz.k)"
+      - name: global read later step
+        run: |
+          set +e
+          echo "DIFF::gr_global=$(git config --global --get rz.k || echo unset)"
+          echo "DIFF::gr_all=$(git config --get rz.k || echo unset)"
+          echo "DIFF::gr_scope=$(git config --show-scope --get rz.k | tr '\t' ':')"
+          echo "DIFF::gr_home_file=$(grep -c '^\[rz\]' "$HOME/.gitconfig" 2>/dev/null || echo 0)"
+      - name: export HOME in script
+        run: |
+          set +e
+          export HOME="$RUNNER_TEMP/rzhome"; mkdir -p "$HOME"
+          echo "DIFF::eh_global_before=$(git config --global --get rz.k || echo unset)"
+          echo "DIFF::eh_user_name_set=$(git config --get user.name >/dev/null && echo yes || echo no)"
+          git config --global rz.h two
+          echo "DIFF::eh_file=$([ -f "$HOME/.gitconfig" ] && echo yes || echo no)"
+      - name: after export HOME
+        run: |
+          set +e
+          echo "DIFF::ah_global=$(git config --global --get rz.h || echo unset)"
+      - name: step env HOME
+        env:
+          HOME: ${{ runner.temp }}/rzhome2
+        run: |
+          set +e
+          mkdir -p "$HOME"
+          echo "DIFF::sh_global_before=$(git config --global --get rz.k || echo unset)"
+          git config --global rz.s three
+          echo "DIFF::sh_file=$([ -f "$HOME/.gitconfig" ] && echo yes || echo no)"
+      - name: after step env HOME
+        run: |
+          set +e
+          echo "DIFF::as_global=$(git config --global --get rz.s || echo unset)"
+      - name: env -i subprocess
+        run: |
+          set +e
+          d="$RUNNER_TEMP/rzhome3"; mkdir -p "$d"
+          env -i PATH="$PATH" HOME="$d" git config --global rz.e four
+          echo "DIFF::ei_file=$([ -f "$d/.gitconfig" ] && echo yes || echo no)"
+          echo "DIFF::ei_global=$(git config --global --get rz.e || echo unset)"
+  later:
+    needs: cfg
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: later job sees nothing
+        run: |
+          set +e
+          echo "DIFF::later_global=$(git config --global --get rz.k || echo unset)"
+          echo "DIFF::later_all=$(git config --get rz.k || echo unset)"
+          echo "DIFF::later_h=$(git config --get rz.h || echo unset)"
+  ident:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: identity and init
+        run: |
+          set +e
+          d="$RUNNER_TEMP/idrepo"; git init -q "$d"; cd "$d" || exit 1
+          echo "DIFF::init_branch=$(git symbolic-ref --short HEAD)"
+          echo a > a.txt; git add a.txt
+          git commit -qm a > ../err.txt 2>&1; echo "DIFF::bare_commit_rc=$?"
+          echo "DIFF::bare_commit_unknown=$(grep -c 'Author identity unknown' ../err.txt)"
+          GIT_AUTHOR_NAME=an GIT_AUTHOR_EMAIL=ae@example.invalid GIT_COMMITTER_NAME=cn GIT_COMMITTER_EMAIL=ce@example.invalid git commit -qm b --allow-empty; echo "DIFF::env_commit_rc=$?"
+          echo "DIFF::env_commit_ident=$(git log -1 --format=%an/%ae/%cn/%ce)"
+          git -c user.name=un -c user.email=ue@example.invalid commit -qm c --allow-empty; echo "DIFF::c_commit_rc=$?"
+          echo "DIFF::c_commit_ident=$(git log -1 --format=%an/%ae/%cn/%ce)"
+  hooks:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: hooks, tags, bare push, worktree in a temp repo
+        run: |
+          set +e
+          g="git -c user.name=h -c user.email=h@example.invalid"
+          d="$RUNNER_TEMP/hk"; git init -q -b main "$d"; cd "$d" || exit 1
+          mkdir .githooks
+          printf '#!/bin/sh\necho ran >> "$(git rev-parse --git-dir)/hookran"\nexit 0\n' > .githooks/pre-commit
+          chmod +x .githooks/pre-commit
+          git config core.hooksPath .githooks
+          echo a > a.txt; git add -A; $g commit -qm one; echo "DIFF::hk_commit_rc=$?"
+          echo "DIFF::hk_ran=$(cat .git/hookran 2>/dev/null | wc -l | tr -d ' ')"
+          printf '#!/bin/sh\necho blocked >&2\nexit 1\n' > .githooks/pre-commit
+          echo b >> a.txt; $g commit -qam two 2>/dev/null; echo "DIFF::hk_block_rc=$?"
+          $g commit -qam two --no-verify; echo "DIFF::hk_noverify_rc=$?"
+          $g tag fxtag-rz-l1; $g tag -a fxtag-rz-l2 -m ann
+          echo "DIFF::describe=$(git describe --tags)"
+          git init -q --bare "$RUNNER_TEMP/bare.git"
+          git push -q "$RUNNER_TEMP/bare.git" HEAD:refs/heads/main --tags 2>&1; echo "DIFF::bare_push_rc=$?"
+          echo "DIFF::bare_refs=$(git ls-remote "$RUNNER_TEMP/bare.git" | wc -l | tr -d ' ')"
+          git worktree add -q "$RUNNER_TEMP/wt" -b side; echo "DIFF::wt_rc=$?"
+          echo "DIFF::wt_count=$(git worktree list | wc -l | tr -d ' ')"
+          echo "DIFF::wt_branch=$(git -C "$RUNNER_TEMP/wt" rev-parse --abbrev-ref HEAD)"
+          echo x > untracked.txt; echo c >> a.txt; git stash -q -u; echo "DIFF::stash_rc=$?"
+          echo "DIFF::stash_list=$(git stash list | wc -l | tr -d ' ')"
+          echo "DIFF::stash_clean=$(git status --porcelain | wc -l | tr -d ' ')"
+          git stash pop -q; echo "DIFF::pop_rc=$?"
+  gitdir:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: GIT_DIR and GIT_WORK_TREE from another dir
+        env:
+          GIT_DIR: ${{ github.workspace }}/.git
+          GIT_WORK_TREE: ${{ github.workspace }}
+        run: |
+          set +e
+          cd "$RUNNER_TEMP" || exit 1
+          echo "DIFF::gd_head=$([ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] && echo same || echo other)"
+          echo "DIFF::gd_files=$(git ls-files | wc -l | tr -d ' ')"
+          echo "DIFF::gd_status=$(git status --porcelain | wc -l | tr -d ' ')"
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: planted bug, expects a tag at HEAD
+        run: git describe --tags --exact-match HEAD
