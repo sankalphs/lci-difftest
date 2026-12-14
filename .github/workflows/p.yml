@@ -1,0 +1,138 @@
+name: rx-ps2
+on: push
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - name: linux pass
+        if: runner.os == 'Linux'
+        run: echo "DIFF::linux=ok"
+      - name: readhost
+        id: readhost
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          $v = Read-Host -Prompt 'name'
+          Write-Output "DIFF::readhost_len=$($v.Length)/$($null -eq $v)"
+      - name: readhost51
+        id: readhost51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: powershell
+        run: |
+          $v = Read-Host -Prompt 'name'
+          Write-Output "DIFF::readhost51_len=$($v.Length)/$($null -eq $v)"
+      - name: stdin
+        id: stdin
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::stdin_redir=$([Console]::IsInputRedirected)"
+          $s = [Console]::In.ReadToEnd()
+          Write-Output "DIFF::stdin_len=$($s.Length)"
+          $n = @($input).Count
+          Write-Output "DIFF::stdin_input=$n"
+      - name: readkey
+        id: readkey
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          $k = [Console]::ReadKey($true)
+          Write-Output "DIFF::readkey_ran=1"
+      - name: confirm
+        id: confirm
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          New-Item -ItemType File -Path "$env:RUNNER_TEMP\rx-c.txt" -Force | Out-Null
+          Remove-Item "$env:RUNNER_TEMP\rx-c.txt" -Confirm
+          Write-Output "DIFF::confirm_exists=$(Test-Path "$env:RUNNER_TEMP\rx-c.txt")"
+      - name: confirm51
+        id: confirm51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: powershell
+        run: |
+          New-Item -ItemType File -Path "$env:RUNNER_TEMP\rx-c5.txt" -Force | Out-Null
+          Remove-Item "$env:RUNNER_TEMP\rx-c5.txt" -Confirm
+          Write-Output "DIFF::confirm51_exists=$(Test-Path "$env:RUNNER_TEMP\rx-c5.txt")"
+      - name: debug51
+        id: debug51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: powershell
+        run: |
+          function f { [CmdletBinding()] param() Write-Debug 'dbg-line' ; 'after' }
+          $r = f -Debug
+          Write-Output "DIFF::debug51_r=$r"
+      - name: choice
+        id: choice
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          $c = $Host.UI.PromptForChoice('t', 'm', @('&Yes', '&No'), 1)
+          Write-Output "DIFF::choice=$c"
+      - name: getcred
+        id: getcred
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: powershell
+        run: |
+          $c = Get-Credential -UserName u -Message m
+          Write-Output "DIFF::getcred_null=$($null -eq $c)"
+      - name: streams
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          Write-Warning 'rx-warn-51'
+          Write-Verbose 'rx-verb-51' -Verbose
+          Write-Information 'rx-info-51' -InformationAction Continue
+          Write-Progress -Activity 'rx-prog-51' -Status 's' -PercentComplete 50
+          Write-Host 'rx-host-51' -ForegroundColor Red
+          Write-Error 'rx-err-51' -ErrorAction Continue
+          [Console]::Error.WriteLine('rx-stderr-51')
+          Write-Output "DIFF::streams51_done=1"
+      - name: streamspwsh
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Write-Warning 'rx-warn-7'
+          Write-Verbose 'rx-verb-7' -Verbose
+          Write-Progress -Activity 'rx-prog-7' -Status 's' -PercentComplete 50
+          Write-Host 'rx-host-7' -ForegroundColor Red
+          Write-Error 'rx-err-7' -ErrorAction Continue
+          Write-Output "DIFF::streams7_done=1"
+      - name: outcomes
+        if: always() && runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "DIFF::o_readhost=${{ steps.readhost.outcome }}"
+          echo "DIFF::o_readhost51=${{ steps.readhost51.outcome }}"
+          echo "DIFF::o_stdin=${{ steps.stdin.outcome }}"
+          echo "DIFF::o_readkey=${{ steps.readkey.outcome }}"
+          echo "DIFF::o_confirm=${{ steps.confirm.outcome }}"
+          echo "DIFF::o_confirm51=${{ steps.confirm51.outcome }}"
+          echo "DIFF::o_debug51=${{ steps.debug51.outcome }}"
+          echo "DIFF::o_choice=${{ steps.choice.outcome }}"
+          echo "DIFF::o_getcred=${{ steps.getcred.outcome }}"
