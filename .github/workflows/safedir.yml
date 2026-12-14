@@ -1,0 +1,33 @@
+name: rz-min-safedir
+on: push
+jobs:
+  safedir:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: before checkout
+        run: |
+          set +e
+          cd "$RUNNER_TEMP" || exit 1
+          echo "DIFF::pre_count=$(git config --get-all safe.directory | wc -l | tr -d ' ')"
+          echo "DIFF::pre_scopes=$(git config --show-scope --get-all safe.directory | cut -f1 | sort -u | tr '\n' ',')"
+      - uses: actions/checkout@v4
+      - name: after checkout
+        run: |
+          set +e
+          echo "DIFF::post_count=$(git config --get-all safe.directory | wc -l | tr -d ' ')"
+          echo "DIFF::post_scopes=$(git config --show-scope --get-all safe.directory | cut -f1 | sort -u | tr '\n' ',')"
+          v=$(git config --get-all safe.directory | head -1)
+          case "$v" in
+            '') k=none ;; '*') k=star ;; *) [ "$(cd "$v" 2>/dev/null && pwd -P)" = "$(pwd -P)" ] && k=workspace || k=other ;;
+          esac
+          echo "DIFF::post_kind=$k"
+          echo "DIFF::global_file_has=$(git config --global --get-all safe.directory | wc -l | tr -d ' ')"
+      - name: planted bug, expects no safe.directory entry
+        run: test -z "$(git config --get-all safe.directory)"
