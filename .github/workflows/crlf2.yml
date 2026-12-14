@@ -1,0 +1,55 @@
+name: rz-min-cocrlf2
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  eol:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            crlf: 'true'
+          - os: windows-latest
+            crlf: 'false'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: global core.autocrlf before checkout
+        run: git config --global core.autocrlf ${{ matrix.crlf }}
+      - uses: actions/checkout@v4
+      - name: line endings of the checkout
+        run: |
+          set +e
+          echo "DIFF::eol_wt=$(git ls-files --eol README.md | awk '{print $2}')"
+          echo "DIFF::eol_scope=$(git config --show-scope --get core.autocrlf | tr '\t' ':')"
+  control:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: line endings without a global setting
+        run: echo "DIFF::ctl_eol_wt=$(git ls-files --eol README.md | awk '{print $2}')"
+  hook:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: global core.hooksPath with a post-checkout hook
+        run: |
+          h="$RUNNER_TEMP/rzhooks"; mkdir -p "$h"
+          printf '#!/bin/sh\necho ran >> "%s/rzhook-ran"\n' "$RUNNER_TEMP" > "$h/post-checkout"
+          chmod +x "$h/post-checkout"
+          git config --global core.hooksPath "$h"
+      - uses: actions/checkout@v4
+      - name: did the checkout run the hook
+        run: |
+          echo "DIFF::hook_ran=$([ -f "$RUNNER_TEMP/rzhook-ran" ] && echo yes || echo no)"
+          echo "DIFF::hook_scope=$(git config --show-scope --get core.hooksPath | cut -f1)"
+      - name: planted bug, expects no hook run
+        run: test ! -f "$RUNNER_TEMP/rzhook-ran"
