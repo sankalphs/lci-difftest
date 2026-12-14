@@ -63,8 +63,10 @@ Final message: the number of fixtures run, matches, and the finding titles. Shor
 ## Environment notes (after wave 1)
 - (Before the 2026-12-10 WSL reset, WSL also had pwsh 7.7 and bun; gone now.) Windows has no MSVC linker: Rust Windows legs
   cannot build (not an lci bug). The Windows `dotnet` has no SDK.
-- lci builds (2026-12-13 restart): Windows `lci` = abdb238b, WSL `~/.local/bin/lci` = 6a2dd183 (same tree, current
-  main; ~790 commits after 5b2d0a9, most of them fixes of the issues below). Earlier rounds used 5b2d0a9.
+- lci builds (2026-12-14, R wave 2): Windows `lci` and WSL `~/.local/bin/lci` = main 138b83f2 (smoke-tested). Before
+  that (2026-12-13 restart): Windows abdb238b, WSL 6a2dd183 (same tree, ~790 commits after 5b2d0a9). Earlier rounds
+  used 5b2d0a9. WSL also has apt `openjdk-25-jdk-headless` (from RV). The WSL lci tool cache was wiped on 2026-12-14
+  and refilled in part (node, python, deno).
 - PR #139 changed (good places to hunt): Windows downloads run System32 curl.exe (internal/fetch; redirect/header/proxy
   rules in Go); internal/sha256 + internal/osrand replace crypto/* (hashFiles, cache keys, ids); act's model,
   exprparser and schema copied into internal/act (go-git, logrus gone); Git for Windows bash starts WITHOUT its
