@@ -1,0 +1,43 @@
+name: rz-min-cocrlf
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - name: the usual Windows first step
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: line endings of the checkout
+        run: |
+          set +e
+          echo "DIFF::win_cr_lines=$(grep -c $'\r' README.md)"
+          echo "DIFF::win_global=$(git config --global --get core.autocrlf || echo unset)"
+          echo "DIFF::win_local=$(git config --local --get core.autocrlf || echo unset)"
+      - name: golden test, expects LF files
+        run: test "$(grep -c $'\r' README.md)" = 0
+  lin:
+    runs-on: ubuntu-latest
+    steps:
+      - name: global autocrlf true before checkout
+        run: git config --global core.autocrlf true
+      - uses: actions/checkout@v4
+      - name: line endings of the checkout
+        run: |
+          set +e
+          echo "DIFF::lin_cr_lines=$(grep -c $'\r' README.md)"
+          echo "DIFF::lin_local=$(git config --local --get core.autocrlf || echo unset)"
+  control:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: line endings without a global setting
+        run: echo "DIFF::ctl_cr_lines=$(grep -c $'\r' README.md)"
+      - name: planted bug, expects LF files on every OS
+        run: test "$(grep -c $'\r' README.md)" = 0
