@@ -1,0 +1,77 @@
+name: rz-iso1
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  mutate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: workspace git state after checkout
+        run: |
+          set +e
+          echo "DIFF::m_branch=$(git rev-parse --abbrev-ref HEAD)"
+          echo "DIFF::m_log=$(git log --oneline | wc -l | tr -d ' ')"
+          echo "DIFF::m_shallow=$(git rev-parse --is-shallow-repository)"
+          echo "DIFF::m_tags=$(git tag -l | wc -l | tr -d ' ')"
+          echo "DIFF::m_describe=$(git describe --tags 2>/dev/null || echo none)"
+          echo "DIFF::m_branches=$(git branch -a | sed 's/^[* ]*//' | sort | tr '\n' ',')"
+          echo "DIFF::m_remote=$(git remote -v | awk '{print $1 $3}' | sort | tr '\n' ',')"
+          echo "DIFF::m_upstream=$(git rev-parse --abbrev-ref '@{u}' 2>/dev/null || echo none)"
+          echo "DIFF::m_local_names=$(git config --local --list --name-only | grep -vE '^(http|credential|includeif)\.' | sort | tr '\n' ',')"
+          echo "DIFF::m_worktrees=$(git worktree list | wc -l | tr -d ' ')"
+          echo "DIFF::m_stash=$(git stash list | wc -l | tr -d ' ')"
+      - name: commit, tag, push to a bare repo, worktree, stash, local config
+        run: |
+          set +e
+          g="git -c user.name=w -c user.email=w@example.invalid"
+          echo changed >> README.md; $g commit -qam "ws commit"; echo "DIFF::c_rc=$?"
+          echo "DIFF::c_log=$(git log --oneline | wc -l | tr -d ' ')"
+          $g tag fxtag-rz-ws; echo "DIFF::c_describe=$(git describe --tags)"
+          git init -q --bare "$RUNNER_TEMP/bare.git"
+          git push -q "$RUNNER_TEMP/bare.git" HEAD:refs/heads/x --tags; echo "DIFF::c_push_rc=$?"
+          echo "DIFF::c_bare_refs=$(git ls-remote "$RUNNER_TEMP/bare.git" | wc -l | tr -d ' ')"
+          git push -q "$RUNNER_TEMP/bare.git" HEAD 2>/dev/null; echo "DIFF::c_push_head_rc=$?"
+          git worktree add -q "$RUNNER_TEMP/wt" -b rzside; echo "DIFF::c_wt_rc=$?"
+          echo "DIFF::c_worktrees=$(git worktree list | wc -l | tr -d ' ')"
+          echo y >> README.md; git stash -q; echo "DIFF::c_stash_rc=$?"
+          echo "DIFF::c_stash=$(git stash list | wc -l | tr -d ' ')"
+          git config --local rz.l one
+          git config core.hooksPath .githooks
+          echo "DIFF::c_hooks=$(git config --get core.hooksPath)"
+      - name: clean
+        run: |
+          set +e
+          mkdir -p build; echo o > build/out.o; echo u > untracked.txt; printf 'build/\n' >> .git/info/exclude
+          git clean -fdxq; echo "DIFF::cl_rc=$?"
+          echo "DIFF::cl_build=$([ -e build ] && echo yes || echo no)"
+          echo "DIFF::cl_untracked=$([ -e untracked.txt ] && echo yes || echo no)"
+          git reset -q --hard HEAD~1 2>/dev/null; echo "DIFF::reset_rc=$?"
+          echo "DIFF::reset_log=$(git log --oneline | wc -l | tr -d ' ')"
+  next:
+    needs: mutate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: later job sees a fresh clone
+        run: |
+          set +e
+          echo "DIFF::n_log=$(git log --oneline | wc -l | tr -d ' ')"
+          echo "DIFF::n_tag=$(git tag -l 'fxtag-rz-*' | wc -l | tr -d ' ')"
+          echo "DIFF::n_worktrees=$(git worktree list | wc -l | tr -d ' ')"
+          echo "DIFF::n_stash=$(git stash list | wc -l | tr -d ' ')"
+          echo "DIFF::n_local=$(git config --local --get rz.l || echo unset)"
+          echo "DIFF::n_hooks=$(git config --get core.hooksPath || echo unset)"
+          echo "DIFF::n_branch_rzside=$(git rev-parse --verify -q refs/heads/rzside >/dev/null && echo yes || echo no)"
+          echo "DIFF::n_status=$(git status --porcelain | wc -l | tr -d ' ')"
+      - name: planted bug, expects the tag of the earlier job
+        run: git rev-parse --verify fxtag-rz-ws
