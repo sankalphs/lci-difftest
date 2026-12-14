@@ -1,0 +1,214 @@
+name: rx-ps1
+on: push
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: linux pass
+        if: runner.os == 'Linux'
+        run: echo "DIFF::linux=ok"
+      # --- module path of Windows PowerShell 5.1 (Get-FileHash lives in Microsoft.PowerShell.Utility)
+      - name: mod51
+        id: mod51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          $n = @(($env:PSModulePath -split ';') | Where-Object { $_ -match 'PowerShell\\7|Documents\\PowerShell' }).Count
+          Write-Output "DIFF::mod51_pwshpaths=$n"
+          Set-Content -Path "$env:RUNNER_TEMP\rx-a.txt" -Value x
+          Write-Output "DIFF::mod51_hash=$((Get-FileHash "$env:RUNNER_TEMP\rx-a.txt").Algorithm)"
+      - name: modpwsh
+        id: modpwsh
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $n = @(($env:PSModulePath -split ';') | Where-Object { $_ -match 'Documents\\WindowsPowerShell' }).Count
+          Write-Output "DIFF::modpwsh_wpsuser=$n"
+          Write-Output "DIFF::modpwsh_hash=$((Get-FileHash "$env:RUNNER_TEMP\rx-a.txt").Algorithm)"
+          $o = powershell -NoProfile -Command "(Get-FileHash '$env:RUNNER_TEMP\rx-a.txt').Algorithm"
+          Write-Output "DIFF::modpwsh_child51=$o"
+      # --- first-statement rules broken by the prepended line
+      - name: using
+        id: using
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          using namespace System.Text
+          Write-Output "DIFF::using_ran=1"
+      - name: param
+        id: param
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          param([string]$a = 'd')
+          Write-Output "DIFF::param_a=$a"
+      - name: req7in51
+        id: req7in51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          #Requires -Version 7
+          Write-Output "DIFF::req7in51_ran=1"
+      - name: reqmod
+        id: reqmod
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          #Requires -Modules NoSuchModuleRx
+          Write-Output "DIFF::reqmod_ran=1"
+      - name: blockcomment
+        id: blockcomment
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          <# .SYNOPSIS
+             x #>
+          Write-Output "DIFF::blockcomment_eap=$ErrorActionPreference"
+      # --- exit paths
+      - name: return51
+        id: return51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          cmd /c exit 3
+          Write-Output "DIFF::return51_lec=$LASTEXITCODE"
+          return
+      - name: returnpwsh
+        id: returnpwsh
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          cmd /c exit 3
+          return
+      - name: bareexit51
+        id: bareexit51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          cmd /c exit 4
+          exit
+      - name: bareexitpwsh
+        id: bareexitpwsh
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          cmd /c exit 4
+          exit
+      - name: exit256_51
+        id: exit256_51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: exit 256
+      - name: exitneg2_51
+        id: exitneg2_51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: exit -2
+      - name: exitbig51
+        id: exitbig51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: exit 2147483648
+      - name: ctrlc
+        id: ctrlc
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: '[Environment]::Exit(-1073741510)'
+      - name: ctrlc51
+        id: ctrlc51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: '[Environment]::Exit(-1073741510)'
+      - name: lecstring
+        id: lecstring
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: $global:LASTEXITCODE = 'abc'
+      - name: lecstring51
+        id: lecstring51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: $global:LASTEXITCODE = '7'
+      - name: lecnull
+        id: lecnull
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: $global:LASTEXITCODE = $null
+      # --- encoding of Write-Host / native output
+      - name: enc51
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: powershell
+        run: |
+          Write-Host "DIFF::enc51_wh=$([char]0xE9)$([char]0x4E2D)"
+          [Console]::WriteLine("DIFF::enc51_cw=$([char]0xE9)$([char]0x4E2D)")
+          Write-Output "DIFF::enc51_cp=$([Console]::OutputEncoding.CodePage)/$([Console]::InputEncoding.CodePage)/$($OutputEncoding.CodePage)"
+          $s = cmd /c "echo $([char]0xE9)"
+          Write-Output "DIFF::enc51_native=$(([int[]][char[]]"$s") -join ',')"
+      - name: encpwsh
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Write-Host "DIFF::encpwsh_wh=$([char]0xE9)$([char]0x4E2D)$([char]::ConvertFromUtf32(0x1F600))"
+          Write-Output "DIFF::encpwsh_cp=$([Console]::OutputEncoding.CodePage)/$([Console]::InputEncoding.CodePage)/$($OutputEncoding.CodePage)"
+      - name: misc
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::misc_root=$($PSScriptRoot -eq $env:RUNNER_TEMP)"
+          Write-Output "DIFF::misc_name=$($MyInvocation.MyCommand.Name -match '^[0-9a-f-]{36}\.ps1$')"
+          Write-Output "DIFF::misc_prio=$([Diagnostics.Process]::GetCurrentProcess().PriorityClass)"
+          Write-Output "DIFF::misc_cmdpath=$($PSCommandPath -eq (Join-Path $env:RUNNER_TEMP $MyInvocation.MyCommand.Name))"
+      - name: outcomes
+        if: always() && runner.os == 'Windows'
+        shell: bash
+        run: |
+          echo "DIFF::o_mod51=${{ steps.mod51.outcome }}"
+          echo "DIFF::o_modpwsh=${{ steps.modpwsh.outcome }}"
+          echo "DIFF::o_using=${{ steps.using.outcome }}"
+          echo "DIFF::o_param=${{ steps.param.outcome }}"
+          echo "DIFF::o_req7in51=${{ steps.req7in51.outcome }}"
+          echo "DIFF::o_reqmod=${{ steps.reqmod.outcome }}"
+          echo "DIFF::o_blockcomment=${{ steps.blockcomment.outcome }}"
+          echo "DIFF::o_return51=${{ steps.return51.outcome }}"
+          echo "DIFF::o_returnpwsh=${{ steps.returnpwsh.outcome }}"
+          echo "DIFF::o_bareexit51=${{ steps.bareexit51.outcome }}"
+          echo "DIFF::o_bareexitpwsh=${{ steps.bareexitpwsh.outcome }}"
+          echo "DIFF::o_exit256_51=${{ steps.exit256_51.outcome }}"
+          echo "DIFF::o_exitneg2_51=${{ steps.exitneg2_51.outcome }}"
+          echo "DIFF::o_exitbig51=${{ steps.exitbig51.outcome }}"
+          echo "DIFF::o_ctrlc=${{ steps.ctrlc.outcome }}"
+          echo "DIFF::o_ctrlc51=${{ steps.ctrlc51.outcome }}"
+          echo "DIFF::o_lecstring=${{ steps.lecstring.outcome }}"
+          echo "DIFF::o_lecstring51=${{ steps.lecstring51.outcome }}"
+          echo "DIFF::o_lecnull=${{ steps.lecnull.outcome }}"
+      - name: planted test
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/test.ps1
