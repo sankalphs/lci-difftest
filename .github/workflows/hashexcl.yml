@@ -1,0 +1,32 @@
+name: qp-min-hashexcl
+on: push
+jobs:
+  hashexcl:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        run: |
+          $ws = $env:GITHUB_WORKSPACE
+          "up=$($ws.ToUpper())" >> $env:GITHUB_OUTPUT
+          "lc=$($ws.Substring(0,1).ToLower() + $ws.Substring(1))" >> $env:GITHUB_OUTPUT
+      - env:
+          ONLY_A: ${{ hashFiles('t/a.txt') }}
+          ALL: ${{ hashFiles('t/**/*.txt') }}
+          EXCL_SAME: ${{ hashFiles('t/**/*.txt', format('!{0}\t\deep\**', github.workspace)) }}
+          EXCL_UPPER: ${{ hashFiles('t/**/*.txt', format('!{0}\t\deep\**', steps.f.outputs.up)) }}
+          EXCL_LOWDRIVE: ${{ hashFiles('t/**/*.txt', format('!{0}\t\deep\**', steps.f.outputs.lc)) }}
+        run: |
+          function K($v) { if ($v -eq $env:ONLY_A) { 'only_a' } elseif ($v -eq $env:ALL) { 'all' } elseif ($v -eq '') { 'empty' } else { 'other' } }
+          Write-Output "DIFF::excl_same=$(K $env:EXCL_SAME)"
+          Write-Output "DIFF::excl_upper=$(K $env:EXCL_UPPER)"
+          Write-Output "DIFF::excl_lowdrive=$(K $env:EXCL_LOWDRIVE)"
+  planted:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: if ('${{ hashFiles('nope/**') }}' -eq '') { exit 3 }
