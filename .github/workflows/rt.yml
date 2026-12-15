@@ -1,0 +1,100 @@
+name: rt
+on: [push]
+jobs:
+  prod:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      a b: ${{ steps.s.outputs['a b'] }}
+      a.b: ${{ steps.s.outputs['a.b'] }}
+      1x: ${{ steps.s.outputs['1x'] }}
+      é: ${{ steps.s.outputs['é'] }}
+      -x: ${{ steps.s.outputs['-x'] }}
+      My-Out: ${{ steps.s.outputs.my-out }}
+      x-: ${{ steps.s.outputs['x-'] }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          printf '%s\n' "a b=v1" "a.b=v2" "1x=v3" "é=v4" "-x=v5" "My-Out=v6" "x-=v7" >> "$GITHUB_OUTPUT"
+      - shell: bash
+        run: |
+          echo "DIFF::s_out=${{ steps.s.outputs['a b'] }}|${{ steps.s.outputs['a.b'] }}|${{ steps.s.outputs['1x'] }}|${{ steps.s.outputs['é'] }}|${{ steps.s.outputs['É'] }}|${{ steps.s.outputs['-x'] }}|${{ steps.s.outputs.MY-OUT }}|${{ steps.s.outputs.x- }}"
+  cons:
+    needs: prod
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::n_out=${{ needs.prod.outputs['a b'] }}|${{ needs.prod.outputs['a.b'] }}|${{ needs.prod.outputs['1x'] }}|${{ needs.prod.outputs['é'] }}|${{ needs.prod.outputs['É'] }}|${{ needs.prod.outputs['-x'] }}|${{ needs.prod.outputs.my-out }}|${{ needs.prod.outputs['MY-OUT'] }}|${{ needs.prod.outputs.x- }}|${{ needs.PROD.outputs['A B'] }}"
+          echo "DIFF::n_len=${{ length(join(needs.prod.outputs.*, '')) }}"
+  mx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        my-key: [k1]
+        "my key": [k2]
+        a.b: [k3]
+        1k: [k4]
+        é: [k5]
+        -x: [k6]
+        _u: [k7]
+        UP: [k8]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::m1=${{ matrix.my-key }}|${{ matrix['my key'] }}|${{ matrix['a.b'] }}|${{ matrix['1k'] }}|${{ matrix['é'] }}|${{ matrix['É'] }}|${{ matrix['-x'] }}|${{ matrix._u }}|${{ matrix.up }}|${{ matrix.MY-KEY }}|${{ matrix['MY KEY'] }}"
+  envn:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      1X: j1
+      A-B: j2
+      A.B: j3
+      "a b": j4
+      É: j5
+      x-: j6
+    steps:
+      - shell: bash
+        run: |
+          printf '%s\n' "1Y=g1" "B-C=g2" "B.C=g3" "c d=g4" "Ü=g5" "y-=g6" >> "$GITHUB_ENV"
+      - shell: python
+        run: |
+          import os
+          names = ['1X', 'A-B', 'A.B', 'a b', 'É', 'x-', '1Y', 'B-C', 'B.C', 'c d', 'Ü', 'y-']
+          for n in names:
+              print('DIFF::py_' + n.encode('utf-8').hex() + '=' + str(os.environ.get(n)))
+          print('DIFF::py_lower_e=' + str(os.environ.get('é')))
+      - shell: bash
+        run: |
+          echo "DIFF::x_env=${{ env['1X'] }}|${{ env.A-B }}|${{ env['A.B'] }}|${{ env['a b'] }}|${{ env['É'] }}|${{ env.x- }}|${{ env['1Y'] }}|${{ env.B-C }}|${{ env['B.C'] }}|${{ env['c d'] }}|${{ env['Ü'] }}|${{ env.y- }}"
+          echo "DIFF::x_case=${{ env['é'] }}|${{ env['ü'] }}|${{ env['A B'] }}|${{ env.a-b }}|${{ env['C D'] }}"
+  comp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        uses: ./.github/actions/cn
+        with:
+          MY-IN: w1
+          a.b: w3
+          é: w6
+      - shell: bash
+        run: |
+          echo "DIFF::c_out=${{ steps.c.outputs.out-1 }}|${{ steps.c.outputs['o.b'] }}|${{ steps.c.outputs['o b'] }}|${{ steps.c.outputs['1o'] }}|${{ steps.c.outputs['é'] }}|${{ steps.c.outputs.up }}|${{ steps.c.outputs['O B'] }}"
