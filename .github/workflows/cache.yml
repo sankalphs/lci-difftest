@@ -1,0 +1,58 @@
+name: qe-min-lockey
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - run: mkdir -p c && echo a > c/a.txt
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-fw-a", path: c}}
+  use:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: restore-keys hit whose key equals the primary key by localeCompare
+        id: c
+        uses: actions/cache@v4
+        with:
+          key: "${{ env.K }}-fw-ａ"
+          restore-keys: "${{ env.K }}-fw-"
+          path: c
+      - if: always()
+        run: echo "DIFF::cache_hit=${{ steps.c.outputs.cache-hit }}"
+  after:
+    needs: use
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - id: a
+        uses: actions/cache/restore@v4
+        with:
+          key: "${{ env.K }}-fw-ａ"
+          path: c
+          lookup-only: true
+      - if: always()
+        run: echo "DIFF::post_saved_primary=${{ steps.a.outputs.cache-hit == 'true' }}"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=1"
