@@ -1,0 +1,107 @@
+name: sec
+on: push
+# Each job reads a secret or the token in one form. A step that gets a value
+# fails (exit 3), as a "deploy only when the token is there" step that fails.
+jobs:
+  ctrl:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    defaults: {run: {shell: bash}}
+    steps:
+      - env: {T: "${{ secrets.QR_A }}"}
+        run: if [ -n "$T" ]; then echo "DIFF::ctrl=has"; exit 3; fi; echo "DIFF::ctrl=none"
+  dynm:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest], k: [QR_A]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    defaults: {run: {shell: bash}}
+    steps:
+      - env: {T: "${{ secrets[matrix.k] }}"}
+        run: if [ -n "$T" ]; then echo "DIFF::dynm=has"; exit 3; fi; echo "DIFF::dynm=none"
+  fmt:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    defaults: {run: {shell: bash}}
+    steps:
+      - env: {T: "${{ secrets[format('QR_{0}', 'A')] }}"}
+        run: if [ -n "$T" ]; then echo "DIFF::fmt=has"; exit 3; fi; echo "DIFF::fmt=none"
+  ghidx:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    defaults: {run: {shell: bash}}
+    steps:
+      - env: {T: "${{ github['token'] }}"}
+        run: if [ -n "$T" ]; then echo "DIFF::ghidx=has"; exit 3; fi; echo "DIFF::ghidx=none"
+  ghfmt:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    defaults: {run: {shell: bash}}
+    steps:
+      - env: {T: "${{ github[format('{0}', 'token')] }}"}
+        run: if [ -n "$T" ]; then echo "DIFF::ghfmt=has"; exit 3; fi; echo "DIFF::ghfmt=none"
+  comptok:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tok
+  nestdef:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/outer
+  calltok_none:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    uses: ./.github/workflows/callee-tok.yml
+    with: {os: "${{ matrix.os }}"}
+  calltok_map:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    uses: ./.github/workflows/callee-tok.yml
+    with: {os: "${{ matrix.os }}"}
+    secrets: {s: literal}
+  callinh_wenv:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    uses: ./.github/workflows/callee-wenv.yml
+    with: {os: "${{ matrix.os }}"}
+    secrets: inherit
+  callinh_dyn:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    uses: ./.github/workflows/callee-dyn.yml
+    with: {os: "${{ matrix.os }}", k: QR_A}
+    secrets: inherit
+  ghuser:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    permissions: {}
+    defaults: {run: {shell: bash}}
+    steps:
+      - env: {GH_TOKEN: "${{ github.token }}", GH_PROMPT_DISABLED: "1"}
+        timeout-minutes: 1
+        run: |
+          if gh api user --silent >/dev/null 2>&1; then echo "DIFF::ghuser=ok"; else echo "DIFF::ghuser=fail"; exit 4; fi
+  gitpush:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    permissions: {contents: read}
+    defaults: {run: {shell: bash}}
+    steps:
+      - uses: actions/checkout@v4
+      - env: {GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: never}
+        timeout-minutes: 1
+        run: |
+          # dry run: git asks the server for push access, sends nothing
+          if git push --dry-run origin HEAD:refs/heads/fx/qr-probe-nonexist >/dev/null 2>&1; then echo "DIFF::gitpush=ok"; else echo "DIFF::gitpush=fail"; exit 4; fi
+  pass:
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-latest, windows-latest]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::pass=1"
