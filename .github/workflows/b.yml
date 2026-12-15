@@ -1,0 +1,53 @@
+name: qm-min-badname
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      # Linux: a name that is not UTF-8; Windows: a name with a lone surrogate
+      - run: |
+          mkdir -p u
+          echo ok > u/ok.txt
+          python -c "
+          import os, sys
+          n = b'u/b\xffd.txt' if sys.platform != 'win32' else 'u/b\udc80d.txt'
+          open(n, 'wb').write(b'bad')
+          print('DIFF::made=' + str(len(os.listdir('u'))))
+          "
+      - id: up
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-bad-${{ runner.os }}
+          path: u/
+      - run: echo "DIFF::up=${{ steps.up.outcome }}"
+  dl:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: qm-bad-${{ runner.os }}
+          path: got
+      - run: |
+          python -c "
+          import os
+          print('DIFF::got=' + ' ; '.join(sorted(os.fsencode(n).decode('utf-8', 'backslashreplace') if isinstance(n, str) else str(n) for n in os.listdir('got'))))
+          "
+      - name: planted failure (only ok.txt expected)
+        run: test "$(ls got | wc -l)" -eq 2
