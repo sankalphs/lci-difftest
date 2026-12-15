@@ -1,0 +1,35 @@
+name: rz-min-xdgwrite
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  write:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: git config --global with XDG_CONFIG_HOME in the step env
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/xdg
+        run: |
+          set +e
+          echo "DIFF::gcg_set=$([ -n "$GIT_CONFIG_GLOBAL" ] && echo yes || echo no)"
+          git config --global rz.x leak; echo "DIFF::write_rc=$?"
+          echo "DIFF::xdg_file=$([ -f "$XDG_CONFIG_HOME/git/config" ] && echo yes || echo no)"
+      - name: later step
+        run: echo "DIFF::step_after=$(git config --get rz.x || echo unset)"
+  later:
+    needs: write
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: later job, fresh runner
+        run: echo "DIFF::job_after=$(git config --get rz.x || echo unset)"
+      - name: planted bug, expects the value from the earlier job
+        run: test "$(git config --get rz.x)" = leak
