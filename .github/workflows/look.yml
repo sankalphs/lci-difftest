@@ -1,0 +1,130 @@
+name: look
+on: push
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: make fake interpreters in RUNNER_TEMP/qcp (first GITHUB_PATH entry)
+        shell: bash
+        env:
+          QC_ADDPATH: '1'
+        run: python tools/mk.py "${{ runner.temp }}/qcp" qcpy sub/qcpy2
+      - id: plain
+        continue-on-error: true
+        shell: qcpy {0}
+        run: print("ran plain")
+      # wildcard in the program name (runner: Directory.EnumerateFiles search pattern)
+      - id: patq
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: qcp? {0}
+        run: print("ran patq")
+      - id: patstar
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: qcp* {0}
+        run: print("ran patstar")
+      - id: patqw
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: qcp?.cmd {0}
+        run: print("ran patqw")
+      - id: patstarw
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: qcp*.cmd {0}
+        run: print("ran patstarw")
+      - id: patnoext
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: qcp? {0}
+        run: print("ran patnoext")
+      # relative program path, found under the first PATH entry
+      - id: relsub
+        continue-on-error: true
+        shell: sub/qcpy2 {0}
+        run: print("ran relsub")
+      - id: reldot
+        continue-on-error: true
+        shell: ./sub/qcpy2 {0}
+        run: print("ran reldot")
+      - id: relbs
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: sub\qcpy2 {0}
+        run: print("ran relbs")
+      - id: relbsext
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: sub\qcpy2.cmd {0}
+        run: print("ran relbsext")
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::plain=${{ steps.plain.outcome }}"
+          echo "DIFF::patq=${{ steps.patq.outcome }}"
+          echo "DIFF::patstar=${{ steps.patstar.outcome }}"
+          echo "DIFF::patqw=${{ steps.patqw.outcome }}"
+          echo "DIFF::patstarw=${{ steps.patstarw.outcome }}"
+          echo "DIFF::patnoext=${{ steps.patnoext.outcome }}"
+          echo "DIFF::relsub=${{ steps.relsub.outcome }}"
+          echo "DIFF::reldot=${{ steps.reldot.outcome }}"
+          echo "DIFF::relbs=${{ steps.relbs.outcome }}"
+          echo "DIFF::relbsext=${{ steps.relbsext.outcome }}"
+
+  wsp:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: fake interpreter in the workspace, workspace first on PATH
+        shell: bash
+        env:
+          QC_ADDPATH: '1'
+        run: python tools/mk.py "${{ github.workspace }}" qcw/qcpy3
+      - id: wsrel
+        continue-on-error: true
+        shell: qcw/qcpy3 {0}
+        run: print("ran wsrel")
+      - id: wsdot
+        continue-on-error: true
+        shell: ./qcw/qcpy3 {0}
+        run: print("ran wsdot")
+      - id: wsbs
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: qcw\qcpy3 {0}
+        run: print("ran wsbs")
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::wsrel=${{ steps.wsrel.outcome }}"
+          echo "DIFF::wsdot=${{ steps.wsdot.outcome }}"
+          echo "DIFF::wsbs=${{ steps.wsbs.outcome }}"
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: add test (passes)
+        shell: python {0}
+        run: |
+          import subprocess, sys
+          sys.exit(subprocess.call([sys.executable, "-m", "unittest", "tests.test_calc.AddTest"]))
+      - name: all tests (planted mul bug fails)
+        shell: python
+        run: |
+          import subprocess, sys
+          sys.exit(subprocess.call([sys.executable, "-m", "unittest", "discover", "-s", "tests"]))
