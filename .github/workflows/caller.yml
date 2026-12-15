@@ -1,0 +1,42 @@
+name: caller
+on: push
+jobs:
+  gen:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      v: ${{ steps.g.outputs.v }}
+    steps:
+      - id: g
+        shell: bash
+        run: echo "v=late" >> "$GITHUB_OUTPUT"
+  mlate:
+    needs: gen
+    strategy:
+      max-parallel: 1
+      matrix:
+        p: [pa, pbb]
+        os: [ubuntu-latest, windows-latest]
+    uses: ./.github/workflows/callee.yml
+    with:
+      p: ${{ needs.gen.outputs.v }}-${{ matrix.p }}
+      q: ${{ needs.gen.outputs.v }}
+      os: ${{ matrix.os }}
+  nested:
+    uses: ./.github/workflows/mid.yml
+  read:
+    needs: [mlate, nested]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::mlate_p_${{ runner.os }}=${{ needs.mlate.outputs.p }}"
+          echo "DIFF::mlate_q_${{ runner.os }}=${{ needs.mlate.outputs.q }}"
+          echo "DIFF::mlate_all_${{ runner.os }}=${{ needs.mlate.outputs.all }}"
+          echo "DIFF::nested_p_${{ runner.os }}=${{ needs.nested.outputs.p }}"
