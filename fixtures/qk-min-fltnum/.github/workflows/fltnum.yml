@@ -1,0 +1,40 @@
+name: qk-fltnum
+on: push
+jobs:
+  qk-fltnum:
+    name: fltnum-${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - name: v000
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+          A: "${{ join(fromJSON('{\"a\":1.7976931348623157e308}').*) }}"
+          B: "${{ toJSON((fromJSON('[{\"k\":0.30000000000000004}]').*.k)[0] == 0.30000000000000004) }}"
+          C: "${{ fromJSON('[\"a\",\"b\"]')[(fromJSON('[{\"k\":0.9999999999999999}]').*.k)[0]] }}"
+          D: "${{ toJSON(contains(fromJSON('{\"a\":12345678901234567}').*, 12345678901234567)) }}"
+          E: "${{ toJSON(contains(fromJSON('[[0.30000000000000004]]').*.*, 0.30000000000000004)) }}"
+          F: "${{ toJSON(contains(fromJSON('{\"a\":0.30000000000000004}').*, 0.30000000000000004)) }}"
+          G: "${{ toJSON(fromJSON('{\"a\":0.30000000000000004}').a == 0.30000000000000004) }}"
+        run: "for n in A B C D E F G; do v=\"${!n}\"; v=\"${v//$'\\r'/\\\\r}\"; v=\"${v//$'\\n'/\\\\n}\"; printf 'DIFF::%s=%s\\n' \"$n\" \"$v\"; done"
+  gate:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
+    steps:
+      - name: passes
+        run: echo "DIFF::gate_first=ran"
+      - name: planted failure behind a filter compare
+        if: contains(fromJSON('{"a":0.30000000000000004}').*, 0.30000000000000004)
+        run: |
+          echo "DIFF::gate=ran"
+          exit 3
