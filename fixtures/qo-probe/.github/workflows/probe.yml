@@ -1,0 +1,184 @@
+# QO probe: which job-level fields use GitHub's server rules.
+# Discriminators (true with server rules, false with runner rules):
+#   T: contains(toJSON('<'), 'u003c')   (server toJSON escapes < as <)
+#   H: 0xFFFFFFFF > 0                    (server hex is unsigned; runner -1)
+#   S: !contains('Σ', 'ς')               (server compares lower case)
+#   K: fromJSON('{"a":1,"A":2}').A == 1  (server keeps the first case-variant key)
+name: probe
+on: push
+jobs:
+  ffT:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: ${{ !contains(toJSON('<'), 'u003c') }}
+      max-parallel: ${{ case(contains(toJSON('<'), 'u003c'), 2, 3) }}
+      matrix: { x: [1] }
+    steps:
+      - run: echo "DIFF::ffT=${{ strategy.fail-fast }}-${{ strategy.max-parallel }}"
+  ffH:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: ${{ !(0xFFFFFFFF > 0) }}
+      max-parallel: ${{ case(0xFFFFFFFF > 0, 2, 3) }}
+      matrix: { x: [1] }
+    steps:
+      - run: echo "DIFF::ffH=${{ strategy.fail-fast }}-${{ strategy.max-parallel }}"
+  ffS:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: ${{ contains('Σ', 'ς') }}
+      max-parallel: ${{ case(!contains('Σ', 'ς'), 2, 3) }}
+      matrix: { x: [1] }
+    steps:
+      - run: echo "DIFF::ffS=${{ strategy.fail-fast }}-${{ strategy.max-parallel }}"
+  ffK:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: ${{ fromJSON('{"a":1,"A":2}').A != 1 }}
+      max-parallel: ${{ case(fromJSON('{"a":1,"A":2}').A == 1, 2, 3) }}
+      matrix: { x: [1] }
+    steps:
+      - run: echo "DIFF::ffK=${{ strategy.fail-fast }}-${{ strategy.max-parallel }}"
+  cgT1:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ case(contains(toJSON('<'), 'u003c'), 'qo-cg-t1', '') }}
+    steps:
+      - run: echo "DIFF::cgT1=ran"
+  cgT2:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ case(contains(toJSON('<'), 'u003c'), '', 'qo-cg-t2') }}
+    steps:
+      - run: echo "DIFF::cgT2=ran"
+  cgH1:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: ${{ case(0xFFFFFFFF > 0, 'qo-cg-h1', '') }}
+    steps:
+      - run: echo "DIFF::cgH1=ran"
+  toT1:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ case(contains(toJSON('<'), 'u003c'), 5, 'x') }}
+    steps:
+      - run: echo "DIFF::toT1=ran"
+  toH1:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ case(0xFFFFFFFF > 0, 5, 'x') }}
+    steps:
+      - run: echo "DIFF::toH1=ran"
+  roT:
+    runs-on: ${{ case(contains(toJSON('<'), 'u003c'), 'ubuntu-latest', 'windows-latest') }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::roT=${{ runner.os }}"
+  roH:
+    runs-on: ${{ case(0xFFFFFFFF > 0, 'ubuntu-latest', 'windows-latest') }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::roH=${{ runner.os }}"
+  enT:
+    runs-on: ubuntu-latest
+    environment: ${{ case(contains(toJSON('<'), 'u003c'), 'qo-env', format('{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}', 'qo-env-0123456789-0123456789-')) }}
+    steps:
+      - run: echo "DIFF::enT=ran"
+  euT:
+    runs-on: ubuntu-latest
+    environment:
+      name: qo-env
+      url: ${{ case(contains(toJSON('<'), 'u003c'), 'https://example.com/server', fromJSON('[1]')) }}
+    steps:
+      - run: echo "DIFF::euT=ran"
+  euV:
+    runs-on: ubuntu-latest
+    environment:
+      name: qo-env
+      url: https://example.com/v/${{ toJSON('<') }}/${{ 0xFFFFFFFF }}/${{ contains('Σ', 'ς') }}/${{ 1.50 }}/${{ fromJSON('1e21') }}
+    steps:
+      - run: echo "DIFF::euV=ran"
+  out:
+    runs-on: ubuntu-latest
+    outputs:
+      t: ${{ toJSON('<') }}
+      h: ${{ 0xFFFFFFFF }}
+      s: ${{ contains('Σ', 'ς') }}
+      k: ${{ fromJSON('{"a":1,"A":2}').A }}
+      n1: ${{ 1.50 }}
+      n2: ${{ fromJSON('1e21') }}
+      n3: ${{ 0.30000000000000004 }}
+      n4: ${{ -0.0 }}
+      n5: ${{ case(false, 1, 2.50) }}
+      n6: ${{ join(fromJSON('[{"k":1.0},{"k":2.5}]').*.k) }}
+      n7: ${{ fromJSON('123456789012345678') }}
+      n8: ${{ 1e-7 }}
+      n9: ${{ fromJSON('[1,2]')[1] == '2' }}
+      n10: ${{ format('{0}', 0.1) }}
+    steps:
+      - run: echo "DIFF::out=ran"
+  use:
+    needs: out
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          O: ${{ toJSON(needs.out.outputs) }}
+        run: echo "DIFF::outs=$O" | tr -d '\n'; echo
+  coe1:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ fromJSON('1') }}
+    steps:
+      - run: exit 1
+  coe2:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ format('{0}', true) }}
+    steps:
+      - run: exit 1
+  coe3:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ fromJSON('1.0') }}
+    steps:
+      - run: exit 1
+  coe4:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ fromJSON('"true"') }}
+    steps:
+      - run: exit 1
+  coeT:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ contains(toJSON('<'), 'u003c') }}
+    steps:
+      - run: exit 1
+  call:
+    uses: ./.github/workflows/callee.yml
+    with:
+      t: ${{ toJSON('<') }}
+      h: ${{ format('{0}', 0xFFFFFFFF) }}
+      s: ${{ contains('Σ', 'ς') }}
+      k: ${{ fromJSON('{"a":1,"A":2}').A }}
+  sum:
+    needs: [ffT, ffH, ffS, ffK, cgT1, cgT2, cgH1, toT1, toH1, roT, roH, enT, euT, euV, out, use, coe1, coe2, coe3, coe4, coeT, call]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::r_ffT=${{ needs.ffT.result }}"
+          echo "DIFF::r_ffH=${{ needs.ffH.result }}"
+          echo "DIFF::r_ffS=${{ needs.ffS.result }}"
+          echo "DIFF::r_ffK=${{ needs.ffK.result }}"
+          echo "DIFF::r_cgT1=${{ needs.cgT1.result }}"
+          echo "DIFF::r_cgT2=${{ needs.cgT2.result }}"
+          echo "DIFF::r_cgH1=${{ needs.cgH1.result }}"
+          echo "DIFF::r_toT1=${{ needs.toT1.result }}"
+          echo "DIFF::r_toH1=${{ needs.toH1.result }}"
+          echo "DIFF::r_roT=${{ needs.roT.result }}"
+          echo "DIFF::r_roH=${{ needs.roH.result }}"
+          echo "DIFF::r_enT=${{ needs.enT.result }}"
+          echo "DIFF::r_euT=${{ needs.euT.result }}"
+          echo "DIFF::r_euV=${{ needs.euV.result }}"
+          echo "DIFF::r_out=${{ needs.out.result }}"
+          echo "DIFF::r_use=${{ needs.use.result }}"
+          echo "DIFF::r_coe1=${{ needs.coe1.result }}"
+          echo "DIFF::r_coe2=${{ needs.coe2.result }}"
+          echo "DIFF::r_coe3=${{ needs.coe3.result }}"
+          echo "DIFF::r_coe4=${{ needs.coe4.result }}"
+          echo "DIFF::r_coeT=${{ needs.coeT.result }}"
+          echo "DIFF::r_call=${{ needs.call.result }}"

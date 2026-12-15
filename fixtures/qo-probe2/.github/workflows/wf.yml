@@ -1,0 +1,38 @@
+# QO probe 2: other places; server rules give 0xFFFFFFFF = 4294967295 and toJSON('<') = "<".
+name: probe2
+on: push
+env:
+  WE: ${{ toJSON('<') }}|${{ 0xFFFFFFFF }}|${{ contains('Σ', 'ς') }}
+jobs:
+  envs:
+    runs-on: ubuntu-latest
+    env:
+      JE: ${{ toJSON('<') }}|${{ 0xFFFFFFFF }}|${{ contains('Σ', 'ς') }}
+    defaults:
+      run:
+        working-directory: ${{ case(0xFFFFFFFF > 0, '.', 'qo-nope-dir') }}
+    steps:
+      - run: |
+          echo "DIFF::we=$WE"
+          echo "DIFF::je=$JE"
+          echo "DIFF::wd=ran"
+  call:
+    uses: ./.github/workflows/callee2.yml
+    secrets:
+      s: ${{ format('{0}', 0xFFFFFFFF) }}
+  use:
+    needs: call
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          V: ${{ needs.call.outputs.v }}
+        run: echo "DIFF::callout=$V"
+  sum:
+    needs: [envs, call, use]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::r_envs=${{ needs.envs.result }}"
+          echo "DIFF::r_call=${{ needs.call.result }}"
+          echo "DIFF::r_use=${{ needs.use.result }}"
