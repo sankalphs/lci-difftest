@@ -1,0 +1,99 @@
+name: xj-summary
+on: push
+jobs:
+  summary:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: u1
+        id: u1
+        continue-on-error: true
+        env:
+          XJN: u1
+        shell: python
+        run: |
+          import os
+          p = os.environ['GITHUB_STEP_SUMMARY']
+          print('DIFF::%s_size=%d' % (os.environ['XJN'], os.path.getsize(p) if os.path.exists(p) else -1), flush=True)
+          open(p, 'a').write('# one\n')
+      - name: u2
+        id: u2
+        continue-on-error: true
+        env:
+          XJN: u2
+        shell: python
+        run: |
+          import os
+          p = os.environ['GITHUB_STEP_SUMMARY']
+          print('DIFF::%s_size=%d' % (os.environ['XJN'], os.path.getsize(p) if os.path.exists(p) else -1), flush=True)
+          open(p, 'a').write('# two\n')
+          import sys
+          sys.exit(5)
+      - name: u3
+        id: u3
+        continue-on-error: true
+        env:
+          XJN: u3
+        shell: python
+        run: |
+          import os
+          p = os.environ['GITHUB_STEP_SUMMARY']
+          print('DIFF::%s_size=%d' % (os.environ['XJN'], os.path.getsize(p) if os.path.exists(p) else -1), flush=True)
+          open(p, 'wb').write(b'x' * (1024 * 1024 + 1))
+      - name: u4
+        id: u4
+        continue-on-error: true
+        env:
+          XJN: u4
+        shell: python
+        run: |
+          import os
+          p = os.environ['GITHUB_STEP_SUMMARY']
+          print('DIFF::%s_size=%d' % (os.environ['XJN'], os.path.getsize(p) if os.path.exists(p) else -1), flush=True)
+          os.remove(p)
+      - name: u5
+        id: u5
+        continue-on-error: true
+        env:
+          XJN: u5
+        shell: python
+        run: |
+          import os
+          p = os.environ['GITHUB_STEP_SUMMARY']
+          print('DIFF::%s_size=%d' % (os.environ['XJN'], os.path.getsize(p) if os.path.exists(p) else -1), flush=True)
+          os.remove(p)
+          os.mkdir(p)
+      - name: u6
+        id: u6
+        continue-on-error: true
+        env:
+          XJN: u6
+        shell: python
+        run: |
+          import os
+          p = os.environ['GITHUB_STEP_SUMMARY']
+          print('DIFF::%s_size=%d' % (os.environ['XJN'], os.path.getsize(p) if os.path.exists(p) else -1), flush=True)
+          open(p, 'wb').write(b'\xff\xfe\x00bad')
+      - name: read
+        if: always()
+        shell: python
+        env:
+          XJR_U: "${{ steps.u1.outcome }} ${{ steps.u2.outcome }} ${{ steps.u3.outcome }} ${{ steps.u4.outcome }} ${{ steps.u5.outcome }} ${{ steps.u6.outcome }}"
+        run: |
+          import os, json
+          for k in sorted(os.environ):
+              v = os.environ[k]
+              if k.startswith('XJT_'):
+                  try:
+                      d = json.loads(v)
+                      v = json.dumps(d, sort_keys=True, ensure_ascii=True) if isinstance(d, dict) else json.dumps(d, ensure_ascii=True)
+                  except Exception as e:
+                      v = 'BADJSON ' + json.dumps(v, ensure_ascii=True)
+              elif k.startswith('XJS_'):
+                  v = json.dumps(v, ensure_ascii=True)
+              elif not k.startswith('XJR_'):
+                  continue
+              print('DIFF::%s=%s' % (k[4:], v), flush=True)

@@ -1,0 +1,44 @@
+name: xj-late
+on: push
+jobs:
+  late:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: lt
+        id: lt
+        continue-on-error: true
+        shell: python
+        run: |
+          import subprocess, sys
+          subprocess.Popen([sys.executable, '-c', "import time, sys; time.sleep(3); sys.stdout.write('::set-output name=late::v\\nDIFF::late_child=printed\\n'); sys.stdout.flush()"])
+          print('DIFF::late_parent=exit', flush=True)
+      - name: wait
+        shell: python
+        run: |
+          import time
+          time.sleep(6)
+      - name: read
+        if: always()
+        shell: python
+        env:
+          XJT_LT: "${{ toJSON(steps.lt.outputs) }}"
+          XJR_LTOC: "${{ steps.lt.outcome }}"
+        run: |
+          import os, json
+          for k in sorted(os.environ):
+              v = os.environ[k]
+              if k.startswith('XJT_'):
+                  try:
+                      d = json.loads(v)
+                      v = json.dumps(d, sort_keys=True, ensure_ascii=True) if isinstance(d, dict) else json.dumps(d, ensure_ascii=True)
+                  except Exception as e:
+                      v = 'BADJSON ' + json.dumps(v, ensure_ascii=True)
+              elif k.startswith('XJS_'):
+                  v = json.dumps(v, ensure_ascii=True)
+              elif not k.startswith('XJR_'):
+                  continue
+              print('DIFF::%s=%s' % (k[4:], v), flush=True)
