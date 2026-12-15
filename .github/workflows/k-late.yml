@@ -1,0 +1,45 @@
+name: k-late
+on:
+  workflow_call:
+    inputs:
+      oslist:
+        type: string
+        required: true
+      nm:
+        type: string
+        default: nm-dflt
+      t:
+        type: number
+        default: 9
+      coe:
+        type: boolean
+        default: false
+    outputs:
+      o:
+        value: ${{ jobs.a.outputs.x }}-${{ jobs.a.result }}
+jobs:
+  a:
+    name: a-${{ inputs.nm }}
+    strategy:
+      matrix:
+        os: ${{ fromJSON(inputs.oslist) }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.t }}
+    continue-on-error: ${{ inputs.coe }}
+    outputs:
+      x: ${{ steps.s.outputs.x }}
+    steps:
+      - id: s
+        shell: bash
+        run: |
+          echo "DIFF::late_${{ runner.os }}=${{ inputs.nm }}-${{ inputs.t }}-${{ inputs.coe }}-${{ toJSON(matrix) }}"
+          echo "x=ax" >> "$GITHUB_OUTPUT"
+          exit 3
+  b:
+    needs: a
+    if: always()
+    name: b-${{ inputs.nm }}
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: echo "DIFF::late_b=${{ needs.a.result }}-${{ inputs.nm }}"
