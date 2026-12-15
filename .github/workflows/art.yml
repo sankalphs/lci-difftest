@@ -1,0 +1,330 @@
+name: qm-art1
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: make tree
+        id: drv
+        run: |
+          mkdir -p q/bar q/barbaz q/d1/sub q/d2 q/deep/s h/.a/.b h/w qw
+          echo x > q/bar/x.txt; echo yy > q/barbaz/y.txt
+          echo a > q/d1/a.txt; echo b > q/d1/sub/b.txt; echo log1 > q/d1/one.log
+          echo f > q/d2/f.txt; echo log2 > q/d2/two.log; echo z > q/deep/s/z.txt
+          echo hf > h/.a/.b/f.txt; echo hg > h/.a/g.txt; echo hv > h/v.txt; echo hx > h/w/.x
+          echo qa > qw/a.txt
+          echo "d=${GITHUB_WORKSPACE:0:2}" >> "$GITHUB_OUTPUT"
+      - name: make linux tree
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p u1 u2
+          echo ok > u1/ok.txt; echo no > u1/no.txt; chmod 000 u1/no.txt
+          echo ok > u2/ok.txt; printf 'bad' > "u2/$(printf 'b\xffd').txt"
+          ls u2 | od -c | head -3
+      # c01 sibling dirs whose names share a prefix
+      - id: c01
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c01-${{ runner.os }}
+          path: |
+            q/bar/x.txt
+            q/barbaz/y.txt
+      # c02 a dir and a file in a sibling dir
+      - id: c02
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c02-${{ runner.os }}
+          path: |
+            q/d1
+            q/d2/f.txt
+      # c03 an exclude removes every file, error
+      - id: c03
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c03-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            q/d1/**
+            !q/d1/**
+      # c04 the same, default warn
+      - id: c04
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c04-${{ runner.os }}
+          path: |
+            q/d1/**
+            !q/d1/**
+      # c05 exclude a directory without **
+      - id: c05
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c05-${{ runner.os }}
+          path: |
+            q/**
+            !q/d1
+      # c06 exclude with a leading **
+      - id: c06
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c06-${{ runner.os }}
+          path: |
+            q/
+            !**/*.log
+      # c07 excludes leave one deep file: root stays the search path
+      - id: c07
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c07-${{ runner.os }}
+          path: |
+            q/
+            !q/d1/**
+            !q/d2/**
+            !q/bar*/**
+      # c08 hidden inside hidden, default
+      - id: c08
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c08-${{ runner.os }}
+          path: h/
+      # c09 hidden inside hidden, include-hidden-files
+      - id: c09
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c09-${{ runner.os }}
+          include-hidden-files: true
+          path: h/
+      # c10 */HEAD reaches .git only with hidden files
+      - id: c10
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c10-${{ runner.os }}
+          path: '*/HEAD'
+      - id: c11
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c11-${{ runner.os }}
+          include-hidden-files: true
+          path: '*/HEAD'
+      # c12 CRLF line ends in path
+      - id: c12
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c12-${{ runner.os }}
+          path: ${{ fromJSON('"q/bar/x.txt\r\nq/d2/f.txt\r\n"') }}
+      # c16 upload-artifact@v6, hidden default
+      - id: c16
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
+        with:
+          name: qm-c16-${{ runner.os }}
+          path: h/
+      # c18 a file line and its parent dir line
+      - id: c18
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-c18-${{ runner.os }}
+          path: |
+            q/d1/sub/b.txt
+            q/d1
+      # c13 (Linux) a matched file that cannot be read
+      - id: c13
+        if: runner.os == 'Linux'
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qmx-c13-${{ runner.os }}
+          path: u1/
+      # c14 (Linux) a file name that is not UTF-8
+      - id: c14
+        if: runner.os == 'Linux'
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qmx-c14-${{ runner.os }}
+          path: u2/
+      # w1 (Windows) drive-relative path on the workspace drive
+      - id: w1
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-w1-${{ runner.os }}
+          path: ${{ steps.drv.outputs.d }}q/bar/*.txt
+      # w2 (Windows) dir named with a trailing dot
+      - id: w2
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-w2-${{ runner.os }}
+          path: qw.
+      - name: report
+        if: always()
+        run: |
+          for s in c01=${{ steps.c01.outcome }}/${{ steps.c01.outputs.artifact-id != '' }} \
+                   c02=${{ steps.c02.outcome }}/${{ steps.c02.outputs.artifact-id != '' }} \
+                   c03=${{ steps.c03.outcome }}/${{ steps.c03.outputs.artifact-id != '' }} \
+                   c04=${{ steps.c04.outcome }}/${{ steps.c04.outputs.artifact-id != '' }} \
+                   c05=${{ steps.c05.outcome }}/${{ steps.c05.outputs.artifact-id != '' }} \
+                   c06=${{ steps.c06.outcome }}/${{ steps.c06.outputs.artifact-id != '' }} \
+                   c07=${{ steps.c07.outcome }}/${{ steps.c07.outputs.artifact-id != '' }} \
+                   c08=${{ steps.c08.outcome }}/${{ steps.c08.outputs.artifact-id != '' }} \
+                   c09=${{ steps.c09.outcome }}/${{ steps.c09.outputs.artifact-id != '' }} \
+                   c10=${{ steps.c10.outcome }}/${{ steps.c10.outputs.artifact-id != '' }} \
+                   c11=${{ steps.c11.outcome }}/${{ steps.c11.outputs.artifact-id != '' }} \
+                   c12=${{ steps.c12.outcome }}/${{ steps.c12.outputs.artifact-id != '' }} \
+                   c13=${{ steps.c13.outcome }}/${{ steps.c13.outputs.artifact-id != '' }} \
+                   c14=${{ steps.c14.outcome }}/${{ steps.c14.outputs.artifact-id != '' }} \
+                   c16=${{ steps.c16.outcome }}/${{ steps.c16.outputs.artifact-id != '' }} \
+                   c18=${{ steps.c18.outcome }}/${{ steps.c18.outputs.artifact-id != '' }} \
+                   w1=${{ steps.w1.outcome }}/${{ steps.w1.outputs.artifact-id != '' }} \
+                   w2=${{ steps.w2.outcome }}/${{ steps.w2.outputs.artifact-id != '' }}; do
+            echo "DIFF::up_${s%%=*}=${s#*=}"
+          done
+          chmod -R u+rwX u1 2>/dev/null || true
+
+  dl:
+    needs: up
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - id: drv
+        run: echo "d=${GITHUB_WORKSPACE:0:2}" >> "$GITHUB_OUTPUT"
+      - id: all
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: qm-*-${{ runner.os }}
+          path: qmall
+      - run: python list.py --subdirs all_ qmall
+      # single pattern match with newer majors
+      - id: v6
+        continue-on-error: true
+        uses: actions/download-artifact@v6
+        with:
+          pattern: qm-c01-${{ runner.os }}
+          path: qmv6
+      - id: v7
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          pattern: qm-c01-${{ runner.os }}
+          path: qmv7
+      - id: v8
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: qm-c02-${{ runner.os }}
+          path: qmv8
+      - run: |
+          python list.py v6 qmv6
+          python list.py v7 qmv7
+          python list.py v8 qmv8
+          echo "DIFF::v678=${{ steps.v6.outcome }}/${{ steps.v7.outcome }}/${{ steps.v8.outcome }}"
+      # download path with blanks and non-ASCII and a trailing /
+      - id: sp
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qm-c01-${{ runner.os }}
+          path: 'qm dl/ü x/'
+      - env:
+          P: ${{ steps.sp.outputs.download-path }}
+        run: |
+          python list.py sp "qm dl/ü x"
+          python -c "import os,sys; print('DIFF::sp_out=' + os.path.relpath(os.environ['P'], os.environ['GITHUB_WORKSPACE']).replace(os.sep, '/'))"
+      # (Linux) download into a symlink to a directory
+      - id: sym
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        run: mkdir -p qmreal && ln -s qmreal qmlnk
+      - if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qm-c01-${{ runner.os }}
+          path: qmlnk
+      - if: runner.os == 'Linux'
+        run: |
+          python list.py sym qmreal
+          test -L qmlnk && echo "DIFF::sym_islink=yes" || echo "DIFF::sym_islink=no"
+      - id: x13
+        if: runner.os == 'Linux'
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qmx-c13-${{ runner.os }}
+          path: qmx13
+      - id: x14
+        if: runner.os == 'Linux'
+        timeout-minutes: 2
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qmx-c14-${{ runner.os }}
+          path: qmx14
+      - if: runner.os == 'Linux'
+        run: |
+          echo "DIFF::x1314=${{ steps.x13.outcome }}/${{ steps.x14.outcome }}"
+          python list.py x13 qmx13
+          python list.py x14 qmx14
+      # (Windows) download paths with a trailing dot or a drive
+      - id: w4
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qm-c01-${{ runner.os }}
+          path: qmw4.
+      - id: w5
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qm-c01-${{ runner.os }}
+          path: ${{ steps.drv.outputs.d }}qmw5
+      - if: runner.os == 'Windows'
+        env:
+          P4: ${{ steps.w4.outputs.download-path }}
+          P5: ${{ steps.w5.outputs.download-path }}
+        run: |
+          echo "DIFF::w45=${{ steps.w4.outcome }}/${{ steps.w5.outcome }}"
+          python -c "import os; print('DIFF::w4_dirs=' + ' ; '.join(sorted(n for n in os.listdir('.') if n.startswith('qmw4'))))"
+          python list.py w4 qmw4
+          python list.py w5 qmw5
+          python -c "import os; ws=os.environ['GITHUB_WORKSPACE']; [print('DIFF::'+k+'_out=' + (os.path.relpath(os.environ[k.upper()], ws).replace(os.sep, '/') if os.environ[k.upper()] else 'EMPTY')) for k in ('p4','p5')]"
+      - name: planted failure
+        run: test -f qmall/qm-c08-${{ runner.os }}/v.txt && test -f qmall/qm-c08-${{ runner.os }}/.a/g.txt
