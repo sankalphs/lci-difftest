@@ -1,0 +1,43 @@
+name: qe-min-order2
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - run: mkdir -p c && echo a > c/a.txt
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-c1-b", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-c1-a-1", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-c2-a-1", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-c2-b-1", path: c}}
+  restore:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - {id: c1, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-c1-none", restore-keys: "${{ env.K }}-c1-a\n${{ env.K }}-c1-b", path: c, lookup-only: true}}
+      - {id: c2, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-c2-none", restore-keys: "${{ env.K }}-c2-a\n${{ env.K }}-c2-b", path: c, lookup-only: true}}
+      - if: always()
+        env:
+          M1: ${{ steps.c1.outputs.cache-matched-key }}
+          M2: ${{ steps.c2.outputs.cache-matched-key }}
+        run: |
+          echo "DIFF::c1=${{ steps.c1.outputs.cache-hit }}/${M1//$K/K}"
+          echo "DIFF::c2=${{ steps.c2.outputs.cache-hit }}/${M2//$K/K}"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=1"
