@@ -1,0 +1,45 @@
+name: winfold
+on: [push]
+jobs:
+  wf:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      QZS: plain-S
+      QZſ: long-s
+      QZI: cap-I
+      QZı: dotless-i
+    steps:
+      - shell: bash
+        run: printf '%s\n' "QZT2=plain-T" "QZS2=plain-S2" "QZſ2=long-s2" "QZI2=cap-I2" "QZı2=dotless-i2" >> "$GITHUB_ENV"
+      - shell: python
+        run: |
+          import ctypes, os
+          if os.name == 'nt':
+              k = ctypes.windll.kernel32
+              k.GetEnvironmentStringsW.restype = ctypes.c_void_p
+              p = k.GetEnvironmentStringsW()
+              names = []
+              i = 0
+              while True:
+                  s = ctypes.wstring_at(p + i * 2)
+                  if not s:
+                      break
+                  i += len(s) + 1
+                  n, _, v = s[1:].partition('=')
+                  n = s[0] + n
+                  if n.startswith('QZ'):
+                      names.append((n, v))
+          else:
+              names = [(n, v) for n, v in os.environ.items() if n.startswith('QZ')]
+          names.sort()
+          for n, v in names:
+              print('DIFF::blk_' + n.encode('utf-8').hex() + '=' + v)
+          print('DIFF::blk_count=' + str(len(names)))
+      - shell: bash
+        run: |
+          echo "DIFF::x_fold=${{ env.QZS }}|${{ env['QZſ'] }}|${{ env.QZI }}|${{ env['QZı'] }}"
+          echo "DIFF::x_fold2=${{ env.QZS2 }}|${{ env['QZſ2'] }}|${{ env.QZI2 }}|${{ env['QZı2'] }}"
