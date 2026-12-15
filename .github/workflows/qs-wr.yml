@@ -1,0 +1,97 @@
+name: qs-wr
+on:
+  workflow_run:
+    workflows: [qs-ev]
+jobs:
+  show:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
+    steps:
+      - name: ctx
+        shell: bash
+        timeout-minutes: 1
+        env:
+          QS_X_event_name: ${{ toJSON(github.event_name) }}
+          QS_X_ref: ${{ toJSON(github.ref) }}
+          QS_X_ref_name: ${{ toJSON(github.ref_name) }}
+          QS_X_ref_type: ${{ toJSON(github.ref_type) }}
+          QS_X_sha: ${{ toJSON(github.sha) }}
+          QS_X_head_ref: ${{ toJSON(github.head_ref) }}
+          QS_X_base_ref: ${{ toJSON(github.base_ref) }}
+          QS_X_workflow: ${{ toJSON(github.workflow) }}
+          QS_X_workflow_ref: ${{ toJSON(github.workflow_ref) }}
+          QS_X_workflow_sha: ${{ toJSON(github.workflow_sha) }}
+          QS_X_jws_set: ${{ toJSON(github.job_workflow_sha != null && github.job_workflow_sha != '') }}
+          QS_X_e_action: ${{ toJSON(github.event.action) }}
+          QS_X_e_number: ${{ toJSON(github.event.number) }}
+          QS_X_e_before: ${{ toJSON(github.event.before) }}
+          QS_X_e_after: ${{ toJSON(github.event.after) }}
+          QS_X_e_pr_number: ${{ toJSON(github.event.pull_request.number) }}
+          QS_X_e_pr_head_ref: ${{ toJSON(github.event.pull_request.head.ref) }}
+          QS_X_e_pr_base_ref: ${{ toJSON(github.event.pull_request.base.ref) }}
+          QS_X_e_pr_head_sha: ${{ toJSON(github.event.pull_request.head.sha) }}
+          QS_X_e_pr_base_sha: ${{ toJSON(github.event.pull_request.base.sha) }}
+          QS_X_e_pr_merge_set: ${{ toJSON(github.event.pull_request.merge_commit_sha != null && github.event.pull_request.merge_commit_sha != '') }}
+          QS_X_e_pr_state: ${{ toJSON(github.event.pull_request.state) }}
+          QS_X_e_pr_draft: ${{ toJSON(github.event.pull_request.draft) }}
+          QS_X_e_pr_title: ${{ toJSON(github.event.pull_request.title) }}
+          QS_X_e_ref: ${{ toJSON(github.event.ref) }}
+          QS_X_e_ref_type: ${{ toJSON(github.event.ref_type) }}
+          QS_X_e_master_branch: ${{ toJSON(github.event.master_branch) }}
+          QS_X_e_pusher_type: ${{ toJSON(github.event.pusher_type) }}
+          QS_X_e_rel_tag: ${{ toJSON(github.event.release.tag_name) }}
+          QS_X_e_rel_pre: ${{ toJSON(github.event.release.prerelease) }}
+          QS_X_e_rel_draft: ${{ toJSON(github.event.release.draft) }}
+          QS_X_e_rel_name: ${{ toJSON(github.event.release.name) }}
+          QS_X_e_rel_target: ${{ toJSON(github.event.release.target_commitish) }}
+          QS_X_e_wr_concl: ${{ toJSON(github.event.workflow_run.conclusion) }}
+          QS_X_e_wr_name: ${{ toJSON(github.event.workflow_run.name) }}
+          QS_X_e_wr_head_branch: ${{ toJSON(github.event.workflow_run.head_branch) }}
+          QS_X_e_wr_event: ${{ toJSON(github.event.workflow_run.event) }}
+          QS_X_e_cp_x: ${{ toJSON(github.event.client_payload.x) }}
+          QS_X_e_schedule: ${{ toJSON(github.event.schedule) }}
+          QS_X_e_workflow: ${{ toJSON(github.event.workflow) }}
+          QS_X_e_inputs: ${{ toJSON(github.event.inputs) }}
+          QS_X_e_repo_default: ${{ toJSON(github.event.repository.default_branch) }}
+          QS_X_e_repo_full: ${{ toJSON(github.event.repository.full_name) }}
+          QS_X_e_sender_set: ${{ toJSON(github.event.sender != null) }}
+        run: |
+          echo "DIFF::env_ref=${GITHUB_REF-<unset>}"
+          echo "DIFF::env_ref_name=${GITHUB_REF_NAME-<unset>}"
+          echo "DIFF::env_ref_type=${GITHUB_REF_TYPE-<unset>}"
+          echo "DIFF::env_sha=${GITHUB_SHA-<unset>}"
+          echo "DIFF::env_head_ref=${GITHUB_HEAD_REF-<unset>}"
+          echo "DIFF::env_base_ref=${GITHUB_BASE_REF-<unset>}"
+          echo "DIFF::env_event_name=${GITHUB_EVENT_NAME-<unset>}"
+          echo "DIFF::env_workflow_ref=${GITHUB_WORKFLOW_REF-<unset>}"
+          echo "DIFF::env_workflow_sha=${GITHUB_WORKFLOW_SHA-<unset>}"
+          if python3 -c 1 >/dev/null 2>&1; then P=python3; else P=python; fi
+          $P - <<'PYEOF'
+          import json, os
+          def out(k, v):
+              print('DIFF::%s=%s' % (k, json.dumps(v, ensure_ascii=True, separators=(',', ':'), sort_keys=True)))
+          for k in sorted(os.environ):
+              if k.upper().startswith('QS_X_'):
+                  out('x_' + k[5:].lower(), os.environ[k])
+          ev = json.load(open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8'))
+          out('ev_keys', sorted(ev.keys()))
+          def get(path):
+              o = ev
+              for p in path.split('.'):
+                  if not isinstance(o, dict) or p not in o:
+                      return '<absent>'
+                  o = o[p]
+              return o
+          for p in ('action', 'number', 'ref', 'ref_type', 'master_branch', 'pusher_type', 'before', 'after',
+                    'release.tag_name', 'release.prerelease', 'release.draft', 'release.target_commitish',
+                    'release.name', 'pull_request.head.ref', 'pull_request.base.ref', 'pull_request.head.sha',
+                    'pull_request.number', 'pull_request.merged', 'pull_request.mergeable', 'workflow', 'inputs',
+                    'schedule', 'client_payload', 'branch', 'repository.default_branch', 'repository.full_name'):
+              out('ev_' + p.replace('.', '_'), get(p))
+          for p in ('release', 'pull_request', 'repository', 'sender', 'workflow_run'):
+              v = get(p)
+              out('evk_' + p, sorted(v.keys()) if isinstance(v, dict) else v if v == '<absent>' else type(v).__name__)
+          PYEOF
