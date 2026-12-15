@@ -1,0 +1,97 @@
+name: qj-modes
+on: push
+jobs:
+  modes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: control after first checkout
+        if: runner.os == 'Linux'
+        run: |
+          echo "DIFF::c_t=$(stat -c %a data/t.txt)"
+          echo "DIFF::c_run=$(stat -c %a data/run.sh)"
+          echo "DIFF::c_data=$(stat -c %a data)"
+      - name: change modes
+        if: runner.os == 'Linux'
+        run: |
+          echo u > u600.txt; chmod 600 u600.txt
+          echo u > u777.txt; chmod 777 u777.txt
+          echo u > u444.txt; chmod 444 u444.txt
+          mkdir ud700; echo u > ud700/f; chmod 600 ud700/f; chmod 700 ud700
+          echo i > build.log; chmod 600 build.log
+          chmod 600 data/t.txt
+          chmod 700 data/run.sh
+          chmod 700 data
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: after clean false
+        if: runner.os == 'Linux'
+        run: |
+          for p in u600.txt u777.txt u444.txt ud700 ud700/f build.log data/t.txt data/run.sh data; do
+            k=$(echo "$p" | tr '/.' '__')
+            echo "DIFF::nc_$k=$(stat -c %a "$p")"
+          done
+      - name: change tracked again
+        if: runner.os == 'Linux'
+        run: |
+          chmod 600 data/t.txt
+          chmod 444 data/r.txt
+          chmod 700 data
+      - uses: actions/checkout@v4
+      - name: after default clean
+        if: runner.os == 'Linux'
+        run: |
+          for p in data/t.txt data/r.txt data data/run.sh; do
+            k=$(echo "$p" | tr '/.' '__')
+            echo "DIFF::dc_$k=$(stat -c %a "$p")"
+          done
+          echo "DIFF::dc_untracked=$(ls u600.txt build.log 2>/dev/null | wc -l | tr -d ' ')"
+  nested:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          path: sub
+      - name: before root checkout
+        if: runner.os == 'Linux'
+        run: |
+          echo "DIFF::n0_pack=$(stat -c %a sub/.git/objects/pack/*.pack | sort -u | tr '\n' ' ')"
+          echo "DIFF::n0_t=$(stat -c %a sub/data/t.txt)"
+          chmod 600 sub/data/t.txt
+      - uses: actions/checkout@v4
+        with:
+          clean: false
+      - name: after root checkout
+        if: runner.os == 'Linux'
+        run: |
+          echo "DIFF::n1_pack=$(stat -c %a sub/.git/objects/pack/*.pack | sort -u | tr '\n' ' ')"
+          echo "DIFF::n1_t=$(stat -c %a sub/data/t.txt)"
+  bug:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: planted failing script
+        run: ./data/run.sh
