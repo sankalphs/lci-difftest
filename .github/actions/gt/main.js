@@ -1,0 +1,14 @@
+const cp = require('child_process'), path = require('path');
+const d = (k, v) => console.log('DIFF::gt.' + k + '=' + v);
+const r1 = cp.spawnSync('git', ['--version'], { encoding: 'utf8' });
+d('version_status', r1.status);
+d('version_shape', /^git version \d+\.\d+/.test(r1.stdout || ''));
+const r2 = cp.spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' });
+const norm = (p) => path.resolve(p).toLowerCase().replace(/\\/g, '/');
+d('toplevel_is_ws', r2.status === 0 && norm(r2.stdout.trim()) === norm(process.env.GITHUB_WORKSPACE));
+const r3 = cp.spawnSync('git', ['config', '--global', '--get', 'qg.none'], { encoding: 'utf8' });
+d('global_missing_status', r3.status);
+const r4 = cp.spawnSync('git', ['status', '--porcelain'], { encoding: 'utf8' });
+d('status_status', r4.status);
+const r5 = cp.spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' });
+d('head_status', r5.status);
