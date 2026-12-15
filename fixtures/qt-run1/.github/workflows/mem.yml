@@ -1,0 +1,32 @@
+name: mem
+on: push
+jobs:
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - id: p
+        shell: python
+        run: |
+          import os
+          f = open(os.environ['GITHUB_OUTPUT'], 'a')
+          f.write('a=A' + 'b' * (3145728 - 2) + 'Z\n')
+          f.write('b=A' + 'c' * (3145728 - 2) + 'Z\n')
+          f.write('c=A' + 'd' * (2097152 - 2) + 'Z\n')
+      - id: m1
+        continue-on-error: true
+        run: echo "${{ steps.p.outputs.a == steps.p.outputs.b }}"
+      - id: m2
+        continue-on-error: true
+        run: echo "${{ steps.p.outputs.c == steps.p.outputs.c }}"
+      - id: m3
+        continue-on-error: true
+        run: echo "${{ contains(steps.p.outputs.a, 'Z') }}"
+      - id: m4
+        continue-on-error: true
+        run: echo "${{ startsWith(steps.p.outputs.a, 'A') && startsWith(steps.p.outputs.b, 'A') }}"
+      - id: m5
+        continue-on-error: true
+        run: echo "${{ format('{0}{1}', steps.p.outputs.c, steps.p.outputs.c) == '' }}"
+      - if: always()
+        run: echo "DIFF::mem=${{ steps.m1.outcome }},${{ steps.m2.outcome }},${{ steps.m3.outcome }},${{ steps.m4.outcome }},${{ steps.m5.outcome }}"
