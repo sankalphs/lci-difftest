@@ -1,0 +1,64 @@
+name: qe-min-order
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - run: mkdir -p c && echo a > c/a.txt
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t1-a-1", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t1-b-1", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t1-c", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t2-d-1", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t2-e-1", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t3-g", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t3-f-1", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t4-j-1", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t4-k", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t5-m-2", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t5-m-1", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t6-p-ab", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-t6-p-abc", path: c}}
+  restore:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - {id: t1, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-t1-a", restore-keys: "${{ env.K }}-t1-b\n${{ env.K }}-t1-c", path: c, lookup-only: true}}
+      - {id: t2, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-t2-d", restore-keys: "${{ env.K }}-t2-e", path: c, lookup-only: true}}
+      - {id: t3, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-t3-f", restore-keys: "${{ env.K }}-t3-g", path: c, lookup-only: true}}
+      - {id: t4, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-t4-x", restore-keys: "${{ env.K }}-t4-j\n${{ env.K }}-t4-k", path: c, lookup-only: true}}
+      - {id: t5, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-t5-none", restore-keys: "${{ env.K }}-t5-m-", path: c, lookup-only: true}}
+      - {id: t6, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-t6-p-ab-x", restore-keys: "${{ env.K }}-t6-p-ab", path: c, lookup-only: true}}
+      - if: always()
+        env:
+          M_t1: ${{ steps.t1.outputs.cache-matched-key }}
+          M_t2: ${{ steps.t2.outputs.cache-matched-key }}
+          M_t3: ${{ steps.t3.outputs.cache-matched-key }}
+          M_t4: ${{ steps.t4.outputs.cache-matched-key }}
+          M_t5: ${{ steps.t5.outputs.cache-matched-key }}
+          M_t6: ${{ steps.t6.outputs.cache-matched-key }}
+        run: |
+          echo "DIFF::t1=${{ steps.t1.outputs.cache-hit }}/${M_t1//$K/K}"
+          echo "DIFF::t2=${{ steps.t2.outputs.cache-hit }}/${M_t2//$K/K}"
+          echo "DIFF::t3=${{ steps.t3.outputs.cache-hit }}/${M_t3//$K/K}"
+          echo "DIFF::t4=${{ steps.t4.outputs.cache-hit }}/${M_t4//$K/K}"
+          echo "DIFF::t5=${{ steps.t5.outputs.cache-hit }}/${M_t5//$K/K}"
+          echo "DIFF::t6=${{ steps.t6.outputs.cache-hit }}/${M_t6//$K/K}"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=1"

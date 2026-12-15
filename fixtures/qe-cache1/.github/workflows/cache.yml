@@ -1,0 +1,135 @@
+name: qe-cache1
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      QE: sub
+    steps:
+      - name: make files
+        run: |
+          rm -rf c sub '$QE'
+          mkdir -p c sub '$QE'
+          echo a > c/a.txt
+          echo lit > '$QE/f.txt'
+          echo sub > sub/f.txt
+      - {id: s_ex1, continue-on-error: true, uses: actions/cache/save@v4, with: {key: "${{ env.K }}-ex-ab", path: c}}
+      - {id: s_ex2, continue-on-error: true, uses: actions/cache/save@v4, with: {key: "${{ env.K }}-ex-abc", path: c}}
+      - {id: s_pk, continue-on-error: true, uses: actions/cache/save@v4, with: {key: "${{ env.K }}-pk-x-1", path: c}}
+      - {id: s_pq, continue-on-error: true, uses: actions/cache/save@v4, with: {key: "${{ env.K }}-pq-1", path: c}}
+      - {id: s_alt, continue-on-error: true, uses: actions/cache/save@v4, with: {key: "${{ env.K }}-alt", path: c}}
+      - {id: s_fw, continue-on-error: true, uses: actions/cache/save@v4, with: {key: "${{ env.K }}-fw-a", path: c}}
+      - {id: s_nfd, continue-on-error: true, uses: actions/cache/save@v4, with: {key: "${{ env.K }}-nfd-é", path: c}}
+      - {id: s_zw, continue-on-error: true, uses: actions/cache/save@v4, with: {key: "${{ env.K }}-zw-x​", path: c}}
+      - {id: s_lig, continue-on-error: true, uses: actions/cache/save@v4, with: {key: "${{ env.K }}-lig-fi", path: c}}
+      - {id: s_nl, continue-on-error: true, uses: actions/cache/save@v4, with: {key: "${{ env.K }}-nl\nx", path: c}}
+      - {id: s_var, continue-on-error: true, uses: actions/cache/save@v4, with: {key: "${{ env.K }}-var", path: "$QE/f.txt"}}
+      - {id: s_long, continue-on-error: true, uses: actions/cache/save@v4, with: {key: "${{ env.K }}-long", path: c}}
+      - name: c_xo cache with flag from env
+        id: c_xo
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          key: ${{ env.K }}-xo
+          path: c
+          enableCrossOsArchive: ${{ env.QE_X }}
+      - name: flip flag
+        run: echo "QE_X=true" >> "$GITHUB_ENV"
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::save_outcomes=${{ steps.s_ex1.outcome }},${{ steps.s_ex2.outcome }},${{ steps.s_pk.outcome }},${{ steps.s_pq.outcome }},${{ steps.s_alt.outcome }},${{ steps.s_fw.outcome }},${{ steps.s_nfd.outcome }},${{ steps.s_zw.outcome }},${{ steps.s_lig.outcome }},${{ steps.s_nl.outcome }},${{ steps.s_var.outcome }},${{ steps.s_long.outcome }}"
+          echo "DIFF::c_xo=${{ steps.c_xo.outcome }}/[${{ steps.c_xo.outputs.cache-hit }}]"
+
+  restore:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+      QE: sub
+    steps:
+      - run: rm -rf c sub '$QE'
+      - {id: r_ex, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-ex-none", restore-keys: "${{ env.K }}-ex-ab", path: c}}
+      - {id: r_pk, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-pk-x", path: c}}
+      - {id: r_pq, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-pq", restore-keys: "${{ env.K }}-alt", path: c}}
+      - {id: r_fw, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-fw-ａ", restore-keys: "${{ env.K }}-fw-", path: c}}
+      - {id: r_nfd, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-nfd-é", restore-keys: "${{ env.K }}-nfd-", path: c}}
+      - {id: r_zw, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-zw-x", restore-keys: "${{ env.K }}-zw-", path: c}}
+      - {id: r_lig, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-lig-ﬁ", restore-keys: "${{ env.K }}-lig-", path: c}}
+      - {id: r_nl, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-nl\nx", path: c}}
+      - {id: r_long, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-long", restore-keys: "${{ env.K }}-long-éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé", path: c}}
+      - run: rm -rf c
+      - {id: r_lkp, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-pk-none", restore-keys: "${{ env.K }}-pk-", path: c, lookup-only: true}}
+      - name: after lookup
+        run: echo "DIFF::r_lkp_files=$([ -e c ] && echo present || echo absent)"
+      - {id: r_fom, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-pk-nope", restore-keys: "${{ env.K }}-pk-", path: c, fail-on-cache-miss: true}}
+      - {id: r_var, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-var", path: "$QE/f.txt"}}
+      - name: var files
+        run: echo "DIFF::r_var_files=lit:$([ -f '$QE/f.txt' ] && cat '$QE/f.txt' || echo none),sub:$([ -f sub/f.txt ] && echo y || echo n)"
+      - {id: r_xo0, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-xo", path: c}}
+      - {id: r_xo1, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-xo", path: c, enableCrossOsArchive: true}}
+      - name: c_lp actions/cache prefix hit equal by localeCompare
+        id: c_lp
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          key: "${{ env.K }}-fw-ａ"
+          restore-keys: "${{ env.K }}-fw-"
+          path: c
+      - name: report
+        if: always()
+        env:
+          MEX: ${{ steps.r_ex.outputs.cache-matched-key }}
+          MPK: ${{ steps.r_pk.outputs.cache-matched-key }}
+          MPQ: ${{ steps.r_pq.outputs.cache-matched-key }}
+          MLKP: ${{ steps.r_lkp.outputs.cache-matched-key }}
+          MFOM: ${{ steps.r_fom.outputs.cache-matched-key }}
+        run: |
+          s() { local v="$1"; echo "${v//$K/K}"; }
+          echo "DIFF::r_ex=${{ steps.r_ex.outcome }}/[${{ steps.r_ex.outputs.cache-hit }}]/[$(s "$MEX")]"
+          echo "DIFF::r_pk=${{ steps.r_pk.outcome }}/[${{ steps.r_pk.outputs.cache-hit }}]/[$(s "$MPK")]"
+          echo "DIFF::r_pq=${{ steps.r_pq.outcome }}/[${{ steps.r_pq.outputs.cache-hit }}]/[$(s "$MPQ")]"
+          echo "DIFF::r_fw=${{ steps.r_fw.outcome }}/[${{ steps.r_fw.outputs.cache-hit }}]/[${{ steps.r_fw.outputs.cache-matched-key == format('{0}-fw-a', env.K) }}]"
+          echo "DIFF::r_nfd=${{ steps.r_nfd.outcome }}/[${{ steps.r_nfd.outputs.cache-hit }}]/[${{ steps.r_nfd.outputs.cache-matched-key != '' }}]"
+          echo "DIFF::r_zw=${{ steps.r_zw.outcome }}/[${{ steps.r_zw.outputs.cache-hit }}]/[${{ steps.r_zw.outputs.cache-matched-key != '' }}]"
+          echo "DIFF::r_lig=${{ steps.r_lig.outcome }}/[${{ steps.r_lig.outputs.cache-hit }}]/[${{ steps.r_lig.outputs.cache-matched-key == format('{0}-lig-fi', env.K) }}]"
+          echo "DIFF::r_nl=${{ steps.r_nl.outcome }}/[${{ steps.r_nl.outputs.cache-hit }}]/[${{ steps.r_nl.outputs.cache-matched-key != '' }}]"
+          echo "DIFF::r_long=${{ steps.r_long.outcome }}/[${{ steps.r_long.outputs.cache-hit }}]/[${{ steps.r_long.outputs.cache-matched-key == format('{0}-long', env.K) }}]"
+          echo "DIFF::r_lkp=${{ steps.r_lkp.outcome }}/[${{ steps.r_lkp.outputs.cache-hit }}]/[$(s "$MLKP")]"
+          echo "DIFF::r_fom=${{ steps.r_fom.outcome }}/[${{ steps.r_fom.outputs.cache-hit }}]/[$(s "$MFOM")]"
+          echo "DIFF::r_var=${{ steps.r_var.outcome }}/[${{ steps.r_var.outputs.cache-hit }}]"
+          echo "DIFF::r_xo0=${{ steps.r_xo0.outcome }}/[${{ steps.r_xo0.outputs.cache-hit }}]"
+          echo "DIFF::r_xo1=${{ steps.r_xo1.outcome }}/[${{ steps.r_xo1.outputs.cache-hit }}]"
+          echo "DIFF::c_lp=${{ steps.c_lp.outcome }}/[${{ steps.c_lp.outputs.cache-hit }}]"
+
+  after:
+    needs: restore
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - {id: a_lp, continue-on-error: true, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-fw-ａ", path: c, lookup-only: true}}
+      - name: report
+        if: always()
+        run: echo "DIFF::a_lp=${{ steps.a_lp.outcome }}/[${{ steps.a_lp.outputs.cache-hit }}]/[${{ steps.a_lp.outputs.cache-matched-key == format('{0}-fw-{1}', env.K, fromJSON('"ａ"')) }}]"
+
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=1"
