@@ -1,0 +1,64 @@
+# 0xFFFFFFFF > 0 is true with GitHub's server rules (hex is unsigned) and false with the runner's (-1).
+name: srvfields
+on: push
+jobs:
+  ff:
+    strategy:
+      fail-fast: ${{ !contains(toJSON('<'), 'u003c') }}
+      max-parallel: ${{ case(0xFFFFFFFF > 0, 2, 3) }}
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::ff=${{ strategy.fail-fast }}-${{ strategy.max-parallel }}"
+  to:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ case(0xFFFFFFFF > 0, 5, 'x') }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::to=ran"
+  cg:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    concurrency:
+      group: ${{ case(0xFFFFFFFF > 0, format('qo-cg-{0}', matrix.os), '') }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::cg=ran"
+  roU:
+    runs-on: ${{ case(0xFFFFFFFF > 0, 'ubuntu-latest', 'windows-latest') }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::roU=${{ runner.os }}"
+  roW:
+    runs-on: ${{ case(0xFFFFFFFF > 0, 'windows-latest', 'ubuntu-latest') }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::roW=${{ runner.os }}"
+  call:
+    uses: ./.github/workflows/callee.yml
+    with:
+      h: ${{ format('{0}', 0xFFFFFFFF) }}
+      t: ${{ toJSON('<') }}
+  sum:
+    needs: [ff, to, cg, roU, roW, call]
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        run: |
+          echo "DIFF::r_ff=${{ needs.ff.result }}"
+          echo "DIFF::r_to=${{ needs.to.result }}"
+          echo "DIFF::r_cg=${{ needs.cg.result }}"
+          echo "DIFF::r_roU=${{ needs.roU.result }}"
+          echo "DIFF::r_roW=${{ needs.roW.result }}"
+          echo "DIFF::r_call=${{ needs.call.result }}"
