@@ -1,0 +1,46 @@
+name: qu-keys
+on: push
+jobs:
+  wk:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: mkdir -p qux && echo k > qux/k.txt
+      - id: s
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: { PATH: qux, Key: 'qu-wk-${{ github.run_id }}-${{ runner.os }}' }
+      - shell: bash
+        run: rm -rf qux
+      - id: r
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: { Path: qux, KEY: 'qu-wk-${{ github.run_id }}-${{ runner.os }}' }
+      - id: u
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: { NAME: 'qu-wk-${{ runner.os }}', Path: qpc }
+      - id: d
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { Name: 'qu-wk-${{ runner.os }}', PATH: dlk }
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::wk_cache=${{ steps.s.outcome }} ${{ steps.r.outcome }} hit=[${{ steps.r.outputs.cache-hit }}] $(find qux -type f 2>/dev/null | tr '\n' ',')"
+          echo "DIFF::wk_art=${{ steps.u.outcome }} ${{ steps.d.outcome }} $(cd dlk 2>/dev/null && find . -type f | LC_ALL=C sort | tr '\n' ',')"
+  exdir:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/save@v4
+        with: { path: QPC, key: 'qu-ed-${{ github.run_id }}' }
+      - run: rm -f qpc/x.txt
+      - uses: actions/cache/restore@v4
+        with: { path: QPC, key: 'qu-ed-${{ github.run_id }}' }
+      - run: echo "DIFF::exdir=$(find . -maxdepth 2 -ipath './qpc*' | LC_ALL=C sort | tr '\n' ',')"
