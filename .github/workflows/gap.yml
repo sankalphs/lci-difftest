@@ -1,0 +1,103 @@
+name: gap
+on: push
+jobs:
+  pass:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::pass=ok"
+
+  # control: a constant read; lci should list the gap vars:QN_X
+  ctl:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::ctl=ok"
+      - if: vars.QN_X == 'hello'
+        run: exit 3
+
+  # planted: a dynamic index reads QN_X
+  dyn:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        k: [QN_X]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::dyn=ok"
+      - if: vars[matrix.k] == 'hello'
+        run: exit 3
+
+  fmt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::fmt=ok"
+      - if: vars[format('QN_{0}', 'X')] == 'hello'
+        run: exit 3
+
+  star:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::star=ok"
+      - if: contains(vars.*, 'hello')
+        run: exit 3
+
+  # job if: on the whole context (decided at plan time in lci)
+  whole:
+    if: contains(toJSON(vars), '"QN_X"')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::whole=ran"
+      - run: exit 3
+
+  # matrix values from a var: GitHub has legs a and b, b fails
+  mx:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        v: ${{ fromJSON(vars.QN_LIST || '["a"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::mx-${{ matrix.v }}=ok"
+      - if: matrix.v == 'b'
+        run: exit 3
+
+  # job default shell from a var (python: 'exit 0' is a SyntaxError)
+  defsh:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ vars.QN_SH || 'bash' }}
+    steps:
+      - shell: bash
+        run: echo "DIFF::defsh=ok"
+      - run: exit 0
+
+
+  # callee input default and callee workflow env read vars
+  call:
+    uses: ./.github/workflows/qn-callee.yml
