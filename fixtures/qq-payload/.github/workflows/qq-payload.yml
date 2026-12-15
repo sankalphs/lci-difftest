@@ -1,0 +1,80 @@
+name: qq-payload
+on:
+  push:
+    branches: ['fx/qq-**']
+    tags: ['qq-*']
+jobs:
+  show:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 2
+    steps:
+      - name: payload
+        shell: bash
+        timeout-minutes: 1
+        env:
+          QQ_X_headmsg: ${{ toJSON(github.event.head_commit.message) }}
+          QQ_X_msgs: ${{ toJSON(github.event.commits.*.message) }}
+          QQ_X_added: ${{ toJSON(github.event.commits.*.added) }}
+          QQ_X_removed: ${{ toJSON(github.event.commits.*.removed) }}
+          QQ_X_modified: ${{ toJSON(github.event.commits.*.modified) }}
+          QQ_X_ids: ${{ join(github.event.commits.*.id, ',') }}
+          QQ_X_ts: ${{ github.event.head_commit.timestamp }}
+          QQ_X_author: ${{ github.event.head_commit.author.name }}
+          QQ_X_committer: ${{ github.event.head_commit.committer.name }}
+          QQ_X_distinct: ${{ github.event.head_commit.distinct }}
+          QQ_X_base_ref: ${{ github.event.base_ref }}
+        run: |
+          echo "DIFF::e_before=${{ github.event.before }}"
+          echo "DIFF::e_after=${{ github.event.after }}"
+          echo "DIFF::e_created=${{ github.event.created }}"
+          echo "DIFF::e_deleted=${{ github.event.deleted }}"
+          echo "DIFF::e_forced=${{ github.event.forced }}"
+          echo "DIFF::e_ref=${{ github.event.ref }}"
+          echo "DIFF::e_head_id=${{ github.event.head_commit.id }}"
+          echo "DIFF::g_sha=${{ github.sha }}"
+          echo "DIFF::g_ref=${{ github.ref }}"
+          echo "DIFF::g_ref_name=${{ github.ref_name }}"
+          echo "DIFF::g_ref_type=${{ github.ref_type }}"
+          if python3 -c 1 >/dev/null 2>&1; then P=python3; else P=python; fi
+          $P - <<'PYEOF'
+          import json, os
+          def out(k, v):
+              print('DIFF::%s=%s' % (k, json.dumps(v, ensure_ascii=True, separators=(',', ':'), sort_keys=True)))
+          for k in sorted(os.environ):
+              if k.upper().startswith('QQ_X_'):
+                  out('x_' + k[5:].lower(), os.environ[k])
+          ev = json.load(open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8'))
+          pre = 'https://github.com/sankalphs/lci-difftest/'
+          def rel(u):
+              return u[len(pre):] if isinstance(u, str) and u.startswith(pre) else u
+          def mail(e):
+              return e if (e is None or str(e).endswith('.invalid')) else '<redacted>'
+          for k in ('before', 'after', 'created', 'deleted', 'forced', 'base_ref', 'ref'):
+              out('ev_' + k, ev.get(k, '<absent>'))
+          out('ev_compare', rel(ev.get('compare', '<absent>')))
+          def commit(c):
+              if not isinstance(c, dict):
+                  return c
+              d = {}
+              for k, v in c.items():
+                  if k in ('author', 'committer') and isinstance(v, dict):
+                      d[k] = {'name': v.get('name'), 'email': mail(v.get('email'))}
+                  elif k == 'url':
+                      d[k] = rel(v)
+                  else:
+                      d[k] = v
+              return d
+          h = ev.get('head_commit', '<absent>')
+          out('head_keys', sorted(h.keys()) if isinstance(h, dict) else h)
+          if isinstance(h, dict):
+              for k, v in sorted(commit(h).items()):
+                  out('head_' + k, v)
+          cs = ev.get('commits', '<absent>')
+          out('ncommits', len(cs) if isinstance(cs, list) else cs)
+          if isinstance(cs, list):
+              for i, c in enumerate(cs):
+                  out('c%d' % i, commit(c))
+          PYEOF
