@@ -1,0 +1,66 @@
+name: qe-min-lockey2
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - run: mkdir -p c && echo a > c/a.txt
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-fw-a", path: c}}
+      - {uses: actions/cache/save@v4, with: {key: "${{ env.K }}-ls-s", path: c}}
+  use:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: fullwidth a (localeCompare equal, EqualFold not)
+        id: fw
+        uses: actions/cache@v4
+        with:
+          key: "${{ env.K }}-fw-ａ"
+          restore-keys: "${{ env.K }}-fw-"
+          path: c
+      - name: long s (EqualFold equal, localeCompare not)
+        id: ls
+        uses: actions/cache@v4
+        with:
+          key: "${{ env.K }}-ls-ſ"
+          restore-keys: "${{ env.K }}-ls-"
+          path: c
+      - if: always()
+        run: |
+          echo "DIFF::fw_hit=${{ steps.fw.outputs.cache-hit }}"
+          echo "DIFF::ls_hit=${{ steps.ls.outputs.cache-hit }}"
+  after:
+    needs: use
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - {id: fw, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-fw-ａ", path: c, lookup-only: true}}
+      - {id: ls, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-ls-ſ", path: c, lookup-only: true}}
+      - if: always()
+        run: |
+          echo "DIFF::fw_post_saved=${{ steps.fw.outputs.cache-hit == 'true' }}"
+          echo "DIFF::ls_post_saved=${{ steps.ls.outputs.cache-hit == 'true' && steps.ls.outputs.cache-matched-key != format('{0}-ls-s', env.K) }}"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=1"
