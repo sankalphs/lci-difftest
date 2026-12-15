@@ -1,0 +1,98 @@
+name: vals
+on: push
+env:
+  WV: ${{ vars.QN_X }}
+jobs:
+  vals:
+    name: vals-${{ vars.QN_X }}-${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ fromJSON(vars.QN_TO) }}
+    steps:
+      - shell: bash
+        env:
+          A01: ${{ toJSON(vars.QN_SP) }}
+          A02: ${{ toJSON(vars.QN_ML) }}
+          A03: ${{ toJSON(vars.QN_U) }}
+          A04: ${{ toJSON(vars.QN_EX) }}
+          A05: ${{ toJSON(vars.QN_WS2) }}
+          A06: ${{ toJSON(vars.QN_N) }}
+          B01: ${{ toJSON(vars.QN_T == 'true') }}
+          B02: ${{ toJSON(vars.QN_T == true) }}
+          B03: ${{ toJSON(vars.QN_E3 == 1000) }}
+          B04: ${{ toJSON(vars.QN_N == 42) }}
+          B05: ${{ toJSON(vars.QN_HEX == 26) }}
+          B06: ${{ toJSON(vars.QN_NEG0 == 0) }}
+          B07: ${{ toJSON(vars.QN_DOT == 0.5) }}
+          B08: ${{ toJSON(vars.QN_PLUS == 7) }}
+          B09: ${{ toJSON(vars.QN_US == 1000) }}
+          B10: ${{ toJSON(vars.QN_OCT == 15) }}
+          B11: ${{ toJSON(vars.QN_WS2 == 7) }}
+          B12: ${{ toJSON(vars.QN_SP == 'pad') }}
+          B13: ${{ toJSON(vars.QN_N < 100) }}
+          B14: ${{ toJSON(vars.QN_E3 > 999) }}
+          B15: ${{ vars.QN_NEG0 && 'y' || 'n' }}
+          B16: ${{ toJSON(!vars.QN_SP) }}
+          B17: ${{ toJSON(startsWith(vars.QN_SP, ' ')) }}
+          B18: ${{ toJSON(vars.QN_T == fromJSON('true')) }}
+          B19: ${{ toJSON(vars.QN_X == 'HELLO') }}
+          B20: ${{ toJSON(vars.QN_HEX == '0X1a') }}
+          C01: ${{ vars.qn_x }}
+          C02: ${{ vars['QN_X'] }}
+          C03: ${{ vars['qN_x'] }}
+          C04: ${{ toJSON(vars.QN_MISSING) }}
+          C05: ${{ toJSON(vars.QN_MISSING == '') }}
+          C06: ${{ toJSON(vars.QN_MISSING == null) }}
+          D01: ${{ fromJSON(vars.QN_J).a[1] }}
+          D02: ${{ toJSON(fromJSON(vars.QN_J).a) }}
+          D03: ${{ toJSON(fromJSON(vars.QN_E3)) }}
+          D04: ${{ toJSON(fromJSON(vars.QN_NEG0)) }}
+          D05: ${{ toJSON(fromJSON(vars.QN_T)) }}
+          D06: ${{ toJSON(fromJSON(vars.QN_N)) }}
+          D07: ${{ format('{0}|{1}', vars.QN_N, vars.QN_HEX) }}
+          D08: ${{ env.WV }}
+          D09: ${{ toJSON(fromJSON(vars.QN_WS2)) }}
+          D10: ${{ toJSON(contains(vars.QN_J, '"x"')) }}
+          D11: ${{ toJSON(vars.QN_DOT == '.5') }}
+          D13: ${{ join(fromJSON(vars.QN_LIST), '+') }}
+          D14: ${{ toJSON(vars.QN_E3 == vars.QN_US) }}
+          D17: ${{ toJSON(vars.QN_HEX < 27) }}
+        run: |
+          for k in A01 A02 A03 A04 A05 A06 B01 B02 B03 B04 B05 B06 B07 B08 B09 B10 B11 B12 B13 B14 B15 B16 B17 B18 B19 B20 C01 C02 C03 C04 C05 C06 D01 D02 D03 D04 D05 D06 D07 D08 D09 D10 D11 D13 D14 D17; do
+            v="${!k}"; v="${v//$'\r'/\\r}"; v="${v//$'\n'/\\n}"
+            printf 'DIFF::%s=%s\n' "$k" "$v"
+          done
+      - if: vars.QN_T == 'true'
+        shell: bash
+        run: echo "DIFF::stepif=ran"
+      - continue-on-error: ${{ vars.QN_T == 'true' }}
+        shell: bash
+        run: exit 3
+      - timeout-minutes: ${{ fromJSON(vars.QN_TO) }}
+        shell: bash
+        run: echo "DIFF::after=ok"
+
+  envjob:
+    environment: qn-env
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          SH: ${{ vars.QN_SHADOW }}
+          X: ${{ vars.QN_X }}
+        run: |
+          echo "DIFF::shadow=$SH"
+          echo "DIFF::envx=$X"
+
+  # planted failure, to keep a red job
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 5
