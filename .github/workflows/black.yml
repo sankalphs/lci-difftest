@@ -1,0 +1,108 @@
+name: black
+on: push
+jobs:
+  summary:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private caches
+        run: |
+          echo "PIP_CACHE_DIR=$RUNNER_TEMP/qw-pip" >> "$GITHUB_ENV"
+          echo "BLACK_CACHE_DIR=$RUNNER_TEMP/qw-black-cache" >> "$GITHUB_ENV"
+      - name: control summary
+        run: |
+          echo '```ctl' >> "$GITHUB_STEP_SUMMARY"
+          echo 'ctl' >> "$GITHUB_STEP_SUMMARY"
+      - id: sumdef
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: psf/black@26.12.0
+        with: {src: ok/good.py}
+      - name: count summaries after default
+        run: |
+          d=$(dirname "$GITHUB_STEP_SUMMARY")
+          ls "$d" | sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/G/g' | sort | uniq -c
+          echo "DIFF::sum_ctl_1=$(grep -l '^```ctl' "$d"/step_summary_* 2>/dev/null | wc -l | tr -d ' ')"
+          echo "DIFF::sum_py_1=$(grep -l '^```python' "$d"/step_summary_* 2>/dev/null | wc -l | tr -d ' ')"
+          echo "DIFF::sum_good_1=$(grep -l 'would be left unchanged' "$d"/step_summary_* 2>/dev/null | wc -l | tr -d ' ')"
+      - id: sumoff
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: psf/black@26.12.0
+        with: {src: ok/good.py, summary: false}
+      - id: sumbad
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: psf/black@26.12.0
+        with: {src: ok/bad.py}
+      - name: count summaries after off and bad
+        run: |
+          d=$(dirname "$GITHUB_STEP_SUMMARY")
+          echo "DIFF::sum_py_2=$(grep -l '^```python' "$d"/step_summary_* 2>/dev/null | wc -l | tr -d ' ')"
+          echo "DIFF::sum_bad_2=$(grep -l 'would reformat' "$d"/step_summary_* 2>/dev/null | wc -l | tr -d ' ')"
+      - id: vlead
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: psf/black@26.12.0
+        with: {src: ok/good.py, version: " 24.4.2", summary: false}
+      - id: vtrail
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: psf/black@26.12.0
+        with: {src: ok/good.py, version: "24.4.2 ", summary: false}
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_sumdef=${{ steps.sumdef.outcome }}"
+          echo "DIFF::o_sumoff=${{ steps.sumoff.outcome }}"
+          echo "DIFF::o_sumbad=${{ steps.sumbad.outcome }}"
+          echo "DIFF::o_vlead=${{ steps.vlead.outcome }}"
+          echo "DIFF::o_vtrail=${{ steps.vtrail.outcome }}"
+  py310:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private caches
+        run: |
+          echo "PIP_CACHE_DIR=$RUNNER_TEMP/qw-pip" >> "$GITHUB_ENV"
+          echo "BLACK_CACHE_DIR=$RUNNER_TEMP/qw-black-cache" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        timeout-minutes: 4
+        with: {python-version: "3.10"}
+      - name: python minor
+        run: echo "DIFF::py_minor=$(python -c 'import sys; print(sys.version_info[:2])')"
+      - id: new2410
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: psf/black@26.12.0
+        with: {src: ok/good.py, version: "24.4.2", summary: false}
+      - id: old2410
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: psf/black@26.10.0
+        with: {src: ok/good.py, version: "24.4.2", summary: false}
+      - id: newnov
+        continue-on-error: true
+        timeout-minutes: 4
+        uses: psf/black@26.12.0
+        with: {src: ok/good.py, summary: false}
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_new2410=${{ steps.new2410.outcome }}"
+          echo "DIFF::o_old2410=${{ steps.old2410.outcome }}"
+          echo "DIFF::o_newnov=${{ steps.newnov.outcome }}"
