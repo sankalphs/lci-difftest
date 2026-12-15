@@ -1,0 +1,88 @@
+name: ql-helper
+on: push
+jobs:
+  lin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: bash facts
+        run: |
+          for k in SigIgn SigBlk SigCgt; do echo "DIFF::bash.$k=$(awk -v k="$k:" '$1==k{print $2}' /proc/$$/status)"; done
+          echo "DIFF::bash.sidleader=$([ "$(ps -o sid= -p $$ | tr -d ' ')" = "$$" ] && echo y || echo n)"
+          echo "DIFF::bash.pgleader=$([ "$(ps -o pgid= -p $$ | tr -d ' ')" = "$$" ] && echo y || echo n)"
+          echo "DIFF::bash.stdin=$([ -p /dev/stdin ] && echo fifo || echo other)"
+          rc=0; read -t 2 x || rc=$?; echo "DIFF::bash.read=$rc"
+          echo "DIFF::bash.tty=$( (: < /dev/tty) 2>/dev/null && echo open || echo fail)"
+          fds=$(ls /proc/$$/fd | sort -n | tr '\n' ' ')
+          echo "INFO::bash.fds=$fds"
+          for f in /proc/$$/fd/*; do l=$(readlink "$f"); case $l in pipe:*) t=pipe;; socket:*) t=socket;; anon_inode:*) t=$l;; /dev/*) t=$l;; *) t=file;; esac; echo "INFO::fd $(basename "$f") $t"; done
+      - name: python facts
+        if: always()
+        shell: python {0}
+        run: |
+          import os
+          st = dict(l.split(":\t", 1) for l in open("/proc/self/status").read().splitlines() if ":\t" in l)
+          for k in ("SigIgn", "SigBlk"):
+              print(f"DIFF::py.{k}={st[k].strip()}")
+          print("DIFF::py.sidleader=%s" % (os.getsid(0) == os.getpid()))
+          print("DIFF::py.pgleader=%s" % (os.getpgrp() == os.getpid()))
+          try:
+              os.setsid(); print("DIFF::py.setsid=ok")
+          except OSError as e:
+              print("DIFF::py.setsid=err%d" % e.errno)
+          import ctypes
+          libc = ctypes.CDLL(None)
+          sig = ctypes.c_int(0)
+          libc.prctl(2, ctypes.byref(sig), 0, 0, 0)
+          print("DIFF::py.pdeathsig=%d" % sig.value)
+      - name: exec setsid
+        if: always()
+        timeout-minutes: 1
+        run: |
+          start=$(date +%s)
+          bash -c 'exec setsid sleep 3'
+          echo "DIFF::setsid.waited=$(( $(date +%s) - start >= 3 ))"
+      - name: kill 9
+        id: k9
+        if: always()
+        continue-on-error: true
+        run: kill -9 $$
+      - name: kill QUIT
+        id: kquit
+        if: always()
+        continue-on-error: true
+        run: kill -QUIT $$
+      - name: kill USR1
+        id: kusr1
+        if: always()
+        continue-on-error: true
+        run: kill -USR1 $$
+      - name: kill SEGV python
+        id: ksegv
+        if: always()
+        continue-on-error: true
+        shell: python {0}
+        run: |
+          import os, signal
+          os.kill(os.getpid(), signal.SIGSEGV)
+      - name: kill INT
+        id: kint
+        if: always()
+        continue-on-error: true
+        run: kill -INT $$; sleep 2; echo "DIFF::kint.survived=1"
+      - name: kill TERM ignored
+        id: kterm
+        if: always()
+        continue-on-error: true
+        run: |
+          trap 'echo DIFF::kterm.trapped=1' TERM
+          kill -TERM $$
+          echo "DIFF::kterm.after=1"
+      - name: exit 300
+        id: e300
+        if: always()
+        continue-on-error: true
+        run: exit 300
+      - name: outcomes
+        if: always()
+        run: echo "DIFF::out=${{ steps.k9.outcome }}_${{ steps.kquit.outcome }}_${{ steps.kusr1.outcome }}_${{ steps.ksegv.outcome }}_${{ steps.kint.outcome }}_${{ steps.kterm.outcome }}_${{ steps.e300.outcome }}"
