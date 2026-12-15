@@ -1,0 +1,78 @@
+name: qn
+run-name: q ${{ inputs.case || github.event_name }}
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      case:
+        type: string
+      n:
+        type: number
+      b:
+        type: boolean
+      c:
+        type: choice
+        options: [red, green]
+      e:
+        type: environment
+      s:
+        type: string
+jobs:
+  pass:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo "DIFF::pass=ok"
+  d:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          N1: ${{ toJSON(inputs.n) }}
+          N2: ${{ toJSON(github.event.inputs.n) }}
+          N3: ${{ toJSON(inputs.n == 1.5) }}
+          N4: ${{ toJSON(inputs.n == 100) }}
+          N5: ${{ toJSON(inputs.n == 16) }}
+          N6: ${{ toJSON(inputs.n == 0) }}
+          N7: ${{ toJSON(inputs.n > 1) }}
+          N8: ${{ toJSON(inputs.n == 0.5) }}
+          N9: ${{ inputs.n && 'T' || 'F' }}
+          NA: ${{ toJSON(inputs.n == github.event.inputs.n) }}
+          NB: ${{ format('[{0}]', inputs.n) }}
+          B1: ${{ toJSON(inputs.b) }}
+          B2: ${{ toJSON(github.event.inputs.b) }}
+          B3: ${{ toJSON(inputs.b == true) }}
+          B4: ${{ toJSON(github.event.inputs.b == true) }}
+          B5: ${{ toJSON(github.event.inputs.b == 'true') }}
+          B6: ${{ toJSON(inputs.b == github.event.inputs.b) }}
+          C1: ${{ toJSON(inputs.c) }}
+          C2: ${{ toJSON(github.event.inputs.c) }}
+          E1: ${{ toJSON(inputs.e) }}
+          E2: ${{ toJSON(github.event.inputs.e) }}
+          S1: ${{ toJSON(inputs.s) }}
+          S2: ${{ toJSON(github.event.inputs.s) }}
+        run: |
+          for k in N1 N2 N3 N4 N5 N6 N7 N8 N9 NA NB B1 B2 B3 B4 B5 B6 C1 C2 E1 E2 S1 S2; do
+            v="${!k}"; v="${v//$'\r'/\\r}"; v="${v//$'\n'/\\n}"
+            printf 'DIFF::%s=%s\n' "$k" "$v"
+          done
+      - id: fj
+        continue-on-error: true
+        shell: bash
+        env:
+          FJ: ${{ toJSON(fromJSON(inputs.n)) }}
+        run: echo "DIFF::fj=$FJ"
+      - if: inputs.b
+        shell: bash
+        run: echo "DIFF::bgate=ran"
+      - if: github.event.inputs.b == 'false'
+        shell: bash
+        run: echo "DIFF::bfalse=ran"
