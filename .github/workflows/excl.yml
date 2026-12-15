@@ -1,0 +1,93 @@
+name: qu-excl
+on: push
+jobs:
+  ex:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        env:
+          ONLY_A: ${{ hashFiles('art/a.txt') }}
+          ALL: ${{ hashFiles('art/**') }}
+          EX_SAME: ${{ hashFiles('art/**', '!art/sub/**') }}
+          EX_UP: ${{ hashFiles('art/**', '!ART/SUB/**') }}
+          EX_UPFILE: ${{ hashFiles('art/**', '!ART/SUB/B.TXT') }}
+          INC_UP: ${{ hashFiles('ART/**') }}
+          INC_TWO: ${{ hashFiles('art/a.txt', 'ART/A.TXT') }}
+        run: |
+          k() { if [ "$1" = "$ONLY_A" ]; then echo only_a; elif [ "$1" = "$ALL" ]; then echo all; elif [ -z "$1" ]; then echo empty; else echo other; fi; }
+          echo "DIFF::hx=same:$(k "$EX_SAME") up:$(k "$EX_UP") upfile:$(k "$EX_UPFILE") incup:$(k "$INC_UP") inctwo:$(k "$INC_TWO")"
+      - id: u
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'qu-ex-${{ runner.os }}'
+          path: |
+            art/**
+            !ART/SUB/**
+      - id: d
+        if: always() && steps.u.outputs.artifact-id != ''
+        uses: actions/download-artifact@v4
+        with: { name: 'qu-ex-${{ runner.os }}', path: dlx }
+      - if: always()
+        shell: bash
+        run: echo "DIFF::ux=${{ steps.u.outcome }} $(cd dlx 2>/dev/null && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ',')"
+      - id: s
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: 'qu-ex-${{ github.run_id }}-${{ runner.os }}'
+          path: |
+            art
+            !ART/SUB
+      - shell: bash
+        run: rm -rf art
+      - id: r
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: 'qu-ex-${{ github.run_id }}-${{ runner.os }}'
+          path: |
+            art
+            !ART/SUB
+      - if: always()
+        shell: bash
+        run: echo "DIFF::cx=${{ steps.s.outcome }} hit=[${{ steps.r.outputs.cache-hit }}] $(find art -mindepth 1 2>/dev/null | LC_ALL=C sort | tr '\n' ',')"
+  ap:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: |
+          mkdir -p mm1 mm2 pc
+          echo one > mm1/a.txt
+          echo two > mm2/A.TXT
+          echo p > pc/p.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: 'qu-mm1-${{ runner.os }}', path: mm1 }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'qu-mm2-${{ runner.os }}', path: mm2 }
+      - uses: actions/upload-artifact@v4
+        with: { name: 'qu-Pc-${{ runner.os }}', path: pc }
+      - id: dp
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { pattern: 'qu-pc-*', path: dlp }
+      - id: dn
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { name: 'qu-pc-${{ runner.os }}', path: dln }
+      - id: dm
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { pattern: 'qu-mm?-${{ runner.os }}', path: dlm, merge-multiple: true }
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::dp=${{ steps.dp.outcome }} $(cd dlp 2>/dev/null && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ',')"
+          echo "DIFF::dn=${{ steps.dn.outcome }} $(cd dln 2>/dev/null && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ',')"
+          echo "DIFF::dm=${{ steps.dm.outcome }} $(cd dlm 2>/dev/null && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ',')"
+          echo "DIFF::dm_n=$(cd dlm 2>/dev/null && find . -type f | wc -l | tr -d ' ')"

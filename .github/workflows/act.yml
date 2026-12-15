@@ -1,0 +1,62 @@
+name: qu-act
+on: push
+jobs:
+  lp:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - id: n
+        continue-on-error: true
+        uses: ./.GitHub/Actions/NodeAct2
+      - id: c
+        continue-on-error: true
+        uses: ./.GitHub/Actions/Comp2
+      - if: always()
+        shell: bash
+        run: echo "DIFF::lp=${{ steps.n.outcome }} ${{ steps.c.outcome }}"
+  st:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        uses: ./.github/actions/stact
+      - shell: bash
+        run: |
+          echo "DIFF::st_outs=$(echo '${{ toJSON(steps.s.outputs) }}' | tr -d ' \n\r')"
+          echo "DIFF::st_qo=${{ steps.s.outputs.qo }} ${{ steps.s.outputs.QO }}"
+      - id: o
+        shell: bash
+        run: |
+          echo "ro=1" >> "$GITHUB_OUTPUT"
+          echo "RO=2" >> "$GITHUB_OUTPUT"
+          echo "Ro2=x" >> "$GITHUB_OUTPUT"
+      - shell: bash
+        run: |
+          echo "DIFF::ro_outs=$(echo '${{ toJSON(steps.o.outputs) }}' | tr -d ' \n\r')"
+  shc_win:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - id: p
+        continue-on-error: true
+        shell: PWSH
+        run: |
+          Write-Error 'qu-planned-error'
+          Write-Output "DIFF::shc_pwsh_after=ran"
+      - if: always()
+        shell: bash
+        run: echo "DIFF::shc_win=${{ steps.p.outcome }}"
+  shc_lin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: b
+        continue-on-error: true
+        shell: Bash
+        run: echo "DIFF::shc_bash_ran=yes"
+      - if: always()
+        shell: bash
+        run: echo "DIFF::shc_lin=${{ steps.b.outcome }}"
