@@ -1,0 +1,51 @@
+name: qm-min-drvrel
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - id: drv
+        run: |
+          mkdir -p q && echo x > q/x.txt
+          echo "d=${GITHUB_WORKSPACE:0:2}" >> "$GITHUB_OUTPUT"
+      # upload with a drive-relative path (the workspace drive, no slash after the colon)
+      - id: up
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-drv-up
+          if-no-files-found: error
+          path: ${{ steps.drv.outputs.d }}q/*.txt
+      # control: the same files by a relative path
+      - id: ctl
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-drv-ctl
+          path: q/*.txt
+      - run: echo "DIFF::up=${{ steps.up.outcome }}/${{ steps.up.outputs.artifact-id != '' }}"
+  dl:
+    needs: win
+    runs-on: windows-latest
+    timeout-minutes: 5
+    steps:
+      - id: drv
+        run: echo "d=${GITHUB_WORKSPACE:0:2}" >> "$GITHUB_OUTPUT"
+      - id: dl
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qm-drv-ctl
+          path: ${{ steps.drv.outputs.d }}got
+      - env:
+          P: ${{ steps.dl.outputs.download-path }}
+        run: |
+          echo "DIFF::dl=${{ steps.dl.outcome }}"
+          test -f got/x.txt && echo "DIFF::got=yes" || echo "DIFF::got=no"
+          python -c "import os; p=os.environ['P']; print('DIFF::out=' + (os.path.relpath(p, os.environ['GITHUB_WORKSPACE']).replace(os.sep, '/') if p else 'EMPTY'))"
+      - name: planted failure
+        run: test -f got/missing.txt
