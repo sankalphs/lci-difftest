@@ -1,0 +1,70 @@
+name: ql-out
+on: push
+jobs:
+  out:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: interleave
+        timeout-minutes: 1
+        run: |
+          for i in $(seq 1 60); do echo "DIFF::o$i=1"; echo "DIFF::e$i=1" >&2; done
+      - name: late partial lines
+        id: late
+        timeout-minutes: 1
+        run: |
+          printf 'DIFF::pc='; sleep 2; echo 'late'
+          printf 'DIFF::pd='; sleep 2; printf 'mid'; sleep 2; echo 'end'
+          printf 'DIFF::pe=' >&2; sleep 2; echo 'late' >&2
+          printf '::set-output name=x::a'; sleep 2; echo 'b'
+          printf '::add-mask::sec'; sleep 2; echo 'ret7'
+          echo 'DIFF::m=[secret7]'
+          printf 'DIFF::pf='; printf 'DIFF::pg=1\n' >&2; sleep 1; echo 'x'
+      - name: read late output
+        if: always()
+        run: echo "DIFF::late.x=${{ steps.late.outputs.x }}"
+      - name: cr and bad utf8
+        if: always()
+        timeout-minutes: 1
+        run: |
+          printf 'DIFF::cr1=a\rDIFF::cr2=b\n'
+          printf 'progress 10%%\rprogress 50%%\rDIFF::cr3=done\n'
+          printf 'DIFF::bad=[\xff\xfe]\n'
+          printf 'DIFF::bad2=[\xc3]\n'
+      - name: python non-ascii
+        if: always()
+        timeout-minutes: 1
+        shell: python {0}
+        run: |
+          import sys, locale
+          print("DIFF::py.enc=" + sys.stdout.encoding + "_" + locale.getpreferredencoding(False), flush=True)
+          print("DIFF::py.e=é", flush=True)
+          try:
+              print("DIFF::py.check=✓", flush=True)
+          except UnicodeEncodeError:
+              print("DIFF::py.check=UnicodeEncodeError", flush=True)
+      - name: windows console code page
+        if: always() && runner.os == 'Windows'
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::w.outcp=$([Console]::OutputEncoding.CodePage)"
+          Write-Output "DIFF::w.incp=$([Console]::InputEncoding.CodePage)"
+          Write-Output "DIFF::w.oe=$($OutputEncoding.CodePage)"
+          Write-Output "DIFF::w.chcp=$((chcp) -replace '[^0-9]','')"
+          $n = cmd /c "echo é"
+          Write-Output "DIFF::w.native=$([BitConverter]::ToString([Text.Encoding]::UTF8.GetBytes($n)))"
+      - name: cmd non-ascii
+        if: always() && runner.os == 'Windows'
+        timeout-minutes: 1
+        shell: cmd
+        run: |
+          echo DIFF::cmd.e=é
+          python -c "import sys;sys.stdout.buffer.write(b'DIFF::cmd.pyhex='+'é'.encode(sys.stdout.encoding).hex().encode()+b'\n')"

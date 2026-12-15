@@ -1,0 +1,62 @@
+name: ql-nul
+on: push
+jobs:
+  nul:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: nul in log line
+        timeout-minutes: 1
+        run: |
+          printf 'DIFF::log1=[a\0b]\n'
+          printf 'DIFF::log2=[\0]\n'
+          printf 'DIFF::log3=[end]\0\n'
+      - name: nul in commands
+        id: s
+        timeout-minutes: 1
+        run: |
+          printf '::set-output name=mid::a\0b\n'
+          printf '::set-output name=tail::v\0\n'
+          printf '::set-output name=k\0x::v\n'
+          printf 'x\0::set-output name=pre::v\n'
+          printf '\0::set-output name=lead::v\n'
+          printf '::set-output name=after::ok\n'
+          printf '::add-mask::se\0cret\n'
+          printf 'DIFF::mask1=[se\0cret]\n'
+          printf 'DIFF::mask2=[se]\n'
+          printf '::add-mask::xy\0\n'
+          printf 'DIFF::mask3=[xy]\n'
+          printf 'DIFF::mask4=[xy\0]\n'
+      - name: read outputs
+        if: always()
+        timeout-minutes: 1
+        run: |
+          echo 'DIFF::o.mid=${{ toJSON(steps.s.outputs.mid) }}'
+          echo 'DIFF::o.tail=${{ toJSON(steps.s.outputs.tail) }}'
+          echo 'DIFF::o.k=${{ toJSON(steps.s.outputs['k']) }}'
+          echo 'DIFF::o.pre=${{ toJSON(steps.s.outputs.pre) }}'
+          echo 'DIFF::o.lead=${{ toJSON(steps.s.outputs.lead) }}'
+          echo 'DIFF::o.after=${{ toJSON(steps.s.outputs.after) }}'
+          echo 'DIFF::o.keys=${{ join(steps.s.outputs.*, '|') }}' | tr -d '\000'
+      - name: pwsh nul
+        if: always()
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::pw1=[a`0b]"
+          [Console]::Out.Write("DIFF::pw2=[c`0d]`n")
+      - name: nul only lines
+        if: always()
+        timeout-minutes: 1
+        run: |
+          printf '\0\0\0\n'
+          printf '\0'
+          echo
+          echo 'DIFF::after_nul_lines=1'
