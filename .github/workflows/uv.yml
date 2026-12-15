@@ -1,0 +1,181 @@
+name: uv
+on: push
+jobs:
+  forms:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private dirs
+        run: echo "UV_PYTHON_INSTALL_DIR=$RUNNER_TEMP/qw-uvpy" >> "$GITHUB_ENV"
+      - id: pin
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v6.8.0
+        with: {version: "0.13.15", enable-cache: false}
+      - name: after pin
+        run: |
+          p='${{ steps.pin.outputs.uv-path }}'; x='${{ steps.pin.outputs.uvx-path }}'
+          echo "DIFF::pin_uvpath_base=${p##*[\\/]}"
+          echo "DIFF::pin_uvxpath_base=${x##*[\\/]}"
+          echo "DIFF::pin_cachehit=${{ steps.pin.outputs.cache-hit }}"
+          for v in UV_PYTHON VIRTUAL_ENV UV_CACHE_DIR UV_TOOL_DIR UV_TOOL_BIN_DIR UV_PYTHON_INSTALL_DIR; do
+            if [ -n "${!v+x}" ]; then echo "DIFF::pin_env_$v=set"; else echo "DIFF::pin_env_$v=unset"; fi
+          done
+          echo "DIFF::pin_uv_on_path=$(uv --version | cut -d' ' -f1-2)"
+          echo "DIFF::pin_uvx_on_path=$(uvx --version >/dev/null 2>&1 && echo yes || echo no)"
+      - id: eqfull
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v6.8.0
+        with: {version: "==0.13.15", enable-cache: false}
+      - id: vpre
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v6.8.0
+        with: {version: "v0.13.15", enable-cache: false}
+      - id: eqpart
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v6.8.0
+        with: {version: "==0.13", enable-cache: false}
+      - id: tildeeq
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v6.8.0
+        with: {version: "~=0.13.0", enable-cache: false}
+      - id: comma
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v6.8.0
+        with: {version: ">=0.13,<0.14", enable-cache: false}
+      - id: xr
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v6.8.0
+        with: {version: "0.13.x", enable-cache: false}
+      - id: part
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v6.8.0
+        with: {version: "0.13", enable-cache: false}
+      - id: eq1
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v6.8.0
+        with: {version: "=0.13.15", enable-cache: false}
+      - id: v5eqfull
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v5.4.2
+        with: {version: "==0.13.15", enable-cache: false}
+      - id: v5vpre
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v5.4.2
+        with: {version: "v0.13.15", enable-cache: false}
+      - id: v5eqpart
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v5.4.2
+        with: {version: "==0.13", enable-cache: false}
+      - id: v6eqpart
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v6
+        with: {version: "==0.13", enable-cache: false}
+      - id: fileeq
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v6.8.0
+        with: {version-file: cfg/eqpart/pyproject.toml, enable-cache: false}
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o_pin=${{ steps.pin.outcome }} ${{ steps.pin.outputs.uv-version }}"
+          echo "DIFF::o_eqfull=${{ steps.eqfull.outcome }} ${{ steps.eqfull.outputs.uv-version }}"
+          echo "DIFF::o_vpre=${{ steps.vpre.outcome }} ${{ steps.vpre.outputs.uv-version }}"
+          echo "DIFF::o_eqpart=${{ steps.eqpart.outcome }} ${{ steps.eqpart.outputs.uv-version }}"
+          echo "DIFF::o_tildeeq=${{ steps.tildeeq.outcome }} ${{ steps.tildeeq.outputs.uv-version }}"
+          echo "DIFF::o_comma=${{ steps.comma.outcome }} ${{ steps.comma.outputs.uv-version }}"
+          echo "DIFF::o_xr=${{ steps.xr.outcome }} ${{ steps.xr.outputs.uv-version }}"
+          echo "DIFF::o_part=${{ steps.part.outcome }} ${{ steps.part.outputs.uv-version }}"
+          echo "DIFF::o_eq1=${{ steps.eq1.outcome }} ${{ steps.eq1.outputs.uv-version }}"
+          echo "DIFF::o_v5eqfull=${{ steps.v5eqfull.outcome }} ${{ steps.v5eqfull.outputs.uv-version }}"
+          echo "DIFF::o_v5vpre=${{ steps.v5vpre.outcome }} ${{ steps.v5vpre.outputs.uv-version }}"
+          echo "DIFF::o_v5eqpart=${{ steps.v5eqpart.outcome }} ${{ steps.v5eqpart.outputs.uv-version }}"
+          echo "DIFF::o_v6eqpart=${{ steps.v6eqpart.outcome }} ${{ steps.v6eqpart.outputs.uv-version }}"
+          echo "DIFF::o_fileeq=${{ steps.fileeq.outcome }} ${{ steps.fileeq.outputs.uv-version }}"
+  matcher:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        ref: [v6.8.0, v6.4.3]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.ref == 'v6.8.0'
+        uses: astral-sh/setup-uv@v6.8.0
+        timeout-minutes: 3
+        with: {version: "0.13.15", enable-cache: false}
+      - if: matrix.ref == 'v6.4.3'
+        uses: astral-sh/setup-uv@v6.4.3
+        timeout-minutes: 3
+        with: {version: "0.13.15", enable-cache: false}
+      - name: traceback lines
+        run: |
+          echo 'Traceback (most recent call last):'
+          echo '  File "app.py", line 1, in <module>'
+          echo "    raise ValueError('qw matcher probe')"
+          echo "DIFF::matcher_done=yes"
+  matcheroff:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6.8.0
+        timeout-minutes: 3
+        with: {version: "0.13.15", enable-cache: false, add-problem-matchers: false}
+      - name: traceback lines
+        run: |
+          echo '  File "app.py", line 1, in <module>'
+          echo "    raise ValueError('qw matcher off')"
+  pyver:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: private dirs
+        run: echo "UV_PYTHON_INSTALL_DIR=$RUNNER_TEMP/qw-uvpy" >> "$GITHUB_ENV"
+      - id: v6py
+        continue-on-error: true
+        timeout-minutes: 3
+        uses: astral-sh/setup-uv@v6.8.0
+        with: {version: "0.13.15", enable-cache: false, python-version: "3.12"}
+      - name: after v6 python
+        run: |
+          echo "DIFF::v6py_UV_PYTHON=$UV_PYTHON"
+          if [ -n "${VIRTUAL_ENV+x}" ]; then echo "DIFF::v6py_venv=set"; else echo "DIFF::v6py_venv=unset"; fi
+          echo "DIFF::v6py_outputs=${{ steps.v6py.outputs.python-version }}|${{ steps.v6py.outputs.cache-hit }}"
