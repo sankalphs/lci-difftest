@@ -1,0 +1,245 @@
+name: qp-cache
+on: push
+jobs:
+  csave:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      K: qp-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 1
+        run: ./.github/qp/forms.ps1
+      - run: mkdir -p qpc && echo x > qpc/x.txt
+      - id: s_base
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-base
+          path: qpc/x.txt
+      - id: s_ext
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-ext
+          path: ${{ steps.f.outputs.ext }}\qpc\x.txt
+      - id: s_lc
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-lc
+          path: ${{ steps.f.outputs.lc }}\qpc\x.txt
+      - id: s_83
+        if: steps.f.outputs.has83 == 'True'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-s83
+          path: ${{ steps.f.outputs.s83 }}/c.txt
+      - id: s_ldbl
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-ldbl
+          path: qpc//x.txt
+      - id: s_labs
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          key: ${{ env.K }}-labs
+          path: ${{ github.workspace }}//qpc/./x.txt
+      - name: outcomes
+        if: always()
+        env:
+          O: >-
+            s_base=${{ steps.s_base.outcome }}
+            s_ext=${{ steps.s_ext.outcome }}
+            s_lc=${{ steps.s_lc.outcome }}
+            s_83=${{ steps.s_83.outcome }}
+            s_ldbl=${{ steps.s_ldbl.outcome }}
+            s_labs=${{ steps.s_labs.outcome }}
+        run: for kv in $O; do echo "DIFF::o_$kv"; done
+  crest:
+    needs: csave
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      K: qp-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 1
+        run: ./.github/qp/forms.ps1
+      - id: r_ctl
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-base
+          lookup-only: true
+          path: qpc/x.txt
+      - id: r_bs
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-base
+          lookup-only: true
+          path: qpc\x.txt
+      - id: r_dot
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-base
+          lookup-only: true
+          path: ./qpc/x.txt
+      - id: r_case
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-base
+          lookup-only: true
+          path: QPC/x.txt
+      - id: r_dbl
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-base
+          lookup-only: true
+          path: qpc//x.txt
+      - id: r_abs
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-base
+          lookup-only: true
+          path: ${{ github.workspace }}/qpc/x.txt
+      - id: r_lc
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-base
+          lookup-only: true
+          path: ${{ steps.f.outputs.lc }}\qpc\x.txt
+      - id: r_ext_same
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-ext
+          lookup-only: true
+          path: ${{ steps.f.outputs.ext }}\qpc\x.txt
+      - id: r_lc_same
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-lc
+          lookup-only: true
+          path: ${{ steps.f.outputs.lc }}\qpc\x.txt
+      - id: r_lc_ws
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-lc
+          lookup-only: true
+          path: ${{ github.workspace }}\qpc\x.txt
+      - id: r_83_same
+        if: steps.f.outputs.has83 == 'True'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-s83
+          lookup-only: true
+          path: ${{ steps.f.outputs.s83 }}/c.txt
+      - id: r_83_long
+        if: steps.f.outputs.has83 == 'True'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-s83
+          lookup-only: true
+          path: longdirectoryname1/c.txt
+      - id: r_ldbl_same
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-ldbl
+          lookup-only: true
+          path: qpc//x.txt
+      - id: r_ldbl_ctl
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-ldbl
+          lookup-only: true
+          path: qpc/x.txt
+      - id: r_labs_same
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-labs
+          lookup-only: true
+          path: ${{ github.workspace }}//qpc/./x.txt
+      - id: r_labs_abs
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          key: ${{ env.K }}-labs
+          lookup-only: true
+          path: ${{ github.workspace }}/qpc/x.txt
+      - name: outcomes
+        if: always()
+        env:
+          O: >-
+            r_ctl=${{ steps.r_ctl.outcome }} hit_r_ctl=${{ steps.r_ctl.outputs.cache-hit }}
+            r_bs=${{ steps.r_bs.outcome }} hit_r_bs=${{ steps.r_bs.outputs.cache-hit }}
+            r_dot=${{ steps.r_dot.outcome }} hit_r_dot=${{ steps.r_dot.outputs.cache-hit }}
+            r_case=${{ steps.r_case.outcome }} hit_r_case=${{ steps.r_case.outputs.cache-hit }}
+            r_dbl=${{ steps.r_dbl.outcome }} hit_r_dbl=${{ steps.r_dbl.outputs.cache-hit }}
+            r_abs=${{ steps.r_abs.outcome }} hit_r_abs=${{ steps.r_abs.outputs.cache-hit }}
+            r_lc=${{ steps.r_lc.outcome }} hit_r_lc=${{ steps.r_lc.outputs.cache-hit }}
+            r_ext_same=${{ steps.r_ext_same.outcome }} hit_r_ext_same=${{ steps.r_ext_same.outputs.cache-hit }}
+            r_lc_same=${{ steps.r_lc_same.outcome }} hit_r_lc_same=${{ steps.r_lc_same.outputs.cache-hit }}
+            r_lc_ws=${{ steps.r_lc_ws.outcome }} hit_r_lc_ws=${{ steps.r_lc_ws.outputs.cache-hit }}
+            r_83_same=${{ steps.r_83_same.outcome }} hit_r_83_same=${{ steps.r_83_same.outputs.cache-hit }}
+            r_83_long=${{ steps.r_83_long.outcome }} hit_r_83_long=${{ steps.r_83_long.outputs.cache-hit }}
+            r_ldbl_same=${{ steps.r_ldbl_same.outcome }} hit_r_ldbl_same=${{ steps.r_ldbl_same.outputs.cache-hit }}
+            r_ldbl_ctl=${{ steps.r_ldbl_ctl.outcome }} hit_r_ldbl_ctl=${{ steps.r_ldbl_ctl.outputs.cache-hit }}
+            r_labs_same=${{ steps.r_labs_same.outcome }} hit_r_labs_same=${{ steps.r_labs_same.outputs.cache-hit }}
+            r_labs_abs=${{ steps.r_labs_abs.outcome }} hit_r_labs_abs=${{ steps.r_labs_abs.outputs.cache-hit }}
+        run: for kv in $O; do echo "DIFF::o_$kv"; done

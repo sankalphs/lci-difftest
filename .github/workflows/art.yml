@@ -1,0 +1,343 @@
+name: qp-art
+on: push
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      K: qp-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 1
+        run: ./.github/qp/forms.ps1
+      - run: mkdir -p art/sub longdirectoryname1/x && echo a > art/a.txt && echo b > art/sub/b.txt && echo d > longdirectoryname1/x/d.txt
+      - id: u_base
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_base-${{ runner.os }}
+          path: art
+      - id: u_ext
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_ext-${{ runner.os }}
+          path: ${{ steps.f.outputs.ext }}\art\a.txt
+      - id: u_extdir
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_extdir-${{ runner.os }}
+          path: ${{ steps.f.outputs.ext }}\art
+      - id: u_lcmix
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_lcmix-${{ runner.os }}
+          path: |
+            ${{ steps.f.outputs.lc }}\art\a.txt
+            art/sub/b.txt
+      - id: u_upmix
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_upmix-${{ runner.os }}
+          path: |
+            ${{ steps.f.outputs.up }}\art\a.txt
+            art/sub/b.txt
+      - id: u_fsmix
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_fsmix-${{ runner.os }}
+          path: |
+            ${{ steps.f.outputs.fs }}/art/a.txt
+            art\sub\b.txt
+      - id: u_lcdir
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_lcdir-${{ runner.os }}
+          path: ${{ steps.f.outputs.lc }}\art
+      - id: u_83
+        if: steps.f.outputs.has83 == 'True'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_83-${{ runner.os }}
+          path: |
+            ${{ steps.f.outputs.s83 }}/c.txt
+            longdirectoryname1/x/d.txt
+      - id: u_dbl
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_dbl-${{ runner.os }}
+          path: |
+            art\\a.txt
+            art\\sub\\b.txt
+      - id: u_tilde
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_tilde-${{ runner.os }}
+          path: ~/qp-nonexistent-xyz/*.txt
+      - id: u_unc
+        if: steps.f.outputs.uncok == 'True'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_unc-${{ runner.os }}
+          path: ${{ steps.f.outputs.unc }}\art\a.txt
+      - id: u_ldbl
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_ldbl-${{ runner.os }}
+          path: |
+            art//a.txt
+            art/sub//b.txt
+      - id: u_labs
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_labs-${{ runner.os }}
+          path: |
+            ${{ github.workspace }}//art/a.txt
+            art/sub/b.txt
+      - id: u_lroot2
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qp-u_lroot2-${{ runner.os }}
+          path: /${{ github.workspace }}/art
+      - name: outcomes
+        if: always()
+        env:
+          O: >-
+            u_base=${{ steps.u_base.outcome }}
+            u_ext=${{ steps.u_ext.outcome }}
+            u_extdir=${{ steps.u_extdir.outcome }}
+            u_lcmix=${{ steps.u_lcmix.outcome }}
+            u_upmix=${{ steps.u_upmix.outcome }}
+            u_fsmix=${{ steps.u_fsmix.outcome }}
+            u_lcdir=${{ steps.u_lcdir.outcome }}
+            u_83=${{ steps.u_83.outcome }}
+            u_dbl=${{ steps.u_dbl.outcome }}
+            u_tilde=${{ steps.u_tilde.outcome }}
+            u_unc=${{ steps.u_unc.outcome }}
+            u_ldbl=${{ steps.u_ldbl.outcome }}
+            u_labs=${{ steps.u_labs.outcome }}
+            u_lroot2=${{ steps.u_lroot2.outcome }}
+        run: for kv in $O; do echo "DIFF::o_$kv"; done
+  down:
+    needs: up
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      K: qp-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 1
+        run: ./.github/qp/forms.ps1
+      - id: gu_base
+        if: always()
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_base-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_base
+      - id: gu_ext
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_ext-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_ext
+      - id: gu_extdir
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_extdir-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_extdir
+      - id: gu_lcmix
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_lcmix-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_lcmix
+      - id: gu_upmix
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_upmix-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_upmix
+      - id: gu_fsmix
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_fsmix-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_fsmix
+      - id: gu_lcdir
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_lcdir-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_lcdir
+      - id: gu_83
+        if: steps.f.outputs.has83 == 'True'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_83-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_83
+      - id: gu_dbl
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_dbl-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_dbl
+      - id: gu_unc
+        if: steps.f.outputs.uncok == 'True'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_unc-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_unc
+      - id: gu_ldbl
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_ldbl-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_ldbl
+      - id: gu_labs
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_labs-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_labs
+      - id: gu_lroot2
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_lroot2-${{ runner.os }}
+          path: ${{ runner.temp }}/dl/u_lroot2
+      - id: d_lc
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_base-${{ runner.os }}
+          path: ${{ steps.f.outputs.rlc }}\dlx\lc
+      - id: d_ext
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_base-${{ runner.os }}
+          path: ${{ steps.f.outputs.rext }}\dlx\ext
+      - id: d_fs
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_base-${{ runner.os }}
+          path: ${{ steps.f.outputs.rfs }}/dlx/fs
+      - id: d_dbl
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_base-${{ runner.os }}
+          path: ${{ runner.temp }}\\dlx\\dbl
+      - id: d_ldbl
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_base-${{ runner.os }}
+          path: ${{ runner.temp }}//dlx//ldbl
+      - id: d_ldot
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qp-u_base-${{ runner.os }}
+          path: ${{ runner.temp }}/./dlx/ldot
+      - name: list
+        if: always()
+        run: |
+          t="$RUNNER_TEMP"
+          if [ "$RUNNER_OS" = Windows ]; then t=$(cygpath -u "$t"); fi
+          for top in dl dlx; do
+            [ -d "$t/$top" ] || continue
+            for d in "$t/$top"/*/; do
+              n=$(basename "$d")
+              echo "DIFF::${top}_$n=$(cd "$d" && find . -type f | sort | tr '\n' ',')"
+            done
+          done
+      - name: outcomes
+        if: always()
+        env:
+          O: >-
+            gu_base=${{ steps.gu_base.outcome }}
+            gu_ext=${{ steps.gu_ext.outcome }}
+            gu_extdir=${{ steps.gu_extdir.outcome }}
+            gu_lcmix=${{ steps.gu_lcmix.outcome }}
+            gu_upmix=${{ steps.gu_upmix.outcome }}
+            gu_fsmix=${{ steps.gu_fsmix.outcome }}
+            gu_lcdir=${{ steps.gu_lcdir.outcome }}
+            gu_83=${{ steps.gu_83.outcome }}
+            gu_dbl=${{ steps.gu_dbl.outcome }}
+            gu_unc=${{ steps.gu_unc.outcome }}
+            gu_ldbl=${{ steps.gu_ldbl.outcome }}
+            gu_labs=${{ steps.gu_labs.outcome }}
+            gu_lroot2=${{ steps.gu_lroot2.outcome }}
+            d_lc=${{ steps.d_lc.outcome }}
+            d_ext=${{ steps.d_ext.outcome }}
+            d_fs=${{ steps.d_fs.outcome }}
+            d_dbl=${{ steps.d_dbl.outcome }}
+            d_ldbl=${{ steps.d_ldbl.outcome }}
+            d_ldot=${{ steps.d_ldot.outcome }}
+        run: for kv in $O; do echo "DIFF::o_$kv"; done
