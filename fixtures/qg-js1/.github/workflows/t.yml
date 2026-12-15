@@ -1,0 +1,86 @@
+name: qg-js1
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  rt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p20
+        uses: ./.github/actions/p20
+        env: { QG_TAG: p20 }
+      - id: p24
+        uses: ./.github/actions/p24
+        env: { QG_TAG: p24 }
+      - id: xp
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/xp
+      - if: always()
+        run: echo "DIFF::rt.res=${{ steps.p20.outcome }}/${{ steps.p24.outcome }}/${{ steps.xp.outcome }}"
+  nopt:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: nr
+        continue-on-error: true
+        uses: ./.github/actions/nr
+        env: { QG_TAG: nr, NODE_OPTIONS: --require ./qg-req.cjs }
+      - id: nh
+        continue-on-error: true
+        timeout-minutes: 1
+        uses: ./.github/actions/nh
+        env: { NODE_OPTIONS: --max-old-space-size=64 }
+      - id: nu
+        continue-on-error: true
+        uses: ./.github/actions/nu
+        env: { NODE_OPTIONS: --unhandled-rejections=warn }
+      - id: nm
+        continue-on-error: true
+        uses: ./.github/actions/nm
+        env: { NODE_PATH: "${{ github.workspace }}/qglib" }
+      - id: nc
+        continue-on-error: true
+        uses: ./.github/actions/nc
+        env: { NODE_EXTRA_CA_CERTS: "${{ github.workspace }}/qg-none.pem" }
+      - if: always()
+        run: echo "DIFF::nopt.res=${{ steps.nr.outcome }}/${{ steps.nh.outcome }}/${{ steps.nu.outcome }}/${{ steps.nm.outcome }}/${{ steps.nc.outcome }}"
+  nbad:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: nb
+        continue-on-error: true
+        uses: ./.github/actions/nb
+        env: { NODE_OPTIONS: --qg-bogus-flag }
+      - if: always()
+        run: echo "DIFF::nbad.res=${{ steps.nb.outcome }}/${{ steps.nb.conclusion }}/${{ job.status }}"
+  sig:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/ns
+      - if: always()
+        run: echo "DIFF::sig.res=${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ steps.s.outputs.o1 }}/${{ steps.s.outputs.o2 }}/${{ env.QG_SIGENV }}/${{ job.status }}"
