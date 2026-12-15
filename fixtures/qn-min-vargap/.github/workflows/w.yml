@@ -1,0 +1,36 @@
+name: w
+on: push
+jobs:
+  pass:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::pass=ok"
+  dyn:                         # planted: GitHub reads QN_X and fails
+    strategy:
+      matrix:
+        k: [QN_X]
+    runs-on: ubuntu-latest
+    steps:
+      - if: vars[matrix.k] == 'hello'
+        run: exit 3
+  whole:                       # planted: job if: on toJSON(vars)
+    if: contains(toJSON(vars), '"QN_X"')
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 3
+  mx:                          # planted: GitHub has legs a and b; b fails
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ${{ fromJSON(vars.QN_LIST || '["a"]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - if: matrix.v == 'b'
+        run: exit 3
+  defsh:                       # planted: shell python, 'exit 0' is a SyntaxError
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: ${{ vars.QN_SH || 'bash' }}
+    steps:
+      - run: exit 0
