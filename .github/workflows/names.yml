@@ -1,0 +1,165 @@
+name: qm-names
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  up:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: n
+        run: python names.py
+      # n1 > in the name
+      - id: n1
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: qm-n1-a>b-${{ runner.os }}
+          path: names.py
+      # n2 LF inside the name
+      - id: n2
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ format('{0}{1}', fromJSON('"qm-n2-a\nb-"'), runner.os) }}
+          path: names.py
+      # n3 CR inside the name
+      - id: n3
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ format('{0}{1}', fromJSON('"qm-n3-a\rb-"'), runner.os) }}
+          path: names.py
+      # n4 trailing blank and tab
+      - id: n4
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ format('qm-n4-{0}{1}', runner.os, fromJSON('" \t "')) }}
+          path: names.py
+      - id: n5
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.n5 }}
+          path: names.py
+      - id: n6
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.n6 }}
+          path: names.py
+      - id: n7
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.n7 }}
+          path: names.py
+      - id: n8
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.n8 }}
+          path: names.py
+      - id: n9
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.n9 }}
+          path: names.py
+      - id: n10
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.n10 }}
+          path: names.py
+      - id: n11
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.n11 }}
+          path: names.py
+      - name: report
+        if: always()
+        run: |
+          for s in n1=${{ steps.n1.outcome }}/${{ steps.n1.outputs.artifact-id != '' }} \
+                   n2=${{ steps.n2.outcome }}/${{ steps.n2.outputs.artifact-id != '' }} \
+                   n3=${{ steps.n3.outcome }}/${{ steps.n3.outputs.artifact-id != '' }} \
+                   n4=${{ steps.n4.outcome }}/${{ steps.n4.outputs.artifact-id != '' }} \
+                   n5=${{ steps.n5.outcome }}/${{ steps.n5.outputs.artifact-id != '' }} \
+                   n6=${{ steps.n6.outcome }}/${{ steps.n6.outputs.artifact-id != '' }} \
+                   n7=${{ steps.n7.outcome }}/${{ steps.n7.outputs.artifact-id != '' }} \
+                   n8=${{ steps.n8.outcome }}/${{ steps.n8.outputs.artifact-id != '' }} \
+                   n9=${{ steps.n9.outcome }}/${{ steps.n9.outputs.artifact-id != '' }} \
+                   n10=${{ steps.n10.outcome }}/${{ steps.n10.outputs.artifact-id != '' }} \
+                   n11=${{ steps.n11.outcome }}/${{ steps.n11.outputs.artifact-id != '' }}; do
+            echo "DIFF::up_${s%%=*}=${s#*=}"
+          done
+    outputs:
+      n7: ${{ steps.n.outputs.n7 }}
+      n8: ${{ steps.n.outputs.n8 }}
+      n9: ${{ steps.n.outputs.n9 }}
+      n11: ${{ steps.n.outputs.n11 }}
+
+  dl:
+    needs: up
+    if: always()
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: n
+        run: python names.py
+      - id: d4
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: qm-n4-${{ runner.os }}
+          path: d4
+      - id: d7
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.n7 }}
+          path: d7
+      - id: d8
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.n8 }}
+          path: d8
+      - id: d9
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.n9 }}
+          path: d9
+      - id: d11
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.n.outputs.n11 }}
+          path: d11
+      - id: dall
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ${{ runner.os == 'Linux' && 'L*' || 'W*' }}
+          path: dall
+      - name: report
+        run: |
+          echo "DIFF::dl=${{ steps.d4.outcome }}/${{ steps.d7.outcome }}/${{ steps.d8.outcome }}/${{ steps.d9.outcome }}/${{ steps.d11.outcome }}/${{ steps.dall.outcome }}"
+          for d in d4 d7 d8 d9 d11; do test -f $d/names.py && echo "DIFF::has_$d=yes" || echo "DIFF::has_$d=no"; done
+          python -c "import os; n=sorted(os.listdir('dall')) if os.path.isdir('dall') else []; print('DIFF::dall=' + ' ; '.join(f'{x[:1]}{len(x)}cp{len(x.encode(\"utf-16-le\"))//2}u' for x in n))"
+      - name: planted failure
+        run: test -f d8/names.py
