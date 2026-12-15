@@ -1,0 +1,191 @@
+name: ql-proc
+on: push
+jobs:
+  win:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: python probes
+        if: always()
+        timeout-minutes: 2
+        shell: python {0}
+        run: |
+          import runpy
+          runpy.run_path("probe_win.py")
+      - name: pwsh probes
+        if: always()
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          Write-Output "DIFF::pwsh.priority=$((Get-Process -Id $PID).PriorityClass)"
+          Write-Output "DIFF::pwsh.inredir=$([Console]::IsInputRedirected)"
+          Write-Output "DIFF::pwsh.peek=$([Console]::In.Peek())"
+          $p = Start-Process -FilePath cmd.exe -ArgumentList '/c','exit 3' -NoNewWindow -Wait -PassThru
+          Write-Output "DIFF::pwsh.startproc=$($p.ExitCode)"
+      - name: make odd dirs
+        if: always()
+        timeout-minutes: 1
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path 'dir with ü' | Out-Null
+          New-Item -ItemType Directory -Force -Path 'emoji 😀 x' | Out-Null
+          $seg = 'd' + ('a' * 49)
+          $rel = (@('deep') + @($seg) * 6) -join '\'
+          New-Item -ItemType Directory -Force -Path "\\?\$PWD\$rel" | Out-Null
+          Write-Output "DIFF::deep.made=$(Test-Path -LiteralPath "\\?\$PWD\$rel")"
+          Write-Output "DIFF::deep.rellen=$($rel.Length)"
+      - name: wd u pwsh
+        if: always()
+        timeout-minutes: 1
+        working-directory: dir with ü
+        shell: pwsh
+        run: Write-Output "DIFF::wdu.pwsh=$([BitConverter]::ToString([Text.Encoding]::UTF8.GetBytes((Split-Path -Leaf $PWD))))"
+      - name: wd u cmd
+        if: always()
+        timeout-minutes: 1
+        working-directory: dir with ü
+        shell: cmd
+        run: |
+          python -c "import os;print('DIFF::wdu.cmd='+os.path.basename(os.getcwd()).encode().hex())"
+          for %%I in (.) do echo DIFF::wdu.cmdname=%%~nxI
+      - name: wd u bash
+        if: always()
+        timeout-minutes: 1
+        working-directory: dir with ü
+        shell: bash
+        run: echo "DIFF::wdu.bash=$(basename "$PWD" | od -An -tx1 | tr -d ' \n')"
+      - name: wd emoji python
+        if: always()
+        timeout-minutes: 1
+        working-directory: emoji 😀 x
+        shell: python {0}
+        run: |
+          import os
+          print("DIFF::wde.python=" + os.path.basename(os.getcwd()).encode().hex())
+      - name: wd emoji cmd
+        if: always()
+        timeout-minutes: 1
+        working-directory: emoji 😀 x
+        shell: cmd
+        run: python -c "import os;print('DIFF::wde.cmd='+os.path.basename(os.getcwd()).encode().hex())"
+      - name: wd deep pwsh
+        id: deeppwsh
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        working-directory: deep/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        shell: pwsh
+        run: Write-Output "DIFF::deep.pwsh=ran_$((Split-Path -Leaf $PWD).Length)"
+      - name: wd deep cmd
+        id: deepcmd
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        working-directory: deep/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        shell: cmd
+        run: echo DIFF::deep.cmd=ran
+      - name: wd deep bash
+        id: deepbash
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        working-directory: deep/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        shell: bash
+        run: echo "DIFF::deep.bash=ran_$(basename "$PWD" | wc -c)"
+      - name: wd deep python
+        id: deeppy
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        working-directory: deep/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/daaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+        shell: python {0}
+        run: |
+          import os
+          print("DIFF::deep.python=ran_%d" % len(os.path.basename(os.getcwd())))
+      - name: deep outcomes
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::deep.out=${{ steps.deeppwsh.outcome }}_${{ steps.deepcmd.outcome }}_${{ steps.deepbash.outcome }}_${{ steps.deeppy.outcome }}"
+          rm -rf deep && echo "DIFF::deep.removed=$([ -e deep ] && echo no || echo yes)"
+      - name: exit pwsh 256
+        id: e1
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: pwsh
+        run: exit 256
+      - name: exit cmd 3000000000
+        id: e2
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: cmd
+        run: exit 3000000000
+      - name: exit cmd ctrlc status
+        id: e3
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: cmd
+        run: exit /b -1073741510
+      - name: exit python 0xC000013A
+        id: e4
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: python {0}
+        run: |
+          import os
+          os._exit(0xC000013A)
+      - name: exit bash 256
+        id: e5
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: bash
+        run: exit 256
+      - name: exit outcomes
+        if: always()
+        shell: bash
+        run: echo "DIFF::exit.out=${{ steps.e1.outcome }}_${{ steps.e2.outcome }}_${{ steps.e3.outcome }}_${{ steps.e4.outcome }}_${{ steps.e5.outcome }}"
+      - name: after ctrlc status
+        if: always()
+        shell: bash
+        run: echo "DIFF::after.ctrlc=${{ job.status }}"
+  lin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: make odd dirs
+        run: mkdir -p 'dir with ü' 'emoji 😀 x'
+      - name: wd u bash
+        working-directory: dir with ü
+        run: echo "DIFF::lwdu.bash=$(basename "$PWD" | od -An -tx1 | tr -d ' \n')"
+      - name: wd emoji python
+        working-directory: emoji 😀 x
+        shell: python {0}
+        run: |
+          import os, sys
+          print("DIFF::lwde.python=" + os.path.basename(os.getcwd()).encode().hex())
+          print("DIFF::lwde.fsenc=" + sys.getfilesystemencoding())
+      - name: wd emoji sh
+        working-directory: emoji 😀 x
+        shell: sh
+        run: echo "DIFF::lwde.sh=$(basename "$PWD" | od -An -tx1 | tr -d ' \n')"
+      - name: exit bash 256
+        id: e1
+        continue-on-error: true
+        run: exit 256
+      - name: exit python -1
+        id: e2
+        continue-on-error: true
+        shell: python {0}
+        run: |
+          import sys
+          sys.exit(-1)
+      - name: exit outcomes
+        if: always()
+        run: echo "DIFF::lexit.out=${{ steps.e1.outcome }}_${{ steps.e2.outcome }}"
