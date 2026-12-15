@@ -1,0 +1,41 @@
+name: o3
+on: push
+jobs:
+  gen:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      nm: ${{ steps.g.outputs.nm }}
+    steps:
+      - id: g
+        shell: bash
+        run: echo "nm=late-nm" >> "$GITHUB_OUTPUT"
+  call:
+    needs: gen
+    uses: ./.github/workflows/k-mid.yml
+    with:
+      nm: ${{ needs.gen.outputs.nm }}
+  read:
+    needs: call
+    if: always()
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - shell: bash
+        env:
+          J: ${{ toJSON(needs.call.outputs) }}
+        run: |
+          echo "DIFF::o3_${{ runner.os }}_res=${{ needs.call.result }}"
+          echo "DIFF::o3_${{ runner.os }}_in=${{ needs.call.outputs.in }}"
+          echo "DIFF::o3_${{ runner.os }}_p=${{ needs.call.outputs.p }}"
+          echo "DIFF::o3_${{ runner.os }}_sec=${{ needs.call.outputs.sec }}"
+          echo "DIFF::o3_${{ runner.os }}_safe=${{ needs.call.outputs.safe }}"
+          echo "DIFF::o3_${{ runner.os }}_upper=${{ needs.call.outputs.upper }}"
+          echo "DIFF::o3_${{ runner.os }}_dash=${{ needs.call.outputs.dash }}"
+          echo "DIFF::o3_${{ runner.os }}_two=${{ needs.call.outputs.two }}"
+          echo "DIFF::o3_${{ runner.os }}_lit=${{ needs.call.outputs.lit }}"
+          echo "DIFF::o3_${{ runner.os }}_keys=$(echo "$J" | grep -o '"[a-z]*":' | sort | tr -d '\n\r":')"
