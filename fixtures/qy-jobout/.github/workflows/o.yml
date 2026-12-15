@@ -1,0 +1,52 @@
+name: qy-jobout
+on: push
+jobs:
+  runlast:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      act: ${{ github.action }}
+      rep: ${{ github.action_repository }}
+      ref: ${{ github.action_ref }}
+      envv: ${{ env.QO }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo last
+        env: {QO: from-run}
+  uselast:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      act: ${{ github.action }}
+      rep: ${{ github.action_repository }}
+      ref: ${{ github.action_ref }}
+      envv: ${{ env.QO }}
+    steps:
+      - run: echo first
+      - uses: actions/checkout@v4
+        env: {QO: from-checkout}
+  localpost:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    outputs:
+      act: ${{ github.action }}
+      rep: ${{ github.action_repository }}
+      path: ${{ github.action_path != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/withpost
+      - run: echo last
+  read:
+    needs: [runlast, uselast, localpost]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::runlast=[${{ needs.runlast.outputs.act }}][${{ needs.runlast.outputs.rep }}][${{ needs.runlast.outputs.ref }}][${{ needs.runlast.outputs.envv }}]"
+          echo "DIFF::uselast=[${{ needs.uselast.outputs.act }}][${{ needs.uselast.outputs.rep }}][${{ needs.uselast.outputs.ref }}][${{ needs.uselast.outputs.envv }}]"
+          echo "DIFF::localpost=[${{ needs.localpost.outputs.act }}][${{ needs.localpost.outputs.rep }}][${{ needs.localpost.outputs.path }}]"

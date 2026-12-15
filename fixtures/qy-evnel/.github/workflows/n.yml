@@ -1,0 +1,25 @@
+name: qy-evnel
+on:
+  push:
+    branches: ['fx/qy-**']
+jobs:
+  msg:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: raw event file
+        shell: python
+        run: |
+          import os, json
+          raw = open(os.environ['GITHUB_EVENT_PATH'], 'rb').read()
+          lines = [l for l in raw.split(b'\n') if b'"message":' in l]
+          for i, l in enumerate(lines):
+              print('DIFF::raw%d=%s' % (i, ascii(l.strip().decode('utf-8', 'replace'))))
+          ev = json.loads(raw.decode('utf-8'))
+          print('DIFF::parsed=' + ascii(ev['head_commit']['message']))
+          print('DIFF::crlf=%s' % (b'\r\n' in raw))
+      - name: planted failure
+        shell: bash
+        run: exit 3

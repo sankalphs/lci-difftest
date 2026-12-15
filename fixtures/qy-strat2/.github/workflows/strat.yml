@@ -1,0 +1,57 @@
+name: qy-strat2
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    outputs:
+      noma: '{"fail-fast":false}'
+      withma: '{"matrix":{"qv":["r1","r2"]},"max-parallel":1}'
+      nul: 'null'
+    steps:
+      - run: echo gen
+  ffonly:
+    strategy: ${{ fromJSON('{"fail-fast":false}') }}
+    runs-on: ubuntu-latest
+    steps:
+      - env: {QMX: "${{ toJSON(matrix) }}"}
+        run: echo "DIFF::ffonly=[$(printf %s "$QMX" | tr -d '\n\r ')][${{ strategy.job-total }}][${{ strategy.job-index }}][${{ strategy.fail-fast }}][${{ strategy.max-parallel }}]"
+  emptyobj:
+    strategy: ${{ fromJSON('{}') }}
+    runs-on: ubuntu-latest
+    steps:
+      - env: {QMX: "${{ toJSON(matrix) }}"}
+        run: echo "DIFF::emptyobj=[$(printf %s "$QMX" | tr -d '\n\r ')][${{ strategy.job-total }}][${{ strategy.fail-fast }}][${{ strategy.max-parallel }}]"
+  yamlff:
+    strategy:
+      fail-fast: false
+    runs-on: ubuntu-latest
+    steps:
+      - env: {QMX: "${{ toJSON(matrix) }}"}
+        run: echo "DIFF::yamlff=[$(printf %s "$QMX" | tr -d '\n\r ')][${{ strategy.job-total }}][${{ strategy.fail-fast }}][${{ strategy.max-parallel }}]"
+  incl:
+    strategy: ${{ fromJSON('{"matrix":{"include":[{"qv":"i1"},{"qv":"i2","qw":3}]}}') }}
+    runs-on: ubuntu-latest
+    steps:
+      - env: {QMX: "${{ toJSON(matrix) }}"}
+        run: echo "DIFF::incl_${{ matrix.qv }}=[$(printf %s "$QMX" | tr -d '\n\r ')][${{ strategy.job-total }}][${{ strategy.job-index }}]"
+  rtnoma:
+    needs: gen
+    strategy: ${{ fromJSON(needs.gen.outputs.noma) }}
+    runs-on: ubuntu-latest
+    steps:
+      - env: {QMX: "${{ toJSON(matrix) }}"}
+        run: echo "DIFF::rtnoma=[$(printf %s "$QMX" | tr -d '\n\r ')][${{ strategy.job-total }}][${{ strategy.fail-fast }}]"
+  rtwith:
+    needs: gen
+    strategy: ${{ fromJSON(needs.gen.outputs.withma) }}
+    runs-on: ubuntu-latest
+    steps:
+      - env: {QMX: "${{ toJSON(matrix) }}"}
+        run: echo "DIFF::rtwith_${{ matrix.qv }}=[$(printf %s "$QMX" | tr -d '\n\r ')][${{ strategy.job-total }}][${{ strategy.max-parallel }}]"
+  winonly:
+    strategy: ${{ fromJSON('{"fail-fast":false}') }}
+    runs-on: windows-latest
+    steps:
+      - env: {QMX: "${{ toJSON(matrix) }}"}
+        shell: bash
+        run: echo "DIFF::winonly=[$(printf %s "$QMX" | tr -d '\n\r ')][${{ strategy.job-total }}]"
