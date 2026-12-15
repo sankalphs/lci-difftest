@@ -1,0 +1,94 @@
+name: err
+on: push
+jobs:
+  err:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - id: e1
+        continue-on-error: true
+        shell: qc-nosuch {0}
+        run: echo e1
+      - id: e2
+        continue-on-error: true
+        shell: qc-nosuch
+        run: echo e2
+      - id: e3
+        continue-on-error: true
+        shell: bash -e
+        run: echo e3
+      - id: e4l
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: /qc/nosuch {0}
+        run: echo e4l
+      - id: e4w
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: C:\qc\nosuch.exe {0}
+        run: echo e4w
+      - id: e5
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: cmd
+        run: echo e5
+      - id: e6
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: powershell
+        run: echo e6
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::e1=${{ steps.e1.outcome }}"
+          echo "DIFF::e2=${{ steps.e2.outcome }}"
+          echo "DIFF::e3=${{ steps.e3.outcome }}"
+          echo "DIFF::e4l=${{ steps.e4l.outcome }}"
+          echo "DIFF::e4w=${{ steps.e4w.outcome }}"
+          echo "DIFF::e5=${{ steps.e5.outcome }}"
+          echo "DIFF::e6=${{ steps.e6.outcome }}"
+
+  misc:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: sh mode
+        shell: sh
+        run: |
+          case ":${SHELLOPTS-}:" in *:posix:*) p=y ;; *) p=n ;; esac
+          echo "DIFF::sh_posix=$p"
+          echo "DIFF::sh_flags=$-"
+          echo "DIFF::sh_ext=${0##*.}"
+          if [ -n "${BASH_VERSION-}" ]; then echo "DIFF::sh_isbash=y"; else echo "DIFF::sh_isbash=n"; fi
+      - id: cc
+        uses: ./.github/actions/qcc
+      - shell: bash
+        run: echo "DIFF::cc_pyext=${{ steps.cc.outputs.ext }}"
+      - name: planted failure (exit 3 from a custom template)
+        id: red
+        continue-on-error: true
+        shell: python -u {0}
+        run: |
+          import sys
+          print("failing on purpose")
+          sys.exit(3)
+      - if: always()
+        shell: bash
+        run: echo "DIFF::red=${{ steps.red.outcome }}"
+
+  red:
+    runs-on: ubuntu-latest
+    steps:
+      - name: planted red job
+        shell: sh
+        run: |
+          false | true
+          echo "DIFF::red_sh_nopipefail=ran"
+          test 1 -eq 2

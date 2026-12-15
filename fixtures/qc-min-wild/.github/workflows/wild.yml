@@ -1,0 +1,29 @@
+name: wild
+on: push
+jobs:
+  wild:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      # RUNNER_TEMP/qcp/qcpy (Linux, mode 755) or qcpy.cmd (Windows) runs python; qcp goes first on PATH
+      - shell: bash
+        env:
+          QC_ADDPATH: '1'
+        run: python tools/mk.py "${{ runner.temp }}/qcp" qcpy
+      - id: lin
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: qcp? {0}
+        run: print("ran")
+      - id: win
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: qcp?.cmd {0}
+        run: print("ran")
+      - if: always()
+        shell: bash
+        run: echo "DIFF::wild=${{ steps.lin.outcome }}${{ steps.win.outcome }}"

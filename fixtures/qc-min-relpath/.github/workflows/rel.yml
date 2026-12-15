@@ -1,0 +1,36 @@
+name: rel
+on: push
+jobs:
+  rel:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      # the workspace goes first on PATH; qcw/qcpy (Linux, mode 755) or qcw\qcpy.cmd (Windows) runs python
+      - shell: bash
+        env:
+          QC_ADDPATH: '1'
+        run: python tools/mk.py "${{ github.workspace }}" qcw/qcpy
+      - id: lin
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: qcw/qcpy {0}
+        run: print("ran")
+      - id: win
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: qcw\qcpy {0}
+        run: print("ran")
+      - id: winext
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: qcw/qcpy.cmd {0}
+        run: print("ran")
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::rel=${{ steps.lin.outcome }}${{ steps.win.outcome }}"
+          echo "DIFF::relext=${{ steps.winext.outcome }}"
