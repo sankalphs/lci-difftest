@@ -1,0 +1,60 @@
+name: qy-envx-a
+on: push
+jobs:
+  types:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    steps:
+      - env: ${{ fromJSON('{"QA":null,"QB":true,"QC":1.50,"QD":1e21,"QE":0.1,"QF":-0,"QG":"","QH":"x y"}') }}
+        run: |
+          echo "DIFF::a_types=A[${QA-UNSET}]B[${QB-UNSET}]C[${QC-UNSET}]D[${QD-UNSET}]E[${QE-UNSET}]F[${QF-UNSET}]G[${QG-UNSET}]H[${QH-UNSET}]"
+          echo "DIFF::a_envctx=[${{ env.QB }}][${{ env.QC }}][${{ toJSON(env.QA) }}]"
+  prec:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    env: ${{ fromJSON('{"QA":"job","QB":"job","QC":"job"}') }}
+    steps:
+      - env: {QA: step}
+        run: echo "DIFF::a_prec1=[$QA][$QB][$QC][${{ env.QA }}]"
+      - env: ${{ fromJSON('{"QB":"stepx"}') }}
+        run: echo "DIFF::a_prec2=[$QA][$QB][$QC][${{ env.QB }}]"
+      - run: echo "DIFF::a_prec3=[$QA][$QB][$QC]"
+      - run: echo "QC=fromfile" >> "$GITHUB_ENV"
+      - env: ${{ fromJSON('{"QD":"d"}') }}
+        run: echo "DIFF::a_prec4=[$QC][$QD][${{ env.QC }}]"
+      - env: ${{ fromJSON('{"QC":"stepexpr"}') }}
+        run: echo "DIFF::a_prec5=[$QC][${{ env.QC }}]"
+  ctx:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    env: {QJ: jv}
+    steps:
+      - id: s1
+        env: ${{ fromJSON(format('{{"QX":"{0}-x"}}', env.QJ)) }}
+        run: |
+          echo "DIFF::a_ctx1=[$QX]"
+          echo "o=out1" >> "$GITHUB_OUTPUT"
+      - env: ${{ fromJSON(format('{{"QY":"{0}","QZ":"{1}"}}', steps.s1.outputs.o, steps.s1.outcome)) }}
+        run: echo "DIFF::a_ctx2=[$QY][$QZ]"
+      - uses: ./.github/actions/envp
+        env: ${{ fromJSON('{"QP":"to-action"}') }}
+  matrixenv:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        cfg: [{QM: m1}, {QM: m2, QN: n2}]
+    name: matrixenv-${{ matrix.os }}-${{ matrix.cfg.QM }}
+    runs-on: ${{ matrix.os }}
+    defaults: {run: {shell: bash}}
+    env: ${{ matrix.cfg }}
+    steps:
+      - run: echo "DIFF::a_mx_${{ matrix.cfg.QM }}=[$QM][${QN-UNSET}]"
