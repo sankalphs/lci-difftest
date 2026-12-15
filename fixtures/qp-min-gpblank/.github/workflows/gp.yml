@@ -1,0 +1,44 @@
+name: qp-min-gpblank
+on: push
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: pwsh
+        run: |
+          $d = Join-Path $env:GITHUB_WORKSPACE 'gpj'
+          New-Item -ItemType Directory -Force -Path $d | Out-Null
+          Set-Content -Encoding ascii -LiteralPath (Join-Path $d 'qpshj.cmd') -Value '@echo DIFF::trailing_blank=ran'
+          "$d " | Out-File -Append -Encoding utf8NoBOM $env:GITHUB_PATH
+      - id: j
+        continue-on-error: true
+        shell: qpshj {0}
+        run: echo
+      - if: always()
+        shell: pwsh
+        run: Write-Output "DIFF::o_j=${{ steps.j.outcome }}"
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p gph gpj
+          printf '#!/bin/sh\necho DIFF::dotdot=ran\n' > gph/qpshh
+          printf '#!/bin/sh\necho DIFF::lin_trailing_blank=ran\n' > gpj/qpshj
+          chmod +x gph/qpshh gpj/qpshj
+          echo "$GITHUB_WORKSPACE/nope/../gph" >> "$GITHUB_PATH"
+          echo "$GITHUB_WORKSPACE/gpj " >> "$GITHUB_PATH"
+      - id: h
+        continue-on-error: true
+        shell: qpshh {0}
+        run: echo
+      - id: j
+        continue-on-error: true
+        shell: qpshj {0}
+        run: echo
+      - if: always()
+        run: |
+          echo "DIFF::o_h=${{ steps.h.outcome }}"
+          echo "DIFF::o_j=${{ steps.j.outcome }}"
+          echo "DIFF::lookup=$(command -v qpshh >/dev/null && echo found || echo none)"

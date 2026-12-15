@@ -1,0 +1,277 @@
+name: qp-wdu
+on: push
+jobs:
+  wdu:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        if: runner.os == 'Windows'
+        shell: pwsh
+        timeout-minutes: 1
+        run: ./.github/qp/forms.ps1
+      # ---- working-directory (Windows) ----
+      - id: wd83
+        if: steps.f.outputs.has83 == 'True'
+        continue-on-error: true
+        working-directory: ${{ steps.f.outputs.s83 }}
+        run: echo "DIFF::wd83=$(ls | tr '\n' ',')"
+      - id: wdunc
+        if: steps.f.outputs.uncok == 'True'
+        continue-on-error: true
+        timeout-minutes: 1
+        working-directory: ${{ steps.f.outputs.unc }}\t
+        shell: pwsh
+        run: Write-Output "DIFF::wdunc=$((Get-ChildItem -Name) -join ',')"
+      - id: wddbl
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        working-directory: t\\deep
+        run: echo "DIFF::wddbl=$(ls | tr '\n' ',')"
+      - id: wdextfs
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        working-directory: \\?\${{ steps.f.outputs.fs }}/t
+        shell: pwsh
+        run: Write-Output "DIFF::wdextfs=$((Get-ChildItem -Name) -join ',')"
+      - id: wdextdd
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        working-directory: ${{ steps.f.outputs.ext }}\t\deep\..
+        shell: pwsh
+        run: Write-Output "DIFF::wdextdd=$((Get-ChildItem -Name) -join ',')"
+      - id: wdextdot
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        working-directory: ${{ steps.f.outputs.ext }}\.\t
+        shell: pwsh
+        run: Write-Output "DIFF::wdextdot=$((Get-ChildItem -Name) -join ',')"
+      - id: wdextdbl
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        working-directory: ${{ steps.f.outputs.ext }}\\t
+        shell: pwsh
+        run: Write-Output "DIFF::wdextdbl=$((Get-ChildItem -Name) -join ',')"
+      - id: wdextlc
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        working-directory: \\?\${{ steps.f.outputs.lc }}\t
+        shell: pwsh
+        run: Write-Output "DIFF::wdextlc=$((Get-ChildItem -Name) -join ',')"
+      - id: wdextdots
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        working-directory: ${{ steps.f.outputs.ext }}\t.
+        shell: pwsh
+        run: Write-Output "DIFF::wdextdots=$((Get-ChildItem -Name) -join ',')"
+      # ---- working-directory (Linux) ----
+      - id: wdl1
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}//t/./deep//
+        run: echo "DIFF::wdl1=$(ls | tr '\n' ',')"
+      - id: wdl2
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        working-directory: ./t/nope/../deep
+        run: echo "DIFF::wdl2=$(ls | tr '\n' ',')"
+      # ---- uses: local action path forms ----
+      - id: ubase
+        continue-on-error: true
+        uses: ./longdirectoryname1/act
+        with:
+          tag: ubase
+      - id: ubs
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: ./longdirectoryname1\act
+        with:
+          tag: ubs
+      - id: utbs
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: ./longdirectoryname1/act\
+        with:
+          tag: utbs
+      - id: udot
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: ./longdirectoryname1/act.
+        with:
+          tag: udot
+      - id: udotseg
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: ./longdirectoryname1\.\act
+        with:
+          tag: udotseg
+      - id: udbs
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: ./longdirectoryname1\\act
+        with:
+          tag: udbs
+      - id: unope
+        continue-on-error: true
+        uses: ./longdirectoryname1/nope/../act
+        with:
+          tag: unope
+      # ---- composite inner working-directory ----
+      - id: cwrel
+        continue-on-error: true
+        uses: ./.github/actions/cw
+        with:
+          wd: t
+          tag: rel
+      - id: cwdbl
+        continue-on-error: true
+        uses: ./.github/actions/cw
+        with:
+          wd: ${{ runner.os == 'Windows' && 't\\deep' || 't//deep' }}
+          tag: dbl
+      - id: cwnope
+        continue-on-error: true
+        uses: ./.github/actions/cw
+        with:
+          wd: t/nope/../deep
+          tag: nope
+      - id: cw83
+        if: steps.f.outputs.has83 == 'True'
+        continue-on-error: true
+        uses: ./.github/actions/cw
+        with:
+          wd: ${{ steps.f.outputs.s83 }}
+          tag: s83
+      - id: cwext
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: ./.github/actions/cw
+        with:
+          wd: ${{ steps.f.outputs.ext }}\t\deep\..
+          tag: extdd
+      - id: cwin
+        continue-on-error: true
+        uses: ./.github/actions/cwin
+      # ---- shell: full path to bash (Windows) ----
+      - id: shfs
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: C:/PROGRA~1/Git/bin/bash.exe --noprofile --norc -e -o pipefail {0}
+        run: case "$0" in *.sh) echo "DIFF::shfs=ran ext=sh";; *) echo "DIFF::shfs=ran ext=none";; esac
+      - id: shsp
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: C:/Program Files/Git/bin/bash.exe {0}
+        run: echo "DIFF::shsp=ran"
+      - id: shq
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: '"C:/Program Files/Git/bin/bash.exe" {0}'
+        run: echo "DIFF::shq=ran"
+      - id: shlc
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: c:\PROGRA~1\Git\bin\bash.exe {0}
+        run: case "$0" in *.sh) echo "DIFF::shlc=ran ext=sh";; *) echo "DIFF::shlc=ran ext=none";; esac
+      - id: shdd
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: C:\PROGRA~1\Git\nope\..\bin\bash.exe {0}
+        run: echo "DIFF::shdd=ran"
+      - id: shdbl
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: C:\\PROGRA~1\\Git\\bin\\bash.exe {0}
+        run: echo "DIFF::shdbl=ran"
+      - id: shldd
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: /usr/nope/../bin/bash {0}
+        run: echo "DIFF::shldd=ran"
+      - id: shldbl
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        shell: //usr//bin/./bash {0}
+        run: echo "DIFF::shldbl=ran"
+      # ---- GITHUB_PATH entry forms, used by the custom-shell lookup ----
+      - id: gpset
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/qp/gp.ps1
+      - id: gpsetl
+        if: runner.os == 'Linux'
+        run: bash .github/qp/gp.sh
+      - {id: gpA, continue-on-error: true, shell: 'qpshA {0}', run: echo}
+      - {id: gpB, continue-on-error: true, shell: 'qpshB {0}', run: echo}
+      - {id: gpC, continue-on-error: true, shell: 'qpshC {0}', run: echo}
+      - {id: gpD, if: runner.os == 'Windows', continue-on-error: true, shell: 'qpshD {0}', run: echo}
+      - {id: gpE, if: runner.os == 'Windows', continue-on-error: true, shell: 'qpshE {0}', run: echo}
+      - {id: gpF, continue-on-error: true, shell: 'qpshF {0}', run: echo}
+      - {id: gpG, continue-on-error: true, shell: 'qpshG {0}', run: echo}
+      - {id: gpH, continue-on-error: true, shell: 'qpshH {0}', run: echo}
+      - {id: gpI, if: runner.os == 'Windows', continue-on-error: true, shell: 'qpshI {0}', run: echo}
+      - {id: gpJ, continue-on-error: true, shell: 'qpshJ {0}', run: echo}
+      - {id: gpK, continue-on-error: true, shell: 'qpshK {0}', run: echo}
+      - id: gplist
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./.github/qp/pathlist.ps1
+      - id: gplistl
+        if: runner.os == 'Linux'
+        run: bash .github/qp/pathlist.sh
+      - name: outcomes
+        if: always()
+        env:
+          O: >-
+            wd83=${{ steps.wd83.outcome }} wdunc=${{ steps.wdunc.outcome }} wddbl=${{ steps.wddbl.outcome }}
+            wdextfs=${{ steps.wdextfs.outcome }} wdextdd=${{ steps.wdextdd.outcome }} wdextdot=${{ steps.wdextdot.outcome }}
+            wdextdbl=${{ steps.wdextdbl.outcome }} wdextlc=${{ steps.wdextlc.outcome }} wdextdots=${{ steps.wdextdots.outcome }}
+            wdl1=${{ steps.wdl1.outcome }} wdl2=${{ steps.wdl2.outcome }}
+            ubase=${{ steps.ubase.outcome }} ubs=${{ steps.ubs.outcome }} utbs=${{ steps.utbs.outcome }} udot=${{ steps.udot.outcome }}
+            udotseg=${{ steps.udotseg.outcome }} udbs=${{ steps.udbs.outcome }} unope=${{ steps.unope.outcome }}
+            cwrel=${{ steps.cwrel.outcome }} cwdbl=${{ steps.cwdbl.outcome }} cwnope=${{ steps.cwnope.outcome }} cw83=${{ steps.cw83.outcome }}
+            cwext=${{ steps.cwext.outcome }} cwin=${{ steps.cwin.outcome }}
+            shfs=${{ steps.shfs.outcome }} shsp=${{ steps.shsp.outcome }} shq=${{ steps.shq.outcome }} shlc=${{ steps.shlc.outcome }}
+            shdd=${{ steps.shdd.outcome }} shdbl=${{ steps.shdbl.outcome }} shldd=${{ steps.shldd.outcome }} shldbl=${{ steps.shldbl.outcome }}
+            gpA=${{ steps.gpA.outcome }} gpB=${{ steps.gpB.outcome }} gpC=${{ steps.gpC.outcome }} gpD=${{ steps.gpD.outcome }}
+            gpE=${{ steps.gpE.outcome }} gpF=${{ steps.gpF.outcome }} gpG=${{ steps.gpG.outcome }} gpH=${{ steps.gpH.outcome }}
+            gpI=${{ steps.gpI.outcome }} gpJ=${{ steps.gpJ.outcome }} gpK=${{ steps.gpK.outcome }}
+        run: for kv in $O; do echo "DIFF::o_$kv"; done
+  u83:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - id: u83
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        uses: ./LONGDI~1/act
+        with:
+          tag: u83
+      - name: probe
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Write-Output "probe u83exists=$(Test-Path 'LONGDI~1\act\action.yml')"
+      - run: echo "DIFF::o_u83=${{ steps.u83.outcome }}"
+        shell: bash
+  planted:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./longdirectoryname1/nope

@@ -1,0 +1,54 @@
+name: qp-min-wdext
+on: push
+jobs:
+  wdext:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        run: |
+          $ws = $env:GITHUB_WORKSPACE
+          "ext=\\?\$ws" >> $env:GITHUB_OUTPUT
+          "extfs=\\?\$($ws.Replace('\', '/'))" >> $env:GITHUB_OUTPUT
+      - id: plain
+        continue-on-error: true
+        working-directory: ${{ steps.f.outputs.ext }}\t
+        run: Write-Output "DIFF::plain=$((Get-ChildItem -Name) -join ',')"
+      - id: slash
+        continue-on-error: true
+        working-directory: ${{ steps.f.outputs.extfs }}/t
+        run: Write-Output "DIFF::slash=$((Get-ChildItem -Name) -join ',')"
+      - id: dotdot
+        continue-on-error: true
+        working-directory: ${{ steps.f.outputs.ext }}\t\deep\..
+        run: Write-Output "DIFF::dotdot=$((Get-ChildItem -Name) -join ',')"
+      - id: dot
+        continue-on-error: true
+        working-directory: ${{ steps.f.outputs.ext }}\.\t
+        run: Write-Output "DIFF::dot=$((Get-ChildItem -Name) -join ',')"
+      - id: double
+        continue-on-error: true
+        working-directory: ${{ steps.f.outputs.ext }}\\t
+        run: Write-Output "DIFF::double=$((Get-ChildItem -Name) -join ',')"
+      - id: trail
+        continue-on-error: true
+        working-directory: ${{ steps.f.outputs.ext }}\t.
+        run: Write-Output "DIFF::trail=$((Get-ChildItem -Name) -join ',')"
+      - name: outcomes
+        if: always()
+        run: |
+          Write-Output "DIFF::o_plain=${{ steps.plain.outcome }}"
+          Write-Output "DIFF::o_slash=${{ steps.slash.outcome }}"
+          Write-Output "DIFF::o_dotdot=${{ steps.dotdot.outcome }}"
+          Write-Output "DIFF::o_dot=${{ steps.dot.outcome }}"
+          Write-Output "DIFF::o_double=${{ steps.double.outcome }}"
+          Write-Output "DIFF::o_trail=${{ steps.trail.outcome }}"
+  planted:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - working-directory: nope
+        run: echo never
