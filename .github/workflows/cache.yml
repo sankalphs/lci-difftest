@@ -1,0 +1,43 @@
+name: qe-min-xopost
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  save:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - run: mkdir -p c && echo a > c/a.txt
+      - name: miss; post saves with the flag of post time
+        uses: actions/cache@v4
+        with:
+          key: ${{ env.K }}-xo
+          path: c
+          enableCrossOsArchive: ${{ env.QE_X }}
+      - run: echo "QE_X=true" >> "$GITHUB_ENV"
+  restore:
+    needs: save
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      K: qe-${{ matrix.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - {id: r0, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-xo", path: c, lookup-only: true}}
+      - {id: r1, uses: actions/cache/restore@v4, with: {key: "${{ env.K }}-xo", path: c, lookup-only: true, enableCrossOsArchive: true}}
+      - if: always()
+        run: |
+          echo "DIFF::without_flag=${{ steps.r0.outputs.cache-hit }}"
+          echo "DIFF::with_flag=${{ steps.r1.outputs.cache-hit }}"
+  ok:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ok=1"
