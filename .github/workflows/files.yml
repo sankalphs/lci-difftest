@@ -1,0 +1,108 @@
+name: qu-files
+on: push
+jobs:
+  fl_art:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - id: u1
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: { name: 'qu-f1-${{ runner.os }}', path: ART/A.TXT }
+      - id: u2
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: { name: 'qu-f2-${{ runner.os }}', path: 'ART/*.TXT' }
+      - id: u3
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: { name: 'qu-f3-${{ runner.os }}', path: ART }
+      - id: u4
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: { name: 'qu-f4-${{ runner.os }}', path: 'ART/SUB/B.TXT' }
+      - id: u5
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: 'qu-f5-${{ runner.os }}'
+          path: |
+            ART/**/*.TXT
+      - if: always()
+        shell: bash
+        run: |
+          echo "DIFF::up=${{ steps.u1.outcome }}/${{ steps.u1.outputs.artifact-id != '' }} ${{ steps.u2.outcome }}/${{ steps.u2.outputs.artifact-id != '' }} ${{ steps.u3.outcome }}/${{ steps.u3.outputs.artifact-id != '' }} ${{ steps.u4.outcome }}/${{ steps.u4.outputs.artifact-id != '' }} ${{ steps.u5.outcome }}/${{ steps.u5.outputs.artifact-id != '' }}"
+          mkdir -p dl/x && echo old > dl/x/A.TXT
+      - if: always() && steps.u1.outputs.artifact-id != ''
+        uses: actions/download-artifact@v4
+        with: { name: 'qu-f1-${{ runner.os }}', path: dl/f1 }
+      - if: always() && steps.u2.outputs.artifact-id != ''
+        uses: actions/download-artifact@v4
+        with: { name: 'qu-f2-${{ runner.os }}', path: dl/f2 }
+      - if: always() && steps.u3.outputs.artifact-id != ''
+        uses: actions/download-artifact@v4
+        with: { name: 'qu-f3-${{ runner.os }}', path: dl/f3 }
+      - if: always() && steps.u4.outputs.artifact-id != ''
+        uses: actions/download-artifact@v4
+        with: { name: 'qu-f4-${{ runner.os }}', path: dl/f4 }
+      - if: always() && steps.u5.outputs.artifact-id != ''
+        uses: actions/download-artifact@v4
+        with: { name: 'qu-f5-${{ runner.os }}', path: dl/f5 }
+      - id: dx
+        if: always() && steps.u3.outputs.artifact-id != ''
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with: { name: 'qu-f3-${{ runner.os }}', path: dl/x }
+      - if: always()
+        shell: bash
+        run: |
+          for n in f1 f2 f3 f4 f5 x; do
+            echo "DIFF::dl_$n=$(cd dl/$n 2>/dev/null && find . -mindepth 1 | LC_ALL=C sort | tr '\n' ',')"
+          done
+          echo "DIFF::dl_x_content=${{ steps.dx.outcome }} $(cat dl/x/[aA].[tT][xX][tT] 2>/dev/null | tr '\n' ' ')"
+  fl_cache:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - id: s1
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: { path: QPC, key: 'qu-c1-${{ github.run_id }}-${{ runner.os }}' }
+      - id: s2
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: { path: qpe, key: 'qu-c2-${{ github.run_id }}-${{ runner.os }}' }
+      - id: s3
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: { path: 'QPC/X.TXT', key: 'qu-c3-${{ github.run_id }}-${{ runner.os }}' }
+      - shell: bash
+        run: |
+          rm -rf qpc qpe
+          mkdir qpe && echo old > qpe/X.TXT
+      - id: r1
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: { path: QPC, key: 'qu-c1-${{ github.run_id }}-${{ runner.os }}' }
+      - shell: bash
+        run: |
+          echo "DIFF::c1=${{ steps.s1.outcome }} hit=[${{ steps.r1.outputs.cache-hit }}] $(find . -maxdepth 2 -ipath './qpc*' | LC_ALL=C sort | tr '\n' ',')"
+          rm -rf qpc QPC
+      - id: r3
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: { path: 'QPC/X.TXT', key: 'qu-c3-${{ github.run_id }}-${{ runner.os }}' }
+      - shell: bash
+        run: |
+          echo "DIFF::c3=${{ steps.s3.outcome }} hit=[${{ steps.r3.outputs.cache-hit }}] $(find . -maxdepth 2 -ipath './qpc*' | LC_ALL=C sort | tr '\n' ',')"
+      - id: r2
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: { path: qpe, key: 'qu-c2-${{ github.run_id }}-${{ runner.os }}' }
+      - shell: bash
+        run: |
+          echo "DIFF::c2=${{ steps.s2.outcome }} hit=[${{ steps.r2.outputs.cache-hit }}] $(find qpe -mindepth 1 | LC_ALL=C sort | tr '\n' ',') $(cat qpe/* | tr '\n' ' ')"

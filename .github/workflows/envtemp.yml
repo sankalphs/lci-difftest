@@ -1,0 +1,92 @@
+name: qu-envtemp
+on: push
+jobs:
+  et_win:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - run: |
+          foreach ($n in 'qut1','qut2','qut3') { New-Item -ItemType Directory -Force -Path (Join-Path $env:RUNNER_TEMP $n) | Out-Null }
+      - name: step temp lower
+        env: { temp: '${{ runner.temp }}\qut1' }
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'qut1'
+          $node = node -e "console.log(require('os').tmpdir())"
+          $py = python -c "import tempfile; print(tempfile.gettempdir())"
+          $cmdv = cmd /d /c "echo %TEMP%"
+          Write-Output "DIFF::t1=ps:$($env:TEMP -eq $d) tmp_other:$($env:TMP -ne $d) node:$($node -eq $d) py:$($py -eq $d) cmd:$($cmdv -eq $d) ctx:$('${{ env.TEMP }}' -eq $d)"
+      - name: step tmp mixed
+        env: { Tmp: '${{ runner.temp }}\qut2' }
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'qut2'
+          $py = python -c "import tempfile; print(tempfile.gettempdir())"
+          Write-Output "DIFF::t2=ps:$($env:TMP -eq $d) gtp:$([IO.Path]::GetTempPath() -eq "$d\") temp_other:$($env:TEMP -ne $d) py_temp_first:$($py -ne $d)"
+      - name: genv Temp
+        run: |
+          "Temp=$(Join-Path $env:RUNNER_TEMP 'qut3')" >> $env:GITHUB_ENV
+      - name: after genv
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'qut3'
+          $node = node -e "console.log(require('os').tmpdir())"
+          Write-Output "DIFF::t3=ps:$($env:TEMP -eq $d) node:$($node -eq $d) ctx_upper:$('${{ env.TEMP }}' -eq $d) ctx_mixed:$('${{ env.Temp }}' -eq $d)"
+      - name: genv Temp bash
+        shell: bash
+        run: |
+          d="$(cygpath -w "$RUNNER_TEMP")\\qut3"
+          echo "DIFF::t3_bash=$([ "$(cygpath -w "$TEMP")" = "$d" ] && echo eq || echo ne) $([ -n "${Temp+x}" ] && echo Temp_set || echo Temp_unset)"
+  et_job:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    env: { tmp: 'C:\qu-nonexist-tmp' }
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - run: |
+          Write-Output "DIFF::tj=ps:$($env:TMP -eq 'C:\qu-nonexist-tmp') gtp:$([IO.Path]::GetTempPath() -eq 'C:\qu-nonexist-tmp\') ctx:$('${{ env.TMP }}' -eq 'C:\qu-nonexist-tmp')"
+  et_path:
+    runs-on: windows-latest
+    timeout-minutes: 5
+    defaults: { run: { shell: pwsh } }
+    steps:
+      - run: |
+          $d = Join-Path $env:RUNNER_TEMP 'qupbin'
+          New-Item -ItemType Directory -Force -Path $d | Out-Null
+          Set-Content -Path (Join-Path $d 'qupx.cmd') -Value '@echo qupx-ran'
+          $d >> $env:GITHUB_PATH
+      - name: step path lower
+        env: { path: 'C:\Windows\System32;C:\Windows' }
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'qupbin'
+          $p = $env:PATH -split ';'
+          $r = cmd /d /c qupx
+          Write-Output "DIFF::pl=pos:$([array]::IndexOf($p, $d)) n:$($p.Count) run:$r"
+      - name: step path upper
+        env: { PATH: 'C:\Windows\System32;C:\Windows' }
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'qupbin'
+          $p = $env:PATH -split ';'
+          Write-Output "DIFF::pu=pos:$([array]::IndexOf($p, $d)) n:$($p.Count)"
+      - name: genv path lower
+        run: |
+          "path=C:\Windows\System32;C:\Windows" >> $env:GITHUB_ENV
+      - name: after genv path
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP 'qupbin'
+          $p = $env:PATH -split ';'
+          Write-Output "DIFF::pg=pos:$([array]::IndexOf($p, $d)) n:$($p.Count) ctx:$('${{ env.PATH }}' -eq 'C:\Windows\System32;C:\Windows')"
+  et_comp:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    env: { QUN: job }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/compnode
+        env: { qun: caller }
+  lbl:
+    strategy: { fail-fast: false, matrix: { os: [Windows-Latest, UBUNTU-LATEST] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo "DIFF::lbl_${{ runner.os }}=ran os=${{ runner.os == 'windows' }} win=${{ contains(runner.os, 'WIN') }}"

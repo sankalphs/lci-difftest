@@ -1,0 +1,72 @@
+name: qu-shim
+on: push
+jobs:
+  sh_owner:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: Actions/Checkout@v4
+      - shell: bash
+        run: echo hi > o.txt
+      - id: up
+        uses: ACTIONS/UPLOAD-ARTIFACT@v4
+        with: { name: 'qu-own-${{ runner.os }}', path: o.txt }
+      - shell: bash
+        run: echo "DIFF::owner_up=${{ steps.up.outcome }} id=${{ steps.up.outputs.artifact-id != '' }}"
+  sh_restore:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        continue-on-error: true
+        uses: actions/cache/Restore@v4
+        with: { path: qux, key: 'qu-none-${{ github.run_id }}-${{ runner.os }}' }
+      - if: always()
+        shell: bash
+        run: echo "DIFF::restore_case=${{ steps.r.outcome }} hit=[${{ steps.r.outputs.cache-hit }}]"
+  sh_save:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: mkdir -p qux && echo s > qux/s.txt
+      - id: s
+        continue-on-error: true
+        uses: actions/cache/SAVE@v4
+        with: { path: qux, key: 'qu-save-${{ github.run_id }}-${{ runner.os }}' }
+      - if: always()
+        shell: bash
+        run: echo "DIFF::save_case=${{ steps.s.outcome }}"
+  sh_merge:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: echo m > m.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: 'qu-mg-${{ runner.os }}-a', path: m.txt }
+      - id: m
+        continue-on-error: true
+        uses: actions/upload-artifact/Merge@v4
+        with: { name: 'qu-merged-${{ runner.os }}', pattern: 'qu-mg-${{ runner.os }}-*' }
+      - if: always()
+        shell: bash
+        run: echo "DIFF::merge_case=${{ steps.m.outcome }}"
+  sh_comp:
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, windows-latest] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - id: c
+        continue-on-error: true
+        uses: ./.github/actions/compcache
+      - if: always()
+        shell: bash
+        run: echo "DIFF::comp_case=${{ steps.c.outcome }}"
