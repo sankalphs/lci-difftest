@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
-"""Two-commit differential runs: nb_run.py pub|gh|local|cmp|all <fixture>... [-m S,I,P,N]
+"""Two-commit differential runs: nb_run.py pub|gh|read|local|cmp|all <fixture>... [-m S,I,P,N]
 
 Commit A = the fixture folder, commit B = A + "history"[0] of difftest.json ([message, {path: text or null}]).
 pub: builds the two commits (fixed dates) and pushes A; gh: waits for A, pushes B, waits for B, stores out/<fx>/gh-{A,B}.json.
 local: one clone per mode, runs A, B, B again. Modes: S shared, I --isolate, P --isolate --parallel 4 with the leg
 cache on, N --isolate with LCI_SLOTS=0, Q = P with LCI_SLOTS=0. All with --actions-cache persist. cmp: out/<fx>/report.md. Env: DT_HOME, DIFFTEST_WORK, LCI.
 """
-import collections, concurrent.futures as cf, json, os, re, shutil, subprocess, sys, tempfile, time
+import collections, concurrent.futures as cf, json, os, re, shutil, subprocess, sys, tempfile, threading, time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, 'harness'))
 assert os.environ.get('DT_HOME') and os.environ.get('DIFFTEST_WORK'), 'set DT_HOME and DIFFTEST_WORK'
 import difftest as D, linux_host as L, local as M  # noqa: E402
 MODES = {'S': ['--isolate=false', '--no-cache'], 'I': ['--isolate', '--no-cache'], 'P': ['--isolate', '--parallel', '4'], 'N': ['--isolate', '--no-cache'], 'Q': ['--isolate', '--parallel', '4']}
+LOCK = threading.Lock()
 EXTRA = re.compile(r'^(Process completed with exit code|Node.js \d+ (is|actions))')
 
 
@@ -74,6 +75,11 @@ def gh(n):
         push(t, n, shas[1]); shutil.rmtree(t); ghwait(n, shas[1], 'B', time.time())
 
 
+def read(n):  # reads finished runs again, pushes nothing
+    for lab, sha in zip('AB', meta(n)['shas']):
+        ghwait(n, sha, lab, 0)
+
+
 def norm(full, log_dir):
     jobs = {}
     for job in full.get('jobs', []):
@@ -94,7 +100,9 @@ def norm(full, log_dir):
 
 
 def local(n, mode):
-    m, c, env = meta(n), D.cfg(n), L.clean_env()
+    m, c = meta(n), D.cfg(n)
+    with LOCK:  # clean_env writes the private .gitconfig
+        env = L.clean_env()
     env['JAVA_TOOL_OPTIONS'] = env.get('JAVA_TOOL_OPTIONS', '') + ' -Duser.home=' + env['HOME']  # the JVM reads the home from passwd
     env['XDG_STATE_HOME'] = os.path.join(env['HOME'], 'state')
     if mode in 'NQ': env['LCI_SLOTS'] = '0'
@@ -172,6 +180,7 @@ if __name__ == '__main__':
     if cmd in ('pub', 'all'): [pub(n) for n in names]
     with cf.ThreadPoolExecutor(8) as ex:
         fs = []
+        if cmd == 'read': fs += [ex.submit(read, n) for n in names]
         if cmd in ('gh', 'all'): fs += [ex.submit(gh, n) for n in names]
         if cmd in ('local', 'all'): fs += [ex.submit(lambda n=n: [local(n, m) for m in modes]) for n in names]
         for f in fs:
