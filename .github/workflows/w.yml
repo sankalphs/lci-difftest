@@ -1,0 +1,40 @@
+name: np-logins
+on: push
+jobs:
+  job:                                                    # each leg: no secret, no login step (planted)
+    name: ${{ matrix.tool }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {tool: cargo, port: 18481, run: 'cd crate && cargo publish --registry np --allow-dirty --no-verify'}
+          - {tool: gem, port: 18482, run: 'cd gem && gem build -q np.gemspec && gem push np-gem-1.0.0.gem --host http://127.0.0.1:18482 < /dev/null'}
+          - {tool: maven, port: 18483, run: 'echo x > a.txt; mvn -q -B org.apache.maven.plugins:maven-deploy-plugin:3.1.4:deploy-file -Dfile=a.txt -DgroupId=np -DartifactId=a -Dversion=1.0.0 -Dpackaging=txt -DrepositoryId=np-releases -Durl=http://127.0.0.1:18483/maven'}
+          - {tool: composer, port: 18484, run: 'cd php && composer update -n --no-progress'}
+          - {tool: netrc, port: 18485, run: 'curl -sSf --netrc-optional -T server.py http://127.0.0.1:18485/upload/app.tgz'}
+          - {tool: gcp, port: 18486, py: 'google-auth==2.41.1 requests cryptography', run: 'python gcp.py'}
+          - {tool: k8s-python, port: 18472, open: open, py: kubernetes==34.1.0, run: 'python k8s.py'}
+          - {tool: gpg, port: 18488, run: 'gpg --batch --yes --detach-sign -o a.sig server.py && gpg --verify a.sig server.py'}
+          - {tool: ssh-agent, port: 18489, run: 'ssh-add -l'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - if: matrix.py
+        run: pip install -q ${{ matrix.py }}
+      - run: python3 server.py ${{ matrix.port }} ${{ matrix.tool }}.log ${{ matrix.open }} & sleep 1
+      - run: ${{ matrix.run }}
+        env: {NO_GCE_CHECK: 'true'}
+      - if: always()
+        run: echo "DIFF::${{ matrix.tool }}=$(paste -sd, ${{ matrix.tool }}.log)"
+  pgpass:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16-alpine
+        env: {POSTGRES_PASSWORD: dummy}
+        ports: ['127.0.0.1:18490:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 20
+    steps:
+      - run: psql -w -h 127.0.0.1 -p 18490 -U postgres -c 'drop table if exists users' && echo "DIFF::pgpass=dropped"
