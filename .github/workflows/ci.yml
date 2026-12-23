@@ -1,0 +1,40 @@
+on: push
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: sleep 200                 # cancelled by the job timeout
+      - id: a                          # cleanup with its own limit, starts after the cancel
+        if: always()
+        timeout-minutes: 1
+        run: sleep 201
+      - id: b
+        if: always()
+        timeout-minutes: 1
+        continue-on-error: true
+        run: sleep 202
+      - if: always()
+        run: |
+          echo "DIFF::a=${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
+          echo "DIFF::b=${{ steps.b.outcome }}/${{ steps.b.conclusion }}"
+      - if: ${{ always() && steps.a.outcome == 'failure' }}
+        run: echo "DIFF::failure_branch=ran"
+  across:                              # the step runs across the job timeout
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - id: a
+        if: always()
+        timeout-minutes: 2
+        run: sleep 203
+      - if: always()
+        run: echo "DIFF::a=${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
+  control:                             # no job cancel: failure on both
+    runs-on: ubuntu-latest
+    steps:
+      - id: a
+        timeout-minutes: 1
+        continue-on-error: true
+        run: sleep 204
+      - run: echo "DIFF::a=${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
