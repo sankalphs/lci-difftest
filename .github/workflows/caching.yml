@@ -1,0 +1,95 @@
+name: Caching Primes
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Primes
+        id: cache-primes
+        uses: actions/cache@v4
+        with:
+          path: prime-numbers
+          key: ${{ runner.os }}-primes-${{ github.run_id }}
+      - name: Generate Prime Numbers
+        if: steps.cache-primes.outputs.cache-hit != 'true'
+        run: ./generate-primes.sh -d prime-numbers
+      - name: Use Prime Numbers
+        run: |
+          echo "DIFF::hit=${{ steps.cache-primes.outputs.cache-hit }}"
+          ./primes.sh -d prime-numbers
+  again:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cache Primes
+        id: cache-primes
+        uses: actions/cache@v4
+        with:
+          path: prime-numbers
+          key: ${{ runner.os }}-primes-${{ github.run_id }}
+      - name: Generate Prime Numbers
+        if: steps.cache-primes.outputs.cache-hit != 'true'
+        run: ./generate-primes.sh -d prime-numbers
+      - run: |
+          echo "DIFF::hit=${{ steps.cache-primes.outputs.cache-hit }}|$(tail -1 prime-numbers/p.txt)"
+          ./primes.sh -d prime-numbers 50
+  npm:
+    needs: build
+    strategy: {max-parallel: 1, matrix: {pass: [1, 2]}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get npm cache directory
+        id: npm-cache-dir
+        shell: bash
+        run: echo "dir=$(npm config get cache)" >> ${GITHUB_OUTPUT}
+      - uses: actions/cache@v4
+        id: npm-cache # use this to check for `cache-hit` ==> if: steps.npm-cache.outputs.cache-hit != 'true'
+        with:
+          path: ${{ steps.npm-cache-dir.outputs.dir }}
+          key: ${{ runner.os }}-node-${{ github.run_id }}-${{ hashFiles('**/package-lock.json') }}-${{ matrix.pass }}
+          restore-keys: |
+            ${{ runner.os }}-node-${{ github.run_id }}-
+      - run: |
+          echo "DIFF::npm=${{ steps.npm-cache.outputs.cache-hit }}|${{ steps.npm-cache.outputs.cache-primary-key == format('{0}-node-{1}-{2}-{3}', runner.os, github.run_id, hashFiles('package-lock.json'), matrix.pass) }}|${{ steps.npm-cache.outputs.cache-matched-key != '' }}"
+          npm ci --prefer-offline
+          npm ls ms | tail -2 | head -1 | sed 's/^.*ms@/DIFF::ms=/'
+  split:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Restore cached Primes
+        id: cache-primes-restore
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            path/to/dependencies
+            some/other/dependencies
+          key: ${{ runner.os }}-split-${{ github.run_id }}
+      - run: mkdir -p path/to/dependencies some/other/dependencies; date > path/to/dependencies/d; exit 1
+        id: gen
+      - name: Save Primes
+        if: always() && steps.cache-primes-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            path/to/dependencies
+            some/other/dependencies
+          key: ${{ steps.cache-primes-restore.outputs.cache-primary-key }}
+      - run: rm -rf path some
+        if: always()
+      - uses: actions/cache/restore@v4
+        id: look
+        if: always()
+        with: {path: "path/to/dependencies\nsome/other/dependencies", key: "${{ runner.os }}-split-${{ github.run_id }}", lookup-only: true, fail-on-cache-miss: true}
+      - run: echo "DIFF::look=${{ steps.look.outputs.cache-hit }}|$(ls -d path some 2>/dev/null | wc -l)|${{ steps.gen.outcome }}"
+        if: always()
+      - uses: actions/cache/restore@v4
+        id: miss
+        if: always()
+        with: {path: nothing, key: "nokey-${{ github.run_id }}", fail-on-cache-miss: true}
+      - run: echo "DIFF::miss=${{ steps.miss.outcome }}|${{ steps.miss.outputs.cache-hit }}|${{ steps.miss.outputs.cache-primary-key != '' }}"
+        if: always()

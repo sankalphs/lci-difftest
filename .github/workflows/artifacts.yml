@@ -1,0 +1,47 @@
+name: Artifacts readme
+on: push
+jobs:
+  upload:
+    strategy:
+      matrix:
+        os: [ubuntu-latest]
+        version: [a, b, c]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: |
+          mkdir -p path/to/artifact path/out/.hid
+          echo hello-${{ matrix.version }} > path/to/artifact/world.txt; echo s > path/out/.hid/s; echo t > path/out/t.tmp; echo k > path/out/k.txt
+      - name: Upload
+        id: artifact-upload-step
+        uses: actions/upload-artifact@v4
+        with:
+          name: my-artifact-${{ matrix.os }}-${{ matrix.version }}
+          path: |
+            path/to/artifact/[abc]rtifac?/*
+            path/**
+            !path/**/*.tmp
+          compression-level: 0
+      - run: echo "DIFF::id=${{ steps.artifact-upload-step.outputs.artifact-id != '' }}|${{ startsWith(steps.artifact-upload-step.outputs.artifact-url, format('{0}/{1}/actions/runs/{2}/artifacts/', github.server_url, github.repository, github.run_id)) }}"
+  merge:
+    needs: upload
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge Artifacts
+        uses: actions/upload-artifact/merge@v4
+        with:
+          name: all-my-artifacts
+          pattern: my-artifact-*
+          separate-directories: true
+          delete-merged: true
+      - uses: actions/download-artifact@v4
+        with: {name: all-my-artifacts, path: m}
+      - run: find m -type f | sort | tr '/' '.' | sed 's/^/DIFF::m./;s/$/=1/'
+      - uses: actions/download-artifact@v4
+        id: d
+        with: {path: every}
+      - run: |
+          echo "DIFF::dl=$(basename "${{ steps.d.outputs.download-path }}")|$(ls every | tr '\n' ,)"
+          diff m/my-artifact-ubuntu-latest-a/to/artifact/world.txt m/my-artifact-ubuntu-latest-b/to/artifact/world.txt
+      - uses: actions/download-artifact@v4
+        if: failure()
+        with: {name: my-artifact-ubuntu-latest-a}
