@@ -1,0 +1,46 @@
+on: push
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build --target test -t cc-test . && docker run --rm cc-test python -c 'import check; print("DIFF::u=" + str(check.find("## v2", "2")))'
+  self:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {version: 1.0.0, strict: true, want: 'success true 6'}
+          - {version: 1.1.0, strict: false, want: 'success true 3'}
+          - {version: 1.1.0, strict: true, want: 'failure true 3'}
+          - {version: 9.9.9, strict: false, want: 'failure false '}
+          - {version: 1.0, strict: false, want: 'failure false '}
+    steps:
+      - uses: actions/checkout@v5
+      - {id: t, uses: ./, with: {version: "${{ matrix.version }}", strict: "${{ matrix.strict }}"}, continue-on-error: true}
+      - run: |
+          got="${{ steps.t.outcome }} ${{ steps.t.outputs.found }} ${{ steps.t.outputs.line }}"; echo "DIFF::got=$got"
+          test "$got" = "${{ matrix.want }}"
+      - {if: always(), run: 'echo "DIFF::owner=$(stat -c %U report.txt 2>/dev/null)"; echo x >> report.txt && echo DIFF::append=ok'}
+  twice:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: a, uses: ./, with: {version: 1.0.0}}
+      - run: printf '\n## [3.0.0] - 2026-02-02\n' >> CHANGELOG.md; sed -i 's/line={n or/line=L{n or/' check.py
+      - {id: b, uses: ./, with: {version: 3.0.0}}
+      - run: echo "DIFF::ab=${{ steps.a.outputs.line }} ${{ steps.b.outputs.line }} $(tr '\n' , < report.txt)"
+  nested:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {uses: ./.github/actions/self, with: {version: 1.0.0}}
+      - run: echo "DIFF::nested=ran"
+  broken:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo 'raise SystemExit(3)' >> check.py
+      - {id: x, uses: ./, with: {version: 1.0.0}, continue-on-error: true}
+      - run: echo "DIFF::broken=${{ steps.x.outcome }} [${{ steps.x.outputs.found }}]"
