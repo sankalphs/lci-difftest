@@ -357,6 +357,7 @@ NP (logins and cloud tools of the user, setup shims with real projects, Linux on
 NQ (retest of the 601 issues closed 2026-11-21 to 2026-12-14 on main e0abca6, Linux only): 463 fixed, 7 partly, 61 fixed with a case of a later comment that still differs (list in findings/nq.md), no regression. Comments on #1133 (nq1, not filed on its own), #162, #104, #71, #37, #59, #89, #536.
 NO (458 real packages with their own workflows from crates.io, PyPI, npm, Go proxy, RubyGems, Linux only): #1167-#1171, comment on #933. 27 projects run, 17 match in full; static pass over 865 workflow files. `ubuntu-latest` on GitHub is Ubuntu 26.04 now. Tools in findings/no_tools.
 NR (jobs that change the machine, image variables and tools, large repositories, clone states, Linux only): #1172-#1179, comment on #210. Clone states come from findings/nr_state.py, submodules from findings/nr_mklib.sh. Never run nr-image or nr-min-machine with lci on a real host.
+NT (runner labels and the Ubuntu image behind them, setup actions per image and in job containers, Linux only): #1180-#1187, comment on #1167. A label that no runner serves waits 24 hours on GitHub: use the fail-fast trick of nt-min-retired.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

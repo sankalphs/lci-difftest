@@ -1,0 +1,19 @@
+name: ci
+on: push
+jobs:
+  save:
+    runs-on: ${{ matrix.os }}
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-slim, ubuntu-latest, ubuntu-22.04]}}
+    steps:
+      - run: mkdir -p data && echo "${{ matrix.os }}" > data/x && (command -v zstd >/dev/null && echo "zstd yes" || echo "zstd no")
+      - uses: actions/cache/save@v4
+        with: {path: data, key: "img-${{ matrix.os }}-${{ github.run_id }}"}
+  restore:
+    needs: save
+    runs-on: ${{ matrix.os }}
+    strategy: {fail-fast: false, matrix: {os: [ubuntu-slim, ubuntu-latest, ubuntu-24.04], from: [ubuntu-slim, ubuntu-latest, ubuntu-22.04]}}
+    steps:
+      - id: c
+        uses: actions/cache/restore@v4
+        with: {path: data, key: "img-${{ matrix.from }}-${{ github.run_id }}"}
+      - run: echo "DIFF::hit=${{ steps.c.outputs.cache-hit }} $(cat data/x)"

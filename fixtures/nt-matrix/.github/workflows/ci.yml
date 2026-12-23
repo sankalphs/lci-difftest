@@ -1,0 +1,73 @@
+name: ci
+on: push
+env: {IMG: ubuntu-22.04}
+jobs:
+  pick:
+    runs-on: ubuntu-latest
+    outputs:
+      one: ubuntu-22.04
+      list: '["ubuntu-22.04","ubuntu-24.04"]'
+      objs: '{"include":[{"r":["ubuntu-24.04"],"n":"a"},{"r":"ubuntu-22.04","n":"b"},{"r":{"labels":"ubuntu-26.04"},"n":"c"}]}'
+    steps: [{run: echo x}]
+  num:
+    strategy: {matrix: {v: [22.04, 24.04, 26.04]}}
+    runs-on: ubuntu-${{ matrix.v }}
+    steps:
+      - run: echo "DIFF::v=${{ matrix.v }} ${{ strategy.job-index }} ${{ runner.os }} ${{ runner.arch }}"
+      - run: echo "DIFF::is24=${{ matrix.v == 24.04 }} ${{ contains(matrix.v, '.04') }} ${{ matrix.v > 24 }}"
+  dyn1:
+    needs: pick
+    runs-on: ${{ needs.pick.outputs.one }}
+    steps: [{run: 'echo "DIFF::ok=1"'}]
+  dynl:
+    needs: pick
+    strategy: {matrix: {os: "${{ fromJSON(needs.pick.outputs.list) }}"}}
+    runs-on: ${{ matrix.os }}
+    steps: [{run: 'echo "DIFF::ok=${{ matrix.os }}"'}]
+  dyno:
+    needs: pick
+    name: o ${{ matrix.n }}
+    strategy: {matrix: "${{ fromJSON(needs.pick.outputs.objs) }}"}
+    runs-on: ${{ matrix.r }}
+    steps: [{run: 'echo "DIFF::ok=${{ matrix.n }} ${{ toJSON(matrix.r) != null }}"'}]
+  obj:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [{name: jammy, runner: ubuntu-22.04, exp: false}, {name: resolute, runner: ubuntu-26.04, exp: true}]
+        mode: [a, b]
+        exclude: [{os: {name: jammy, runner: ubuntu-22.04, exp: false}, mode: b}]
+        include: [{os: {name: resolute, runner: ubuntu-26.04, exp: true}, extra: yes1}, {os: {name: noble, runner: ubuntu-24.04}, mode: z}]
+    runs-on: ${{ matrix.os.runner }}
+    continue-on-error: ${{ matrix.os.exp || false }}
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    steps:
+      - {id: s, run: 'echo "o=${{ matrix.os.name }}" >> $GITHUB_OUTPUT; echo "DIFF::e=${{ matrix.extra }}-${{ matrix.mode }}"'}
+      - {if: matrix.os.exp, run: exit 1}
+      - run: mkdir a && echo "${{ matrix.os.name }}" > a/x
+      - uses: actions/upload-artifact@v4
+        with: {name: "img-${{ matrix.os.runner }}-${{ matrix.mode }}", path: a}
+  gather:
+    needs: obj
+    runs-on: ${{ github.event_name == 'push' && 'ubuntu-24.04' || 'macos-latest' }}
+    steps:
+      - run: echo "DIFF::res=${{ needs.obj.result }}"
+      - uses: actions/download-artifact@v5
+        with: {pattern: "img-ubuntu-2*", path: all}
+      - run: echo "DIFF::l=$(find all -type f | sort | xargs)"
+  envl:
+    runs-on: ${{ inputs.os || 'Ubuntu-24.04' }}
+    steps: [{run: 'echo "DIFF::ok=1"'}]
+  grp:
+    strategy: {matrix: {os: [ubuntu-latest, ubuntu-22.04], arch: [x64, arm64], exclude: [{os: ubuntu-22.04, arch: arm64}, {os: ubuntu-latest, arch: arm64}]}}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || matrix.os }}
+    name: ${{ matrix.os }}/${{ matrix.arch }}/${{ matrix.os == 'ubuntu-latest' && 'new' || 'old' }}
+    steps: [{run: 'echo "DIFF::ok=${{ matrix.arch }}"'}]
+  call:
+    strategy: {matrix: {os: [ubuntu-22.04, ubuntu-26.04]}}
+    uses: ./.github/workflows/c.yml
+    with: {os: "${{ matrix.os }}"}
+  after:
+    needs: call
+    runs-on: ubuntu-slim
+    steps: [{run: 'echo "DIFF::o=${{ needs.call.result }}"'}]
