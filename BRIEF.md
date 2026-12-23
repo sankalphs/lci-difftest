@@ -338,6 +338,7 @@ PV (what stays in an --isolate slot over runs and commits, Linux only): #1028-#1
 PW (Elixir, Erlang, Nim, R, Babashka, Prolog, Haxe, Zig, Deno/solc, Racket/Pascal codebases, Linux only): #1039-#1042, comments on #1028, #990.
 PX (which workflow and action files load, mutation fuzz with @actions/workflow-parser as a filter, Linux only): #1043-#1051, comments on #108, #551, #592. Fuzzer: findings/px_fuzz/.
 PF (each place where a registered secret can surface, Linux only): #1052-#1057, comment on #203. pf-min-tempread and pf-min-slotleft need --isolate (and --secret-file s.env). Open: pf-min-callerr needs a real repository secret on GitHub.
+PZ (containers with isolate, reuse, cancel, worktrees, Linux only): #1058-#1067, comment on #1006. Most need lci as a normal user in the docker group and more than one run: use the repro in the issue. Obsolete branches: fx/pz-min-tag, fx/pz-min-cacheown, fx/pz-mix2.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

@@ -1,0 +1,30 @@
+on: push
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {version: ['1', '2']}}
+    env: {VERSION: '${{ matrix.version }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d
+      - run: |
+          docker compose exec -T web cat /version
+          echo "DIFF::v=$(docker compose exec -T web cat /version)"
+          docker compose exec -T web sh /selftest.sh
+  names:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {suite: [unit, api]}}
+    steps:
+      - run: docker network create ci-net
+      - run: docker run -d --name ci-redis --network ci-net redis:7-alpine
+      - run: docker run --rm --network ci-net redis:7-alpine sh -c 'sleep 1; redis-cli -h ci-redis ping'
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t pz-myapp:ci app
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker run --rm pz-myapp:ci sh -c 'echo started'

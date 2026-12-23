@@ -1,0 +1,13 @@
+on: push
+jobs:
+  db:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {n: [1, 2]}}
+    container: postgres:16-alpine
+    steps:
+      - run: |
+          D=$PWD/pg${{ matrix.n }}
+          mkdir "$D" && chown postgres:postgres "$D"
+          su postgres -c "initdb -D $D" > /dev/null
+          sleep $((${{ matrix.n }} * 4 - 4))
+          su postgres -c "pg_ctl -D $D -o '-k /tmp -p 5432' -w -l /tmp/log start" || { cat /tmp/log; exit 1; }
