@@ -1,0 +1,32 @@
+name: ant
+on: push
+defaults: {run: {working-directory: ant}}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 21}
+      - id: ant
+        uses: ./.github/actions/tool
+        with:
+          name: ant
+          url: http://archive.ubuntu.com/ubuntu/pool/universe/a/ant/ant_1.10.14-1_all.deb
+          sha256: 1172d6e9f5bebb5a7d2a79cbef18342ee9085beafb4749de46882e9b93f028cb
+          bin: usr/share/ant/bin
+      - id: ivy
+        uses: ./.github/actions/tool
+        with:
+          name: ivy
+          url: http://archive.ubuntu.com/ubuntu/pool/universe/i/ivy/ivy_2.5.2-1_all.deb
+          sha256: 17091e6ca6d0fa666b86147bb062e6e7a686cee63f7ba9f92ba6e656b330e055
+      - name: publish the library to the local repository
+        run: ant -q -lib "${{ steps.ivy.outputs.dir }}/usr/share/java" -f lib/build.xml publish
+      - name: build and test the app with the published library
+        run: ant -lib "${{ steps.ivy.outputs.dir }}/usr/share/java" -f app/build.xml check
+      - name: package
+        run: |
+          ant -q -lib "${{ steps.ivy.outputs.dir }}/usr/share/java" -f app/build.xml dist
+          unzip -p app/build/app.jar META-INF/MANIFEST.MF | tr -d '\r' | sed -n 's/^Implementation-Version: /DIFF::manifest=/p'
+          java -cp "app/build/app.jar:$(ls app/lib/*.jar)" app.Main | sed 's/^/DIFF::run=/'
