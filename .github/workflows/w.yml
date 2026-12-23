@@ -1,0 +1,31 @@
+on: push
+jobs:
+  context:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo app >> "${{ github.artifacts }}"
+      - run: echo "DIFF::list=$(cat "${{ github.artifacts_list }}")"
+  envnames:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          set -u
+          echo "DIFF::retention=$GITHUB_RETENTION_DAYS"
+      - if: always()
+        run: |
+          set -u
+          test -n "$ACTIONS_ORCHESTRATION_ID" && echo "DIFF::orch=${ACTIONS_ORCHESTRATION_ID#*.}"
+  background:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: build, background: true, run: 'echo app >> "$GITHUB_ARTIFACTS"'}
+      - run: sleep 4
+      - run: echo "DIFF::before_wait=$(cat "$GITHUB_ARTIFACTS_LIST")"; grep -q '"app"' "$GITHUB_ARTIFACTS_LIST"
+      - wait: build
+  slash:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo app/ >> "$GITHUB_ARTIFACTS"
