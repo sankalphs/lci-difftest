@@ -1,0 +1,34 @@
+on:
+  workflow_call:
+    inputs:
+      s: {type: string, default: ds1}
+      n: {type: number, default: 1}
+      b: {type: boolean, default: true}
+    outputs:
+      o: {value: '${{ jobs.b.outputs.o }}'}
+      p: {value: '${{ jobs.a.outputs.p }}'}
+      r: {value: '${{ jobs.a.result }}'}
+jobs:
+  a:
+    if: "failure()"
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    strategy: {fail-fast: false, max-parallel: 1, matrix: {k: [p, q]}}
+    outputs:
+      o: "${{ steps.s.outputs.z }}"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z4" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"
+  b:
+    needs: [a]
+    strategy: {fail-fast: false, max-parallel: 1, matrix: {v: [1, 2, 3]}}
+    uses: ./.github/workflows/w6.yml
+    with:
+      n: 1
+      b: "${{ matrix.v == 2 }}"
