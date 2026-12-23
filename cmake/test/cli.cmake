@@ -1,0 +1,5 @@
+file(WRITE in.txt "1 2 4")
+execute_process(COMMAND ${EXE} INPUT_FILE in.txt OUTPUT_VARIABLE out RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0 OR NOT out MATCHES "median 2")
+  message(FATAL_ERROR "bad output: ${rc} ${out}")
+endif()
