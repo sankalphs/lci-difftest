@@ -12,7 +12,7 @@ for p in sorted(pathlib.Path(sys.argv[1]).rglob('*.py')):
     for node in tree.body:
         if isinstance(node, ast.Import):
             for a in node.names:
-                if False and a.name not in names:
+                if True and a.name not in names:
                     bad += 1
                     print(f'{p}:{node.lineno}: unused import {a.name}')
 print(f'DIFF::pylint.bad={bad}')
