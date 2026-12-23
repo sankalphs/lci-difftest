@@ -1,0 +1,144 @@
+name: dn
+on: push
+env:
+  DOTNET_NOLOGO: "true"
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+jobs:
+  exact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.100}
+      - run: |
+          echo "DIFF::exact_out=${{ steps.d.outputs.dotnet-version }}"
+          echo "DIFF::exact_hit=[${{ steps.d.outputs.cache-hit }}]"
+          echo "DIFF::exact_has=$(dotnet --list-sdks | grep -c '^9\.0\.100 ')"
+  channel:
+    needs: exact
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.x}
+      - run: echo "DIFF::channel_out=${{ steps.d.outputs.dotnet-version }}"
+  sln:
+    needs: channel
+    strategy:
+      fail-fast: false
+      matrix:
+        what: [build, test, warn]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+      - run: |
+          echo "DIFF::sln_root=$([ "$(command -v dotnet)" = "$DOTNET_ROOT/dotnet" ] && echo same || echo other)"
+          echo "DIFF::sln_env=[$DOTNET_NOLOGO][$DOTNET_ADD_GLOBAL_TOOLS_TO_PATH]"
+      - if: matrix.what == 'build'
+        run: dotnet build src/Calc -c Release
+      - if: matrix.what == 'test'
+        run: dotnet test tests/Calc.Tests
+      - if: matrix.what == 'warn'
+        run: dotnet build src/Warn -warnaserror
+  instdir:
+    needs: channel
+    runs-on: ubuntu-latest
+    env:
+      DOTNET_INSTALL_DIR: ${{ github.workspace }}/.dn
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.x}
+      - run: |
+          echo "DIFF::instdir_root=$([ "$DOTNET_ROOT" = "$DOTNET_INSTALL_DIR" ] && echo same || echo other)"
+          echo "DIFF::instdir_exe=$([ -x "$DOTNET_INSTALL_DIR/dotnet" ] && echo yes || echo no)"
+      - run: '"$DOTNET_INSTALL_DIR/dotnet" --version'
+  checks:
+    needs: channel
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        continue-on-error: true
+        uses: actions/setup-dotnet@v4
+        with: {dotnet-version: latest}
+      - run: echo "DIFF::v4latest=${{ steps.a.outcome }}/${{ steps.a.outputs.dotnet-version != '' }}"
+      - id: b
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.x, cache: true}
+      - run: echo "DIFF::cachenolock=${{ steps.b.outcome }}/${{ steps.b.outputs.dotnet-version != '' }}"
+      - id: c
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.x, cache: true, cache-dependency-path: src/Calc/Calc.csproj}
+      - run: echo "DIFF::cachedep=${{ steps.c.outcome }}/[${{ steps.c.outputs.cache-hit }}]"
+      - id: e
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.x, cache: "yes"}
+      - run: echo "DIFF::cacheyes=${{ steps.e.outcome }}"
+      - id: f
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.x, source-url: "https://nuget.pkg.github.com/pd-dummy/index.json"}
+      - run: echo "DIFF::srcnotoken=${{ steps.f.outcome }}"
+      - id: g
+        continue-on-error: true
+        uses: actions/setup-dotnet@v6
+        with: {dotnet-version: 9.0.x, skip-lts-prepass: maybe}
+      - run: echo "DIFF::skipmaybe=${{ steps.g.outcome }}"
+      - id: h
+        continue-on-error: true
+        uses: actions/setup-dotnet@v6
+        with: {dotnet-version: 9.0.x, check-latest: maybe}
+      - run: echo "DIFF::checkmaybe=${{ steps.h.outcome }}"
+      - id: i
+        continue-on-error: true
+        uses: actions/setup-dotnet@v4
+        with: {global-json-file: gj/minor.json}
+      - run: echo "DIFF::v4minor=${{ steps.i.outcome }}/${{ steps.i.outputs.dotnet-version }}"
+      - id: j
+        continue-on-error: true
+        uses: actions/setup-dotnet@v4
+        with: {global-json-file: gj/short.json}
+      - run: echo "DIFF::v4short=${{ steps.j.outcome }}/${{ steps.j.outputs.dotnet-version }}"
+      - id: k
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {global-json-file: gj/short.json}
+      - run: echo "DIFF::v5short=${{ steps.k.outcome }}/${{ steps.k.outputs.dotnet-version }}"
+      - id: l
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.x, global-json-file: gj/none.json}
+      - run: echo "DIFF::gjnone=${{ steps.l.outcome }}"
+      - id: m
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 4.5.1xx}
+      - run: echo "DIFF::old1xx=${{ steps.m.outcome }}"
+      - id: n
+        continue-on-error: true
+        uses: actions/setup-dotnet@v4
+        with: {dotnet-version: 9.0.x, dotnet-quality: validated}
+      - run: echo "DIFF::v4validated=${{ steps.n.outcome }}"
+      - id: o
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.x, dotnet-quality: GA}
+      - run: echo "DIFF::qualGA=${{ steps.o.outcome }}"
+      - id: p
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: "9.0.100 - 9.0.200"}
+      - run: echo "DIFF::range=${{ steps.p.outcome }}"
+      - id: q
+        uses: actions/setup-dotnet@v5
+      - run: echo "DIFF::nover=${{ steps.q.outcome }}/[${{ steps.q.outputs.dotnet-version }}]"
