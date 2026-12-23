@@ -1,0 +1,37 @@
+name: min-slotnested
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git init -q dep
+          echo data > dep/v.txt
+          git -C dep add v.txt
+          git -C dep -c user.name=x -c user.email=x@example.invalid commit -qm x
+      - name: no uncommitted changes to tracked files
+        run: |
+          git add -A
+          git diff --cached --name-only
+      - uses: actions/upload-artifact@v4
+        with: { name: a, path: a.txt }
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::status=[$(git status --porcelain)]"
+          echo "DIFF::hash=[${{ hashFiles('**/v.txt') }}]"
+      - name: needs dep, but the job does not make it
+        run: cat dep/v.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: b, path: a.txt }
+  report:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+      - run: echo "DIFF::test=${{ needs.test.result }}"
