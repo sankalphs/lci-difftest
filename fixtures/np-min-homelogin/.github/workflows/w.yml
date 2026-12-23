@@ -1,0 +1,31 @@
+name: np-min-homelogin
+on: push
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: SSH key and cluster login                      # the usual lines of a deploy job
+        run: |
+          mkdir -p ~/.ssh ~/.kube ~/.aws
+          echo "$SSH_KEY" > ~/.ssh/id_ed25519
+          echo "203.0.113.7 ssh-ed25519 AAAA" > ~/.ssh/known_hosts
+          echo "$KUBE_CONFIG" | base64 -d > ~/.kube/config
+          printf '[default]\naws_access_key_id=%s\naws_secret_access_key=%s\n' "$AWS_ID" "$AWS_SECRET" > ~/.aws/credentials
+          echo "//registry.npmjs.org/:_authToken=$NPM_TOKEN" > ~/.npmrc
+        env:
+          SSH_KEY: ${{ secrets.NP_SSH_KEY }}
+          KUBE_CONFIG: ${{ secrets.NP_KUBE_CONFIG }}
+          AWS_ID: ${{ secrets.NP_AWS_KEY_ID }}
+          AWS_SECRET: ${{ secrets.NP_AWS_SECRET }}
+          NPM_TOKEN: ${{ secrets.NP_NPM_TOKEN }}
+      - run: docker logout ghcr.io                            # clean-up at the end of the job
+  notify:                                                     # a job of its own: on GitHub a new machine
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - run: test -f ~/.kube/config || { echo "no cluster login in this job"; exit 1; }     # planted bug
+  mirror:                                                     # correct on GitHub: ~/.ssh is not there
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir ~/.ssh && ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519 < /dev/null

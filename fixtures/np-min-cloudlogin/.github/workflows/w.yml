@@ -1,0 +1,51 @@
+name: np-min-cloudlogin
+on: push
+env: {AWS_EC2_METADATA_DISABLED: 'true', AWS_DEFAULT_REGION: us-east-1, AWS_REQUEST_CHECKSUM_CALCULATION: when_required}
+jobs:
+  aws:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - run: pip install -q awscli==1.44.0
+      - run: python3 server.py 18471 aws.log & sleep 1         # stands for S3
+      - run: aws --endpoint-url http://127.0.0.1:18471 s3 cp app.txt s3://np-prod/app.txt
+        env:                                                   # planted bug: the secrets are not set
+          AWS_ACCESS_KEY_ID: ${{ secrets.NP_AWS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.NP_AWS_SECRET }}
+      - if: always()
+        run: echo "DIFF::aws=$(cat aws.log)"
+  kubectl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 server.py 18472 kube.log open & sleep 1        # stands for the cluster
+      - run: kubectl delete --raw /api/v1/namespaces/default/configmaps/old      # planted bug: no login step
+      - if: always()
+        run: echo "DIFF::kubectl=$(cat kube.log)"
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |                                                 # stands for ghcr.io
+          docker create --name np-registry -p 127.0.0.1:18475:5000 -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=r -e REGISTRY_AUTH_HTPASSWD_PATH=/htpasswd registry:2
+          docker cp htpasswd np-registry:/htpasswd && docker start np-registry && sleep 2
+      - run: |                                                 # the private base image, made by somebody with a login
+          docker --config "$RUNNER_TEMP/owner" login -u np -p dummy 127.0.0.1:18475
+          printf 'FROM busybox:1.37\n' | docker build -q -t 127.0.0.1:18475/np/base:1 -
+          docker --config "$RUNNER_TEMP/owner" push -q 127.0.0.1:18475/np/base:1
+          docker rmi 127.0.0.1:18475/np/base:1
+      - id: from
+        continue-on-error: true
+        uses: ./.github/actions/image                          # planted bug: no docker login before
+      - id: push
+        continue-on-error: true
+        run: |                                                 # planted bug: no docker login before
+          docker pull -q busybox:1.37
+          docker tag busybox:1.37 127.0.0.1:18475/np/app:1
+          docker push -q 127.0.0.1:18475/np/app:1
+      - run: echo "DIFF::docker=from ${{ steps.from.outcome }}, push ${{ steps.push.outcome }}"
+      - if: always()
+        run: docker rm -f np-registry; docker rmi -f 127.0.0.1:18475/np/app:1 127.0.0.1:18475/np/base:1 || true
+      - run: test "${{ steps.push.outcome }}" = success

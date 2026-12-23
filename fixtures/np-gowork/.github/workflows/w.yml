@@ -1,0 +1,25 @@
+name: np-gowork
+on: push
+jobs:
+  work:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {go: [v5, v6], file: [go.work, .tool-versions, lib/go.mod]}}
+    steps:
+      - uses: actions/checkout@v5
+      - if: matrix.go == 'v5'
+        id: a
+        uses: actions/setup-go@v5
+        with: {go-version-file: '${{ matrix.file }}', cache: false}
+      - if: matrix.go == 'v6'
+        id: b
+        uses: actions/setup-go@v6
+        with: {go-version-file: '${{ matrix.file }}', cache: false}
+      - run: |
+          set +e
+          k="${{ matrix.go }}_$(echo '${{ matrix.file }}' | tr -dc a-z)"
+          echo "DIFF::${k}_out=$(echo '${{ steps.a.outputs.go-version }}${{ steps.b.outputs.go-version }}' | cut -d. -f1,2)"
+          echo "DIFF::${k}_root=$(go env GOVERSION | cut -d. -f1,2) GOTOOLCHAIN=$(go env GOTOOLCHAIN) work=$(go env GOWORK | xargs -r basename)"
+          (cd lib && go version > /dev/null 2>&1; echo "DIFF::${k}_lib=$?")
+          (cd tools && GOWORK=off go run . > t.log 2>&1; echo "DIFF::${k}_tools=$? $(grep -oE 'requires go >= 1.25.0|^tools' t.log | head -1)")
+          go test ./api/... > t.log 2>&1; echo "DIFF::${k}_api=$?"
+      - run: go test ./lib/...

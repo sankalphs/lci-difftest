@@ -1,0 +1,36 @@
+name: np-shimmix
+on: push
+env: {COREPACK_ENABLE_AUTO_PIN: '0', COREPACK_NPM_REGISTRY: 'https://registry.npmjs.org'}
+jobs:
+  node5:                                   # v5 caches for packageManager by itself, pnpm is not there
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: n, continue-on-error: true, uses: actions/setup-node@v5, with: {node-version-file: package.json}}
+      - run: echo "DIFF::n5=${{ steps.n.outcome }} $(node -v | cut -d. -f1)"
+      - {id: o, continue-on-error: true, uses: actions/setup-node@v6, with: {node-version-file: package.json}}
+      - run: echo "DIFF::n6=${{ steps.o.outcome }} $(node -v | cut -d. -f1)"
+      - {id: p, continue-on-error: true, uses: actions/setup-node@v6, with: {node-version-file: y/package.json}}
+      - run: echo "DIFF::n6volta=${{ steps.p.outcome }} $(node -v)"
+  berry:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: corepack enable
+      - {id: n, continue-on-error: true, uses: actions/setup-node@v6, with: {node-version: 22, cache: yarn, cache-dependency-path: y/yarn.lock}}
+      - run: echo "DIFF::berry=${{ steps.n.outcome }} hit=${{ steps.n.outputs.cache-hit }}"
+      - run: corepack enable && cd y && echo "DIFF::yv=$(yarn -v)" && yarn install --immutable > /dev/null && echo "DIFF::yi=0"
+  gocomp:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {race: ['', '-race']}}
+    steps:
+      - uses: actions/checkout@v5
+      - {id: g, uses: ./.github/actions/go, with: {dir: m}}
+      - run: cd m && echo "DIFF::go=${{ steps.g.outputs.v }} ${{ steps.g.outputs.hit }} $(go env GOVERSION GOTOOLCHAIN | paste -sd' ')" && go tool gen && go vet ./... && go test ${{ matrix.race }} -count=1 . 
+  py:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {f: [sub/.python-version, sub/.tool-versions, sub/mise.toml]}}
+    steps:
+      - uses: actions/checkout@v5
+      - {id: p, continue-on-error: true, uses: actions/setup-python@v6, with: {python-version-file: '${{ matrix.f }}'}}
+      - run: echo "DIFF::py_$(basename ${{ matrix.f }})=${{ steps.p.outcome }} $(echo '${{ steps.p.outputs.python-version }}' | cut -d. -f1,2)"

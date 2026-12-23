@@ -1,0 +1,23 @@
+name: np-dotnetws
+on: push
+env: {DOTNET_NOLOGO: '1', DOTNET_CLI_TELEMETRY_OPTOUT: '1'}
+jobs:
+  both:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: d
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+          global-json-file: global.json
+      - run: |
+          set +e
+          echo "DIFF::out=$(echo '${{ steps.d.outputs.dotnet-version }}' | cut -d. -f1,2)"
+          echo "DIFF::root=$(dotnet --version | cut -d. -f1,2)"
+          echo "DIFF::band=$(dotnet --version | grep -c '^9\.0\.3')"
+          (cd "$RUNNER_TEMP" && echo "DIFF::outside=$(dotnet --version | cut -d. -f1)")
+          echo "DIFF::rt=$(dotnet --list-runtimes | grep NETCore.App | cut -d' ' -f2 | cut -d. -f1 | grep -E '^[89]$' | sort -u | paste -sd,)"
+      - run: dotnet build test/App.Tests -v q
+      - run: dotnet test test/App.Tests --no-build -f net9.0 -v q
+      - run: dotnet test test/App.Tests --no-build -v q
