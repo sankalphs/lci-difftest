@@ -1,0 +1,24 @@
+name: ci
+on: push
+jobs:
+  build:
+    strategy: {matrix: {os: [ubuntu-24.04, ubuntu-24.04-arm]}}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: echo bin > bin.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: "bin-${{ matrix.os }}", path: bin.txt}
+  merge:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: bin-ubuntu-24.04-arm, path: arm}
+      - run: echo "DIFF::arm=$(cat arm/bin.txt)"
+  all:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {pattern: "bin-*", path: all}
+      - run: test "$(ls all | wc -l)" = 2
