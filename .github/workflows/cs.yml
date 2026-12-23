@@ -1,0 +1,21 @@
+name: pb-min-cancelsig
+on: push
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: srv
+        background: true
+        run: |
+          echo "url=http://127.0.0.1:18791" >> "$GITHUB_OUTPUT"
+          echo "SRV=1" >> "$GITHUB_ENV"
+          python3 srv.py
+      - run: for i in $(seq 50); do [ -f "$RUNNER_TEMP/up" ] && break; sleep 0.2; done; date +%s%N > "$RUNNER_TEMP/t"
+      - cancel: srv
+      - run: |
+          ms=$(( ($(date +%s%N) - $(cat "$RUNNER_TEMP/t")) / 1000000 )); echo "cancel took $ms ms"
+          [ $ms -ge 6500 ] && echo "DIFF::slow=yes" || echo "DIFF::slow=no"
+          echo "DIFF::out=[${{ steps.srv.outputs.url }}] env=[$SRV] ${{ steps.srv.outcome }}"
+          sleep 6
+          echo "DIFF::signals=[$(cat "$RUNNER_TEMP/sig" 2>/dev/null | xargs)]"
