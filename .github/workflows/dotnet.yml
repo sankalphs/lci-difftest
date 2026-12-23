@@ -1,0 +1,45 @@
+name: dotnet
+on: push
+env: {DOTNET_NOLOGO: 'true', DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'}
+defaults: {run: {working-directory: dotnet}}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: dotnet --version | cut -d. -f1,2 | sed 's/^/DIFF::sdk=/'
+      - run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/msbuild.json"
+      - run: dotnet restore Rates.sln -v q
+      - run: dotnet build Rates.sln --no-restore -c Release -v q -clp:NoSummary
+      - name: checks
+        id: checks
+        run: dotnet tests/Checks/bin/Release/net8.0/Checks.dll
+      - name: report (VB)
+        run: dotnet run --no-build -c Release --project src/Report -- 100 EUR > report.txt && sed 's/^/DIFF::vb=/' report.txt
+      - run: dotnet pack src/Rates --no-build -c Release -o nupkg -v q
+      - name: package content
+        run: |
+          unzip -Z1 nupkg/*.nupkg | grep -v -e psmdcp -e _rels | sort | tr '\n' ' ' | sed 's/^/DIFF::pkg=/'
+          unzip -p nupkg/*.nupkg '*.nuspec' | grep -E '<(version|authors|description)>' | tr -d '\n ' | sed 's/^/DIFF::spec=/'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dotnet
+          path: |
+            dotnet/nupkg/*.nupkg
+            dotnet/checks.trx
+          if-no-files-found: warn
+      - if: always()
+        run: echo "DIFF::checks=${{ steps.checks.outputs.passed }}/${{ steps.checks.outputs.total }}"
+  script:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: dotnet fsi --quiet --exec scripts/table.fsx 100 | sed 's/^/DIFF::fsi=/'
+      - name: fsx shell
+        shell: bash -c "cp {0} $RUNNER_TEMP/s.fsx; dotnet fsi --quiet --exec $RUNNER_TEMP/s.fsx"
+        working-directory: .
+        run: |
+          open System
+          printfn "DIFF::ws=%b" (Environment.CurrentDirectory = Environment.GetEnvironmentVariable "GITHUB_WORKSPACE")
+          exit (if DateTime.DaysInMonth(2024, 2) = 29 then 0 else 9)
