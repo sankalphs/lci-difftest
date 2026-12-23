@@ -1,0 +1,97 @@
+name: ni-dyn
+on: push
+jobs:
+  generated:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate
+        run: |
+          mkdir -p gen/act
+          cat > gen/act/action.yml <<'Y'
+          name: gen
+          description: g
+          inputs: {v: {description: d, default: gd}}
+          outputs: {o: {description: d, value: '${{ steps.a.outputs.o }}'}}
+          runs:
+            using: composite
+            steps:
+              - id: a
+                shell: bash
+                run: echo "o=gen-${{ inputs.v }}" >> $GITHUB_OUTPUT
+          Y
+      - id: g1
+        uses: ./gen/act
+      - run: |
+          sed -i 's/gen-/changed-/; s/default. gd/default: nd/' gen/act/action.yml
+      - id: g2
+        uses: ./gen/act
+      - run: |
+          rm gen/act/action.yml
+          printf 'name: js\ndescription: d\ninputs: {v: {description: d, default: js}}\nruns: {using: node20, main: m.js, post: p.js}\n' > gen/act/action.yml
+          echo 'require("fs").appendFileSync(process.env.GITHUB_OUTPUT,"o=js-"+process.env.INPUT_V+"\n")' > gen/act/m.js
+          echo 'console.log("DIFF::genpost=v1")' > gen/act/p.js
+      - id: g3
+        uses: ./gen/act
+      - run: |
+          echo "DIFF::g=${{ steps.g1.outputs.o }}|${{ steps.g2.outputs.o }}|${{ steps.g3.outputs.o }}"
+          echo 'console.log("DIFF::genpost=v2")' > gen/act/p.js
+      - run: rm -r gen/act
+      - id: g4
+        uses: ./gen/act
+        continue-on-error: true
+      - run: echo "DIFF::g4=${{ steps.g4.outcome }}|${{ steps.g4.outputs.o }}"
+  second-checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo changed > data.txt; sed -i 's/base/edited/' .github/actions/who/action.yml
+      - id: w1
+        uses: ./.github/actions/who
+      - uses: actions/checkout@v4
+      - id: w2
+        uses: ./.github/actions/who
+      - run: echo "DIFF::who=${{ steps.w1.outputs.o }}|${{ steps.w2.outputs.o }}|$(cat data.txt)"
+  other-checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: tools}
+      - id: w1
+        uses: ./tools/.github/actions/who
+      - id: rel
+        uses: ./tools/.github/actions/chain
+        continue-on-error: true
+      - uses: actions/checkout@v4
+      - id: rel2
+        uses: ./tools/.github/actions/chain
+      - run: |
+          echo "DIFF::other=${{ steps.w1.outputs.o }}|${{ steps.rel.outcome }}|${{ steps.rel2.outputs.o }}"
+          ls -d tools 2>&1 | sed 's/^/DIFF::tools=/'
+  selfmod:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: ./.github/actions/selfmod
+      - id: b
+        uses: ./.github/actions/selfmod
+      - run: |
+          echo "DIFF::self=${{ steps.a.outputs.o }}|${{ steps.b.outputs.o }}"
+          git status --porcelain | sed 's/ /_/g;s/^/DIFF::st./;s/$/=1/' | tr -d '/'
+          git checkout -q -- .
+      - id: c
+        uses: ./.github/actions/selfmod
+      - run: |
+          echo "DIFF::selfc=${{ steps.c.outputs.o }}"
+          exit 3
+      - if: failure()
+        uses: ./.github/actions/who
+  nocheckout:
+    runs-on: ubuntu-latest
+    steps:
+      - id: w
+        uses: ./.github/actions/who
+        continue-on-error: true
+      - run: |
+          echo "DIFF::nc=${{ steps.w.outcome }}|$(ls -A | wc -l)"
