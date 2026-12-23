@@ -1,0 +1,96 @@
+name: PR checks
+run-name: ${{ github.event_name == 'pull_request' && format('PR {0}', github.event.number) || format('push {0} ({1})', github.ref_name, github.event.head_commit.message) }}
+on: [push]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !contains(github.event.head_commit.message, '[keep]') }}
+env:
+  CI_FLAGS: ${{ github.event_name == 'push' && '-count=1' || '-short' }}
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.f.outputs.backend }}
+      docs: ${{ steps.f.outputs.docs }}
+      changes: ${{ steps.f.outputs.changes }}
+      none: ${{ steps.f.outputs.none }}
+      meta: ${{ steps.f.outputs.meta }}
+      go_count: ${{ steps.f.outputs.backend_count }}
+      go_files: ${{ join(fromJSON(steps.f.outputs.backend_files), ' ') }}
+      newer: ${{ steps.f.outputs.version > steps.f.outputs.prev }}
+      any: ${{ contains(steps.*.outputs.docs, 'true') }}
+      first: ${{ fromJSON(steps.f.outputs.changes)[0] }}
+      missing: ${{ fromJSON(steps.f.outputs.changes)[9] }}
+      nums: ${{ toJSON(fromJSON(steps.f.outputs.meta).build) }}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: f, run: python3 tools/detect.py}
+      - if: steps.f.outputs.backend_count > 5
+        run: echo "DIFF::many=yes"
+      - if: steps.f.outputs.backend_count >= 2 && steps.f.outputs.docs_count == 0
+        run: echo "DIFF::two=yes"
+  area:
+    needs: changes
+    if: ${{ needs.changes.outputs.changes != '[]' && needs.changes.outputs.changes != '' }}
+    strategy:
+      fail-fast: ${{ needs.changes.outputs.docs == 'true' }}
+      max-parallel: ${{ fromJSON(needs.changes.outputs.go_count) }}
+      matrix:
+        area: ${{ fromJSON(needs.changes.outputs.changes) }}
+        kind: [unit, "${{ needs.changes.outputs.newer == 'true' && 'e2e' || 'smoke' }}"]
+        exclude:
+          - {area: "${{ needs.changes.outputs.missing || 'frontend' }}", kind: smoke}
+          - {area: "${{ needs.changes.outputs.docs == 'true' && 'x' || 'backend' }}", kind: e2e}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::area.${{ matrix.area }}.${{ matrix.kind }}=${{ strategy.job-index }}/${{ strategy.job-total }} ${{ strategy.max-parallel }} ${{ strategy.fail-fast }}"
+      - uses: actions/checkout@v4
+      - if: matrix.area == 'backend'
+        working-directory: ${{ matrix.area }}
+        run: go test $CI_FLAGS ./... 2>&1 | grep -E '^(ok|FAIL|panic)' | cut -f1 | cut -c1-40; exit ${PIPESTATUS[0]}
+      - if: matrix.area == 'frontend'
+        working-directory: ${{ matrix.area }}
+        run: node --test
+  cross:
+    needs: changes
+    strategy: {matrix: {target: "${{ fromJSON(needs.changes.outputs.meta).targets }}", exclude: [{target: {arch: "${{ needs.changes.outputs.docs == 'false' && 'arm64' || 'none' }}"}}]}}
+    name: cross ${{ matrix.target.os }}/${{ matrix.target.arch }}${{ matrix.target.flags[0] && format(' {0}', join(matrix.target.flags, ' ')) }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::cross.${{ matrix.target.arch }}=${{ join(matrix.target.flags) }}|${{ matrix.target.flags[0] == '' }}|${{ fromJSON(needs.changes.outputs.meta).build.number }}"
+  docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true' || contains(fromJSON(needs.changes.outputs.changes), 'docs')
+    runs-on: ubuntu-latest
+    steps: [{run: exit 9}]
+  docs2:
+    needs: changes
+    if: needs.changes.outputs.docs
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::docs2=ran because the text false is truthy"'}]
+  release:
+    needs: [changes, cross]
+    if: >-
+      github.ref_type == 'branch' &&
+      (startsWith(github.event.head_commit.message, 'release:') ||
+       (contains(github.event.head_commit.message, 'fixture') && fromJSON(needs.changes.outputs.meta).build.number > 5)) &&
+      !fromJSON(needs.changes.outputs.meta).build.pre
+    timeout-minutes: ${{ fromJSON(needs.changes.outputs.meta).build.number }}
+    runs-on: ubuntu-latest
+    steps:
+      - env: {N: "${{ toJSON(needs) }}", M: "${{ needs.changes.outputs.nums }}"}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          n = json.loads(os.environ['N'])
+          print('DIFF::rel.needs=' + ' '.join('%s:%s:%d' % (k, v['result'], len(v['outputs'])) for k, v in sorted(n.items())))
+          print('DIFF::rel.meta=' + json.dumps(json.loads(os.environ['M'])))
+          PY
+      - run: |
+          echo "DIFF::rel.out=${{ needs.changes.outputs.go_files }}|${{ needs.changes.outputs.newer }}|${{ needs.changes.outputs.any }}|${{ needs.changes.outputs.first }}|${{ needs.changes.outputs.missing }}|${{ needs.changes.outputs.go_count }}"
+  gate:
+    needs: [area, cross, docs, release]
+    if: ${{ always() && contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::gate=${{ join(needs.*.result, ',') }}"; exit 1
