@@ -1,0 +1,30 @@
+## Comment candidates
+
+- `na_c917.md`: `.*` after an index, `case()` or a path behind parentheses is sorted too.
+- `na_c81.md`: more JSON text that the runner accepts (`{"a": ,}`).
+- `na_c406.md`: `-0` returned by `&&`/`||` is still `0`.
+
+## Realistic workflows
+
+| fixture | planted bugs | result |
+|---|---|---|
+| `na-real1` (matrix from a script) | `matrix.svc.py == 3.10` with a number: prints `3.1`, two legs fail | GitHub: found. lci: the plan job fails before it (na1) |
+| `na-real2` (release gate with version strings) | no changelog entry for the version without `-rc.1` | GitHub: gate fails. lci: gate skipped, run green (na1) |
+| `na-real3` (monorepo filter) | the package `ui` has no lock file | found on both; `dirs` empty (na1), `all_locked` runs and `locks` wrong (na2) |
+
+## Matched
+
+- Local: about 600,000 generated expressions with the runner rules and 240,000 with the server rules, then 480,000 more with each without filters and `hashFiles`, 60,000 operator chains with blanks and line breaks. Left after na1, na2, #917 and #406: only #913 (arguments that GitHub evaluates eagerly) and #963 (K sign) on the server.
+- GitHub, runner places (`na-r1`, `na-r2`, 3,170 expressions in step `env`, `run`, composite `with`/`env`/`outputs.value`/inner `if`, step `if`, job `outputs`, job `env`): equal, except `github.event.repository.private`/`topics` (null in lci: environment, needs the API).
+- GitHub, server places (`na-s1`, `na-s2`, matrix `include`, call `with`, `workflow_call` outputs, workflow `env`, job `if`, job `name`): equal except the key order of `toJSON(matrix.x)` (ADR 0117), `<` in a call output (#914) and the lost runner (na3).
+- Numbers and characters (`na-agg`): 6,000 JSON numbers, 1,500 literals, 1,500 number texts with four compares, 5,419 pairs of letters for `==`/`startsWith`/`contains`, 2,000 `<`, about 14,000 characters through `toJSON`/`fromJSON`, on runner and server: only #963.
+- Values of 33 kinds in `continue-on-error`, `timeout-minutes`, `working-directory`, `env`, `run`, `name`, `if`, composite `with`/`outputs`, job `outputs`, call `outputs` (`na-types`): equal except na4 and #406.
+- `na-places`: 44 kinds of YAML scalars as matrix values and a matrix from a job output, 15 odd output names, 23 typed call inputs with defaults, `strategy`/`job`/`runner`/`github.event`/`vars`, each with 20 operations: 2,326 of 2,327 markers equal (the other one is an effect of the harness, see below); also `run-name`, `concurrency`, `runs-on`, `timeout-minutes`, job `continue-on-error`, container `image`/`env`/`options`, `defaults.run`, `strategy` from expressions, and a matrix whose legs are all excluded.
+
+## Ruled out or not verified
+
+- `na-places`, markers `V_b_1`/`V_b_2`: four legs run on both sides, three with the same name; the harness keeps one of them. No difference.
+- `hashFiles` patterns were not repeated (PM did 3,400 against `@actions/glob`).
+- Not run: `workflow_dispatch` inputs (push events only), services from expressions, environment `url`.
+- na3: why the runner is lost (no log exists), and the end of the minimal run and of `na-inf` (still in progress at the last check; two older runs with the same values ended as failure).
+- Linux only.

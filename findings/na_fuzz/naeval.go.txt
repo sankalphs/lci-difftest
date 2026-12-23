@@ -1,0 +1,97 @@
+// naeval: JSON lines {id,e} on stdin; context file argv[1]; argv[2]=="server" for server rules. Prints {id,v,err}.
+package main
+
+import (
+	"bufio"
+	"encoding/json"
+	"fmt"
+	"os"
+	"runtime"
+	"sync"
+	"time"
+
+	"github.com/sankalphs/lci/internal/expr"
+)
+
+type in struct {
+	ID string `json:"id"`
+	E  string `json:"e"`
+}
+type out struct {
+	ID  string `json:"id"`
+	V   string `json:"v"`
+	Err string `json:"err,omitempty"`
+	MS  int64  `json:"ms,omitempty"`
+}
+
+func main() {
+	raw, err := os.ReadFile(os.Args[1])
+	if err != nil {
+		panic(err)
+	}
+	c := &expr.Context{}
+	if err := json.Unmarshal(raw, c); err != nil {
+		panic(err)
+	}
+	c.Scope = expr.ScopeStep
+	if len(os.Args) > 2 && os.Args[2] == "server" {
+		c.Server, c.Scope = true, expr.ScopeJob
+	}
+	var ls []in
+	sc := bufio.NewScanner(os.Stdin)
+	sc.Buffer(nil, 1<<24)
+	for sc.Scan() {
+		var x in
+		if json.Unmarshal(sc.Bytes(), &x) == nil {
+			ls = append(ls, x)
+		}
+	}
+	res := make([]out, len(ls))
+	var wg sync.WaitGroup
+	ch := make(chan int)
+	for w := 0; w < min(3, runtime.NumCPU()); w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range ch {
+				res[i] = one(ls[i], c)
+			}
+		}()
+	}
+	for i := range ls {
+		ch <- i
+	}
+	close(ch)
+	wg.Wait()
+	w := bufio.NewWriter(os.Stdout)
+	enc := json.NewEncoder(w)
+	enc.SetEscapeHTML(false)
+	for _, r := range res {
+		enc.Encode(r)
+	}
+	w.Flush()
+}
+
+func one(x in, c *expr.Context) (o out) {
+	o.ID = x.ID
+	t := time.Now()
+	defer func() {
+		if r := recover(); r != nil {
+			o.Err = "PANIC " + fmt.Sprint(r)
+		}
+		if d := time.Since(t).Milliseconds(); d > 300 {
+			o.MS = d
+		}
+	}()
+	v, err := expr.Evaluate(x.E, c)
+	if err != nil {
+		o.Err = err.Error()
+		return
+	}
+	if s, ok := v.(string); ok {
+		o.V = "s:" + s
+	} else {
+		o.V = "x:" + expr.ToString(v)
+	}
+	return
+}

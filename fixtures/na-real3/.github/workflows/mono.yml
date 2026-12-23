@@ -1,0 +1,71 @@
+name: monorepo
+on: push
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      map: ${{ steps.f.outputs.map }}
+      list: ${{ steps.f.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        shell: python
+        env: {CHANGED: 'packages/core/index.txt packages/docs/index.txt'}
+        run: |
+          import fnmatch, json, os
+          files = os.environ['CHANGED'].split()
+          m = {k: any(fnmatch.fnmatch(f, p) for f in files for p in ps) for k, ps in json.load(open('filters.json')).items()}
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as o:
+              o.write('map=%s\nlist=%s\n' % (json.dumps(m), json.dumps([{'pkg': k, 'dir': 'packages/' + k} for k, v in m.items() if v])))
+      - name: Which locks exist
+        env:
+          LOCKS: ${{ toJSON(fromJSON(format('{{"core":"{0}","ui":"{1}"}}', hashFiles('packages/core/*.lock'), hashFiles('packages/ui/*.lock'))).*) }}
+          ANY: ${{ contains(fromJSON(format('["{0}","{1}"]', hashFiles('packages/core/*.lock'), hashFiles('packages/ui/*.lock'))), '') && 'missing' || 'all' }}
+          PKG: ${{ join(fromJSON(format('[{{"pkg":"core","h":"{0}"}},{{"pkg":"ui","h":"{1}"}}]', hashFiles('packages/core/*.lock'), hashFiles('packages/ui/*.lock'))).*.pkg, ',') }}
+        run: |
+          echo "DIFF::locks=$(echo $LOCKS)"
+          echo "DIFF::any=$ANY"
+          echo "DIFF::pkg=$PKG"
+      - name: Every package with a lock
+        if: ${{ !contains(fromJSON(format('{{"core":"{0}","ui":"{1}"}}', hashFiles('packages/core/*.lock'), hashFiles('packages/ui/*.lock'))).*, '') }}
+        run: echo "DIFF::all_locked=ran"
+  core:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.map).core
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::core=ran"'}]
+  infra:
+    needs: changes
+    if: fromJSON(needs.changes.outputs.map).infra == true
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::infra=ran"'}]
+  any:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.map).*, true)
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::any_changed=ran"'}]
+  pkgs:
+    needs: changes
+    if: needs.changes.outputs.list != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: {include: '${{ fromJSON(needs.changes.outputs.list) }}'}
+    defaults: {run: {working-directory: '${{ matrix.dir }}'}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::pkg_${{ matrix.pkg }}=$(cat index.txt)"
+      - name: Lock of ui and core
+        # planted bug: ui has no lock file
+        if: contains(fromJSON('["ui","core"]'), matrix.pkg)
+        run: test -f pkg.lock
+  report:
+    needs: [changes, core, infra, any, pkgs]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::order=${{ join(fromJSON(needs.changes.outputs.map).*, ' ') }}"
+          echo "DIFF::pkgs=${{ join((needs.changes.outputs.list && fromJSON(needs.changes.outputs.list).*.pkg), ' ') }}"
+          echo "DIFF::dirs=${{ join((needs.core.result == 'success' && fromJSON(needs.changes.outputs.list).*).dir, ' ') }}"
+          echo "DIFF::res=${{ join(needs.*.result, ' ') }}"

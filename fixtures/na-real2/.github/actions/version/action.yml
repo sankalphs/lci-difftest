@@ -1,0 +1,21 @@
+name: version
+description: Split a version string
+inputs:
+  version: {required: true}
+  dir: {default: .}
+outputs:
+  json: {value: '${{ steps.s.outputs.json }}'}
+  prerelease: {value: "${{ contains(inputs.version, '-') }}"}
+  major: {value: '${{ fromJSON(steps.s.outputs.json).major }}'}
+  minor: {value: '${{ fromJSON(steps.s.outputs.json).minor }}'}
+  channel: {value: "${{ contains(inputs.version, '-rc') && 'next' || contains(inputs.version, '-') && 'canary' || 'latest' }}"}
+runs:
+  using: composite
+  steps:
+    - id: s
+      shell: bash
+      working-directory: ${{ inputs.dir }}
+      env: {V: '${{ inputs.version }}'}
+      run: |
+        IFS=. read -r a b c <<<"${V%%-*}"
+        echo "json={\"major\":$a,\"minor\":$b,\"patch\":$c,\"pre\":\"${V#*-}\"}" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,58 @@
+name: build matrix
+on: push
+env:
+  CACHE_EPOCH: 3
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      services: ${{ steps.m.outputs.services }}
+      first: ${{ fromJSON(steps.m.outputs.services)[0].name }}
+      names: ${{ join(fromJSON(steps.m.outputs.services).*.name, ' ') }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: echo "services=$(python3 scripts/matrix.py)" >> "$GITHUB_OUTPUT"
+      - name: Show the plan
+        env:
+          NAMES: ${{ join((github.event_name == 'push' && fromJSON(steps.m.outputs.services).* || fromJSON('[]')).name, ' ') }}
+        run: |
+          echo "DIFF::plan_names=$NAMES"
+          # planted bug: the check wants a service that is not in the plan
+          case " $NAMES " in *" api "*) echo "DIFF::plan_ok=yes";; *) echo "DIFF::plan_ok=no"; exit 1;; esac
+  build:
+    needs: plan
+    name: build ${{ matrix.svc.name }}@${{ matrix.svc.version }} (py ${{ matrix.svc.py }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        svc: ${{ fromJSON(needs.plan.outputs.services) }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: key
+        env:
+          KEY: ${{ join(fromJSON(format('{{"os":"{0}","py":"{1}","lock":"{2}","epoch":{3}}}', runner.os, matrix.svc.py, hashFiles('**/requirements.lock'), env.CACHE_EPOCH)).*, '-') }}
+          PLAIN: ${{ runner.os }}-${{ matrix.svc.py }}-${{ hashFiles('**/requirements.lock') }}-${{ env.CACHE_EPOCH }}
+        run: |
+          echo "DIFF::key_${{ matrix.svc.name }}=$KEY"
+          [ "$KEY" = "$PLAIN" ] && echo "DIFF::key_same_${{ matrix.svc.name }}=yes" || echo "DIFF::key_same_${{ matrix.svc.name }}=no"
+      - name: Shards
+        if: matrix.svc.shards
+        run: echo "DIFF::shards_${{ matrix.svc.name }}=${{ matrix.svc.shards > 1 && 'many' || 'one' }}"
+      - name: Python 3.10 needs the backport
+        # planted bug: 3.10 written as a number is 3.1; the string compare below is right only for the quoted one
+        if: matrix.svc.py == 3.10
+        run: |
+          echo "DIFF::backport_${{ matrix.svc.name }}=$([ "${{ 3.10 }}" = "${{ matrix.svc.py }}" ] && echo ok || echo "wrong ${{ 3.10 }}")"
+          [ "${{ 3.10 }}" = "${{ matrix.svc.py }}" ]
+  done:
+    needs: [plan, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::results=${{ join(needs.*.result, ' ') }}"
+          echo "DIFF::first=${{ needs.plan.outputs.first }}"
+          echo "DIFF::names=${{ needs.plan.outputs.names }}"
+          echo "DIFF::title=${{ startsWith(needs.plan.outputs.names, needs.plan.outputs.first) && format('{0} of {1}', needs.plan.outputs.first, needs.plan.outputs.names) }}"
