@@ -1,0 +1,46 @@
+name: ci
+on: push
+jobs:
+  info:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          . /etc/os-release
+          echo "slim: $VERSION_ID $(uname -m) $(id -un) docker=$(command -v docker) sock=$(ls /var/run/docker.sock 2>&1)"
+          echo "DIFF::env=${{ runner.environment }} ${{ runner.arch }} ${{ runner.os }}"
+          docker version || echo "docker exit $?"
+  cont:
+    runs-on: ubuntu-slim
+    container: alpine:3.20
+    steps:
+      - run: echo "DIFF::cont=ran"
+  serv:
+    runs-on: ubuntu-slim
+    services: {r: {image: "redis:7-alpine", ports: ["6379:6379"]}}
+    steps:
+      - run: echo "DIFF::serv=ran"
+  dstep:
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "DIFF::before=ran"
+      - uses: docker://alpine:3.20
+        with: {args: echo hello}
+      - if: always()
+        run: echo "DIFF::after=${{ job.status }}"
+  dact:
+    runs-on: ubuntu-slim
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act
+      - if: always()
+        run: echo "DIFF::after=${{ job.status }}"
+  drun:
+    runs-on: ubuntu-slim
+    steps:
+      - run: docker run --rm alpine:3.20 echo "DIFF::drun=ran"
+  ctl:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - run: echo "DIFF::cont=ran"
