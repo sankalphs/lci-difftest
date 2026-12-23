@@ -1,0 +1,72 @@
+name: pb-real
+on: push
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    outputs:
+      cov: ${{ steps.lint.outputs.files }}
+    steps:
+      - uses: actions/checkout@v4
+      - parallel:
+          - id: node
+            uses: actions/setup-node@v4
+            with: {node-version: 22}
+          - id: go
+            uses: actions/setup-go@v5
+            with: {go-version: '1.24', cache: false}
+      - run: |
+          echo "DIFF::node=$(node -p 'process.versions.node.split(".")[0]')"
+          echo "DIFF::go=$(go env GOVERSION | cut -d. -f1-2)"
+      - id: server
+        name: API server
+        background: true
+        env: {PORT: 18790}
+        run: python3 server.py
+      - id: lint
+        background: true
+        working-directory: calc
+        run: |
+          gofmt -l . | tee "$RUNNER_TEMP/fmt"
+          echo "files=$(wc -l < "$RUNNER_TEMP/fmt")" >> "$GITHUB_OUTPUT"
+          test ! -s "$RUNNER_TEMP/fmt"
+      - name: wait for port
+        run: for i in $(seq 50); do curl -sf http://127.0.0.1:18790/add?a=1 >/dev/null && break; sleep 0.2; done
+      - id: t
+        continue-on-error: true
+        run: node --test --test-reporter=tap api.test.mjs
+      - run: |
+          echo "DIFF::t=${{ steps.t.outcome }}"
+          echo "DIFF::up=$(curl -sf 'http://127.0.0.1:18790/add?a=2&b=2' || echo down)"
+      - cancel: server
+      - run: |
+          echo "DIFF::server=${{ steps.server.outcome }}"
+          echo "DIFF::down=$(curl -sf 'http://127.0.0.1:18790/add?a=2&b=2' || echo down)"
+          echo "DIFF::served=$(cat "$RUNNER_TEMP/served" 2>/dev/null || echo none)"
+      - name: join lint
+        wait: lint
+      - run: echo "DIFF::unreachable=ran"
+      - if: always()
+        run: echo "DIFF::lint=${{ steps.lint.outcome }} ${{ steps.lint.outputs.files }}"
+  gopar:
+    runs-on: ubuntu-latest
+    defaults:
+      run: {working-directory: calc, shell: bash}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.24', cache: false}
+      - parallel:
+          - {id: build, run: 'go build -o "$RUNNER_TEMP/calc" ./...'}
+          - {id: vet, run: go vet ./...}
+          - {id: test, run: go test ./...}
+          - {id: testok, run: go test -run TestAdd ./...}
+      - run: echo "DIFF::after=ran"
+      - if: failure()
+        run: |
+          echo "DIFF::r=${{ steps.build.outcome }} ${{ steps.vet.outcome }} ${{ steps.test.outcome }} ${{ steps.testok.outcome }}"
+  sum:
+    needs: [web, gopar]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::n=${{ needs.web.result }} ${{ needs.gopar.result }} ${{ needs.web.outputs.cov }}"
