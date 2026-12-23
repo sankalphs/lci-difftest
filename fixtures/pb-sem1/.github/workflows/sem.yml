@@ -1,0 +1,396 @@
+name: pb-sem1
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  a_cancel_running:
+    runs-on: ubuntu-latest
+    steps:
+      - id: srv
+        background: true
+        run: |
+          echo "PB_ENV=early" >> "$GITHUB_ENV"
+          echo "v=early" >> "$GITHUB_OUTPUT"
+          sleep 100
+      - run: sleep 3
+      - id: c
+        cancel: srv
+      - if: always()
+        run: |
+          echo "DIFF::outcome=${{ steps.srv.outcome }}/${{ steps.srv.conclusion }}"
+          echo "DIFF::cancel=${{ steps.c.outcome }}/${{ steps.c.conclusion }}"
+          echo "DIFF::out=${{ steps.srv.outputs.v }}"
+          echo "DIFF::env=$PB_ENV"
+          echo "DIFF::job=${{ job.status }}"
+      - id: w
+        wait: srv
+      - if: always()
+        run: |
+          echo "DIFF::wait=${{ steps.w.outcome }}/${{ steps.w.conclusion }}"
+          echo "DIFF::job2=${{ job.status }}"
+      - run: echo "DIFF::plain=ran"
+      - cancel: srv
+      - wait-all:
+      - run: echo "DIFF::plain2=ran"
+  b_cancel_coe:
+    runs-on: ubuntu-latest
+    steps:
+      - id: srv
+        background: true
+        continue-on-error: true
+        run: sleep 100
+      - run: sleep 2
+      - cancel: srv
+      - if: always()
+        run: |
+          echo "DIFF::outcome=${{ steps.srv.outcome }}/${{ steps.srv.conclusion }}"
+  c_cancel_failed:
+    runs-on: ubuntu-latest
+    steps:
+      - id: bad
+        background: true
+        run: exit 3
+      - run: sleep 3
+      - if: always()
+        run: echo "DIFF::before=[${{ steps.bad.outcome }}] ${{ job.status }}"
+      - cancel: bad
+      - run: |
+          echo "DIFF::outcome=${{ steps.bad.outcome }}/${{ steps.bad.conclusion }}"
+          echo "DIFF::job=${{ job.status }}"
+      - id: wa
+        wait-all:
+      - run: echo "DIFF::after_waitall=ran"
+      - if: always()
+        run: |
+          echo "DIFF::wa=${{ steps.wa.outcome }}"
+          echo "DIFF::job2=${{ job.status }}"
+  d_wait_coe:
+    runs-on: ubuntu-latest
+    steps:
+      - id: bad
+        background: true
+        run: exit 3
+      - id: w
+        wait: bad
+        continue-on-error: true
+      - run: echo "DIFF::after=ran"
+      - if: always()
+        run: |
+          echo "DIFF::w=${{ steps.w.outcome }}/${{ steps.w.conclusion }}"
+          echo "DIFF::bad=${{ steps.bad.outcome }}/${{ steps.bad.conclusion }}"
+          echo "DIFF::job=${{ job.status }}"
+  d2_waitall_coe:
+    runs-on: ubuntu-latest
+    steps:
+      - id: bad
+        background: true
+        run: exit 3
+      - id: w
+        wait-all:
+        continue-on-error: true
+      - run: echo "DIFF::after=ran"
+      - if: always()
+        run: |
+          echo "DIFF::w=${{ steps.w.outcome }}/${{ steps.w.conclusion }}"
+          echo "DIFF::job=${{ job.status }}"
+  e_step_coe:
+    runs-on: ubuntu-latest
+    steps:
+      - id: bad
+        background: true
+        continue-on-error: true
+        run: exit 3
+      - id: w
+        wait: bad
+      - run: |
+          echo "DIFF::bad=${{ steps.bad.outcome }}/${{ steps.bad.conclusion }}"
+          echo "DIFF::w=${{ steps.w.outcome }}/${{ steps.w.conclusion }}"
+  f_skipped:
+    runs-on: ubuntu-latest
+    steps:
+      - id: sk
+        if: false
+        background: true
+        run: echo no
+      - run: echo "DIFF::before=[${{ steps.sk.outcome }}]"
+      - id: w
+        wait: sk
+      - run: |
+          echo "DIFF::sk=[${{ steps.sk.outcome }}/${{ steps.sk.conclusion }}]"
+          echo "DIFF::w=${{ steps.w.outcome }}/${{ steps.w.conclusion }}"
+      - cancel: sk
+      - wait-all:
+      - if: steps.sk.outcome == 'skipped'
+        run: echo "DIFF::isskipped=yes"
+      - run: |
+          echo "DIFF::sk2=[${{ steps.sk.outcome }}/${{ steps.sk.conclusion }}]"
+          echo 'DIFF::steps=${{ toJSON(steps.sk) == 'null' }}'
+  g_timeout:
+    runs-on: ubuntu-latest
+    steps:
+      - id: slow
+        background: true
+        timeout-minutes: 1
+        run: sleep 200
+      - wait: slow
+      - if: always()
+        run: |
+          echo "DIFF::slow=${{ steps.slow.outcome }}/${{ steps.slow.conclusion }}"
+          echo "DIFF::job=${{ job.status }}"
+  h_env_order:
+    runs-on: ubuntu-latest
+    steps:
+      - id: a
+        background: true
+        run: |
+          echo "X=from-a" >> "$GITHUB_ENV"
+          echo /tmp/pa >> "$GITHUB_PATH"
+      - id: b
+        background: true
+        run: |
+          sleep 2
+          echo "X=from-b" >> "$GITHUB_ENV"
+          echo /tmp/pb >> "$GITHUB_PATH"
+      - wait: [b, a]
+      - run: |
+          echo "DIFF::x=$X"
+          echo "DIFF::path=$(echo "$PATH" | cut -d: -f1-2)"
+  h2_env_double_wait:
+    runs-on: ubuntu-latest
+    steps:
+      - id: a
+        background: true
+        run: |
+          echo "X=from-a" >> "$GITHUB_ENV"
+          echo /tmp/pa >> "$GITHUB_PATH"
+          echo "o=1" >> "$GITHUB_OUTPUT"
+      - wait: a
+      - run: |
+          echo "DIFF::x1=$X"
+          echo "X=from-fg" >> "$GITHUB_ENV"
+          echo /tmp/pfg >> "$GITHUB_PATH"
+      - run: echo "DIFF::x2=$X"
+      - wait: a
+      - run: |
+          echo "DIFF::x3=$X"
+          echo "DIFF::path=$(echo "$PATH" | cut -d: -f1-2)"
+  h3_env_fg:
+    runs-on: ubuntu-latest
+    env:
+      X: job
+    steps:
+      - id: a
+        background: true
+        run: |
+          echo "X=from-a" >> "$GITHUB_ENV"
+          sleep 4
+          echo "DIFF::bg_x=$X"
+      - run: |
+          echo "X=from-fg" >> "$GITHUB_ENV"
+      - run: echo "DIFF::x_before=$X ${{ env.X }}"
+      - wait-all:
+      - run: echo "DIFF::x_after=$X ${{ env.X }}"
+  i_wait_cancel_and_fail:
+    runs-on: ubuntu-latest
+    steps:
+      - id: a
+        background: true
+        run: sleep 100
+      - id: b
+        background: true
+        run: exit 4
+      - run: sleep 2
+      - cancel: a
+      - id: w
+        wait: [a, b]
+      - run: echo "DIFF::after=ran"
+      - if: always()
+        run: |
+          echo "DIFF::w=${{ steps.w.outcome }}/${{ steps.w.conclusion }}"
+          echo "DIFF::job=${{ job.status }}"
+  j_double_wait_fail:
+    runs-on: ubuntu-latest
+    steps:
+      - id: b
+        background: true
+        run: exit 4
+      - id: w1
+        wait: b
+      - id: w2
+        wait: b
+      - id: w3
+        wait-all:
+      - if: failure()
+        run: echo "DIFF::f=${{ steps.w1.outcome }} ${{ steps.w2.outcome }} ${{ steps.w3.outcome }}"
+  k_nonbg:
+    runs-on: ubuntu-latest
+    steps:
+      - id: fg
+        run: echo hi
+      - id: w
+        wait: fg
+      - id: c
+        cancel: fg
+      - id: w2
+        wait: [w, fg]
+      - id: wa
+        wait-all:
+      - run: |
+          echo "DIFF::r=${{ steps.w.outcome }} ${{ steps.c.outcome }} ${{ steps.w2.outcome }} ${{ steps.wa.outcome }} ${{ steps.fg.outcome }}"
+  l_implicit_fail:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.b.outputs.v }}
+      o: ${{ steps.b.outcome }}
+    steps:
+      - id: b
+        background: true
+        run: |
+          sleep 3
+          echo "v=late" >> "$GITHUB_OUTPUT"
+          exit 4
+      - run: echo "DIFF::fg=ran"
+  l2_reads:
+    needs: l_implicit_fail
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::v=${{ needs.l_implicit_fail.outputs.v }}"
+          echo "DIFF::o=${{ needs.l_implicit_fail.outputs.o }}"
+          echo "DIFF::r=${{ needs.l_implicit_fail.result }}"
+  m_env_error:
+    runs-on: ubuntu-latest
+    steps:
+      - id: b
+        background: true
+        env:
+          Q: ${{ fromJSON(steps.none.outputs.x || 'nope') }}
+        run: echo "DIFF::bg=ran"
+      - run: echo "DIFF::next=ran"
+      - id: w
+        wait: b
+      - if: always()
+        run: |
+          echo "DIFF::b=[${{ steps.b.outcome }}] ${{ steps.w.outcome }} ${{ job.status }}"
+  m2_if_error:
+    runs-on: ubuntu-latest
+    steps:
+      - id: b
+        background: true
+        if: fromJSON(steps.none.outputs.x || 'nope')
+        run: echo "DIFF::bg=ran"
+      - run: echo "DIFF::next=ran"
+      - id: w
+        wait: b
+      - if: always()
+        run: |
+          echo "DIFF::b=[${{ steps.b.outcome }}] ${{ steps.w.outcome }} ${{ job.status }}"
+  m3_run_error:
+    runs-on: ubuntu-latest
+    steps:
+      - id: b
+        background: true
+        run: echo "${{ fromJSON(steps.none.outputs.x || 'nope') }}"
+      - run: echo "DIFF::next=ran"
+      - id: w
+        wait: b
+      - if: always()
+        run: |
+          echo "DIFF::b=[${{ steps.b.outcome }}] ${{ steps.w.outcome }} ${{ job.status }}"
+  n_composite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: comp
+        background: true
+        uses: ./act/comp
+      - run: sleep 3
+      - run: |
+          echo "DIFF::env_nowait=[$COMP_ENV]"
+          echo "DIFF::path_nowait=$(echo "$PATH" | cut -d: -f1)"
+          echo "DIFF::out_nowait=[${{ steps.comp.outputs.v }}] [${{ steps.comp.outcome }}]"
+          echo "FG_SET=yes" >> "$GITHUB_ENV"
+          touch "$RUNNER_TEMP/go"
+      - wait: comp
+      - run: |
+          echo "DIFF::env_wait=[$COMP_ENV] [$COMP_LATE]"
+          echo "DIFF::out_wait=[${{ steps.comp.outputs.v }}] [${{ steps.comp.outcome }}]"
+  o_js_posts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        name: A
+        background: true
+        uses: ./act/js
+        with: {name: A, secs: 4}
+      - id: b
+        name: B
+        uses: ./act/js
+        with: {name: B, secs: 0}
+      - id: c
+        name: C
+        background: true
+        uses: ./act/js
+        with: {name: C, secs: 1}
+      - run: |
+          echo "DIFF::a_nowait=[${{ steps.a.outputs.v }}]"
+      - wait: a
+      - wait: c
+      - run: |
+          echo "DIFF::a=[${{ steps.a.outputs.v }}] [${{ steps.c.outputs.v }}]"
+  p_slots:
+    runs-on: ubuntu-latest
+    steps:
+      - {background: true, run: sleep 6}
+      - {background: true, run: sleep 6}
+      - {background: true, run: sleep 6}
+      - {background: true, run: sleep 6}
+      - {background: true, run: sleep 6}
+      - {background: true, run: sleep 6}
+      - {background: true, run: sleep 6}
+      - {background: true, run: sleep 6}
+      - {background: true, run: sleep 6}
+      - {background: true, run: sleep 6}
+      - id: e11
+        background: true
+        run: |
+          echo "DIFF::e11_env=[$LATE]"
+          echo "DIFF::e11_path=$(echo "$PATH" | grep -c /tmp/latepath)"
+          echo "DIFF::e11_steps=[${{ steps.fg.outputs.v }}]"
+          if [ -f "$RUNNER_TEMP/fg" ]; then echo "DIFF::e11_after=yes"; else echo "DIFF::e11_after=no"; fi
+      - id: fg
+        run: |
+          echo "LATE=1" >> "$GITHUB_ENV"
+          echo /tmp/latepath >> "$GITHUB_PATH"
+          echo "v=live" >> "$GITHUB_OUTPUT"
+          sleep 1; touch "$RUNNER_TEMP/fg"
+      - wait-all:
+  q_cancel_queued:
+    runs-on: ubuntu-latest
+    steps:
+      - {background: true, run: sleep 8}
+      - {background: true, run: sleep 8}
+      - {background: true, run: sleep 8}
+      - {background: true, run: sleep 8}
+      - {background: true, run: sleep 8}
+      - {background: true, run: sleep 8}
+      - {background: true, run: sleep 8}
+      - {background: true, run: sleep 8}
+      - {background: true, run: sleep 8}
+      - {background: true, run: sleep 8}
+      - id: e11
+        background: true
+        run: echo "DIFF::e11=ran"
+      - id: c
+        cancel: e11
+      - if: always()
+        run: |
+          echo "DIFF::e11r=[${{ steps.e11.outcome }}] ${{ steps.c.outcome }} ${{ job.status }}"
+      - id: w
+        wait-all:
+      - if: always()
+        run: |
+          echo "DIFF::end=[${{ steps.e11.outcome }}] ${{ steps.w.outcome }} ${{ job.status }}"

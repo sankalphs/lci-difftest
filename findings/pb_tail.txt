@@ -1,0 +1,51 @@
+## Fixtures
+
+| fixture | linux |
+|---|---|
+| pb-sem1 | GitHub refuses the file (`continue-on-error` on wait steps, pb2); lci crashes (pb1) |
+| pb-sem2 | GitHub ran 18 jobs; lci crashes (pb1) |
+| pb-sem3 (22 jobs, pb-sem1 without the refused jobs, ids added) | diffs pb4-pb9, pb11, pb12 |
+| pb-sem4 (18 jobs, pb-sem2 with ids) | diffs pb4, pb5, pb10, pb13, pb14 |
+| pb-real (Python server in background + Node test, Go build/vet/test in parallel, setup-node + setup-go in parallel) | planted failures match; diff pb13 (server still up after cancel) |
+| pb-bad1, pb-bad2, pb-bad3 (109 files) | 93 match, 16 differ: pb2 (9 files), pb3 (7 files) |
+| pb-min-noid | pb1 |
+| pb-min-accept | pb2 |
+| pb-min-parbg, pb-min-case | pb3 |
+| pb-min-ctlid | pb4 |
+| pb-min-skipped | pb5 |
+| pb-min-waitcancel | pb6 |
+| pb-min-mergeorder | pb7 |
+| pb-min-composite | pb8 |
+| pb-min-experr | pb9 |
+| pb-min-always | pb10 |
+| pb-min-posts | pb11 |
+| pb-min-slots | pb12 |
+| pb-min-cancelsig | pb13 |
+| pb-min-names | pb14 |
+
+## Checked and matching
+
+- Outcome/conclusion after the wait: failed `failure/failure`; `continue-on-error: true` `failure/success`, wait green; step `timeout-minutes`
+  `failure/failure`, wait red; cancelled `cancelled/cancelled`, also with `continue-on-error: true`, job green.
+- Before the wait `steps.<id>` is empty and `job.status` is `success` after a background failure; `success()` steps run, `failure()` steps do not.
+- `cancel:` of a finished, skipped, waited or non-background step, `wait:` of a non-background step, `wait-all:` without background steps: green.
+- Second `wait:` of a failed step fails again; `wait-all:` after it is green. A failed step that no wait takes fails the job at its end; job
+  outputs read outputs and outcome of such a step, also through a reusable workflow.
+- A background step does not see later GITHUB_ENV writes of the job; its own writes win over earlier foreground writes at the wait.
+- `add-mask` and `stop-commands` in a background step (mask applies to the foreground at once, stop-commands does not).
+- `parallel:`: all members finish when one fails, next step skipped, `if: always()` member runs after a failure, `continue-on-error` and `if:` on
+  members, matrix values, `uses:` members (setup-node and setup-go both add to PATH), more than 10 members, ids usable by a later wait/cancel.
+- `background`, `parallel` and `wait-all` inside a composite action fail the action step on both sides.
+- `cancel:` with `trap ... INT`: SIGINT first, outputs and env kept; a step that ignores SIGINT gets SIGTERM; a step that ignores both is `cancelled`.
+- JS action in the background: outputs, state and post (post also runs after `cancel:`).
+- Job timeout with a normal background step, a running foreground step or only the implicit wait: job `cancelled`, step `cancelled`.
+- Load refusals that match (examples): `background: 'true'`/`yes`/`1`/`${{ true }}`, `if:`/`env:`/`timeout-minutes:`/`shell:` on a wait step, `wait-all: false`/`''`,
+  `wait:` a later, unknown, own or `__` id, `name:`/`id:`/`if:` on a `parallel:` step, nested `parallel:`, `wait`/`cancel` in a group, duplicate ids over groups.
+
+## Notes, not filed
+
+- A `cancel:` of a step that waits for a slot: when a slot becomes free within the 7.5 s grace GitHub still starts the step (its echo is in the log) and marks it
+  `cancelled` (pb-sem3, job `q_cancel_queued`); lci does not start it. The result is the same.
+- One SHA can show several failed runs per refused file on GitHub (up to 3 seen here); the cause is not known.
+- Auxiliary branch left over: fx/pb-min-merge (broken YAML; replaced by pb-min-mergeorder). The proxy of this host refuses branch deletes (git push and API), so it must
+  be deleted from another host. No tags.
