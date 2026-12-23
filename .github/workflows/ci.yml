@@ -1,0 +1,64 @@
+name: ci
+run-name: haxe ${{ github.ref_name }}
+on: push
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    container: haxe:4.3-alpine
+    outputs:
+      targets: ${{ steps.p.outputs.targets }}
+      image: ${{ steps.p.outputs.image }}
+    steps:
+      - id: p
+        run: |
+          echo 'targets=[{"t":"js","run":"node","ext":"js"},{"t":"python","run":"python3","ext":"py"},{"t":"interp"}]' >> $GITHUB_OUTPUT
+          echo "image=haxe:$(haxe --version | cut -d. -f1-2)-alpine" >> $GITHUB_OUTPUT
+          echo "DIFF::ws=$(ls -A | wc -l) $(stat -c %U .)"
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    container: { image: '${{ needs.plan.outputs.image }}' }
+    strategy:
+      fail-fast: false
+      matrix: { target: '${{ fromJSON(needs.plan.outputs.targets) }}' }
+    name: build ${{ matrix.target.t }}
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: app }
+      - name: unit
+        id: u
+        run: haxe -cp src -cp test -main TestMain --interp
+        continue-on-error: ${{ matrix.target.t != 'interp' }}
+      - if: matrix.target.ext
+        run: |
+          haxe -cp src -main Main --${{ matrix.target.t }} out/main.${{ matrix.target.ext }} ${{ matrix.target.t == 'js' && '-D nodejs' || '' }} 2>&1 | tee build.log || true
+          test -s out/main.${{ matrix.target.ext }} || haxe -cp src -main cfg.Ini --js out/main.js
+          echo "DIFF::built=$(ls out | paste -sd,)"
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.target.ext
+        with: { name: 'main-${{ matrix.target.t }}', path: app/out, if-no-files-found: error }
+      - run: echo "DIFF::o=${{ steps.u.outcome }} ${{ steps.u.conclusion }} ${{ job.status }}"
+        if: always()
+  host:
+    needs: [plan, build]
+    if: '!cancelled()'
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { target: '${{ fromJSON(needs.plan.outputs.targets) }}', exclude: [{ target: { t: interp } }] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: 'main-${{ matrix.target.t }}', path: bin }
+      - uses: actions/setup-node@v4
+        if: matrix.target.t == 'js'
+        with: { node-version: 22 }
+      - uses: actions/setup-python@v5
+        if: matrix.target.t == 'python'
+        with: { python-version: '3.12' }
+      - run: |
+          echo "DIFF::files=$(ls bin | paste -sd,)"
+          echo "DIFF::name=$(${{ matrix.target.run }} bin/main.${{ matrix.target.ext }} app.ini db.name)"
+      - name: value with an equals sign
+        run: test "$(${{ matrix.target.run }} bin/main.${{ matrix.target.ext }} app.ini db.url)" = 'postgres://h/db?ssl=1'
+      - if: always()
+        run: ${{ matrix.target.run }} bin/main.${{ matrix.target.ext }} app.ini nope
