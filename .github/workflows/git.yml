@@ -1,0 +1,49 @@
+on: push
+defaults: {run: {shell: bash}}
+env: {TURBO_TELEMETRY_DISABLED: 1, NX_DAEMON: false, BASE: origin/fx/pp-git-base}
+jobs:
+  detect:
+    name: detect ${{ matrix.depth }}
+    strategy: {fail-fast: false, matrix: {depth: [0, 1, 2]}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: "${{ matrix.depth }}"}
+      - uses: actions/setup-node@v5
+        with: {node-version: 22.21.1}
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          cat > "$RUNNER_TEMP/js" <<'X'
+          X
+          ./cap.sh branch git branch -a --list '*pp-git*'
+          ./cap.sh head bash -c 'git rev-parse --abbrev-ref HEAD; git symbolic-ref -q HEAD; git rev-parse --is-shallow-repository; git rev-list --count HEAD; git status -sb; git remote -v; git config --get-regexp "^branch|^remote|gc|safe" | sort'
+          ./cap.sh diff3 git diff --name-status $BASE...HEAD
+          ./cap.sh diff2 git diff --name-status $BASE HEAD
+          ./cap.sh mb bash -c 'git merge-base $BASE HEAD | wc -c'
+          ./cap.sh prev git diff --name-status HEAD~1
+          ./cap.sh tree bash -c 'git log --format=%s -5; git show --stat --format=%s HEAD | tail -5'
+          ./cap.sh before bash -c 'echo ${{ github.event.before }}; git cat-file -t ${{ github.event.before }}; jq -c "[.commits[]|.message]" $GITHUB_EVENT_PATH; jq -c "[.before,.created,.forced,.base_ref,.head_commit.message]" $GITHUB_EVENT_PATH'
+          ./cap.sh describe git describe --tags --always --long
+          ./cap.sh tag bash -c 'git tag v1.2.3 HEAD~1; git describe --tags --dirty; git describe --exact-match'
+      - run: |
+          ./cap.sh jestsince npx jest --changedSince=$BASE --listTests
+          ./cap.sh jestlast npx jest --lastCommit --listTests
+          ./cap.sh jestonly npx jest -o
+          ./cap.sh jestrun npx jest --changedSince=$BASE
+          ./cap.sh vitest npx vitest run --changed $BASE
+          ./cap.sh vitestlast npx vitest run --changed HEAD~1
+          ./cap.sh vitestunc npx vitest run --changed
+      - run: |
+          ./cap.sh turboaff npx turbo ls --affected
+          ./cap.sh turborun npx turbo run test --affected --no-daemon --output-logs=full
+          ./cap.sh turbofilter npx turbo ls --filter="...[$BASE]"
+          ./cap.sh nxaff npx nx show projects --affected
+          ./cap.sh nxbase npx nx show projects --affected --base=HEAD~2
+      - run: |
+          ./cap.sh commitlint npx commitlint --from $BASE --to HEAD
+          ./cap.sh changeset npx changeset status --since=$BASE
+          ./cap.sh biome npx biome ci --changed
+          ./cap.sh biomesince npx biome ci --changed --since=$BASE
+          ./cap.sh lintstaged npx lint-staged --diff="$BASE...HEAD"
+      - {name: turbo direct, continue-on-error: true, run: npx turbo run test build --affected}
+      - {name: nx direct, continue-on-error: true, run: npx nx affected -t test}
