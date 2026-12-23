@@ -1,0 +1,61 @@
+name: np-pylist
+on: push
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: p
+        uses: actions/setup-python@v6
+        with:
+          python-version: |
+            3.11
+            3.12
+            3.13
+      - if: always()
+        run: |
+          set +e
+          echo "DIFF::out=$(echo '${{ steps.p.outputs.python-version }}' | grep -oE '3\.[0-9]+' | paste -sd,)"
+          for p in python python3 python3.11 python3.12 python3.13 pip3.11 pip3.12 pip; do
+            echo "DIFF::$p=$($p --version 2>&1 | grep -oE '3\.[0-9]+' | tail -1)"
+          done
+      - run: pip install -q nox==2025.5.1
+      - run: nox -s tests
+      - if: always()
+        run: |
+          set +e
+          pip install -q tox==4.30.2 && tox -q -p 1 > tox.log 2>&1; echo "DIFF::tox=$? $(grep -cE '^ *py31[23]: OK' tox.log)"
+  file:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: p
+        uses: ./.github/actions/py
+      - run: |
+          echo "DIFF::file=$(python -c 'import sys;print("%d.%d"%sys.version_info[:2])') $(echo '${{ steps.p.outputs.v }}' | cut -d. -f1,2)"
+          pip install -q . pytest==8.4.2 && pytest -q
+  threads:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {py: ['3.13t', '3.14t', '3.14']}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '${{ matrix.py }}'}
+      - run: |
+          set +e
+          echo "DIFF::gil${{ matrix.py }}=$(python -c 'import sysconfig,sys;print(sysconfig.get_config_var("Py_GIL_DISABLED"), getattr(sys,"_is_gil_enabled",lambda:1)())')"
+          for p in python3 python3t python3.13t python3.14t python3.14; do echo "DIFF::${{ matrix.py }}_$p=$(command -v $p > /dev/null && $p -c 'import sys;print(sys.version_info[:2])' || echo none)"; done
+          python -m venv $RUNNER_TEMP/v && $RUNNER_TEMP/v/bin/pip install -q markupsafe==3.0.3 && $RUNNER_TEMP/v/bin/python -c 'import markupsafe._speedups as s; print("DIFF::${{ matrix.py }}_ext="+s.__file__.split(".")[-2])'
+  two:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q six==1.17.0
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - run: |
+          set +e
+          python -c 'import six' 2>/dev/null; echo "DIFF::two13=$?"
+          python3.12 -c 'import six,sys;print("DIFF::two12=%d.%d"%sys.version_info[:2])'
