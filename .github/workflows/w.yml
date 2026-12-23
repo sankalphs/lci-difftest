@@ -1,0 +1,33 @@
+name: pq-min-cancelcomp
+on: push
+jobs:
+  server:
+    strategy: {fail-fast: false, matrix: {port: [18801, 18802, 18803]}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: srv, background: true, uses: ./serve, with: {port: "${{ matrix.port }}"}}
+      - run: for i in $(seq 100); do curl -s -o /dev/null http://127.0.0.1:${{ matrix.port }}/ && break; sleep 0.2; done
+      - cancel: srv
+      - run: |
+          echo "DIFF::outcome=${{ steps.srv.outcome }}"
+          curl -s -o /dev/null http://127.0.0.1:${{ matrix.port }}/ && echo "DIFF::server=up" || echo "DIFF::server=down"
+          echo "DIFF::cleanup=$(cat "$RUNNER_TEMP/cleanup" 2>/dev/null || echo not-run)"
+  short:                       # the inner step ends in the 7.5 s after the cancel
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3]}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: w, background: true, uses: ./work}
+      - run: for i in $(seq 100); do [ -f "$RUNNER_TEMP/started" ] && break; sleep 0.2; done
+      - cancel: w
+      - run: echo "DIFF::w=${{ steps.w.outcome }} second=$(cat "$RUNNER_TEMP/second" 2>/dev/null || echo not-run)"
+  run_step:                    # control: the same server as a run step
+    runs-on: ubuntu-latest
+    steps:
+      - {id: srv, background: true, run: 'exec python3 -m http.server 18809 --bind 127.0.0.1 > "$RUNNER_TEMP/server.log" 2>&1'}
+      - run: for i in $(seq 100); do curl -s -o /dev/null http://127.0.0.1:18809/ && break; sleep 0.2; done
+      - cancel: srv
+      - run: |
+          echo "DIFF::outcome=${{ steps.srv.outcome }}"
+          curl -s -o /dev/null http://127.0.0.1:18809/ && echo "DIFF::server=up" || echo "DIFF::server=down"
