@@ -1,0 +1,17 @@
+on:
+  workflow_call:
+    secrets: {key: {required: true}}
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5       # persists the token in .git/config
+      - run: |
+          true --key "${{ secrets.key }}"                       # this text is in RUNNER_TEMP/<uuid>.sh
+          echo "KEY=${{ secrets.key }}" >> "$GITHUB_ENV"
+          other() { sudo -n -u nobody grep -c "$1" "$2" 2>&1 | sed 's/.*: //' || true; }   # an unprivileged local user
+          sudo -n -u nobody true && echo "DIFF::sudo=ok"
+          echo "DIFF::script=$(other dummy-deploy-key "$0")"
+          echo "DIFF::env_file=$(other dummy-deploy-key "$GITHUB_ENV")"
+          echo "DIFF::git_config=$(other 'extraheader = AUTHORIZATION' "$GITHUB_WORKSPACE/.git/config")"
+          p=$RUNNER_TEMP; while [ "$p" != / ]; do echo "mode $(stat -c '%a %U' "$p") $p"; p=$(dirname "$p"); done
