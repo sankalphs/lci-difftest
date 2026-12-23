@@ -1,0 +1,31 @@
+name: python
+on: push
+jobs:
+  test:
+    strategy: {fail-fast: false, matrix: {py: ['3.11', '3.12'], plant: ['', '1']}}
+    runs-on: ubuntu-latest
+    container: python:${{ matrix.py }}-slim
+    defaults: {run: {working-directory: py}}
+    env: {PLANT: '${{ matrix.plant }}', PYTHONPATH: '${{ github.workspace }}/py'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m venv ~/venv && . ~/venv/bin/activate && echo "$VIRTUAL_ENV/bin" >> $GITHUB_PATH
+      - run: echo "DIFF::which=$(command -v python)"; python -m compileall -q app
+      - run: python -m unittest discover -s tests -v 2>&1 | tee result.txt
+      - id: r
+        shell: bash
+        run: python -m unittest discover -s tests -v 2>&1 | tee result.txt
+      - if: failure()
+        run: echo "DIFF::fail=${{ steps.r.outcome }} ${{ steps.r.conclusion }}"; tail -1 result.txt
+      - run: python -m app 1 2 3
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: 'res-${{ matrix.py }}-${{ matrix.plant }}', path: py/result.txt, if-no-files-found: error}
+  report:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - {uses: actions/download-artifact@v4, with: {pattern: 'res-*', path: all}}
+      - run: 'echo "DIFF::n=$(ls all | wc -l) $(cat all/*/result.txt | grep -c ^FAILED) needs=${{ needs.test.result }}"'

@@ -1,0 +1,15 @@
+name: go
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: golang:1.24-alpine
+    env: {CGO_ENABLED: 0, GOFLAGS: -count=1}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: cache, uses: actions/cache@v4, with: {path: "~/.cache/go-build\n~/go/pkg/mod", key: 'go-${{ hashFiles(''go/go.mod'') }}-${{ github.run_id }}'}}
+      - run: cd go && go vet ./... && test -z "$(gofmt -l .)" && go build -o /tmp/app . && /tmp/app; echo "DIFF::gopath=$(go env GOPATH) $(go env GOCACHE)"
+      - {working-directory: go, run: go test ./...}
+      - {id: p, continue-on-error: true, working-directory: go, env: {PLANT: 1}, run: 'go test ./... 2>&1 | tee /tmp/o; grep -q "integer divide by zero" /tmp/o && exit 3'}
+      - run: echo "DIFF::p=${{ steps.p.outcome }}"
+      - {working-directory: go, shell: bash, run: go test ./...}
