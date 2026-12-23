@@ -1,0 +1,31 @@
+name: verilator
+on: push
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: verilog}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: verilator make g++, commands: verilator make g++}
+      - run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/verilator.json"
+      - run: verilator --lint-only -Wall -f lint.f rtl/fir.sv
+  sim:
+    needs: lint
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: verilog}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: verilator make g++, commands: verilator make g++}
+      - run: verilator --cc --exe --build -j 2 --coverage --assert -Mdir obj_dir rtl/fir.sv sim/main.cpp > build.log 2>&1 || { tail -n 30 build.log; exit 1; }
+      - id: s
+        run: ./obj_dir/Vfir
+      - if: always()
+        run: |
+          verilator_coverage --annotate cov coverage.dat | sed 's/^/DIFF::cov=/'
+          echo "DIFF::sum=${{ steps.s.outputs.sum }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: coverage, path: verilog/cov}

@@ -1,0 +1,35 @@
+name: shell
+on: push
+jobs:
+  bats:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: shelltests}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: bats, commands: bats}
+      - run: bats --version | sed 's/^/DIFF::bats=/'
+      - id: b
+        run: bats --formatter tap --report-formatter junit --output . -T spec/
+      - if: always()
+        run: |
+          echo "DIFF::cases=$(grep -c '<testcase' report.xml) fail=$(grep -c '<failure' report.xml) skip=$(grep -c '<skipped' report.xml)"
+          grep '<failure' -A 4 report.xml | sed 's/^/    /'
+  shellspec:
+    runs-on: ubuntu-24.04
+    strategy: {fail-fast: false, matrix: {sh: [bash, dash]}}
+    defaults: {run: {working-directory: shelltests}}
+    env: {SHELLSPEC_VERSION: 0.28.1}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p "$RUNNER_TEMP/ss" && curl -fsSL "https://github.com/shellspec/shellspec/archive/refs/tags/$SHELLSPEC_VERSION.tar.gz" | tar xz -C "$RUNNER_TEMP/ss" --strip-components=1
+          echo "$RUNNER_TEMP/ss" >> "$GITHUB_PATH"
+      - id: s
+        run: shellspec -s ${{ matrix.sh }} -f tap -o junit
+      - if: always()
+        run: |
+          echo "DIFF::specs=$(grep -c '<testcase' report/results_junit.xml) $(grep -c '<failure' report/results_junit.xml) ${{ steps.s.outcome }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'shellspec-${{ matrix.sh }}', path: shelltests/report/}

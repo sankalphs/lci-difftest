@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { graphqlSync } from 'graphql';
+import { schema } from './load.mjs';
+const books = [{ id: 1, title: 'Emma', pages: 474, reviews: [{ stars: 5 }] }, { id: 2, title: 'Kim', reviews: [] }];
+const q = (source) => graphqlSync({ schema: schema(), source, rootValue: { books: ({ first }) => books.slice(0, first) } });
+test('default page size', () => assert.equal(q('{books{title}}').data.books.length, 2));
+test('first', () => assert.equal(q('{books(first:1){id}}').data.books[0].id, '1'));
+test('reviews', () => assert.equal(q('{books{reviews{stars}}}').data.books[0].reviews[0].stars, 5));
+test('unknown field', () => assert.match(q('{books{isbn}}').errors[0].message, /Cannot query field "isbn"/));

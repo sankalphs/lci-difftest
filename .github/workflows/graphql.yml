@@ -1,0 +1,21 @@
+name: graphql
+on: push
+jobs:
+  schema:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: graphql}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22, cache: npm, cache-dependency-path: graphql/package-lock.json}
+      - run: npm ci --no-audit --no-fund
+      - id: c
+        run: node check.mjs
+      - run: mkdir -p reports && node --test --test-reporter=junit --test-reporter-destination=reports/junit.xml --test-reporter=spec --test-reporter-destination=stdout
+      - if: always()
+        run: |
+          echo "DIFF::breaking=${{ steps.c.outputs.breaking }}"
+          echo "DIFF::junit=$(grep -c '<testcase' reports/junit.xml) $(grep -c '<failure' reports/junit.xml)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: graphql-report, path: graphql/reports, if-no-files-found: ignore}

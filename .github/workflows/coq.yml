@@ -1,0 +1,37 @@
+name: coq
+on: push
+env: {COQFLAGS_EXTRA: '-w +deprecated'}
+jobs:
+  proofs:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: coq}}
+    outputs: {axioms: '${{ steps.ax.outputs.axioms }}', files: '${{ steps.ax.outputs.files }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: coq make, commands: coqc coq_makefile make}
+      - run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/coq.json"
+      - uses: actions/cache@v4
+        with:
+          path: coq/theories/*.vo
+          key: coq-${{ hashFiles('coq/theories/*.v') }}-${{ hashFiles('coq/_CoqProject') }}
+      - run: coq_makefile -f _CoqProject -o CoqMakefile && make -f CoqMakefile -j2
+      - name: no admits
+        run: "! grep -n -E '\\b(Admitted|admit|Axiom)\\b' theories/*.v"
+      - id: ax
+        if: always()
+        run: |
+          printf 'From Ns Require Import Merge.\nPrint Assumptions merge_sorted.\n' > "$RUNNER_TEMP/q.v"
+          a=$(coqtop -batch -R theories Ns -l "$RUNNER_TEMP/q.v" 2>&1 | tail -n 1)
+          { echo "axioms=$a"; echo "files=$(ls theories/*.vo 2>/dev/null | wc -l)"; } >> "$GITHUB_OUTPUT"
+      - name: extraction
+        if: success()
+        run: |
+          printf 'From Ns Require Import Merge.\nRequire Extraction.\nExtraction Language OCaml.\nExtraction "merge.ml" merge.\n' > "$RUNNER_TEMP/e.v"
+          coqc -R theories Ns -o "$RUNNER_TEMP/e.vo" "$RUNNER_TEMP/e.v" > /dev/null; grep -c 'let rec' merge.ml | sed 's/^/DIFF::extracted=/'
+  badge:
+    needs: proofs
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo "DIFF::badge=${{ needs.proofs.outputs.axioms }} ${{ needs.proofs.outputs.files }} ${{ needs.proofs.result }}"
