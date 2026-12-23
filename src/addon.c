@@ -4,7 +4,7 @@ static napi_value Add(napi_env env, napi_callback_info info) {
   napi_get_cb_info(env, info, &argc, argv, NULL, NULL);
   napi_get_value_double(env, argv[0], &a);
   napi_get_value_double(env, argv[1], &b);
-  napi_create_double(env, a + b, &r);
+  napi_create_double(env, a - b, &r);
   return r;
 }
 NAPI_MODULE_INIT() {
