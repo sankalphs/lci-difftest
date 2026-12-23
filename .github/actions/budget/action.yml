@@ -1,0 +1,13 @@
+name: budget
+description: size budget
+inputs: { file: { required: true, description: f }, max: { required: true, description: gzip bytes } }
+outputs: { size: { description: s, value: '${{ steps.s.outputs.size }}' } }
+runs:
+  using: composite
+  steps:
+    - id: s
+      shell: bash
+      run: |
+        n=$(gzip -9nc "${{ inputs.file }}" | wc -c); echo "size=$n" >> "$GITHUB_OUTPUT"
+        printf '| file | gzip | max |\n|--|--:|--:|\n| `%s` | %s | %s |\n' "${{ inputs.file }}" "$n" "${{ inputs.max }}" >> "$GITHUB_STEP_SUMMARY"
+        if [ "$n" -gt "${{ inputs.max }}" ]; then echo "::error file=${{ inputs.file }},title=budget::$n bytes, max ${{ inputs.max }}"; exit 9; fi
