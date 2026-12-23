@@ -1,0 +1,47 @@
+on: push
+defaults: {run: {shell: bash}}
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - &co {uses: actions/checkout@v5}
+      - &py
+        uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - run: pip install -q -r requirements.txt && pip install -q --no-deps -e .
+      - run: ./cap.sh default python -m pytest -p no:randomly
+      - run: ./cap.sh bare pytest -p no:randomly -q --tb=short
+      - run: ./cap.sh noann pytest -p no:randomly -p no:pytest_github_actions_annotate_failures -q -rA
+      - run: ./cap.sh xdist pytest -p no:randomly -n 2 --dist loadfile -q --tb=line
+      - run: ./cap.sh auto python -c "import subprocess,re,os;o=subprocess.run(['pytest','-n','auto','-q','tests'],capture_output=True,text=True).stdout;m=re.search(r'(\d+) workers',o);print(m and int(m[1])==len(os.sched_getaffinity(0)))"
+      - run: ./cap.sh cov pytest -p no:randomly -q --tb=no --cov --cov-report=term-missing --cov-report=xml --junitxml=junit.xml
+      - run: ./cap.sh split pytest -p no:randomly --splits 2 --group 2 -q --tb=no
+      - run: ./cap.sh rerun pytest -p no:randomly --reruns 1 -q --tb=line -k planted
+      - run: ./cap.sh color pytest -p no:randomly --color=yes -q --tb=short -k planted
+      - {name: sub dir, working-directory: sub, continue-on-error: true, run: python -m pytest -p no:randomly}
+      - {name: direct, continue-on-error: true, run: pytest -p no:randomly}
+      - {name: direct s, continue-on-error: true, run: pytest -p no:randomly -s -n 2}
+      - {name: direct wcwd, continue-on-error: true, run: cd sub && pytest -p no:randomly tests/test_sub.py}
+      - run: ./cap.sh unittest python -m unittest discover -v ut
+      - {name: xmlrunner, continue-on-error: true, run: python -m xmlrunner discover ut -o ut-out}
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - *co
+      - *py
+      - run: pip install -q -r requirements.txt && pip install -q --no-deps -e .
+      - run: ./cap.sh ruff ruff check
+      - run: ./cap.sh ruffgh ruff check --output-format=github
+      - run: ./cap.sh rufffmt ruff format --check --output-format=github
+      - run: ./cap.sh mypy mypy src
+      - run: ./cap.sh mypygh mypy --output=github src
+      - run: ./cap.sh flake8 flake8 src
+      - run: ./cap.sh pylint pylint src --output-format=github
+      - run: ./cap.sh black black --check --diff src
+      - {name: ruff direct, continue-on-error: true, run: ruff check --output-format=github}
+      - {name: mypy direct, continue-on-error: true, run: mypy src}
+      - {name: flake8 direct, continue-on-error: true, run: flake8 src}
+      - run: ./cap.sh info python info.py
+      - run: ./cap.sh scm python -m setuptools_scm
+      - run: ./cap.sh desc git describe --tags --always --dirty
+      - run: ./cap.sh pipver python -c "import calc,importlib.metadata as m;print(m.version('calc'))"
