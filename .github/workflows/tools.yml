@@ -1,0 +1,73 @@
+name: tools
+on: push
+jobs:
+  daemon:
+    runs-on: ubuntu-latest
+    env: {STAGE: job}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: d, uses: ./.github/actions/daemon}
+      - run: python3 tools/cat.py '{"op":"put","name":"users","cols":["id"],"env":["CI","STAGE","GITHUB_JOB","GITHUB_ACTIONS"]}' | sed 's/^/DIFF::put=/'
+      - run: kill -0 ${{ steps.d.outputs.pid }} && python3 tools/cat.py '{"op":"get"}' | sed 's/^/DIFF::get=/'
+      - name: a second server on the same socket fails
+        run: timeout 5 python3 tools/catalogd.py "$CATALOG_SOCK" 5
+      - if: failure()
+        run: echo "DIFF::log=$(wc -c < "$RUNNER_TEMP/catalogd.log")"; kill ${{ steps.d.outputs.pid }}; python3 tools/cat.py '{"op":"get"}' 2>/dev/null || echo "DIFF::gone=yes"
+  daemon2:
+    needs: daemon
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: 'echo "DIFF::left=$(pgrep -f catalogd.py | wc -l) $(ls "$RUNNER_TEMP" | grep -c catalog)"'
+      - {id: d, uses: ./.github/actions/daemon}
+      - run: python3 tools/cat.py '{"op":"get"}' | sed 's/^/DIFF::fresh=/'
+  locks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: lock holder in the background
+        run: |
+          mkdir -p "$HOME/.cache/nd-tool"; exec 9> "$HOME/.cache/nd-tool/lock"; flock -n 9
+          (python3 -c 'import time; time.sleep(6)') &
+          echo "DIFF::own=$(flock -n "$HOME/.cache/nd-tool/lock" true && echo free || echo busy)"
+      - run: 'echo "DIFF::next=$(flock -n "$HOME/.cache/nd-tool/lock" true && echo free || echo busy)"'
+      - run: flock -w 20 "$HOME/.cache/nd-tool/lock" echo "DIFF::waited=yes"
+      - run: |
+          python3 - <<'PY'
+          import sqlite3
+          a = sqlite3.connect("wal.db", isolation_level=None); print("DIFF::wal=%s" % a.execute("pragma journal_mode=wal").fetchone())
+          a.execute("create table t(x)"); a.execute("begin immediate"); a.execute("insert into t values (1)")
+          b = sqlite3.connect("wal.db", timeout=0.2); print("DIFF::read=%s" % b.execute("select count(*) from t").fetchone())
+          b.execute("insert into t values (2)")
+          PY
+  files:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/dirs.py
+      - run: |
+          ln -s ../schema pkg/schema; ln -s "$PWD/tools" "$RUNNER_TEMP/tools"; ln -sfn missing pkg/broken
+          echo "DIFF::via=$(python3 "$RUNNER_TEMP/tools/gen.py" pkg/schema/users.json | sha256sum | cut -c1-12)"
+          echo "DIFF::hash=${{ hashFiles('pkg/**/*.json') == '' }} ${{ hashFiles('schema/*.json') }}"
+      - run: 'echo "DIFF::hash2=${{ hashFiles(''pkg/**/*.json'') == '''' }}"'
+      - uses: actions/upload-artifact@v4
+        with: {name: pkg, path: "pkg\nro\ndeep"}
+      - run: echo x > ro/f
+        shell: sh -e {0}
+        continue-on-error: ${{ github.actor != '' }}
+      - run: cat "$(find deep -name file.txt)" pkg/broken
+  files2:
+    needs: files
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: pkg}
+      - run: echo "DIFF::got=$(find . -type f -printf '%P:%m\n' | sort | sha256sum | cut -c1-12) $(find . -type f | wc -l) $(find . -type l | wc -l)"
+  make:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make check
+      - run: touch -d '1 hour ago' schema/*.json tools/gen.py; make -q all; echo "DIFF::q=$?"
