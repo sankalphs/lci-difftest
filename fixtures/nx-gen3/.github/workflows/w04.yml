@@ -1,0 +1,41 @@
+name: w04
+on: push
+jobs:
+  p:
+    if: "!failure()"
+    strategy: {fail-fast: false, matrix: {z: [0, 1]}}
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+          sleep $(( ${{ matrix.z }} * 7 ))
+      - {id: s, run: "echo \"o=jp${{ matrix.z }}\" >> $GITHUB_OUTPUT"}
+      - {run: "true"}
+  q:
+    uses: ./.github/workflows/_w04q.yml
+  r:
+    needs: ["p"]
+    if: "always() && needs.p.result == 'skipped'"
+    uses: ./.github/workflows/_w04r.yml
+    with: {s: "${{ needs.p.result }}", b: "${{ !!needs.p.outputs.o }}"}
+  s:
+    needs: ["q", "r"]
+    if: "always() && needs.q.outputs.o != ''"
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+      - {id: s, run: "echo \"o=js\" >> $GITHUB_OUTPUT"}
+      - {run: "exit 1"}
+  rep:
+    needs: ["p", "q", "r", "s"]
+    if: always()
+    runs-on: ubuntu-latest
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"

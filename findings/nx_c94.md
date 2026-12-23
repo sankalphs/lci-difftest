@@ -1,0 +1,3 @@
+Checked on main e0abca6 (Linux): the case of the comment of 2026-12-14 is still open. In a job of a called workflow of another repository, `job.workflow_ref`, `job.workflow_sha`, `job.workflow_repository` and `job.workflow_file_path` are empty in lci. On GitHub they name the called file, its commit and its repository: https://github.com/sankalphs/lci-difftest/actions/runs/51449731101 (fixture `nx-min-remotejobwf`).
+
+Effect: a shared workflow that checks out its own repository with `repository: ${{ job.workflow_repository }}` and `ref: ${{ job.workflow_sha }}` gets the repository of the caller in lci, and its script is not there (false red). The comment in `internal/runner/env.go:jobWorkflow` ("no GitHub run shows them") is out of date. 5b2d0a9 behaves the same.

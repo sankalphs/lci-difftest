@@ -362,6 +362,8 @@ NS (22 more languages and tool sets: Haskell, F#, VB, Raku, Vala, Coq, VHDL, Ver
 NW (what a job leaves in the home folder and a later job or run finds, tool by tool, Linux only): #1189-#1193, comments on #1188 and #1122. Java takes its home from the user database: set `-Duser.home` and GRADLE_USER_HOME, a private HOME is not enough. Never `npm -g` with setup-node on the host Node. Not tried: sbt, conda, pre-commit, nox, Terraform, Helm, ccache.
 NU (second whole-workflow fuzz, 61 files, 5959 values, Linux only): #1194-#1199 (keys in findings/filed.json). Tools: findings/nu_*.
 NV (random developer sessions against a clean clone: 614 counted sequences, 5799 lci commands; 80 git config keys, Linux only): #1200-#1204. The state comes from repro.sh in each fixture; the harness alone says MATCH. Driver: findings/nv_fuzz.py.
+MA (process of a step, limits, big and slow steps, Linux only): #1205-#1215. Do not publish ma-probe or ma-runout again (they hang on GitHub). ma-min-sudosrv, ma-min-tmux, ma-min-sshagent only in a container. A 3 MB log line hangs the GitHub runner.
+NX (a called reusable workflow as one unit, Linux only): #1216-#1225, comments on #205, #94, #34. Keep fx/nx-sharedlib and fx/nx-lib. Generator: findings/nx_gen.py.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

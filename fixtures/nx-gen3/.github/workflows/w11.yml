@@ -1,0 +1,34 @@
+name: w11
+on: push
+jobs:
+  p:
+    if: "always()"
+    timeout-minutes: 9
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+      - {id: s, run: "echo \"o=jp\" >> $GITHUB_OUTPUT"}
+      - {run: "true"}
+  q:
+    needs: ["p"]
+    if: "needs.p.result == 'success'"
+    uses: ./.github/workflows/_w11q.yml
+    with: {s: "x-${{ needs.p.outputs.o }}", b: "${{ needs.p.result == 'success' }}"}
+  r:
+    uses: ./.github/workflows/_w11r.yml
+  s:
+    needs: ["p", "r"]
+    if: "always() && startsWith(needs.r.outputs.o, 'j')"
+    uses: ./.github/workflows/_w11s.yml
+    with: {s: "${{ needs.p.result }}", b: "${{ !!needs.p.outputs.o }}"}
+  rep:
+    needs: ["p", "q", "r", "s"]
+    if: always()
+    runs-on: ubuntu-latest
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"

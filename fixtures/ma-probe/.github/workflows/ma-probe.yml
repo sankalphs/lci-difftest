@@ -1,0 +1,52 @@
+name: ma-probe
+on: push
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: tools
+        run: |
+          for t in tmux screen ssh-agent gpg-agent Xvfb redis-server; do echo "INFO $t $(command -v $t || echo none)"; done
+          echo "INFO tmpdir=[${TMPDIR-unset}] ulimit n=$(ulimit -n) u=$(ulimit -u) s=$(ulimit -s) c=$(ulimit -c) l=$(ulimit -l) core=$(cat /proc/sys/kernel/core_pattern)"
+          echo "INFO cgroup=$(cat /proc/self/cgroup)"
+      - name: run attrs
+        run: bash attrs.sh run
+      - name: composite attrs
+        uses: ./comp
+      - name: node attrs
+        uses: ./nodeact
+      - name: bg attrs
+        id: bg
+        background: true
+        run: bash attrs.sh bg
+      - wait: bg
+  ctr:
+    runs-on: ubuntu-latest
+    container: { image: 'python:3.12-alpine', options: '--memory=64m --memory-swap=64m --pids-limit=100' }
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh attrs.sh ctr
+      - id: oom
+        continue-on-error: true
+        run: python3 -c "b=[]; [b.append(bytearray(8<<20)) for _ in range(40)]"
+      - run: echo "DIFF::oom=${{ steps.oom.outcome }}"
+      - run: (while true; do echo hi | nc -l -p 9000; done) >/dev/null 2>&1 &
+      - run: sleep 1; echo "DIFF::nc=$(nc -w 2 127.0.0.1 9000 </dev/null)"
+      - id: closed
+        continue-on-error: true
+        run: exec 1>&-; echo x
+      - run: echo "DIFF::closed=${{ steps.closed.outcome }}"
+      - id: yes
+        shell: sh -e {0}
+        run: |
+          set +e; yes 2>/dev/null | head -1 >/dev/null; (yes; echo "rc=$?" >&2) 2>rc.txt | head -1 >/dev/null; echo "DIFF::yesrc=$(grep rc= rc.txt)"
+      - id: big
+        run: head -c 3000000 /dev/zero | tr '\0' b; echo; echo "v=ok" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::big=${{ steps.big.outputs.v }}"
+  dockeract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker://alpine:3.20
+        with: { entrypoint: sh, args: attrs.sh dockeract }

@@ -1,0 +1,16 @@
+name: a1same
+on: push
+jobs:
+  a: {uses: ./.github/workflows/_a.yml, with: {name: one, txt: a}}
+  b: {needs: a, uses: ./.github/workflows/_a.yml, with: {name: one, txt: b}}
+  c: {needs: b, if: always(), uses: ./.github/workflows/_a.yml, with: {name: one, txt: c, over: true}}
+  m: {strategy: {matrix: {k: [x, y]}}, uses: ./.github/workflows/_a.yml, with: {name: "mx-${{ matrix.k }}", txt: "${{ matrix.k }}"}}
+  all:
+    needs: [a, b, c, m]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: actions/download-artifact@v4, with: {path: d}}
+      - run: "echo DIFF::all=$(cd d; find . -type f | sort | tr '\\n' ' ')"
+      - {uses: actions/download-artifact@v4, with: {path: e, pattern: "mx-*", merge-multiple: true}}
+      - run: "echo DIFF::mx=$(cd e; find . -type f | sort | tr '\\n' ' ') ${{ join(needs.*.result, ' ') }} ${{ needs.m.outputs.id }}"

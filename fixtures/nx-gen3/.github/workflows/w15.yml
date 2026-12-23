@@ -1,0 +1,43 @@
+name: w15
+on: push
+jobs:
+  p:
+    timeout-minutes: 9
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+      - {id: s, run: "echo \"o=c\" >> $GITHUB_OUTPUT"}
+      - {run: "exit 1"}
+  q:
+    needs: ["p"]
+    if: "success() || failure()"
+    uses: ./.github/workflows/_w15q.yml
+    with: {s: "x-${{ needs.p.outputs.o }}", b: "${{ !!needs.p.outputs.o }}"}
+  r:
+    needs: ["p"]
+    if: "always() && needs.p.result == 'skipped'"
+    timeout-minutes: 9
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+      - {id: s, run: "echo \"o=jr\" >> $GITHUB_OUTPUT"}
+      - {run: "true"}
+  s:
+    needs: ["p"]
+    if: "always() && startsWith(needs.p.outputs.o, 'j')"
+    uses: ./.github/workflows/_w15s.yml
+    with: {s: "x-${{ needs.p.outputs.o }}", b: "${{ !!needs.p.outputs.o }}"}
+  rep:
+    needs: ["p", "q", "r", "s"]
+    if: always()
+    runs-on: ubuntu-latest
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"

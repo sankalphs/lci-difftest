@@ -1,0 +1,23 @@
+on:
+  workflow_call:
+    inputs: {s: {type: string, default: v9}, b: {type: boolean, default: false}, n: {type: number, default: 0}, w: {type: number, default: 0}}
+    outputs:
+      o: {value: "${{ jobs.b.outputs.o }}"}
+      r: {value: "${{ jobs.b.result }} ${{ jobs.c.result }} ${{ join(jobs.*.result) }}"}
+      f: {value: "${{ jobs.c.outputs.o || inputs.s }}"}
+      s: {value: "${{ inputs.s }}"}
+jobs:
+  a:
+    strategy: {fail-fast: false, matrix: {include: [{s: v0, b: true, n: 0, w: 0}, {s: v1, b: false, n: 1, w: 8}, {s: v2, b: true, n: 2, w: 16}]}}
+    uses: ./.github/workflows/_w11ra.yml
+    with: {s: "${{ matrix.s }}", b: "${{ matrix.b }}", n: "${{ matrix.n }}", w: "${{ matrix.w }}"}
+  b:
+    needs: ["a"]
+    if: "always() && inputs.n != 1"
+    uses: ./.github/workflows/_w11rb.yml
+    with: {s: "x-${{ needs.a.outputs.o }}", b: "${{ !!needs.a.outputs.o }}"}
+  c:
+    needs: ["a", "b"]
+    if: "always() && !contains(needs.*.result, 'failure')"
+    uses: ./.github/workflows/_w11rc.yml
+    with: {s: "x-${{ needs.a.outputs.o }}", b: "${{ needs.a.result == 'success' }}"}

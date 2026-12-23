@@ -1,0 +1,20 @@
+name: callee name
+run-name: callee run
+on:
+  push: {branches: [nothing-matches]}
+  workflow_dispatch: {inputs: {who: {type: string, required: true}}}
+  schedule: [{cron: "0 0 1 1 *"}]
+  workflow_call:
+    inputs: {who: {type: string, default: nobody}}
+env: {W: callee, TOP2: "${{ inputs.who }}"}
+defaults: {run: {shell: "bash -e {0}", working-directory: act}}
+jobs:
+  x:
+    name: "Job ${{ inputs.who }}"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::gh=${{ github.workflow }} | ${{ github.workflow_ref }} | ${{ github.job }} $GITHUB_JOB | $GITHUB_WORKFLOW | $GITHUB_WORKFLOW_REF | ${{ github.event_name }} | ${{ github.action }}"
+      - run: echo "DIFF::wf=${{ github.workflow_sha == github.sha }} | ${{ job.workflow_ref }} | ${{ job.workflow_sha == github.sha }} | ${{ job.workflow_repository }} | ${{ job.workflow_file_path }}"
+      - run: echo "DIFF::env=$W|$TOP|$TOP2|$JOBENV|$(basename $PWD)|${{ env.TOP }}"
+      - run: echo "DIFF::st=${{ toJSON(strategy.job-total) }} ${{ toJSON(matrix) }} ${{ toJSON(needs) }}"

@@ -1,0 +1,35 @@
+name: t1names
+on: push
+jobs:
+  a: {if: false, runs-on: ubuntu-latest, steps: [{run: "true"}]}
+  b: {runs-on: ubuntu-latest, continue-on-error: true, outputs: {o: bo}, steps: [{run: "exit 1"}]}
+  c: {needs: [a, b], if: always(), runs-on: ubuntu-latest, outputs: {o: co}, steps: [{run: "true"}]}
+  d: {needs: c, if: always(), runs-on: ubuntu-latest, outputs: {o: do}, steps: [{run: "true"}]}
+  n1:
+    needs: d
+    if: always()
+    name: n1 ${{ join(needs.*.result, '+') }} ${{ join(needs.*.outputs.o, '+') }}
+    runs-on: ubuntu-latest
+    env: {E: "${{ join(needs.*.result, '+') }}"}
+    outputs: {o: "${{ join(needs.*.result, '+') }}"}
+    steps: [{run: "echo \"DIFF::step=${{ join(needs.*.result, '+') }} env=$E\""}, {if: "contains(needs.*.result, 'skipped')", run: "echo DIFF::stepif=skippedseen"}]
+  n2:
+    needs: d
+    if: always()
+    strategy: {matrix: {x: ["${{ join(needs.*.result, '+') }}"], y: "${{ needs.*.outputs.o }}"}}
+    runs-on: ubuntu-latest
+    steps: [{run: "echo 'DIFF::mx=${{ matrix.x }} ${{ matrix.y }}'"}]
+  n3:
+    needs: d
+    if: always()
+    uses: ./.github/workflows/_in.yml
+    with: {v: "${{ join(needs.*.result, '+') }}", w: "${{ join(needs.*.outputs.o, '+') }}"}
+  n4: {needs: n1, if: always(), runs-on: ubuntu-latest, steps: [{run: "echo 'DIFF::out=${{ needs.n1.outputs.o }}'"}]}
+  n5: {needs: d, if: "always() && join(needs.*.result, '+') == 'success'", runs-on: ubuntu-latest, steps: [{run: "echo DIFF::n5=ran"}]}
+  n6: {needs: d, if: "always() && needs.d.result == 'success' && join(needs.*.outputs.o, '+') == 'do'", runs-on: ubuntu-latest, steps: [{run: "echo DIFF::n6=ran"}]}
+  n7: {needs: d, if: "always() && contains(toJSON(needs), '\"a\"')", runs-on: ubuntu-latest, steps: [{run: "echo DIFF::n7=ran"}]}
+  n8: {needs: d, if: "always() && contains(needs.*.outputs.o, 'bo')", runs-on: ubuntu-latest, steps: [{run: "echo DIFF::n8=ran"}]}
+  n9: {needs: d, if: "always() && needs[format('{0}', 'a')].result == 'skipped'", runs-on: ubuntu-latest, steps: [{run: "echo DIFF::n9=ran"}]}
+  j1: {needs: d, if: "always() && startsWith(join(needs.*.result, '+'), 'success+')", runs-on: ubuntu-latest, steps: [{run: "echo DIFF::j1=ran"}]}
+  j2: {needs: d, if: "always() && endsWith(join(needs.*.result, '+'), '+success')", runs-on: ubuntu-latest, steps: [{run: "echo DIFF::j2=ran"}]}
+  j3: {needs: d, if: "always() && contains(join(needs.*.result, '+'), 'skipped+success')", runs-on: ubuntu-latest, steps: [{run: "echo DIFF::j3=ran"}]}

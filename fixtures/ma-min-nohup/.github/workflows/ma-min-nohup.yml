@@ -1,0 +1,23 @@
+name: ma-min-nohup
+on: push
+jobs:
+  reload:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          cat > server.sh <<'S'
+          trap 'echo reloaded >> state.txt' HUP
+          for i in 1 2 3 4 5 6; do sleep 0.5; done
+          S
+          bash server.sh & sleep 1; kill -HUP $!; wait $! || true
+          echo "DIFF::state=$(cat state.txt)"
+          grep -q reloaded state.txt
+      - if: always()
+        shell: python3 {0}
+        run: |
+          import signal
+          print('DIFF::hup=%s' % (signal.getsignal(signal.SIGHUP) == signal.SIG_IGN))
+      - if: always()
+        run: |
+          rc=0; sh -c 'kill -HUP $$; echo "DIFF::survived=yes"' || rc=$?
+          echo "DIFF::rc=$rc"

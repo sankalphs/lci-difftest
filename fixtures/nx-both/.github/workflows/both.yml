@@ -1,0 +1,23 @@
+name: both
+run-name: "both ${{ inputs.s }}"
+on:
+  push: {branches: ['**']}
+  workflow_call:
+    inputs: {s: {type: string, default: dv}, b: {type: boolean, default: true}, n: {type: number, default: 4}}
+    secrets: {tok: {required: false}}
+    outputs: {o: {value: "${{ jobs.a.outputs.o }}/${{ inputs.s }}"}}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    steps:
+      - {id: s, run: "echo o=${{ inputs.s || 'none' }} >> $GITHUB_OUTPUT"}
+      - run: echo 'DIFF::in=${{ toJSON(inputs.s) }} ${{ toJSON(inputs.b) }} ${{ toJSON(inputs.n) }} ${{ inputs.b == false }} ${{ inputs.n > 3 }} [${{ secrets.tok }}] ${{ github.workflow }} ${{ github.job }} ${{ github.event_name }}'
+  b: {if: inputs.b, runs-on: ubuntu-latest, steps: [{run: "echo DIFF::b=ran"}]}
+  c: {if: "!inputs.b", runs-on: ubuntu-latest, steps: [{run: "echo DIFF::c=ran"}]}
+  d: {if: "github.event_name == 'workflow_call' || inputs.s == ''", runs-on: ubuntu-latest, steps: [{run: "echo DIFF::d=ran"}]}
+  m:
+    strategy: {matrix: {x: "${{ fromJSON(inputs.b && '[1,2]' || '[3]') }}"}}
+    runs-on: ubuntu-latest
+    name: m ${{ matrix.x }} ${{ inputs.s }} ${{ strategy.job-index }}/${{ strategy.job-total }}
+    steps: [{run: "echo DIFF::m=${{ matrix.x }}"}]

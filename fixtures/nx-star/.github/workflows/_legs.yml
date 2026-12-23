@@ -1,0 +1,11 @@
+on: {workflow_call: {inputs: {k: {type: string}}}}
+jobs:
+  b: {if: "inputs.k != 'x'", runs-on: ubuntu-latest, outputs: {o: "o${{ inputs.k }}"}, steps: [{run: "${{ inputs.k == 'z' && 'exit 1' || 'true' }}"}]}
+  d: {needs: b, if: "always() && contains(needs.*.result, 'skipped')", runs-on: ubuntu-latest, steps: [{run: "echo 'DIFF::d=ran ${{ join(needs.*.result) }}'"}]}
+  e: {needs: b, if: "always() && !contains(needs.*.result, 'skipped')", runs-on: ubuntu-latest, steps: [{run: "echo 'DIFF::e=ran ${{ join(needs.*.result) }}'"}]}
+  f: {needs: b, if: "always() && contains(needs.*.result, 'failure')", runs-on: ubuntu-latest, steps: [{run: "echo 'DIFF::f=ran ${{ join(needs.*.result) }}'"}]}
+  g: {needs: b, if: "always() && !contains(needs.*.result, 'failure')", runs-on: ubuntu-latest, steps: [{run: "echo 'DIFF::g=ran ${{ join(needs.*.result) }}'"}]}
+  h: {needs: b, if: "always() && needs.b.result == 'success'", runs-on: ubuntu-latest, steps: [{run: "echo 'DIFF::h=ran ${{ toJSON(needs) }}' | tr -d '\\n '"}]}
+  i: {needs: b, if: "failure()", runs-on: ubuntu-latest, steps: [{run: "echo 'DIFF::i=ran'"}]}
+  j: {needs: b, if: "always() && join(needs.*.result, '+') == 'success'", runs-on: ubuntu-latest, steps: [{run: "echo 'DIFF::j=ran'"}]}
+  k: {needs: b, if: "always() && needs.*.outputs.o != '' && contains(needs.*.outputs.o, 'oz')", runs-on: ubuntu-latest, steps: [{run: "echo 'DIFF::k=ran'"}]}

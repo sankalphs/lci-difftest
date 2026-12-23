@@ -1,0 +1,33 @@
+on:
+  workflow_call:
+    inputs: {s: {type: string, default: v9}, b: {type: boolean, default: false}, n: {type: number, default: 0}, w: {type: number, default: 0}}
+    outputs:
+      o: {value: "${{ jobs.b.outputs.o }}"}
+      r: {value: "${{ jobs.b.result }} ${{ jobs.c.result }} ${{ join(jobs.*.result) }}"}
+      f: {value: "${{ jobs.c.outputs.o || inputs.s }}"}
+      s: {value: "${{ inputs.s }}"}
+jobs:
+  a:
+    strategy: {fail-fast: false, matrix: {include: [{s: v0, b: true, n: 0, w: 0}, {s: v1, b: false, n: 1, w: 8}, {s: v2, b: true, n: 2, w: 16}]}}
+    uses: ./.github/workflows/_w04ra.yml
+    with: {s: "${{ matrix.s }}", b: "${{ matrix.b }}", n: "${{ matrix.n }}", w: "${{ matrix.w }}"}
+  b:
+    needs: ["a"]
+    if: "inputs.n >= 1"
+    strategy: {fail-fast: false, matrix: {include: [{s: v0, b: true, n: 0, w: 0}, {s: v1, b: false, n: 1, w: 8}, {s: v2, b: true, n: 2, w: 16}]}}
+    uses: ./.github/workflows/_w04rb.yml
+    with: {s: "${{ matrix.s }}", b: "${{ matrix.b }}", n: "${{ matrix.n }}", w: "${{ matrix.w }}"}
+  c:
+    needs: ["b"]
+    strategy: {fail-fast: false, matrix: {z: [0, 1]}}
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}", I: "${{ toJSON(inputs.s) }} ${{ toJSON(inputs.b) }} ${{ toJSON(inputs.n) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+          echo "DIFF::i=$I"
+          sleep ${{ inputs.w }}
+          sleep $(( ${{ matrix.z }} * 7 ))
+      - {id: s, run: "echo \"o=jc${{ matrix.z }}\" >> $GITHUB_OUTPUT"}
+      - {run: "true"}

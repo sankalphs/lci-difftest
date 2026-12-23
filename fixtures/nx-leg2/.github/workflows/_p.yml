@@ -1,0 +1,33 @@
+on:
+  workflow_call:
+    inputs: {img: {type: string, default: 'alpine:3.20'}, dir: {type: string, default: app}, sh: {type: string, default: bash}, cost: {type: number, default: 1}, env: {type: string, default: dev}}
+    outputs: {o: {value: "${{ inputs.dir }}:${{ jobs.plain.outputs.o }}:${{ jobs.gate.result }}:${{ jobs.fan.outputs.f }}"}}
+env: {D: "${{ inputs.dir }}"}
+jobs:
+  plain:
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}", n: "${{ inputs.cost }}"}
+    concurrency: "${{ github.run_id }}-${{ inputs.dir }}"
+    defaults: {run: {working-directory: "${{ inputs.dir }}", shell: "${{ inputs.sh }}"}}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: s, run: "echo o=$D >> $GITHUB_OUTPUT; echo DIFF::plain=$(basename $PWD) ${{ inputs.env }} $D"}
+  gate:
+    needs: plain
+    if: needs.plain.outputs.o == 'app' && inputs.cost > 0
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: /tmp}}
+    steps: [{run: "echo DIFF::gate=ran ${{ needs.plain.outputs.o }} ${{ needs.plain.outputs.n }}"}]
+  ctr:
+    runs-on: ubuntu-latest
+    container: "${{ inputs.img }}"
+    defaults: {run: {working-directory: /, shell: sh}}
+    steps: [{run: ". /etc/os-release; echo DIFF::ctr=$ID"}]
+  fan:
+    needs: [plain, gate]
+    if: "!cancelled()"
+    runs-on: ubuntu-latest
+    env: {E: "${{ inputs.env }}-${{ needs.gate.result }}"}
+    outputs: {f: "${{ steps.s.outputs.f }}"}
+    defaults: {run: {working-directory: /tmp}}
+    steps: [{id: s, run: "echo f=$E >> $GITHUB_OUTPUT; echo DIFF::fan=$E"}]

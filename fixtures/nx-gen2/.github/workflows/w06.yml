@@ -1,0 +1,32 @@
+name: w06
+on: push
+jobs:
+  p:
+    if: "!cancelled()"
+    timeout-minutes: 9
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+      - {id: s, run: "echo \"o=jp\" >> $GITHUB_OUTPUT"}
+      - {run: "true"}
+  q:
+    needs: ["p"]
+    if: "needs.p.result == 'success'"
+    uses: ./.github/workflows/_w06q.yml
+    with: {s: "${{ needs.p.result }}", b: "${{ needs.p.result == 'success' }}"}
+  r:
+    needs: ["p"]
+    if: "always() && !contains(needs.*.result, 'failure')"
+    uses: ./.github/workflows/_w06r.yml
+    with: {s: "x-${{ needs.p.outputs.o }}", b: "${{ needs.p.result == 'success' }}"}
+  rep:
+    needs: ["p", "q", "r"]
+    if: always()
+    runs-on: ubuntu-latest
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
