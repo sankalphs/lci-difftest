@@ -1,0 +1,33 @@
+on: push
+defaults: {run: {shell: bash}}
+jobs:
+  multi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: |
+            3.12
+            3.14
+            3.13
+      - run: pip install -q tox==4.71.1 nox==2026.10.20 tox-gh==1.9.9 coverage==7.18.0
+      - run: |
+          for v in 3.12 3.13 3.14; do echo "DIFF::p$v=$(python$v -c 'import sys;print(sys.version_info[:2])')"; done
+          echo "DIFF::py=$(python -V | cut -d. -f1,2) $(python3 -V | cut -d. -f1,2)"
+          echo "DIFF::tox=$(python3.12 -m tox --version 2>&1 | grep -c 'No module')"
+      - run: ./cap.sh toxall tox run
+      - run: ./cap.sh toxe tox run -e py312,py314
+      - run: ./cap.sh nox nox
+      - run: coverage combine -q && ./cap.sh cov coverage report
+  uv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with: {version: 0.9.18, python-version: '3.13', enable-cache: false}
+      - run: ./cap.sh sync uv sync --locked
+      - run: ./cap.sh test uv run pytest -q --cov --cov-report=term
+      - run: ./cap.sh ver uv run python -c "import sys;print(sys.version_info[:2], sys.prefix.endswith('.venv'))"
+      - run: ./cap.sh uvx uvx ruff@0.17.8 check --output-format=github .
+      - run: ./cap.sh pip uv pip list
