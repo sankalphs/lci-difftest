@@ -1,0 +1,130 @@
+name: ml-dune
+on: [push]
+concurrency:
+  group: ml-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    name: build (${{ matrix.profile }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [dev, release]
+        include:
+          - profile: dev
+            jobs: 1
+          - profile: release
+            jobs: 4
+    env:
+      DUNE_PROFILE: ${{ matrix.profile }}
+      DUNE_JOBS: ${{ matrix.jobs }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/ml
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: _build
+          key: dune-${{ matrix.profile }}-${{ hashFiles('dune-project', '**/dune', '**/*.ml', '**/*.mli') }}
+      - run: echo "DIFF::b.hash=${{ hashFiles('dune-project', '**/dune', '**/*.ml', '**/*.mli') }}"
+      - id: build
+        run: dune build ./lib ./bin ./shapes.opam
+      - id: warn
+        name: warning is an error in dev
+        run: dune build ./warn/w.exe
+        continue-on-error: ${{ matrix.profile == 'dev' }}
+      - id: opam
+        name: generated opam file is committed
+        continue-on-error: true
+        run: git diff --exit-code -- shapes.opam && git ls-files --error-unmatch shapes.opam
+      - id: test
+        continue-on-error: true
+        run: dune test 2>&1 | tee test.log
+        shell: bash
+      - id: cram
+        continue-on-error: true
+        run: dune build @test/cram/runtest
+      - id: golden
+        continue-on-error: true
+        run: dune build @golden
+      - id: promote
+        run: |
+          dune promote 2>&1 | tail -3
+          echo "DIFF::b.promoted=$(git diff --name-only | xargs)"
+          echo "DIFF::b.promotion=$(git diff | grep -E '^[+-] ' | paste -sd'|')"
+          echo "DIFF::b.table=$(paste -sd, test/table.txt)"
+      - id: cram2
+        name: cram after promotion
+        run: dune build @test/cram/runtest @golden
+      - id: signal
+        continue-on-error: true
+        shell: ocaml unix.cma {0}
+        run: |
+          let () = Unix.kill (Unix.getpid ()) Sys.sigsegv
+      - id: script
+        continue-on-error: true
+        shell: ocaml -I +unix unix.cma {0}
+        run: |
+          let () =
+            Printf.printf "DIFF::b.tty=%b\n" (Unix.isatty Unix.stdin);
+            Printf.printf "DIFF::b.argc=%d\n" (Array.length Sys.argv);
+            Printf.printf "DIFF::b.tz=%d\n%!" (fst (Unix.mktime (Unix.gmtime 0.)) |> int_of_float);
+            let oc = open_out_gen [Open_append] 0o644 (Sys.getenv "GITHUB_OUTPUT") in
+            output_string oc "a=1\nb<<X\nl1\nl2\nX\n"; close_out oc;
+            failwith "planted"
+      - if: always()
+        env: { B: '${{ steps.script.outputs.b }}' }
+        run: |
+          echo "DIFF::b.o=${{ steps.build.outcome }},${{ steps.warn.outcome }},${{ steps.opam.outcome }},${{ steps.test.outcome }},${{ steps.cram.outcome }},${{ steps.golden.outcome }},${{ steps.cram2.outcome }},${{ steps.signal.outcome }},${{ steps.script.outcome }}"
+          echo "DIFF::b.outs=${{ steps.script.outputs.a }}/$(echo "$B" | paste -sd,)"
+          echo "DIFF::b.hit=[${{ steps.cache.outputs.cache-hit }}]"
+      - uses: actions/upload-artifact@v4
+        if: matrix.profile == 'release'
+        with:
+          name: bin
+          path: |
+            _build/default/bin/main.exe
+            _build/install/default/bin/
+            test.log
+
+  use:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: bin, path: b }
+      - run: |
+          echo "DIFF::u.files=$(find b \( -type f -o -type l \) | sort | paste -sd,)"
+          echo "DIFF::u.mode=$(stat -c %a b/_build/default/bin/main.exe)"
+      - id: noexec
+        continue-on-error: true
+        run: b/_build/default/bin/main.exe
+      - run: chmod +x b/_build/default/bin/main.exe
+      - id: usage
+        continue-on-error: true
+        run: b/_build/default/bin/main.exe
+      - id: exn
+        continue-on-error: true
+        run: echo 'hex 1' > x.txt; b/_build/default/bin/main.exe x.txt
+      - run: |
+          echo "DIFF::u.o=${{ steps.noexec.outcome }},${{ steps.usage.outcome }},${{ steps.exn.outcome }}"
+          echo "DIFF::u.tty=$(b/_build/default/bin/main.exe tty)"
+          b/_build/default/bin/main.exe tty | sed 's/^/DIFF::u.tty2=/'
+  warm:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/ml
+      - id: r
+        uses: actions/cache/restore@v4
+        with:
+          path: _build
+          key: dune-dev-${{ hashFiles('dune-project', '**/dune', '**/*.ml', '**/*.mli') }}
+          fail-on-cache-miss: true
+      - run: |
+          echo "DIFF::w.hit=${{ steps.r.outputs.cache-hit }}"
+          DUNE_PROFILE=dev dune build --display=short ./bin/main.exe > w.log 2>&1
+          echo "DIFF::w.rebuilt=$(grep -c ocaml w.log)"
+          echo "DIFF::w.ro=$(find _build/default -type f -perm -u+w | wc -l)"
