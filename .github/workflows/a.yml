@@ -1,0 +1,53 @@
+on: push
+defaults: {run: {shell: sh}}
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    defaults: {run: {shell: 'bash --norc -u {0}'}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::opts=$-/${WHO:-system}"
+          mkdir -p t1 t2 t3/bash t4 t5; install -m755 tools/bash t1/bash; ln -s ../t1/bash t2/bash; ln -s nowhere t4/bash; ln -s ../../t1/bash t3/sh
+          printf '#!/bin/sh\nexport WHO=pyt\nexec /usr/bin/python3 "$@"\n' > t5/python; chmod +x t5/python; ln -s t5 t5l
+          echo "$PWD/t3/" >> "$GITHUB_PATH"; echo "$PWD/t4" >> "$GITHUB_PATH"
+      - run: echo "DIFF::dir=${WHO:-system}"
+      - uses: ./.github/actions/c
+        with: {k: a}
+      - run: echo "$PWD/t2//" >> "$GITHUB_PATH"; echo "$PWD/t5l/." >> "$GITHUB_PATH"
+      - run: echo "DIFF::link=${WHO:-system}"
+      - {shell: python, run: 'import os;print("DIFF::py=%s" % os.environ.get("WHO"))'}
+      - uses: ./.github/actions/c
+        with: {k: b}
+      - run: rm t1/bash
+      - {continue-on-error: true, run: 'echo "DIFF::dang=${WHO:-system}"'}
+      - {shell: 'python3 {0}', run: 'import os;print("DIFF::py3=%s" % os.environ.get("WHO"))'}
+      - {shell: '/usr/bin/env bash {0}', run: 'echo "DIFF::env=${WHO:-system}"; false; echo DIFF::envcont=y'}
+  wfsh:
+    runs-on: ubuntu-latest
+    steps:
+      - run: '[ -z "$BASH_VERSION" ] && echo DIFF::sh=dash; false | true; echo DIFF::nopipe=y'
+      - {continue-on-error: true, id: p, shell: bash, run: "false | true\necho DIFF::bashpipe=y"}
+      - run: echo DIFF::p=${{ steps.p.outcome }}
+  psub:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: a, shell: bash, run: "exec > >(sleep 1; tee -a \"$GITHUB_STEP_SUMMARY\"; sleep 1; echo t=1 >> \"$GITHUB_OUTPUT\") 2>&1\necho x=hello"}
+      - {id: b, shell: bash, run: "echo hi | tee >(sleep 2; cat > \"$RUNNER_TEMP/late\"; echo q=1 >> \"$GITHUB_OUTPUT\") >/dev/null"}
+      - {id: c, shell: bash, run: "{ sleep 3; echo z=1; echo ZE=1 >> \"$GITHUB_ENV\"; echo /plx >> \"$GITHUB_PATH\"; } >> \"$GITHUB_OUTPUT\" 2>/dev/null &"}
+      - {id: d, shell: bash, run: "{ sleep 3; echo z=1 >> \"$GITHUB_OUTPUT\"; echo ZD=1 >> \"$GITHUB_ENV\"; echo /plx >> \"$GITHUB_PATH\"; } &"}
+      - {id: e, shell: bash, run: "{ sleep 6.5; echo z=1 >> \"$GITHUB_OUTPUT\"; echo ZF=1 >> \"$GITHUB_ENV\"; } &"}
+      - shell: bash
+        run: |
+          echo "DIFF::o=${{ steps.a.outputs.t }}|${{ steps.b.outputs.q }}|${{ steps.c.outputs.z }}|${{ steps.d.outputs.z }}|${{ steps.e.outputs.z }}|$ZE|$ZD|$ZF"
+          echo "DIFF::path=${PATH%%:*}"
+          echo "DIFF::late=$(cat "$RUNNER_TEMP/late")"
+  jobA:
+    runs-on: ubuntu-latest
+    steps:
+      - {shell: bash, run: "nohup python3 -m http.server 8991 --bind 127.0.0.1 >/dev/null 2>&1 &\nsetsid -f python3 -m http.server 8992 --bind 127.0.0.1 >/dev/null 2>&1\nsleep 1; curl -s -o /dev/null -w 'DIFF::a=%{http_code}\\n' http://127.0.0.1:8992/\ntouch /tmp/pl-r4-lock"}
+  jobB:
+    needs: jobA
+    runs-on: ubuntu-latest
+    steps:
+      - {shell: bash, run: "curl -s -o /dev/null -w 'DIFF::b1=%{http_code}\\n' http://127.0.0.1:8991/ || true\ncurl -s -o /dev/null -w 'DIFF::b2=%{http_code}\\n' http://127.0.0.1:8992/ || true\npython3 -m http.server 8991 --bind 127.0.0.1 & sleep 1; kill -0 $! && echo DIFF::bind=ok || echo DIFF::bind=busy"}
