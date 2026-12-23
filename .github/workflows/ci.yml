@@ -1,0 +1,31 @@
+name: ci
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version: '1.24', cache: false}
+      - run: GOCACHE=$PWD/.gocache go test -run TestAdd ./...
+      - uses: actions/cache/save@v4
+        with: {path: .gocache, key: 'pe-go-${{ github.run_id }}'}
+  use:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: {m: [read, write, write-only, none]}
+    # cache-mode takes no matrix value: one job per mode is in modes.yml
+    steps:
+      - uses: actions/cache/restore@v4
+        id: c
+        with: {path: .gocache, key: 'pe-go-${{ github.run_id }}'}
+      - run: echo "DIFF::${{ matrix.m }}=${{ steps.c.outputs.cache-hit }}"
+  bug:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version: '1.24', cache: false}
+      - run: go test ./...
