@@ -1,0 +1,20 @@
+on: push
+defaults: {run: {shell: bash}}
+jobs:
+  rs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@1.90.0
+        with: {components: "clippy, rustfmt"}
+      - run: cargo fetch --locked
+      - run: ./cap.sh check cargo check
+      - run: ./cap.sh lib cargo test --lib -- --test-threads 1
+      - run: ./cap.sh doc cargo test --doc
+      - run: ./cap.sh snap cargo test --test snap -- --nocapture --test-threads 1
+      - run: ./cap.sh st git status --short
+      - run: ./cap.sh clippy cargo clippy -- -D warnings
+      - run: ./cap.sh clippyshort cargo clippy --message-format short
+      - run: ./cap.sh fmt cargo fmt --check
+      - {name: clippy direct, continue-on-error: true, run: cargo clippy -- -D warnings}
+      - {name: test direct, continue-on-error: true, run: cargo test --no-fail-fast}
