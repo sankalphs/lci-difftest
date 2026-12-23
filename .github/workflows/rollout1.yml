@@ -1,0 +1,25 @@
+name: rollout1
+on: push
+jobs:
+  build: {runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: sleep 20}]}
+  rollout:                       # one region after the other
+    strategy: {max-parallel: 1, matrix: {region: [eu, us]}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: mb-ord1-${{ github.run_id }}
+    steps:
+      - run: echo "DIFF::rollout=${{ matrix.region }}"; sleep 45
+  hotfix:                        # waits for the group while the first region is deployed
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: mb-ord1-${{ github.run_id }}
+    steps:
+      - run: echo "DIFF::hotfix=ran"; sleep 10
+  report:
+    needs: [rollout, hotfix]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::results=rollout ${{ needs.rollout.result }}, hotfix ${{ needs.hotfix.result }}"
