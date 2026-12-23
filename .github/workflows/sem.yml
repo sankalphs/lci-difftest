@@ -1,0 +1,270 @@
+name: pb-sem4
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  call:
+    uses: ./.github/workflows/called.yml
+  call_read:
+    needs: call
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::o=${{ needs.call.outputs.o }}"
+  a_trap:
+    runs-on: ubuntu-latest
+    steps:
+      - id: srv
+        background: true
+        run: |
+          trap 'echo "sig=INT" >> "$GITHUB_OUTPUT"; echo "SIG=INT" >> "$GITHUB_ENV"; exit 0' INT
+          trap 'echo "sig=TERM" >> "$GITHUB_OUTPUT"; echo "SIG=TERM" >> "$GITHUB_ENV"; exit 0' TERM
+          for i in $(seq 100); do sleep 0.3; done
+      - run: sleep 3
+      - cancel: srv
+      - run: echo "DIFF::sig=${{ steps.srv.outputs.sig }}/$SIG/${{ steps.srv.outcome }}"
+  a2_trap_term_only:
+    runs-on: ubuntu-latest
+    steps:
+      - id: srv
+        background: true
+        shell: python
+        run: |
+          import os, signal, sys, time
+          signal.signal(signal.SIGINT, signal.SIG_IGN)
+          def h(*a):
+              open(os.environ['GITHUB_OUTPUT'], 'a').write('sig=TERM\n')
+              open(os.environ['RUNNER_TEMP'] + '/term', 'w').write('x')
+              sys.exit(0)
+          signal.signal(signal.SIGTERM, h)
+          while True: time.sleep(0.2)
+      - run: sleep 3
+      - id: c
+        cancel: srv
+      - run: |
+          echo "DIFF::sig=${{ steps.srv.outputs.sig }}/${{ steps.srv.outcome }}/${{ steps.c.outcome }}"
+          sleep 5
+          test -f "$RUNNER_TEMP/term" && echo "DIFF::got_term=yes"
+  a3_ignore_all:
+    runs-on: ubuntu-latest
+    steps:
+      - id: srv
+        background: true
+        shell: python
+        run: |
+          import signal, time
+          signal.signal(signal.SIGINT, signal.SIG_IGN)
+          signal.signal(signal.SIGTERM, signal.SIG_IGN)
+          for i in range(400): time.sleep(0.2)
+      - run: sleep 2; date +%s > "$RUNNER_TEMP/t"
+      - id: c
+        cancel: srv
+      - run: |
+          d=$(( $(date +%s) - $(cat "$RUNNER_TEMP/t") )); echo "took $d"
+          echo "DIFF::r=${{ steps.srv.outcome }}/${{ steps.c.outcome }}"
+  b_job_timeout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - id: n
+        background: true
+        run: sleep 300
+      - id: al
+        background: true
+        if: always()
+        run: |
+          for i in $(seq 70); do sleep 1; done
+          echo "v=finished" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::fg=ran"
+      - id: w
+        wait: [n, al]
+      - run: echo "DIFF::plain=ran"
+      - if: always()
+        run: |
+          echo "DIFF::n=${{ steps.n.outcome }}/${{ steps.al.outcome }}/${{ steps.w.outcome }}"
+          echo "DIFF::al=${{ steps.al.outputs.v }}"
+          echo "DIFF::job=${{ job.status }}"
+  b2_job_timeout_fg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - id: n
+        background: true
+        run: sleep 300
+      - id: fg
+        run: sleep 200
+      - if: always()
+        run: |
+          echo "DIFF::nowait=${{ steps.n.outcome }}/${{ steps.fg.outcome }}"
+      - id: w
+        wait: n
+      - id: ab
+        if: always()
+        background: true
+        run: sleep 1; echo "DIFF::bg_after_cancel=ran"
+      - id: nb
+        background: true
+        run: echo "DIFF::bg_noif_after_cancel=ran"
+      - id: w2
+        wait-all:
+      - if: always()
+        run: |
+          echo "DIFF::r=${{ steps.n.outcome }}/${{ steps.w.outcome }}/${{ steps.ab.outcome }}/${{ steps.nb.outcome }}/${{ steps.w2.outcome }}"
+  b3_job_timeout_implicit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs:
+      o: ${{ steps.n.outcome }}
+    steps:
+      - id: n
+        background: true
+        run: sleep 300
+      - run: echo "DIFF::fg=ran"
+  c_comp_bg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./act/compbg
+      - if: always()
+        run: echo "DIFF::end=ran"
+  c2_comp_par:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./act/comppar
+      - if: always()
+        run: echo "DIFF::end=ran"
+  c3_comp_wait:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./act/compwait
+      - if: always()
+        run: echo "DIFF::end=ran"
+  d_mask:
+    runs-on: ubuntu-latest
+    steps:
+      - id: mb
+        background: true
+        run: |
+          echo "::add-mask::pbdummy77"
+          echo "::warning file=x.py,line=3::from bg"
+          echo "::error::bg err"
+          echo "::stop-commands::tok"
+          sleep 4
+          echo "::tok::"
+          echo "### bg" >> "$GITHUB_STEP_SUMMARY"
+      - run: |
+          sleep 2
+          echo "::notice::fg notice"
+          echo "::add-mask::zz"
+          echo "DIFF::m=pbdummy77"
+      - wait-all:
+      - run: echo "DIFF::m2=pbdummy77"
+  e_parallel:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: {n: [1, 2]}
+      fail-fast: false
+    steps:
+      - parallel:
+          - name: one ${{ matrix.n }}
+            id: one
+            run: sleep 1; echo "v=1${{ matrix.n }}" >> "$GITHUB_OUTPUT"
+          - id: two
+            continue-on-error: true
+            run: exit ${{ matrix.n }}
+          - id: three
+            if: matrix.n == 2
+            run: echo "DIFF::three=ran"
+          - id: multi
+            run: |
+              echo "multi"
+              echo "line"
+          - id: co
+            uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::v=${{ steps.one.outputs.v }}"
+          echo "DIFF::two=${{ steps.two.outcome }}/${{ steps.two.conclusion }}"
+          echo "DIFF::three_o=[${{ steps.three.outcome }}]"
+  e2_parallel_fail:
+    runs-on: ubuntu-latest
+    steps:
+      - parallel:
+          - id: one
+            run: sleep 3; echo "DIFF::one=finished"
+          - id: two
+            run: exit 5
+          - id: never
+            if: failure()
+            run: echo "DIFF::never=ran"
+      - run: echo "DIFF::next=ran"
+      - parallel:
+          - id: p2
+            run: echo "DIFF::p2=ran"
+          - id: p3
+            if: always()
+            run: echo "DIFF::p3=ran"
+      - if: always()
+        run: |
+          echo "DIFF::r=${{ steps.one.outcome }}/${{ steps.two.outcome }}/[${{ steps.never.outcome }}]/[${{ steps.p2.outcome }}]/${{ steps.p3.outcome }}/${{ job.status }}"
+  f_names:
+    runs-on: ubuntu-latest
+    steps:
+      - id: a
+        background: true
+        run: echo hi
+      - wait: a
+      - name: w ${{ github.event_name }}
+        wait: a
+      - cancel: a
+      - wait-all:
+      - id: d
+        wait-all:
+      - parallel:
+          - {id: px, run: echo x}
+      - name: ${{ github.event_name }}
+        wait-all:
+      - background: true
+        run: echo tail
+  g_fail_between:
+    runs-on: ubuntu-latest
+    steps:
+      - id: b
+        background: true
+        run: exit 2
+      - run: sleep 2
+      - if: success()
+        run: echo "DIFF::succ=ran"
+      - if: failure()
+        run: echo "DIFF::fail=ran"
+      - id: b2
+        background: true
+        if: failure()
+        run: echo "DIFF::b2=ran"
+      - run: exit 7
+      - id: b3
+        background: true
+        if: failure()
+        run: echo "DIFF::b3=ran"
+      - id: b4
+        background: true
+        run: echo "DIFF::b4=ran"
+      - id: w
+        wait: [b3, b4]
+      - if: always()
+        run: |
+          echo "DIFF::r=[${{ steps.b2.outcome }}]/${{ steps.b3.outcome }}/[${{ steps.b4.outcome }}]/${{ steps.w.outcome }}"
+  h_post_after_bgfail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: j
+        background: true
+        uses: ./act/js
+        with: {name: J, secs: 60}
+      - run: sleep 5
+      - cancel: j
+      - run: echo "DIFF::j=${{ steps.j.outcome }}"
+      - background: true
+        run: exit 9
