@@ -1,0 +1,43 @@
+on: push
+defaults: {run: {shell: bash}}
+env: {BASE: fx/pp-fetch-base}
+jobs:
+  unshallow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./cap.sh fetch git fetch --prune --unshallow --no-tags -q
+      - run: ./cap.sh after bash -c 'git rev-parse --is-shallow-repository; git log --format=%s; git diff --name-only origin/$BASE...HEAD'
+  deepen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./cap.sh fetch git fetch --deepen=1 -q
+      - run: ./cap.sh after bash -c 'git log --format=%s; git diff --name-only HEAD~1'
+  base:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./cap.sh fetch git fetch -q --depth=1 origin $BASE
+      - run: ./cap.sh after git diff --name-only FETCH_HEAD HEAD
+      - run: ./cap.sh fetch2 git fetch -q origin $BASE:refs/remotes/origin/$BASE
+      - run: ./cap.sh after2 bash -c 'git diff --name-only origin/$BASE HEAD; git merge-base origin/$BASE HEAD | wc -l; git branch -r --list "*fetch*"'
+  self:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./cap.sh sha git fetch -q --depth=3 origin $GITHUB_SHA
+      - run: ./cap.sh after git log --format=%s
+      - run: ./cap.sh ref git fetch -q --depth=3 origin $GITHUB_REF
+      - run: ./cap.sh after2 git log --format=%s FETCH_HEAD
+      - run: ./cap.sh pull git pull -q --unshallow
+      - run: ./cap.sh lsr bash -c 'git ls-remote --heads origin $GITHUB_REF_NAME | wc -l'
+  depth0:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: ./cap.sh fetch git fetch -q origin $BASE
+      - run: ./cap.sh after git diff --name-only origin/$BASE...HEAD
+      - run: ./cap.sh ff bash -c 'git fetch -q origin; git status -sb'
+      - run: ./cap.sh pull git pull -q --ff-only
