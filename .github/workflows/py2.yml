@@ -1,0 +1,37 @@
+on: push
+defaults: {run: {shell: bash}}
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - run: pip install -q -r requirements.txt
+      - run: ./cap.sh pt python -m pytest -p no:sugar -q --tb=short -p no:pytest_mypy
+      - run: ./cap.sh ptrep python -m pytest -p no:sugar -q --tb=line --inline-snapshot=report
+      - run: ./cap.sh ptmd python -m pytest -p no:sugar -q --tb=no --md-report --md-report-output=md.md
+      - run: ./cap.sh sugar python -m pytest -q --tb=no
+      - run: ./cap.sh mypyplug python -m pytest -p no:sugar -q --mypy src --tb=short
+      - run: ./cap.sh tox tox run
+      - run: ./cap.sh toxpar tox run-parallel -e py313,lint
+      - run: ./cap.sh nox nox
+      - run: ./cap.sh pyright basedpyright src
+      - run: ./cap.sh ty ty check src
+      - run: ./cap.sh tygh ty check --output-format github src
+      - run: ./cap.sh info python info.py
+      - run: ./cap.sh pcomm pre-commit run --all-files
+      - run: ./cap.sh pcommcolor pre-commit run --all-files --color always
+      - run: ./cap.sh pcdiff pre-commit run --all-files --show-diff-on-failure
+      - run: ./cap.sh codespell codespell docs
+      - run: ./cap.sh yamllint yamllint docs
+      - run: ./cap.sh yamlgh yamllint -f github docs
+      - run: ./cap.sh sphinx sphinx-build -W --keep-going -q docs _b
+      - run: ./cap.sh bandit bandit -q -r src
+      - run: ./cap.sh build python -m build
+      - run: ./cap.sh twine twine check --strict dist/*
+      - {name: yamllint direct, continue-on-error: true, run: yamllint docs}
+      - {name: tox direct, continue-on-error: true, run: tox run -e lint}
+      - {name: ty direct, continue-on-error: true, run: ty check src}
+      - {name: bpr direct, continue-on-error: true, run: basedpyright src}
+      - {name: pytest direct, continue-on-error: true, run: pytest}
