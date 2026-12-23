@@ -1,0 +1,27 @@
+name: nl-pyver
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { py: ['3.10', '3.12'] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '${{ matrix.py }}' }
+      - run: |
+          for d in . old; do (cd $d
+          echo "DIFF::$d-python=$(python -c 'import sys;print(sys.version_info[:2])')"
+          echo "DIFF::$d-python3=$(python3 -c 'import sys;print(sys.version_info[:2])')"
+          echo "DIFF::$d-exact=$(python${{ matrix.py }} -c 'import sys;print(sys.version_info[:2])')"
+          echo "DIFF::$d-pip=$(pip --version | sed 's/.*(//')"
+          echo "DIFF::$d-mpip=$(python -m pip --version | sed 's/.*(//')"
+          ); done
+      - run: pip install -q idna==3.10 && python -c "import idna; print('DIFF::idna=' + idna.__version__)"
+      - run: python -m venv --clear .venv && . .venv/bin/activate && python -c "import sys; print('DIFF::venv=%d.%d' % sys.version_info[:2])" && pip install -q packaging==24.0
+      - run: python -c "import sysconfig, ssl, sqlite3; print('DIFF::site=%d' % len(__import__('site').getsitepackages()))"
+      - uses: ./.github/act
+      - run: pip list --format=freeze | grep -vE '^(pip|setuptools|wheel)=' | sed 's/^/DIFF::pkg-/'
+      - run: |
+          printf '#include <Python.h>\nstatic struct PyModuleDef m = {PyModuleDef_HEAD_INIT, "ext", 0, -1, 0};\nPyMODINIT_FUNC PyInit_ext(void) { return PyModule_Create(&m); }\n' > ext.c
+          printf 'from setuptools import setup, Extension\nsetup(name="ext", version="1", py_modules=[], ext_modules=[Extension("ext", ["ext.c"])])\n' > setup.py
+          pip install -q . && python -c 'import ext; print("DIFF::ext=" + ext.__name__)'
