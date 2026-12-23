@@ -1,0 +1,72 @@
+on: push
+jobs:
+  plain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/plain.sh
+  envexpr:
+    runs-on: ubuntu-latest
+    env: {SCRIPT: ci/envexpr.sh}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ${{ env.SCRIPT }}
+  envargs:
+    runs-on: ubuntu-latest
+    env: {TEST_CMD: bash ci/envargs.sh}
+    steps:
+      - uses: actions/checkout@v4
+      - run: $TEST_CMD
+  envdefault:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash "${SCRIPT:-ci/envdefault.sh}"
+  pwd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash "$PWD/ci/pwd.sh"
+  shard:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {shard: [1]}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/shard-${{ matrix.shard }}.sh
+  object:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {t: [{name: a, script: ci/object.sh}]}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ${{ matrix.t.script }}
+  dynmatrix:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {x: "${{ fromJSON('[\"a\"]') }}"}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/dyn-${{ matrix.x }}.sh
+  index:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {script: [ci/index.sh]}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ${{ matrix['script'] }}
+  flag:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make -s -fci/flag.mk
+  runneros:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ci/os-${{ runner.os }}.sh
+  gitcmd:
+    runs-on: ubuntu-latest
+    env: {SUBJECT_CMD: git log -1 --format=%s}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          s=$($SUBJECT_CMD)
+          echo "DIFF::subject=$s"
+          case "$s" in fixture*|mutation*) exit 4;; esac   # planted: this commit message is refused
