@@ -1,0 +1,51 @@
+on: push
+env: {K: "pm-${{ github.run_id }}"}
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p d/real d/keep other/sub up; echo a > d/keep/a.txt; echo t > d/real/t.txt; echo o > other/sub/o.txt; echo o2 > other/o2.txt
+          ln -s nowhere d/broken.txt; ln -s ../other d/lnk; ln -s nowhere brokenlit; mkfifo d/keep/pipe
+          mkdir -p tz; echo x > tz/x; echo y > tz/cache.tzst; echo z > tz/cache.tgz
+          mkdir -p -- -dash; echo dash > -dash/f; mkdir -p 'sp  ace'; echo s > 'sp  ace/f'
+          mkdir -p st; chmod 1777 st; echo s > st/f; mkdir -p sg; chmod 2755 sg; echo g > sg/f; chmod 4755 sg/f
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-star", path: d/*}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-starstar", path: "d/**/*.txt"}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-lit", path: "brokenlit\nother/o2.txt"}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-tz", path: tz}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-dash", path: "-dash"}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-sp", path: "sp  ace"}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-mode", path: "st\nsg"}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}\nsecond line", path: tz}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }} blank 'q' \"d\" * é 😀 a/b\\c", path: tz}}
+  rest:
+    needs: save
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir -p elsewhere && echo keep > elsewhere/mine && ln -s elsewhere tz
+      - {id: s1, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-star", path: d/*}}
+      - run: |
+          echo "DIFF::star.hit=${{ steps.s1.outputs.cache-hit }}"
+          echo "DIFF::star=$(find d | LC_ALL=C sort | tr '\n' ' ')"; rm -rf d
+      - {id: s2, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-starstar", path: "d/**/*.txt"}}
+      - run: |
+          echo "DIFF::ss=$(find d | LC_ALL=C sort | tr '\n' ' ')"; rm -rf d
+      - {id: s3, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-lit", path: "brokenlit\nother/o2.txt"}}
+      - run: echo "DIFF::lit=$(ls -d brokenlit other/o2.txt 2>/dev/null| tr '\n' ' ')$(test -L brokenlit && echo link)"
+      - {id: s4, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-tz", path: tz}}
+      - run: |
+          echo "DIFF::tz=$(ls tz/ | tr '\n' ' ')"
+          echo "DIFF::tz.link=$(test -L tz && echo link || echo dir)"
+          echo "DIFF::elsewhere=$(ls elsewhere | tr '\n' ' ')"
+      - {id: s5, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-dash", path: "-dash"}}
+      - {id: s6, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-sp", path: "sp  ace"}}
+      - {id: s7, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-mode", path: "st\nsg"}}
+      - {id: s8, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}\nsecond line", path: tz}}
+      - {id: s9, uses: actions/cache/restore@v5, with: {key: "${{ env.K }} blank 'q' \"d\" * é 😀 a/b\\c", path: tz}}
+      - run: |
+          echo "DIFF::dash=${{ steps.s5.outputs.cache-hit }}"
+          echo "DIFF::sp=${{ steps.s6.outputs.cache-hit }}"
+          echo "DIFF::mode=$(stat -c %a st sg sg/f | tr '\n' ' ')"
+          echo "DIFF::nlkey=${{ steps.s8.outputs.cache-hit }}"
+          echo "DIFF::oddkey=${{ steps.s9.outputs.cache-hit }}"
