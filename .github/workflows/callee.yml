@@ -1,0 +1,22 @@
+on:
+  workflow_call:
+    secrets: {gcp_key: {required: true}}
+jobs:
+  plan:                             # does not read the secret
+    runs-on: ubuntu-latest
+    outputs: {matrix: "${{ steps.m.outputs.matrix }}"}
+    steps:
+      - id: m
+        run: echo 'matrix={"py":["3.12","3.13"]}' >> "$GITHUB_OUTPUT"
+  test:
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy: {matrix: "${{ fromJSON(needs.plan.outputs.matrix) }}"}
+    steps:
+      - run: echo "DIFF::py=${{ matrix.py }}"
+  deploy:                           # reads it
+    needs: test
+    runs-on: ubuntu-latest
+    env: {KEY: "${{ secrets.gcp_key }}"}
+    steps:
+      - run: echo "DIFF::len=${#KEY}"
