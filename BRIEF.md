@@ -330,6 +330,7 @@ PL (process life of steps, Linux only): #939-#946, comment on #500. PM (cache an
 PN (whole-workflow combination fuzz, Linux only): #957-#962, comment on #862. Tools: findings/pn_gen.py, pn_run.py, pn_cmp.py. PG sweep: also #963-#965.
 PO (Ruby, Perl, OCaml, Maven, Gradle codebases, Linux only): #966-#967 (slot reuse with --isolate). Obsolete branches to delete from another host: fx/po-rb-gem, fx/po-pl-dist, fx/po-mvn-multi, fx/po-lang-match, fx/po-min-slotgitlink.
 PQ (background steps under cancel, isolate and reuse, Linux only): #968-#975, comments on #868, #872. Obsolete branches: fx/pq-sem1, fx/pq-real, fx/pq-min-queued; keep fx/pq-lib (action library).
+PP (test runners, linters and reporters that detect CI, Linux only): #976-#979 (all from --isolate or --parallel). `findings/pp_pub.py` publishes a fixture with a real history; pp-min-originmain, -originstale, -unshallow and -alternates need it (not `linux_host.py all`). Keep the fx/pp-min-*-base branches.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

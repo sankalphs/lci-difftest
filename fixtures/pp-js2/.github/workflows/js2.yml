@@ -1,0 +1,43 @@
+on: push
+defaults: {run: {shell: bash}}
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22.21.1}
+      - run: ./cap.sh npmci npm ci --no-audit --no-fund
+      - run: ./cap.sh hooks bash -c 'git config core.hooksPath; ls .git/hooks | grep -v sample; git status --short'
+      - run: ./cap.sh biome npx biome ci src
+      - run: ./cap.sh biomech npx biome check src
+      - run: ./cap.sh oxlint npx oxlint src
+      - run: ./cap.sh oxgh npx oxlint --format=github src
+      - run: ./cap.sh stylelint npx stylelint 'css/*.css'
+      - run: ./cap.sh stylegh npx stylelint --formatter github 'css/*.css'
+      - run: ./cap.sh prettier npx prettier --check src
+      - run: ./cap.sh knip npx knip --no-progress
+      - run: ./cap.sh knipgh npx knip --reporter github-actions
+      - run: ./cap.sh cspell npx cspell --no-progress src
+      - run: ./cap.sh lintst npx lint-staged
+      - {name: biome direct, continue-on-error: true, run: npx biome ci src}
+      - {name: oxlint direct, continue-on-error: true, run: npx oxlint src}
+      - {name: stylelint direct, continue-on-error: true, run: npx stylelint 'css/*.css' --formatter github}
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22.21.1}
+      - run: npm ci --ignore-scripts
+      - run: ./cap.sh pw npx playwright test
+      - run: ./cap.sh pwgh npx playwright test --reporter=github
+      - run: ./cap.sh pwdot npx playwright test --reporter=dot -u
+      - run: ./cap.sh ava npx ava av/a.test.js
+      - run: ./cap.sh avatap npx ava --tap av/a.test.js
+      - run: ./cap.sh ui node ui.mjs
+      - {name: act cap, run: ./cap.sh act node act.mjs}
+      - run: 'echo "DIFF::ev=${EV@Q} $(tr : "\n" <<< "$PATH" | grep -c pp-x)"'
+      - {name: act direct, id: act, continue-on-error: true, run: node act.mjs}
+      - run: echo "DIFF::act=${{ steps.act.outcome }} ${{ steps.act.outputs.o }}"
+      - {name: pw direct, continue-on-error: true, run: npx playwright test}

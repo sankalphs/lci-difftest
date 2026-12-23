@@ -1,0 +1,27 @@
+on: push
+jobs:
+  test:
+    strategy: {matrix: {shard: [1, 2]}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - run: pip install -q -r requirements.txt && pip install -q .
+      - run: coverage run -m pytest -q tests/test_${{ matrix.shard }}.py && sleep 5
+      - uses: actions/upload-artifact@v4
+        with: {name: "cov-${{ matrix.shard }}", path: .coverage.*, include-hidden-files: true}
+  report:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - run: pip install -q -r requirements.txt && pip install -q .
+      - uses: actions/download-artifact@v4
+        with: {pattern: cov-*, merge-multiple: true}
+      - run: coverage combine -q
+      - run: coverage report --fail-under=100
+      - if: always()
+        run: echo "DIFF::files=$(coverage report --ignore-errors --format=total)"

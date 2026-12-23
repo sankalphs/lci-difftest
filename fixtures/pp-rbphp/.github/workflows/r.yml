@@ -1,0 +1,30 @@
+on: push
+defaults: {run: {shell: bash}}
+jobs:
+  ruby:
+    runs-on: ubuntu-latest
+    env: {BUNDLE_PATH: vendor/bundle}
+    steps:
+      - uses: actions/checkout@v5
+      - run: command -v bundle || sudo gem install bundler; bundle install --quiet
+      - run: ./cap.sh rspec bundle exec rspec
+      - run: ./cap.sh rspecgh bundle exec rspec --format RSpec::Github::Formatter --format progress
+      - run: ./cap.sh rubocop bundle exec rubocop lib
+      - run: ./cap.sh rubogh bundle exec rubocop --format github lib
+      - run: ./cap.sh mini bundle exec rake test A="--seed 1"
+      - run: ./cap.sh info bundle exec ruby info.rb
+      - {name: rubocop direct, continue-on-error: true, run: bundle exec rubocop lib}
+  php:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: composer install -q --no-progress
+      - run: ./cap.sh det php det.php
+      - run: ./cap.sh phpunit vendor/bin/phpunit --no-progress
+      - run: ./cap.sh paratest vendor/bin/paratest -p 2
+      - run: ./cap.sh phpstan vendor/bin/phpstan analyse --no-progress
+      - run: ./cap.sh phpstan2 vendor/bin/phpstan analyse
+      - run: ./cap.sh csfix vendor/bin/php-cs-fixer check src --rules=@PSR12
+      - run: ./cap.sh phpcs vendor/bin/phpcs --standard=PSR12 src
+      - run: ./cap.sh phpcsgh vendor/bin/phpcs --standard=PSR12 --report=checkstyle src
+      - {name: phpstan direct, continue-on-error: true, run: vendor/bin/phpstan analyse}

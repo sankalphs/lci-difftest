@@ -1,0 +1,57 @@
+on: push
+defaults: {run: {shell: bash}}
+jobs:
+  vitest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22.21.1}
+      - run: npm ci
+      - run: ./cap.sh watchmode npx vitest vt/env.test.ts
+      - run: ./cap.sh default npx vitest run
+      - run: ./cap.sh gha npx vitest run --reporter=github-actions
+      - run: ./cap.sh dot npx vitest run --reporter=dot --reporter=junit --outputFile.junit=junit.xml
+      - run: ./cap.sh junit sed -E 's/(time|timestamp|hostname)="[^"]*"/\1=""/g' junit.xml
+      - run: ./cap.sh cov npx vitest run --coverage vt/env.test.ts
+      - run: ./cap.sh update npx vitest run -u
+      - run: ./cap.sh diff git diff --stat
+      - {name: direct, continue-on-error: true, run: npx vitest}
+      - {name: npm test, continue-on-error: true, run: npm test -- vt/math.test.ts}
+  jest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22.21.1}
+      - run: npm ci
+      - run: ./cap.sh default npx jest --rootDir jt
+      - run: ./cap.sh gha npx jest --rootDir jt --ci --reporters=github-actions
+      - run: ./cap.sh ghaboth npx jest --rootDir jt --reporters=default --reporters='["github-actions",{"silent":false}]' --reporters=summary
+      - run: ./cap.sh cino npx jest --rootDir jt --ci=false
+      - run: ./cap.sh diff git diff --stat
+      - run: ./cap.sh watch npx jest --rootDir jt --watchAll=false --color
+      - {name: direct, continue-on-error: true, run: npx jest --rootDir jt --reporters=github-actions}
+  other:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22.21.1}
+      - run: npm ci
+      - run: ./cap.sh mocha npx mocha mt/a.spec.cjs
+      - run: ./cap.sh mochapar npx mocha --parallel mt/a.spec.cjs
+      - run: ./cap.sh mochajson npx mocha --reporter json mt/a.spec.cjs
+      - run: ./cap.sh node node --test nt/
+      - run: ./cap.sh nodeglob node --test 'nt/*.test.mjs'
+      - run: ./cap.sh nodetap node --test --test-reporter=tap 'nt/*.test.mjs'
+      - run: ./cap.sh nodedot node --test --test-reporter=dot 'nt/*.test.mjs'
+      - run: ./cap.sh nodecov node --test --experimental-test-coverage 'nt/*.test.mjs'
+      - run: ./cap.sh tsc npx tsc -p ts
+      - run: ./cap.sh tscpretty npx tsc -p ts --pretty
+      - run: ./cap.sh eslint npx eslint es -c es/eslint.config.mjs
+      - run: ./cap.sh eslintjson npx eslint es -c es/eslint.config.mjs -f json
+      - run: ./cap.sh ci node ci.mjs
+      - {name: tsc direct, continue-on-error: true, run: npx tsc -p ts}
+      - {name: eslint direct, continue-on-error: true, run: npx eslint es -c es/eslint.config.mjs}
+      - {name: eslint compact, continue-on-error: true, run: npx eslint es -c es/eslint.config.mjs -f unix || true}
