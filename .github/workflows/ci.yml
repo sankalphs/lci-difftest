@@ -1,0 +1,163 @@
+name: pl-dist2
+on:
+  push:
+    branches: ['**']
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ['0', '12345']
+        tz: [UTC, Asia/Kolkata]
+        exclude:
+          - { seed: '12345', tz: Asia/Kolkata }
+    env:
+      TZ: ${{ matrix.tz }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: perl -v | sed -n 2p
+      - id: env
+        uses: ./.github/actions/perl-env
+        with: { seed: '${{ matrix.seed }}' }
+      - run: echo "DIFF::t.modules=${{ steps.env.outputs.modules }}"
+      - name: syntax
+        run: |
+          for f in lib/Conf/Lite.pm script/conf-lite; do perl -wc "$f"; done
+      - id: mm
+        run: perl Makefile.PL && make -s
+      - id: prove
+        continue-on-error: true
+        run: prove -b -j3 -v t/ 2>&1 | tee out.txt
+        shell: bash
+      - id: archive
+        run: |
+          mkdir -p tap/t
+          for f in t/*.t; do perl -Mblib "$f" > "tap/$f" || echo "DIFF::t.rc.$(basename "$f")=$?"; done
+          echo "DIFF::t.tap=$(cd tap && ls t | paste -sd,)"
+          grep -E '^(Files=|Result)' out.txt | sed 's/ [0-9.]* wallclock.*//' || true
+          echo "DIFF::t.result=$(grep -E '^Result' out.txt)"
+          echo "DIFF::t.failed=$(grep -E '^ +Failed test' out.txt | sed 's/^ *//' | paste -sd'|')"
+      - id: sum
+        run: perl ci/tap2summary.pl tap/t/*.t
+      - id: maketest
+        continue-on-error: true
+        run: make test TEST_VERBOSE=1
+      - id: crash_die
+        continue-on-error: true
+        env: { CRASH_MODE: die }
+        run: prove -b t/04-crash.t
+      - id: crash_kill
+        continue-on-error: true
+        env: { CRASH_MODE: kill }
+        run: perl -Mblib t/04-crash.t
+      - id: crash_exit
+        continue-on-error: true
+        env: { CRASH_MODE: exit }
+        run: perl -Mblib t/04-crash.t
+      - id: fatalwarn
+        continue-on-error: true
+        run: prove xt | tail -1
+      - id: state
+        run: |
+          prove -b --state=save t/01-parse.t t/04-crash.t
+          test -f .prove
+      - id: state2
+        continue-on-error: true
+        env: { CRASH_MODE: die }
+        run: prove -b --state=all,save t/
+      - id: state3
+        continue-on-error: true
+        run: prove -b --state=failed --count
+      - id: errno
+        continue-on-error: true
+        shell: perl {0}
+        run: |
+          $! = 0;
+          open my $h, '<', '/nonexistent' or die "cannot open: $!";
+      - id: dieq
+        continue-on-error: true
+        shell: perl -Mstrict -Mwarnings {0}
+        run: |
+          print "DIFF::t.dollar0=", ($0 =~ m{\.\w+$} ? 'ext' : 'noext'), "\n";
+          print "DIFF::t.stdin=", (defined(scalar <STDIN>) ? 'data' : 'eof'), "\n";
+          system 'sh', '-c', 'exit 3';
+          exit $? >> 8;
+      - if: always()
+        env: { S: '${{ toJSON(steps) }}' }
+        shell: perl -MJSON::PP {0}
+        run: |
+          my $s = decode_json $ENV{S};
+          print "DIFF::t.o.$_=$s->{$_}{outcome}\n" for sort keys %$s;
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tap-${{ matrix.seed }}-${{ strategy.job-index }}
+          path: tap/
+
+  dist:
+    runs-on: ubuntu-latest
+    outputs:
+      tarball: ${{ steps.d.outputs.tarball }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: missing
+        continue-on-error: true
+        run: |
+          MISSING_DEP=1 perl Makefile.PL 2>&1 | tee mm.txt
+          grep -q 'not found' mm.txt && { echo '::error::missing prerequisite'; exit 2; }
+      - run: perl Makefile.PL
+      - id: distcheck
+        run: make distcheck 2>&1 | tee dc.txt; echo "DIFF::d.check=$(grep -E '^(Not in|No such)' dc.txt | sort | paste -sd';')"
+      - id: strictcheck
+        continue-on-error: true
+        shell: perl {0}
+        run: |
+          use ExtUtils::Manifest qw(fullcheck);
+          my ($m, $e) = fullcheck();
+          print "DIFF::d.missing=@$m\nDIFF::d.extra=@{[sort @$e]}\n";
+          exit(@$m + @$e);
+      - id: d
+        run: |
+          make dist TAR=tar SHAR=true
+          t=$(ls *.tar.gz)
+          echo "tarball=$t" >> "$GITHUB_OUTPUT"
+          echo "DIFF::d.list=$(tar tzf "$t" | sort | paste -sd,)"
+          echo "DIFF::d.modes=$(tar tvzf "$t" | awk '{print $1}' | sort | uniq -c | xargs)"
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: '*.tar.gz' }
+
+  install:
+    needs: dist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist }
+      - run: tar xzf "${{ needs.dist.outputs.tarball }}" --strip-components=1
+      - run: |
+          perl Makefile.PL INSTALL_BASE="$RUNNER_TEMP/pl"
+          make install > inst.txt
+          echo "PERL5LIB=$RUNNER_TEMP/pl/lib/perl5" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/pl/bin" >> "$GITHUB_PATH"
+      - id: t
+        continue-on-error: true
+        run: PERL_HASH_SEED=0 PERL_PERTURB_KEYS=0 make test
+      - run: |
+          printf '[a]\nx=1\n' > c.ini
+          echo "DIFF::i.out=$(conf-lite c.ini | paste -sd,)"
+          echo "DIFF::i.mode=$(stat -c %a "$(command -v conf-lite)") $(stat -c %a "$RUNNER_TEMP/pl/lib/perl5/Conf/Lite.pm")"
+      - id: use
+        continue-on-error: true
+        run: conf-lite
+      - id: nofile
+        continue-on-error: true
+        run: conf-lite nofile.ini
+      - run: echo "DIFF::i.o=${{ steps.t.outcome }},${{ steps.use.outcome }},${{ steps.nofile.outcome }}"
+
+  collect:
+    if: ${{ !cancelled() }}
+    needs: [test, install]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: tap-*, path: all }
+      - run: echo "DIFF::c.files=$(find all -type f | sort | paste -sd,)"
