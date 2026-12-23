@@ -1,0 +1,21 @@
+name: serve
+description: starts the service in the background and waits for it
+outputs:
+  port: { description: port, value: '${{ steps.w.outputs.port }}' }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env: { STEP_ONLY: 'yes' }
+      run: |
+        mkdir -p "$STATE_DIR"
+        nohup ruby app/server.rb > "$STATE_DIR/server.log" 2>&1 &
+        echo "launcher $!"
+    - id: w
+      shell: bash
+      run: |
+        for i in $(seq 50); do [ -s "$STATE_DIR/server.port" ] && break; sleep 0.1; done
+        p=$(cat "$STATE_DIR/server.port")
+        curl -fsS "http://127.0.0.1:$p/health"
+        echo "port=$p" >> "$GITHUB_OUTPUT"
+        echo "API_PORT=$p" >> "$GITHUB_ENV"
