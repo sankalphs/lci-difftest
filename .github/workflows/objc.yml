@@ -1,0 +1,44 @@
+name: objc
+on: push
+env:
+  CPATH: config
+  CFLAGS: -Wall -Wextra -Wno-unused-parameter -g
+jobs:
+  test:
+    name: objc (${{ matrix.opt }}${{ matrix.werror && ', strict' || '' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        opt: ['-O0', '-O2']
+        include:
+          - {opt: '-O2', werror: true}
+    defaults: {run: {working-directory: objc}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: gobjc, commands: gcc}
+      - name: compiler
+        run: echo 'int main(void){return 0;}' > "$RUNNER_TEMP/t.m" && gcc "$RUNNER_TEMP/t.m" -o "$RUNNER_TEMP/t" || sudo apt-get install -y -qq gobjc
+      - run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/gcc.json"
+      - name: build
+        run: |
+          mkdir -p out
+          gcc $CFLAGS ${{ matrix.opt }} ${{ matrix.werror && '-Werror' || '' }} -c src/Queue.m -o out/Queue.o
+          gcc $CFLAGS ${{ matrix.opt }} -Isrc test/test_queue.m out/Queue.o -lobjc -o out/test_queue
+      - name: test
+        id: t
+        run: ./out/test_queue 2> out/err.txt
+      - name: result
+        if: always()
+        run: |
+          echo "DIFF::outcome=${{ steps.t.outcome }}"
+          echo "DIFF::err=$(head -c 200 out/err.txt | tr '\n' '|')"
+      - if: failure() && steps.t.outcome == 'failure'
+        run: echo "::notice title=objc::see $(basename "$PWD") ${{ matrix.opt }}"
+  gate:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.test.result }}" = success

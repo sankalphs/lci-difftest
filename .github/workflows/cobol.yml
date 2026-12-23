@@ -1,0 +1,61 @@
+name: cobol
+on: push
+env:
+  COBCPY: ${{ github.workspace }}/cobol/copy
+defaults:
+  run: {shell: 'bash -euo pipefail {0}', working-directory: cobol}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      net: ${{ steps.run.outputs.net }}
+      code: ${{ steps.run.outputs.code }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: tools
+        uses: ./.github/actions/tools
+        with: {packages: gnucobol4, commands: cobc cobcrun}
+      - run: echo "::add-matcher::.github/matchers/cobc.json"
+        working-directory: .
+      - name: syntax
+        run: cobc -fsyntax-only -Wall -free src/payroll.cob src/tax.cob
+      - name: build
+        run: |
+          mkdir -p bin
+          cobc -m -free -o bin/TAX.so src/tax.cob
+          cobc -x -free -o bin/payroll src/payroll.cob
+      - id: run
+        name: run
+        env: {COB_LIBRARY_PATH: bin, PAYIN: data/staff.dat, PAYOUT: bin/report.txt}
+        run: |
+          code=0; ./bin/payroll || code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "net=$(tail -n 1 bin/report.txt)" >> "$GITHUB_OUTPUT"
+          exit $code
+      - name: golden
+        if: success() || steps.run.outcome == 'failure'
+        run: diff -u expected/report.txt bin/report.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cobol-report
+          path: |
+            cobol/bin/report.txt
+            cobol/data/*.dat
+          if-no-files-found: error
+      - if: always()
+        run: echo "DIFF::tools=${{ steps.tools.outputs.installed }}"
+  audit:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: cobol-report, path: cobol/in}
+      - run: |
+          echo "DIFF::net=${{ needs.build.outputs.net }}"
+          echo "DIFF::code=${{ needs.build.outputs.code }} ${{ needs.build.result }}"
+          awk '{s += substr($0, 21, 10)} END {printf "DIFF::sum=%.2f\n", s}' in/bin/report.txt
+      - uses: ./.github/actions/tree
+        with: {path: cobol/in, name: files}
