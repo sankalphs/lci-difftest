@@ -1,0 +1,45 @@
+on: push
+jobs:
+  steptimeout:
+    runs-on: ubuntu-latest
+    steps:
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          python3 -m http.server 8931 --bind 127.0.0.1 &   # output not redirected
+          sleep 301
+      - if: always()
+        run: |
+          curl -fsS -o /dev/null http://127.0.0.1:8931/ && echo "DIFF::server=up" || echo "DIFF::server=down"
+          pgrep -xf "sleep 301" > /dev/null && echo "DIFF::fg=alive" || echo "DIFF::fg=gone"
+  jobtimeout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: |
+          python3 -m http.server 8932 --bind 127.0.0.1 &
+          sleep 302
+      - if: always()
+        run: curl -fsS -o /dev/null http://127.0.0.1:8932/ && echo "DIFF::server=up" || echo "DIFF::server=down"
+  redirected:   # control: matches since the fix of #741
+    runs-on: ubuntu-latest
+    steps:
+      - timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          python3 -m http.server 8933 --bind 127.0.0.1 > /dev/null 2>&1 &
+          sleep 303 > /dev/null 2>&1
+      - if: always()
+        run: curl -fsS -o /dev/null http://127.0.0.1:8933/ && echo "DIFF::server=up" || echo "DIFF::server=down"
+  deaf:   # the step shell outlives SIGTERM (a trap waits for the foreground child)
+    runs-on: ubuntu-latest
+    steps:
+      - timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          trap 'echo cleanup' EXIT
+          python3 -m http.server 8934 --bind 127.0.0.1 > /dev/null 2>&1 &
+          sleep 304 > /dev/null 2>&1
+      - if: always()
+        run: curl -fsS -o /dev/null http://127.0.0.1:8934/ && echo "DIFF::server=up" || echo "DIFF::server=down"

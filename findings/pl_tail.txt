@@ -1,0 +1,65 @@
+
+## Comment candidates
+
+- **#500** (`pl_c500.md`): `PWD` that a workflow sets for a python or custom-shell step is dropped.
+
+## Fixtures
+
+| fixture | lci main against GitHub | GitHub run |
+|---|---|---|
+| pl-tmo (19 jobs, step timeouts) | finding 1 (comp, exittrap, ignall, makej, nodesrv, npmexec, npmtest, trapfg), finding 5 (setsidign); `makeexec` = two jobs of one workspace (ruled out) | https://github.com/sankalphs/lci-difftest/actions/runs/51248638119 |
+| pl-ff (17 `if:` forms at a fail-fast cancel, calls, concurrency) | MATCH, apart from the key order of `toJSON` (ADR 0117) | https://github.com/sankalphs/lci-difftest/actions/runs/51248866553 , https://github.com/sankalphs/lci-difftest/actions/runs/51248866658 |
+| pl-jto (18 jobs, job timeouts) | findings 1 and 4; `pipewin` = timing (ruled out) | https://github.com/sankalphs/lci-difftest/actions/runs/51249365914 |
+| pl-env (Go variables, env names, shell variables, exit codes, custom shells, PATH entries) | findings 2, 6, 8, comment #500 | https://github.com/sankalphs/lci-difftest/actions/runs/51249360174 |
+| pl-mix (leftovers, java, go, unittest, rust) | findings 1 (pipewin), 7 | https://github.com/sankalphs/lci-difftest/actions/runs/51250558437 |
+| pl-r4 (lookup changes in a job, process substitution, two jobs) | finding 3 (`dang`) | https://github.com/sankalphs/lci-difftest/actions/runs/51251417476 |
+| pl-r5 (stopped step, closed stdout, output until the kill, composite with pre/post action, cargo) | finding 4 (`compalways`) | https://github.com/sankalphs/lci-difftest/actions/runs/51252610707 |
+| pl-min-tmokill, pl-min-tmodeaf | finding 1 | https://github.com/sankalphs/lci-difftest/actions/runs/51249916370 , https://github.com/sankalphs/lci-difftest/actions/runs/51251044142 |
+| pl-min-goenv | finding 2 | https://github.com/sankalphs/lci-difftest/actions/runs/51249922266 |
+| pl-min-bashcache | finding 3 | https://github.com/sankalphs/lci-difftest/actions/runs/51251410956 |
+| pl-min-canceltmo | finding 4 | https://github.com/sankalphs/lci-difftest/actions/runs/51249946711 |
+| pl-min-setsidstop | finding 5 | https://github.com/sankalphs/lci-difftest/actions/runs/51249928144 |
+| pl-min-pathentry | finding 6 | https://github.com/sankalphs/lci-difftest/actions/runs/51249935553 |
+| pl-min-selfcount | finding 7 | https://github.com/sankalphs/lci-difftest/actions/runs/51251038324 |
+| pl-min-trackid | finding 8, comment #500 | https://github.com/sankalphs/lci-difftest/actions/runs/51249941709 |
+
+## Matches (checked, no difference)
+
+- Step timeout: outcome, conclusion and `job.status` for a trap that exits 0, a trap that exits 9, a cleanup of 4 s, a cleanup of over 10 s (cut off by
+  SIGKILL), a step that ignores all signals, python `KeyboardInterrupt` with a process pool, dash with traps, `exec npm test`, `go test`, a java
+  shutdown hook, a Go program with `signal.Notify`, unittest `tearDown`, `exec cargo test`, a step stopped by SIGSTOP, a step that closed its stdout, a composite
+  step whose inner node action hangs (`continue-on-error` on the inner step, `pre`, `post-if: failure()`). Signals: one SIGINT, one SIGTERM (the helper does not double them).
+  Outputs, GITHUB_ENV, GITHUB_PATH and GITHUB_STATE written before the kill or in the trap are kept; the post step of a stopped node action runs.
+- Job cancel: 17 `if:` forms of a running step (`always()`, `!cancelled()`, `success() || cancelled()`, `!failure()`, `failure() || job.status == ...`,
+  `always() && !cancelled()`, `steps.x.outcome` with and without a status function, ...) stop or run on as on GitHub. The same for `failure()` steps
+  after a failed step, called workflows under a caller matrix with fail-fast, and job concurrency groups with cancel-in-progress. `needs.*.result`, job outputs of
+  cancelled legs and of `always()` steps after the cancel, `cancelled()` steps that fail, `continue-on-error` on a cancelled step, job
+  `continue-on-error`: same. A server of an earlier step answers after the cancel on both.
+- Leftovers: `&`, `nohup`, `disown`, `setsid`, `coproc`, double fork, node `spawn` detached or with inherited stdio, composite step: all alive in later steps; 2 MB
+  written to the old step's stdout after the 5 s bound does not block or kill the writer; outputs and env that a child writes within 5 s count,
+  later ones do not; process substitution (`exec > >(tee ...)`) is waited for. Servers of job A are gone in job B.
+- Shell lookup: a directory named `bash`, a dangling symlink, symlinks to files and directories, entries with `/`, `//` and `/.` at the end; workflow, job and
+  composite shells; bad interpreter, CRLF shebang, no shebang and empty file as a custom shell (all fail to start).
+- Step environment: names with `-`, `.`, blank, digit first and non-ASCII, exported bash functions, empty and multi-line values, `UID`, `SHLVL`, `OLDPWD`,
+  `CI: false`, `GITHUB_ACTIONS: no`, `BASH_ENV` (also with `exit`), `SHELLOPTS`, `POSIXLY_CORRECT`, `CDPATH`, `PYTHONHOME`, `PYTHONINSPECT`, `PYTHONOPTIMIZE`, `PATH: ''`,
+  `LD_PRELOAD` of a missing file.
+- Exit codes: 256, -1, SIGSEGV, SIGUSR1, SIGRTMIN+3, SIGXCPU/SIGXFSZ limits, abort, `exit 300` in an EXIT trap, E2BIG (126), closed stdout, `timeout`, `script`,
+  `setsid -w`, `make -f {0}`, rust panic, abort, stack overflow, broken pipe.
+
+## Ruled out
+
+- `pl-tmo` `makeexec`: `make` of two jobs in the one shared workspace, and `pgrep` saw the children of the other job. By hand, with one job, make deletes the partial file and ends its children, as on GitHub.
+- `pl-jto` `pipewin`: the job clock of GitHub starts some seconds before the first step, so the timeout hit another step. The step form is in `pl-mix` (outcome same).
+- `pl-env` exit code 126 (GitHub) against 127 (lci) for a script with a bad interpreter: the bash of the GitHub image writes another message
+  (`bad interpreter`, no line number), so it looks like another bash version (not checked). `unshare -r`: the hosted image refuses it. `perl` marker: the random script name.
+- `kill 0`, `nohup lci run` (SIGHUP ignored in steps), `OLDPWD` of the calling shell: known notes in vg.md and sm.md.
+- `pl-min-tmokill` job `deaf`: bash ends at SIGTERM with only an EXIT trap, so it is a second control; the real case is `pl-min-tmodeaf`. Job `stop` of
+  `pl-min-tmodeaf` proves nothing: PID 1 of this container keeps the killed server as a zombie, so `kill` still succeeds.
+- One of three `pl-min-tmokill` runs gave `fg=alive` in lci (`server=down` as always): the shared host ran another fixture with `sleep 301` at that time
+  (seen with its `LCI_RUN_ID`).
+
+## Not verified
+
+- Windows and job containers. `docker` steps: the Docker CLI is a Go program too; if it gets the step environment, finding 2 can apply there.
+- Statements about the runner source (StepsRunner, ProcessInvoker, WhichUtil) are from memory; the evidence is the GitHub runs.
+- `sudo` steps that the runner user cannot signal, pytest-xdist (not installed), a cancel by a user, `--isolate`.

@@ -326,6 +326,7 @@ PJ (reuse and task cache, Linux only): #908 (main only; run --failed keeps passe
 PI (server vs runner expression rules, Linux only): #913-#924, comments on #36, #81, #594. `python3 findings/refs.py <issues.json>` prints the title of each #N in a body: run it before filing (ADR numbers are Sathvikar01/lci numbers).
 PH (problem matchers and annotations, Linux only): #926-#934, comments on #99, #358. `findings/ph_ann.py` compares annotations. PG sweep: #925 (server fromJSON block comments).
 PK (C, C++, bash, PHP, TypeScript monorepo, uv, go.work, Rust workspace, Lua/Tcl/SQL, wasm codebases, Linux only): #935-#938. Left out by decision of the owner: docs-site and marketplace-action fixtures (hugo, mdbook, markdownlint, mise, rust-cache, junit-report). Obsolete branches to delete from another host: fx/pk-distro-langs, fx/pk-matchers, fx/pk-min-exporttoken.
+PL (process life of steps, Linux only): #939-#946, comment on #500. PM (cache and artifacts, Linux only): #947-#956. pm-min-loop and pm-min-shimstop hang lci: run them with a hard time limit and SIGKILL.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

@@ -1,0 +1,27 @@
+on: push
+env: {K: "pm-links-${{ github.run_id }}"}
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p dist other node_modules/p -- -d; echo 1 > dist/a.txt; echo o > other/o.txt; echo i > node_modules/p/i.js; echo d > -d/f
+          ln -s ../other dist/lnk; ln -s nowhere broken
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-broken", path: "broken\ndist/a.txt"}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-out", path: "dist/**"}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-nm", path: node_modules}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-dash", path: "-d"}}
+  restore:
+    needs: save
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir -p shared/node_modules && echo mine > shared/node_modules/mine && ln -s shared/node_modules node_modules
+      - {id: b, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-broken", path: "broken\ndist/a.txt"}}
+      - {id: o, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-out", path: "dist/**"}}
+      - {id: n, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-nm", path: node_modules}}
+      - {id: d, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-dash", path: "-d"}}
+      - run: |
+          echo "DIFF::broken_link=$(test -L broken && echo restored || echo no)"
+          echo "DIFF::link_outside_path=hit:${{ steps.o.outputs.cache-hit }}"
+          echo "DIFF::root_link=$(test -L node_modules && echo link || echo dir) $(ls shared/node_modules | tr '\n' ' ')"
+          echo "DIFF::dash=hit:${{ steps.d.outputs.cache-hit }}"

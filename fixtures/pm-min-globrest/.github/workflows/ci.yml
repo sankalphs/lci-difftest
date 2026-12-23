@@ -1,0 +1,24 @@
+on: push
+jobs:
+  hash:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir -p h/a 'h/{x}' 'h/]'; echo 1 > h/a/1; echo 2 > 'h/{x}/2'; echo 3 > 'h/]/3'; echo m > h/go.mod
+      - run: |
+          echo "DIFF::brace=${{ hashFiles('*/\{x\}/2') != '' }}"
+          echo "DIFF::class=${{ hashFiles('h/[]a]/3') != '' }}"
+          echo "DIFF::posix=${{ hashFiles('h/[[:alpha:]]/1') != '' }}"
+          echo "DIFF::star=${{ hashFiles('h/go.mod/**') != '' }}"
+      - {uses: actions/upload-artifact@v7, with: {name: u, path: "h/[]a]/3\nh/[[:alpha:]]/1\n*/\\{x\\}/2"}}
+      - {uses: actions/download-artifact@v8, with: {name: u, path: u}}
+      - run: echo "DIFF::up=$(cd u && find . -type f | LC_ALL=C sort | tr '\n' ' ')"
+  below:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo m > go.mod
+      - run: echo "DIFF::below=[${{ hashFiles('go.mod/go.sum') }}]"
+  verdict:
+    needs: [hash, below]
+    if: always()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::jobs=${{ needs.hash.result }} ${{ needs.below.result }}"'}]

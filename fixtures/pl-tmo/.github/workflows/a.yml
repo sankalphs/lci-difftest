@@ -1,0 +1,384 @@
+on: push
+jobs:
+  trapfg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          trap 'echo trap >> "$RUNNER_TEMP/ev"; exit 0' INT TERM
+          sleep 3001.1 >/dev/null 2>&1 &
+          sleep 3001.2
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'sleep 3001[.]1' bg
+          a 'sleep 3001[.]2' fg
+  ignall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          trap '' INT TERM
+          sleep 3002.1 >/dev/null 2>&1 &
+          sleep 3002.2
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'sleep 3002[.]1' bg
+          a 'sleep 3002[.]2' fg
+  trapwait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          trap 'echo trap >> "$RUNNER_TEMP/ev"; echo "o1=trap" >> "$GITHUB_OUTPUT"; exit 0' INT
+          echo "o0=before" >> "$GITHUB_OUTPUT"; echo "E0=before" >> "$GITHUB_ENV"; echo "$PWD/scripts/p" >> "$GITHUB_PATH"
+          echo "::notice::x"
+          sleep 3003.1 & wait
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'sleep 3003[.]1' bg
+          echo "DIFF::e0=$E0"; ptool || echo DIFF::ptool=none
+  setsidign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          exec setsid python3 scripts/ign.py 3004
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'ign.py 300[4]' step
+          sleep 2
+          tail -c 3 "$RUNNER_TEMP/beat"; b=$(wc -c < "$RUNNER_TEMP/beat"); sleep 3; c=$(wc -c < "$RUNNER_TEMP/beat"); test $b = $c && echo DIFF::beat=stopped || echo DIFF::beat=runs
+  pyign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          exec python3 scripts/ign.py 3005
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'ign.py 300[5]' step
+  npmtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        working-directory: web
+        run: |
+          npm test
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'child.js 300[6]' child
+          a 'test.js 300[6]' test
+  npmexec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        working-directory: web
+        run: |
+          exec npm test
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'child.js 300[6]' child
+          a 'test.js 300[6]' test
+  makej:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          make -j4 all
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'sleep 3007[.]1' m1
+          a 'sleep 3007[.]2' m2
+          test -e out.partial && echo DIFF::partial=y || echo DIFF::partial=n
+  makeexec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          exec make -j4 all
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'sleep 3007[.]1' m1
+          a 'sleep 3007[.]2' m2
+          test -e out.partial && echo DIFF::partial=y || echo DIFF::partial=n
+  pymp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        shell: python
+        run: |
+          import multiprocessing as mp, time, os, signal
+          def w(i): time.sleep(3008+i)
+          ev=open(os.environ['RUNNER_TEMP']+'/ev','a')
+          if __name__=='__main__':
+              p=mp.get_context('fork').Pool(3)
+              try:
+                  p.map(w,range(3))
+              except KeyboardInterrupt:
+                  ev.write('kbd\n'); ev.flush()
+                  print('::error::kbd')
+                  open(os.environ['GITHUB_OUTPUT'],'a').write('k=v\n')
+              finally:
+                  p.terminate(); p.join(); ev.write('done\n'); ev.flush()
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  gotest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        working-directory: gomod
+        run: |
+          go test ./...
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'gomod.tes[t]' testbin
+  gotestexec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        working-directory: gomod
+        run: |
+          exec go test ./...
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'gomod.tes[t]' testbin
+  shcwait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        shell: sh
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 3' TERM
+          sh -c 'trap "echo cint >> $RUNNER_TEMP/ev" INT TERM; sleep 3010.1 & wait; wait' &
+          while :; do wait $! ; echo loop >> "$RUNNER_TEMP/ev"; sleep 1; done
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'sleep 3010[.]1' bg
+  exit0:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          trap 'exit 0' INT
+          sleep 3011.1 & wait
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  exittrap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          trap 'echo "exit $?" >> "$RUNNER_TEMP/ev"' EXIT
+          sleep 3012.1
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'sleep 3012[.]1' fg
+  comp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/comp
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'sleep 3013[.]1' bg
+          a 'sleep 3013[.]2' fg
+  nodesrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/nodesrv
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'child.js 301[4]' child
+  cleanup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          cleanup() { echo c1 >> "$RUNNER_TEMP/ev"; sleep 4; echo c2 >> "$RUNNER_TEMP/ev"; echo "late=1" >> "$GITHUB_OUTPUT"; echo "# s" >> "$GITHUB_STEP_SUMMARY"; exit 1; }
+          trap cleanup INT TERM
+          sleep 3015.1 & wait $!
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  longclean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          cleanup() { trap '' INT TERM; echo c1 >> "$RUNNER_TEMP/ev"; for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do sleep 1; done; echo c2 >> "$RUNNER_TEMP/ev"; exit 1; }
+          trap cleanup INT TERM
+          sleep 3016.1 & wait $!
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}', O: '${{ toJSON(steps.s.outputs) }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          echo "DIFF::out=$(echo $O)"
+          cat "$RUNNER_TEMP/ev" 2>/dev/null | tr '\n' '|' | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }

@@ -1,0 +1,75 @@
+on: push
+env: {K: "pm2-${{ github.run_id }}"}
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: workspace packages that depend on each other, as pnpm links them
+        run: |
+          for p in a b c; do mkdir -p packages/$p/node_modules/dep; echo $p > packages/$p/index.js; echo d > packages/$p/node_modules/dep/i.js; done
+          for p in a b c; do for q in a b c; do [ $p = $q ] || ln -s ../../$q packages/$p/node_modules/$q; done; done
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-loop", path: "**/node_modules"}}
+      - run: rm -rf packages/*/node_modules
+      - {id: r, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-loop", path: "**/node_modules"}}
+      - run: |
+          echo "DIFF::loop.hit=${{ steps.r.outputs.cache-hit }}"
+          echo "DIFF::loop=$(find packages | LC_ALL=C sort | tr '\n' ' ')"
+  save:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p dist/x other q/s; echo 1 > dist/1.txt; echo 2 > dist/x/2.txt; echo o > other/o.txt; ln -s ../other dist/lnk
+          mkdir -p in/x; echo 1 > in/x/1.txt; ln -s x in/l
+          echo top > q/top.txt; echo s > q/s/s.txt
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-out", path: "dist/**"}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-in", path: "in/**"}}
+      - {uses: actions/cache/save@v5, with: {key: "${{ env.K }}-q", path: "q/**/"}}
+      - {uses: actions/upload-artifact@v7, with: {name: q, path: "q/**/"}}
+      - {uses: actions/upload-artifact@v4, with: {name: q4, path: "q/**/\n!q/s/"}}
+      - run: rm -rf other
+  rest:
+    needs: save
+    runs-on: ubuntu-latest
+    steps:
+      - {id: o, continue-on-error: true, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-out", path: "dist/**"}}
+      - {id: i, continue-on-error: true, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-in", path: "in/**"}}
+      - {id: q, continue-on-error: true, uses: actions/cache/restore@v5, with: {key: "${{ env.K }}-q", path: "q/**/"}}
+      - run: |
+          echo "DIFF::out.hit=${{ steps.o.outputs.cache-hit }}|$(find dist other 2>/dev/null| LC_ALL=C sort | tr '\n' ' ')"
+          echo "DIFF::in.hit=${{ steps.i.outputs.cache-hit }}|$(find in 2>/dev/null| LC_ALL=C sort | tr '\n' ' ')"
+          echo "DIFF::q.hit=${{ steps.q.outputs.cache-hit }}|$(find q 2>/dev/null| LC_ALL=C sort | tr '\n' ' ')"
+          rm -rf q
+      - {uses: actions/download-artifact@v8, with: {name: q, path: q}}
+      - {continue-on-error: true, uses: actions/download-artifact@v8, with: {name: q4, path: q4}}
+      - run: |
+          mkdir -p q4
+          echo "DIFF::q.art=$(cd q; find . -type f | LC_ALL=C sort | tr '\n' ' ')"
+          echo "DIFF::q4.art=$(cd q4; find . -type f | LC_ALL=C sort | tr '\n' ' ')"
+  denied:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir -p data; echo x > data/x; echo secret > data/key; chmod 000 data/key
+      - {id: s, uses: actions/cache/save@v5, with: {key: "${{ env.K }}-den", path: data}}
+      - {id: c, uses: actions/cache@v5, with: {key: "${{ env.K }}-den2", path: data}}
+      - run: echo "DIFF::denied=${{ steps.s.outcome }}"
+  denied2:
+    needs: denied
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::denied.job=${{ needs.denied.result }}"
+  hash:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir -p h/a 'h/{x}' 'h/]'; echo 1 > h/a/1; echo 2 > 'h/{x}/2'; echo 3 > 'h/]/3'; echo m > h/go.mod
+      - run: |
+          echo "DIFF::posix=${{ hashFiles('h/[[:alpha:]]/1') != '' }}"
+          echo "DIFF::brace=${{ hashFiles('h/*/../2') != '' }}"
+        continue-on-error: true
+      - run: |
+          echo "DIFF::brace=${{ hashFiles('*/\{x\}/2') != '' }}"
+          echo "DIFF::cls=${{ hashFiles('*/[]a]/3') != '' }}"
+      - {id: nd, continue-on-error: true, run: 'echo "DIFF::enotdir=${{ hashFiles(''h/go.mod/x'') }}"'}
+      - {id: ne, continue-on-error: true, run: 'echo "DIFF::enotdir.env=$H"', env: {H: "${{ hashFiles('h/go.mod/x') }}"}}
+      - run: echo "DIFF::nd=${{ steps.nd.outcome }} ${{ steps.ne.outcome }}"

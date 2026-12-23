@@ -1,0 +1,26 @@
+on: push
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          trap 'echo cleanup' INT TERM       # bash runs it only after the foreground child ends
+          python3 -m http.server 8941 --bind 127.0.0.1 > /dev/null 2>&1 &
+          sleep 305 > /dev/null 2>&1
+      - if: always()
+        run: |
+          curl -fsS -o /dev/null http://127.0.0.1:8941/ && echo "DIFF::server=up" || echo "DIFF::server=down"
+          pgrep -xf "sleep 305" > /dev/null && echo "DIFF::fg=alive" || echo "DIFF::fg=gone"
+  stop:                                # a later step stops the server cleanly
+    runs-on: ubuntu-latest
+    steps:
+      - timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          python3 -m http.server 8942 --bind 127.0.0.1 &
+          echo $! > "$RUNNER_TEMP/server.pid"
+          sleep 306
+      - if: always()
+        run: kill "$(cat "$RUNNER_TEMP/server.pid")"

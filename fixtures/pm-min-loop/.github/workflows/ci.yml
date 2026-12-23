@@ -1,0 +1,19 @@
+on: push
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: three workspace packages that depend on each other, linked as pnpm links them
+        run: |
+          for p in a b c; do mkdir -p packages/$p/node_modules/dep; echo d > packages/$p/node_modules/dep/i.js; done
+          for p in a b c; do for q in a b c; do [ $p = $q ] || ln -s ../../$q packages/$p/node_modules/$q; done; done
+      - uses: actions/cache/save@v5
+        with: {key: "pm-loop-${{ github.run_id }}", path: "**/node_modules"}
+      - run: rm -rf packages/*/node_modules
+      - id: r
+        uses: actions/cache/restore@v5
+        with: {key: "pm-loop-${{ github.run_id }}", path: "**/node_modules"}
+      - run: |
+          echo "DIFF::hit=${{ steps.r.outputs.cache-hit }}"
+          echo "DIFF::files=$(find packages -type f | LC_ALL=C sort | tr '\n' ' ')"

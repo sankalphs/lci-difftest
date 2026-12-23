@@ -1,0 +1,48 @@
+on: push
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: b, uses: ./act/build, with: {key: "pmc-${{ github.run_id }}"}}
+      - {id: b2, continue-on-error: true, uses: ./act/build, with: {key: "pmc-${{ github.run_id }}-second"}}
+      - run: echo "DIFF::first=[${{ steps.b.outputs.hit }}] ${{ steps.b.outputs.id }} ${{ steps.b2.outcome }}"
+  bad:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: b, uses: ./act/build, with: {key: "pmbad-${{ github.run_id }}", name: badjob}}
+      - {id: r, continue-on-error: true, uses: actions/cache/restore@v5, with: {key: "pmbad-${{ github.run_id }}", path: .cc, fail-on-cache-miss: true}}
+      - run: echo "DIFF::bad=${{ steps.r.outcome }} [${{ steps.r.outputs.cache-hit }}] [${{ steps.r.outputs.cache-matched-key }}]"
+      - run: exit 3
+  second:
+    needs: [first, bad]
+    if: always()
+    strategy: {max-parallel: 1, matrix: {n: ["1", "2"]}}
+    uses: ./.github/workflows/call.yml
+    with: {key: "pmc-${{ github.run_id }}", n: "${{ matrix.n }}"}
+  changed:
+    needs: second
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo l2 >> lib/lock.txt
+      - {id: b, uses: ./act/build, with: {key: "pmc-${{ github.run_id }}", name: changed, files: "out/*\n!out/t.txt\nmissing/x"}}
+      - id: bad
+        uses: actions/cache/restore@v5
+        with: {key: "pmbad-${{ github.run_id }}-", path: ".cc\ntmp-cc", restore-keys: "PMBAD-\n  pmbad-${{ github.run_id }}"}
+      - id: lo
+        uses: actions/cache/restore@v5
+        with: {key: "nope", path: ".cc\ntmp-cc", restore-keys: "pmc-${{ github.run_id }}", lookup-only: true}
+      - id: sw
+        uses: actions/cache/restore@v5
+        with: {key: "nope", path: "tmp-cc\n.cc", restore-keys: "pmc-${{ github.run_id }}"}
+      - run: |
+          echo "DIFF::changed=[${{ steps.b.outputs.hit }}] $(cat .cc/log | tr '\n' ' ')"
+          echo "DIFF::badsaved=[${{ steps.bad.outputs.cache-hit }}]"
+          echo "DIFF::lookup=[${{ steps.lo.outputs.cache-hit }}] ${{ startsWith(steps.lo.outputs.cache-matched-key, format('pmc-{0}', github.run_id)) }} ${{ steps.lo.outputs.cache-primary-key }}"
+          echo "DIFF::swapped=[${{ steps.sw.outputs.cache-hit }}][${{ steps.sw.outputs.cache-matched-key }}]"
+      - uses: actions/download-artifact@v8
+        with: {path: all}
+      - run: echo "DIFF::arts=$(cd all && find . -type f | LC_ALL=C sort | tr '\n' ' ')"

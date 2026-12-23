@@ -1,0 +1,26 @@
+on: push
+permissions: {contents: read}
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo a > a.txt; echo b > b.txt
+      - {uses: actions/upload-artifact@v7, with: {name: a, path: a.txt}}
+      - {uses: actions/upload-artifact@v7, with: {name: b, path: b.txt}}
+  none:
+    needs: up
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - {id: n, continue-on-error: true, uses: actions/download-artifact@v7, with: {name: a, path: n}}
+      - {id: t, continue-on-error: true, uses: actions/download-artifact@v7, with: {name: a, path: t, github-token: "${{ github.token }}", run-id: "${{ github.run_id }}"}}
+      - run: echo "DIFF::none=${{ steps.n.outcome }} ${{ steps.t.outcome }}"
+  read:
+    needs: up
+    runs-on: ubuntu-latest
+    steps:
+      - {id: t, continue-on-error: true, uses: actions/download-artifact@v7, with: {pattern: "*", path: t, github-token: "${{ github.token }}"}}
+      - {id: r, continue-on-error: true, uses: actions/download-artifact@v7, with: {path: r, merge-multiple: true, github-token: "${{ github.token }}", run-id: "${{ github.run_id }}", repository: "${{ github.repository }}"}}
+      - {id: w, continue-on-error: true, uses: actions/download-artifact@v7, with: {path: w, github-token: nonsense, run-id: "${{ github.run_id }}"}}
+      - run: |
+          mkdir -p t r w; echo "DIFF::read=${{ steps.t.outcome }} ${{ steps.r.outcome }} ${{ steps.w.outcome }} $(find t r w -type f | sort | tr '\n' ' ')"

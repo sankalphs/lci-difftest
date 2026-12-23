@@ -1,0 +1,30 @@
+on: push
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        run: exec setsid python3 worker.py     # ignores SIGINT and SIGTERM, adds a dot to beat.txt each second
+      - if: always()
+        run: |
+          pgrep -f worker[.]py > /dev/null && echo "DIFF::worker=alive" || echo "DIFF::worker=gone"
+          a=$(wc -c < beat.txt); sleep 5; b=$(wc -c < beat.txt)
+          test "$a" = "$b" && echo "DIFF::beat=stopped" || echo "DIFF::beat=runs"
+  py:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - timeout-minutes: 1
+        continue-on-error: true
+        shell: python
+        run: |
+          import os, runpy
+          os.setsid()
+          runpy.run_path("worker2.py")
+      - if: always()
+        run: |
+          a=$(wc -c < beat2.txt); sleep 5; b=$(wc -c < beat2.txt)
+          test "$a" = "$b" && echo "DIFF::beat=stopped" || echo "DIFF::beat=runs"

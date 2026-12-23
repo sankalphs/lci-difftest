@@ -1,0 +1,62 @@
+on: push
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {mode: [strict, lax, bad]}}
+    env: {MODE: "${{ matrix.mode }}", PYTHONPATH: src}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q pytest==8.3.4 coverage==7.6.10
+      - run: coverage run -m pytest -q --junitxml=reports/junit-${{ matrix.mode }}.xml
+      - name: coverage data
+        if: success() || failure()
+        uses: actions/upload-artifact@v4
+        with: {name: "cov-${{ matrix.mode }}", path: .coverage.*, include-hidden-files: true, if-no-files-found: error}
+      - name: hidden files are off by default
+        id: hid
+        uses: actions/upload-artifact@v4
+        with: {name: "hid-${{ matrix.mode }}", path: .coverage.*}
+      - name: report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with: {name: "junit-${{ matrix.mode }}", path: "reports/*.xml"}
+      - if: always()
+        run: echo "DIFF::hid.${{ matrix.mode }}=[${{ steps.hid.outputs.artifact-id != '' }}] ${{ steps.hid.outcome }}"
+  coverage:
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q coverage==7.6.10
+      - uses: actions/download-artifact@v4
+        with: {pattern: cov-*, merge-multiple: true}
+      - run: |
+          echo "DIFF::n=$(ls -a .coverage.* | wc -l)"
+          coverage combine
+          echo "DIFF::total=$(coverage report --format=total)"
+      - id: gate
+        run: coverage report --fail-under=95
+  report:
+    needs: tests
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {pattern: "junit-{bad,strict,lax}", path: r}
+      - run: |
+          echo "DIFF::reports=$(cd r && find . -type f | sort | tr '\n' ' ')"
+          echo "DIFF::failed=$(grep -o 'failures="[0-9]*"' -r r -h | head -1)"
+  merge:
+    needs: tests
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - {id: m, uses: actions/upload-artifact/merge@v4, with: {name: all, pattern: "{cov,junit}-*", include-hidden-files: true, separate-directories: true, delete-merged: true}}
+      - uses: actions/download-artifact@v4
+        with: {path: d}
+      - run: echo "DIFF::merged=$(cd d && find . -type f | sed 's/coverage\..*/coverage.X/' | sort | tr '\n' ' ')"
