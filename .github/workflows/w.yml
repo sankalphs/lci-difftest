@@ -1,0 +1,65 @@
+on: push
+jobs:
+  ts:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: ts}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: {node-version: '22.11.0'}
+      - run: npm i --no-save --no-fund --no-audit typescript@5.6.3 eslint@9.15.0
+      - {name: tsc, run: npx tsc || true}
+      - {name: tsc-pretty, run: npx tsc --pretty || true}
+      - {name: eslint, run: npx eslint src || true}
+      - {name: eslint-color, run: FORCE_COLOR=1 npx eslint src || true}
+      - {name: eslint-abs, working-directory: '.', run: 'cd ts && npx eslint "$PWD/src/util.js" || true'}
+      - {name: from-root, working-directory: '.', run: 'node ts/node_modules/typescript/bin/tsc -p ts || true'}
+  py:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: py}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q pytest==8.3.4 mypy==1.13.0 ruff==0.8.2
+      - {name: tb1, run: python run1.py || true}
+      - {name: tb2, run: python run2.py || true}
+      - {name: tb3, run: 'PYTHON_COLORS=1 FORCE_COLOR=1 python chain.py || true'}
+      - {name: root, working-directory: '.', run: 'python py/run1.py 2>&1 || true'}
+      - {name: pytest-plain, run: pytest -q || true}
+      - run: echo "::add-matcher::.github/m/py.json"
+      - {name: pytest, run: pytest -q || true}
+      - {name: pytest-native, run: pytest -q --tb=native --color=yes || true}
+      - {name: mypy, run: mypy --no-error-summary --show-column-numbers calc.py test_calc.py || true}
+      - {name: ruff, run: ruff check --output-format concise . || true}
+      - {name: mypy-root, working-directory: '.', run: mypy py/calc.py || true}
+  go:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: go}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version: '1.23.4', cache: false}
+      - {name: vet, run: go vet . || true}
+      - {name: build, run: go build ./... || true}
+      - {name: test, run: go test -vet=off . || true}
+      - {name: root, working-directory: '.', run: 'go -C go build ./... || true; cd go && go build ./bad || true'}
+  c:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "::add-matcher::.github/m/gcc.json"
+      - {name: gcc, run: gcc -Wall -Wextra -c c/calc.c || true}
+      - {name: gcc-cd, run: cd c && gcc -Wall -Wextra -c warn.c || true}
+      - {name: gcc-abs-color, run: 'gcc -fdiagnostics-color=always -Wall -c "$PWD/c/warn.c" || true'}
+      - {name: gcc-both, run: 'gcc -Wall -Wextra -c c/warn.c c/calc.c 2>&1 || true'}
+  rs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with: {toolchain: '1.83.0', cache: false, components: 'rustfmt, clippy'}
+      - {name: build, working-directory: rs, run: cargo build || true}
+      - {name: clippy, working-directory: rs/ok, run: cargo clippy || true}
+      - {name: fmt, working-directory: rs/ok, run: cargo fmt --check || true}
+      - {name: test, working-directory: rs/ok, run: cargo test || true}
