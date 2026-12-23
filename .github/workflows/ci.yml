@@ -1,0 +1,114 @@
+name: lang-match
+on: push
+defaults:
+  run:
+    shell: bash
+jobs:
+  ruby:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "::add-matcher::.github/matchers/ruby.json"
+      - id: warn
+        run: ruby -wc rb/lib/calc.rb
+      - id: warn_sub
+        name: warning with a path from another directory
+        working-directory: rb
+        run: ruby -wc lib/calc.rb
+      - id: syntax
+        continue-on-error: true
+        run: ruby -c rb/lib/broken.rb
+      - id: test
+        continue-on-error: true
+        run: ruby rb/test/calc_test.rb --seed 1
+      - id: test_abs
+        name: absolute paths
+        continue-on-error: true
+        run: ruby "$GITHUB_WORKSPACE/rb/test/calc_test.rb" --seed 1 -n test_add
+      - id: uncaught
+        continue-on-error: true
+        run: ruby -r./rb/lib/calc -e 'Calc.new.div(1, 0)'
+      - name: rspec style list on stderr
+        run: printf 'rspec ./rb/spec/a_spec.rb:12 # Calc adds\nrspec ./rb/lib/calc.rb:2 # Calc 100%% of it\n' >&2
+      - name: removed owner
+        run: |
+          echo "::remove-matcher owner=ruby-warn::"
+          echo "rb/lib/calc.rb:3: warning: gone"
+          echo "rspec ./rb/lib/calc.rb:3 # still here"
+      - run: echo "DIFF::rb.o=${{ steps.warn.outcome }},${{ steps.syntax.outcome }},${{ steps.test.outcome }},${{ steps.test_abs.outcome }},${{ steps.uncaught.outcome }}"
+
+  perl:
+    runs-on: ubuntu-latest
+    env: { PERL5LIB: pl/lib }
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "::add-matcher::.github/matchers/perl.json"
+      - id: syntax
+        continue-on-error: true
+        run: perl -c pl/lib/Broken.pm
+      - id: prove
+        continue-on-error: true
+        run: prove pl/t
+      - id: direct
+        continue-on-error: true
+        run: perl pl/t/calc.t
+      - id: merged
+        continue-on-error: true
+        run: perl pl/t/calc.t 2>&1 | cat
+      - id: warn
+        working-directory: pl
+        env: { PERL5LIB: lib }
+        run: perl -MCalc -e 'Calc::check(0)'
+      - run: echo "DIFF::pl.o=${{ steps.syntax.outcome }},${{ steps.prove.outcome }},${{ steps.direct.outcome }},${{ steps.merged.outcome }}"
+
+  ocaml:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if ! command -v dune >/dev/null; then
+            sudo apt-get update -q >/dev/null
+            sudo apt-get install -y -q --no-install-recommends ocaml ocaml-dune >/dev/null
+          fi
+      - run: echo "::add-matcher::.github/matchers/ocaml.json"
+      - id: ocamlc
+        continue-on-error: true
+        run: ocamlc -w +a-70-4 -c ml/lib/calc.ml -o /tmp/calc.cmo
+      - id: dune
+        continue-on-error: true
+        run: dune build --root ml
+      - id: dune_dir
+        continue-on-error: true
+        working-directory: ml
+        run: dune build
+      - run: printf 'File "ml/lib/calc.ml", lines 3-5, characters 0-9:\n3 | let\n    ^^^\nError: spans lines\n'
+      - run: echo "DIFF::ml.o=${{ steps.ocamlc.outcome }},${{ steps.dune.outcome }},${{ steps.dune_dir.outcome }}"
+
+  java:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        setup: [v5, none]
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.setup == 'v5'
+        uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/maven.json"
+      - id: javac
+        continue-on-error: true
+        run: javac -Xlint:all -d out jv/src/fx/Calc.java
+      - id: javac_dir
+        name: module directory with a fromPath
+        continue-on-error: true
+        working-directory: jv
+        run: |
+          javac -Xlint:all -d ../out src/fx/Calc.java 2>&1 | sed -E '/: (error|warning): /s#$# @jv/pom.xml#'
+      - name: audit loop
+        run: cat ci/audit.txt
+      - id: throw
+        continue-on-error: true
+        run: |
+          mkdir t && printf 'public class T { public static void main(String[] a) { throw new IllegalStateException("boom"); } }' > t/T.java
+          java t/T.java
+      - run: echo "DIFF::jv.o=${{ steps.javac.outcome }},${{ steps.javac_dir.outcome }},${{ steps.throw.outcome }}"
