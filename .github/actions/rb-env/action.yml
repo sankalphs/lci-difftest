@@ -1,0 +1,35 @@
+name: rb-env
+description: shared ruby setup
+inputs:
+  tz:
+    description: time zone
+    default: UTC
+  warn:
+    description: ruby warnings
+    default: '0'
+outputs:
+  engine:
+    description: engine
+    value: ${{ steps.v.outputs.engine }}
+  tools:
+    description: found tools
+    value: ${{ steps.v.outputs.tools }}
+runs:
+  using: composite
+  steps:
+    - id: v
+      shell: ruby {0}
+      run: |
+        File.open(ENV["GITHUB_OUTPUT"], "a") do |f|
+          f.puts "engine=#{RUBY_ENGINE}"
+          f.puts "tools=#{%w[ruby gem rake].map { |t| system("command -v #{t} >/dev/null") ? t : "-" }.join(",")}"
+        end
+        puts "ruby #{RUBY_VERSION}"
+    - shell: bash
+      env:
+        TZ_IN: ${{ inputs.tz }}
+        W_IN: ${{ inputs.warn }}
+      run: |
+        echo "TZ=$TZ_IN" >> "$GITHUB_ENV"
+        echo "RUBY_W=$W_IN" >> "$GITHUB_ENV"
+        echo "CI_REPORTS=$GITHUB_WORKSPACE/reports" >> "$GITHUB_ENV"

@@ -1,0 +1,184 @@
+name: rb-gem
+on: push
+env:
+  LANG: C.UTF-8
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: ruby -v; gem -v; rake --version
+      - id: syntax
+        run: rake syntax
+      - id: warn_pipe
+        name: warnings (swallowed by a pipe)
+        run: ruby -wc lib/textstat/counter.rb 2>&1 | grep -c 'nosuchwarning' | tee lint.txt
+      - id: warn_pipefail
+        name: warnings (pipefail)
+        shell: bash
+        continue-on-error: true
+        run: ruby -wc lib/textstat/counter.rb 2>&1 | grep -c 'nosuchwarning' | tee lint.txt
+      - id: warn_error
+        name: warning is an error
+        continue-on-error: true
+        run: |
+          out=$(ruby -wc lib/textstat/counter.rb 2>&1)
+          echo "$out"
+          if echo "$out" | grep -q 'unused variable'; then echo "::warning file=lib/textstat/counter.rb,line=20::unused"; exit 3; fi
+      - id: child
+        continue-on-error: true
+        run: rake child
+      - id: abort
+        continue-on-error: true
+        run: rake abort
+      - id: notask
+        continue-on-error: true
+        run: rake nosuch
+      - id: sig
+        continue-on-error: true
+        run: ruby -e 'Process.kill(:TERM, $$); sleep 5'
+      - id: raise_int
+        continue-on-error: true
+        run: ruby -e 'raise Interrupt'
+      - id: exitbang
+        continue-on-error: true
+        shell: ruby {0}
+        run: |
+          at_exit { puts "DIFF::l.at_exit=ran" }
+          exit 300
+      - id: yamlshell
+        continue-on-error: true
+        shell: ruby -ryaml -W0 {0}
+        run: |
+          wf = YAML.load_file(".github/workflows/ci.yml")
+          puts "DIFF::l.jobs=#{wf["jobs"].keys.join(",")}"
+          puts "DIFF::l.script_ext=#{File.extname(__FILE__)}"
+          puts "DIFF::l.argv=#{ARGV.inspect}"
+          puts "DIFF::l.script_crlf=#{File.binread(__FILE__).include?("\r")}"
+          raise "planted"
+      - id: popen
+        shell: ruby {0}
+        run: |
+          IO.popen(["sh", "-c", "exit 5"]) { |io| io.read }
+          puts "DIFF::l.child_status=#{$?.exitstatus}"
+          trap(:PIPE) { }
+          puts "DIFF::l.sigpipe=#{trap(:PIPE, "DEFAULT").class}"
+          puts "DIFF::l.sigint_default=#{trap(:INT) {}}"
+          puts "DIFF::l.sync=#{$stdout.sync}"
+      - if: always()
+        env: { STEPS: '${{ toJSON(steps) }}', P: l }
+        run: ruby ci/steps.rb
+
+  test:
+    name: test ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: seed1, opts: '--seed 1', tz: UTC }
+          - { name: only-b, opts: '--seed 1 -n test_b_read', tz: UTC }
+          - { name: newyork, opts: '--seed 7', tz: America/New_York, warn: '1' }
+    outputs:
+      failed: ${{ steps.run.outputs.failed }}
+      names: ${{ steps.run.outputs.names }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: env
+        uses: ./.github/actions/rb-env
+        with:
+          tz: ${{ matrix.tz }}
+          warn: ${{ matrix.warn }}
+      - run: |
+          echo "DIFF::t.engine=${{ steps.env.outputs.engine }}"
+          echo "DIFF::t.tools=${{ steps.env.outputs.tools }}"
+          echo "DIFF::t.rubyw=[$RUBY_W]"
+      - id: run
+        continue-on-error: true
+        env:
+          TESTOPTS: ${{ matrix.opts }}
+        run: rake test
+      - id: envtests
+        continue-on-error: true
+        env:
+          TESTOPTS: --seed 1 --verbose
+          CI_REPORTS: ${{ github.workspace }}/reports-env
+        run: rake env
+      - name: values
+        if: always()
+        env:
+          NAMES: ${{ steps.run.outputs.names }}
+          ENAMES: ${{ steps.envtests.outputs.names }}
+        run: |
+          echo "DIFF::t.failed=${{ steps.run.outputs.failed }}/${{ steps.run.outputs.total }}"
+          echo "DIFF::t.names=$(echo "$NAMES" | paste -sd, -)"
+          echo "DIFF::t.enames=$(echo "$ENAMES" | paste -sd, -)"
+          echo "DIFF::t.junit=$(cat reports/junit.xml | sort | sha256sum | cut -c1-12)"
+          echo "DIFF::t.umask=$(umask)"
+          echo "DIFF::t.junit_mode=$(stat -c %a reports/junit.xml)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: junit-${{ matrix.name }}
+          path: reports*/
+      - name: gate
+        if: steps.run.outcome == 'failure'
+        run: exit 1
+
+  package:
+    needs: lint
+    runs-on: ubuntu-latest
+    outputs:
+      gem: ${{ steps.b.outputs.gem }}
+      sum: ${{ steps.b.outputs.sum }}
+    env:
+      SOURCE_DATE_EPOCH: 1700000000
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        run: |
+          gem build --strict textstat.gemspec
+          g=$(ls *.gem)
+          echo "gem=$g" >> "$GITHUB_OUTPUT"
+          echo "sum=$(tar xOf "$g" data.tar.gz | tar tz | sort | paste -sd,)" >> "$GITHUB_OUTPUT"
+          echo "DIFF::p.modes=$(tar xOf "$g" data.tar.gz | tar tvz | awk '{print $1}' | sort | uniq -c | xargs)"
+      - run: echo "DIFF::p.status=$(git status --porcelain | xargs)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg
+          path: '*.gem'
+          if-no-files-found: error
+
+  install-test:
+    needs: package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: pkg, path: dl }
+      - id: inst
+        run: |
+          gem install --local --no-document --install-dir "$RUNNER_TEMP/gems" --bindir "$RUNNER_TEMP/gems/bin" "dl/${{ needs.package.outputs.gem }}"
+          echo "GEM_HOME=$RUNNER_TEMP/gems" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/gems/bin" >> "$GITHUB_PATH"
+          echo "DIFF::i.files=${{ needs.package.outputs.sum }}"
+      - id: use
+        continue-on-error: true
+        run: |
+          echo "a b a" > t.txt
+          textstat t.txt
+      - id: lib
+        run: ruby -e 'require "textstat"; puts "DIFF::i.version=#{Textstat::VERSION}"; puts "DIFF::i.from_temp=#{$LOADED_FEATURES.grep(/textstat/).all? { |f| f.start_with?(File.realpath(ENV["RUNNER_TEMP"])) }}"'
+      - if: always()
+        run: echo "DIFF::i.use=${{ steps.use.outcome }}"
+
+  report:
+    if: always()
+    needs: [test, install-test, lint]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: junit-*, path: all, merge-multiple: false }
+      - run: |
+          find all -type f | sort | while read -r f; do echo "$f"; done | paste -sd, | sed 's/^/DIFF::r.files=/'
+          echo "DIFF::r.needs=${{ join(needs.*.result, ',') }}"
+          echo "DIFF::r.failcount=$(cat all/*/reports/junit.xml | grep -c 'result="F"')"
