@@ -1,0 +1,26 @@
+name: karma
+on: push
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { include: [{ b: 20 }, { b: 90 }] } }   # planted: 90 is not reached
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+        env: { BRANCHES: '${{ matrix.b }}' }
+      - if: always()
+        run: |
+          grep -E '^(BRH|BRF|LH):' coverage/lcov.info | tr '\n' ' ' | sed 's/^/DIFF::cov=/'; echo
+          grep -o 'tests="[0-9]*"' junit/r.xml | head -1 | sed 's/^/DIFF::t=/'
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'cov-${{ matrix.b }}', path: "coverage/**\n!coverage/html/*.png" }
+  budget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - { id: ok, uses: ./.github/actions/budget, with: { file: src/menu.js, max: 400 } }
+      - { id: bad, uses: ./.github/actions/budget, continue-on-error: true, with: { file: src/menu.js, max: 100 } }
+      - run: echo "DIFF::b=${{ steps.ok.outputs.size }} ${{ steps.bad.outputs.size }} ${{ steps.bad.outcome }}"
+      - run: test "${{ steps.bad.outcome }}" = success

@@ -1,0 +1,48 @@
+name: e2e
+on: push
+env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1 }
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy: { fail-fast: false, matrix: { shard: [1, 2, 3] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright test --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with: { name: 'blob-${{ matrix.shard }}', path: blob-report, retention-days: 1 }
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: 'results-${{ matrix.shard }}', path: test-results/ }
+      - if: always()
+        run: |
+          (cd test-results 2>/dev/null && find . -type f | LC_ALL=C sort | sed 's/^/DIFF::r=/')
+          git status --porcelain | sed 's/^/DIFF::st=/'; curl -s localhost:3100 >/dev/null || echo DIFF::down=1
+  report:
+    needs: e2e
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v5
+        with: { path: all, pattern: 'blob-*', merge-multiple: true }
+      - uses: actions/download-artifact@v5
+        with: { path: res, pattern: 'results-*' }
+      - run: |
+          npx playwright merge-reports --reporter=json ./all > m.json || true
+          npx playwright merge-reports --reporter=html ./all || true
+          node -e '
+            const m = require("./m.json"), s = m.stats; console.log(`DIFF::stats=${s.expected} ${s.unexpected} ${s.flaky} ${s.skipped}`);
+            const w = (x, p) => { for (const q of x.specs || []) console.log("DIFF::t=" + p + q.title.replace(/[^\w ]/g, "") + " " + q.tests[0].status); for (const y of x.suites || []) w(y, p); };
+            m.suites.forEach((x) => w(x, x.file + " "));'
+          find res -type f | LC_ALL=C sort | sed 's/^/DIFF::f=/'
+          { echo '<details><summary>shots</summary>'; echo; for i in $(find res -name '*.png'); do echo "<img src=\"data:image/png;base64,$(base64 -w0 $i | head -c 3000)\">"; done; echo '</details>'; } >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with: { name: html, path: playwright-report }

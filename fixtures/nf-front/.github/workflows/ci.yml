@@ -1,0 +1,75 @@
+name: front
+on: push
+defaults: { run: { shell: bash } }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { suite: [cart, bugs] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - id: t
+        run: npx vitest run test/${{ matrix.suite }}.test.js | tee out.log
+      - if: always()
+        run: |
+          echo "DIFF::${{ matrix.suite }}_outcome=${{ steps.t.outcome }}"
+          echo "DIFF::${{ matrix.suite }}_junit=$(grep -o 'testsuites .*' out/junit.xml | grep -oE '(tests|failures|errors)="[0-9]+"' | tr '\n' ' ')"
+          echo "DIFF::${{ matrix.suite }}_dirty=$(git status --porcelain | tr '\n' ' ')"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'junit-${{ matrix.suite }}', path: out/ }
+  build:
+    runs-on: ubuntu-latest
+    outputs: { url: '${{ steps.s.outputs.url }}', files: '${{ steps.b.outputs.files }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - id: b
+        run: |
+          npm run build
+          echo "files=$(cd dist && find . -type f | sed -E 's/-[A-Za-z0-9_-]{8}\././' | LC_ALL=C sort | tr '\n' ' ')" >> $GITHUB_OUTPUT
+          cp -r src "dist/src:maps" 2>/dev/null || true; rm -rf "dist/src:maps"
+      - id: s
+        run: |
+          npm run preview > preview.log 2>&1 &
+          echo $! > preview.pid
+          for i in $(seq 40); do curl -fs http://localhost:4173/lci-difftest/ >/dev/null && break; sleep .25; done
+          echo "url=http://localhost:4173/lci-difftest/" >> $GITHUB_OUTPUT
+      - run: |
+          curl -fs ${{ steps.s.outputs.url }} | grep -o 'src="[^"]*"' | sed -E 's/-[A-Za-z0-9_-]{8}\././' | sed 's/^/DIFF::src=/'
+          echo "DIFF::log=$(grep -c Local preview.log)"
+          echo "DIFF::root=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:4173/nothing.txt)"
+          echo "DIFF::env=$(grep -oh 'https://api[^ ]* [a-z]* ' dist/assets/*.js)"
+      - if: always()
+        run: kill $(cat preview.pid)
+      - uses: actions/upload-artifact@v4
+        with: { name: site, path: dist, include-hidden-files: true }
+      - uses: actions/upload-artifact@v4
+        with: { name: site-nohidden, path: dist }
+  use:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { name: site, path: s }
+      - uses: actions/download-artifact@v5
+        with: { name: site-nohidden, path: n }
+      - run: |
+          echo 'DIFF::files=${{ needs.build.outputs.files }}'
+          (cd s && find . -type f | sed -E 's/-[A-Za-z0-9_-]{8}\././' | LC_ALL=C sort | sed 's/^/DIFF::s=/')
+          diff -rq s n | sed 's/^/DIFF::d=/'
+          curl -s -o /dev/null ${{ needs.build.outputs.url }} && echo DIFF::alive=yes || echo DIFF::alive=no
+  broken:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          echo "import { missing } from './cart.js'; console.log(missing);" >> src/main.js
+          npm run build

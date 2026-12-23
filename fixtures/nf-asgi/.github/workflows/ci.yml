@@ -1,0 +1,26 @@
+name: asgi
+on: push
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    env: { APP_ENV: test }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - run: pip install -q -r requirements.txt
+      - id: up
+        run: |
+          mkdir -p "$RUNNER_TEMP/s"
+          uvicorn main:app --port 0 --reload > srv.log 2>&1 &
+          uvicorn main:app --uds "$RUNNER_TEMP/s/app.sock" --workers 2 > uds.log 2>&1 &
+          for i in $(seq 60); do p=$(grep -oE 'http://127.0.0.1:[0-9]+' srv.log | head -1); [ -n "$p" ] && curl -sf $p/health && break; sleep .25; done
+          echo "base=$p" >> $GITHUB_OUTPUT
+          for i in $(seq 60); do [ -S "$RUNNER_TEMP/s/app.sock" ] && break; sleep .25; done
+      - run: 'curl -s --unix-socket "$RUNNER_TEMP/s/app.sock" http://x/health | sed s/^/DIFF::uds=/'
+      - run: sed -i 's/"dev"/"dev2"/; s/title="nf"/title="nf2"/' main.py; sleep 3; curl -s --retry 5 --retry-connrefused $BASE/openapi.json | jq -r .info.title | sed 's/^/DIFF::reload=/'
+        env: { BASE: '${{ steps.up.outputs.base }}' }
+      - run: python -m pytest -q --junitxml=j.xml
+        env: { BASE: '${{ steps.up.outputs.base }}' }
+      - if: always()
+        run: grep -oE '(failures|tests)="[0-9]+"' j.xml | tr '\n' ' ' | sed 's/^/DIFF::j=/'; echo; grep -c 'WebSocket /ws' srv.log | sed 's/^/DIFF::wslog=/'

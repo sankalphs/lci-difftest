@@ -1,0 +1,3 @@
+process.env.CHROME_BIN = process.env.CHROME_BIN || '/usr/bin/google-chrome';
+module.exports = (c) => c.set({ frameworks: ['jasmine'], files: ['src/*.js'], preprocessors: { 'src/!(*.spec).js': ['coverage'] }, reporters: ['dots', 'coverage', 'junit'], browsers: ['CI'], customLaunchers: { CI: { base: 'ChromeHeadless', flags: ['--no-sandbox'] } },
+  coverageReporter: { reporters: [{ type: 'lcovonly', subdir: '.' }, { type: 'text-summary' }, { type: 'html', subdir: 'html' }], check: { global: { branches: +(process.env.BRANCHES || 50) } } }, junitReporter: { outputDir: 'junit', outputFile: 'r.xml', useBrowserName: false } });

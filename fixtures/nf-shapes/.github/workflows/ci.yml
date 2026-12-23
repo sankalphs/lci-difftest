@@ -1,0 +1,86 @@
+name: shapes
+on: push
+jobs:
+  hang:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          python3 -m http.server 8201 > web.log 2>&1 &
+          timeout 20 sh -c 'until curl -sf localhost:8201 >/dev/null; do sleep .2; done'
+      - { id: a, continue-on-error: true, timeout-minutes: 1, uses: ./.github/actions/browser, with: { url: 'http://localhost:8201/', mode: hang } }
+      - run: |
+          echo "DIFF::a=${{ steps.a.outcome }}/${{ steps.a.conclusion }}"
+          sleep 2; kill -0 $(cat chrome.pid) 2>/dev/null && echo DIFF::chrome=alive || echo DIFF::chrome=gone
+          echo "DIFF::web=$(curl -s -o /dev/null -w '%{http_code}' localhost:8201)"
+      - { id: b, if: "steps.a.outcome == 'failure' || steps.a.outcome == 'cancelled'", uses: ./.github/actions/browser, with: { url: 'http://localhost:8201/' } }
+      - run: file -b shots/ok.png | cut -c1-14 | sed 's/^/DIFF::png=/'
+  dev-servers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - { id: vite, background: true, run: 'exec npx vite --port 8210 --strictPort' }
+      - run: npx vite --port 8211 --strictPort > vite.log 2>&1 &
+      - run: npx esbuild a.js --bundle --outdir=out --servedir=. --watch --serve=8212 > esb.log 2>&1 &
+      - run: npx webpack serve --mode development --port 8213 --no-open > wp.log 2>&1 &
+      - run: |
+          for p in 8210 8211 8212 8213; do for i in $(seq 60); do c=$(curl -s -o /dev/null -w '%{http_code}' localhost:$p/); [ "$c" != 000 ] && break; sleep .2; done; echo "DIFF::p$p=$c"; done
+      - run: |
+          echo 'export const v = 2;' > a.js; sleep 1
+          echo "DIFF::hot=$(curl -s localhost:8211/a.js | grep -c 'v = 2')"
+          echo "DIFF::esb=$(curl -s localhost:8212/out/a.js | grep -c 'v = 2')"
+          echo "DIFF::wp=$(curl -s localhost:8213/main.js | grep -c 'development')"
+      - run: grep -qi error *.log && cat *.log || echo DIFF::noerr=1
+      - cancel: vite
+      - run: echo "DIFF::vite=${{ steps.vite.outcome }}"
+  artifacts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          node noisy.mjs > noisy.log 2>&1 &
+          timeout 20 sh -c 'until curl -sf localhost:8200; do sleep .1; done'
+          mkdir -p rep/data rep/.hidden "rep/a11y -no- viol‹planted›-100%" rep/empty; for i in $(seq 1500); do echo $i > rep/data/$(printf %04d $i).json; done
+          echo x > rep/.last-run.json; echo x > rep/.hidden/f; echo x > "rep/a11y -no- viol‹planted›-100%/test-failed-1 (1) [é] & 'q' {x} #.png"; ln -s data rep/link; ln -s ../README rep/broken || true
+          printf '\0\1' > rep/trace.zip
+      - uses: actions/upload-artifact@v4
+        id: u
+        with: { name: rep, path: "rep\n!rep/data/1*.json", compression-level: 0 }
+        continue-on-error: true
+      - run: echo "DIFF::up=${{ steps.u.outcome }}"; rm -f rep/broken
+      - uses: actions/upload-artifact@v4
+        with: { name: rep2, path: "rep\n!rep/data/1*.json" }
+      - uses: actions/upload-artifact@v4
+        with: { name: live, path: noisy.log }
+      - uses: actions/upload-artifact@v4
+        id: colon
+        continue-on-error: true
+        with: { name: 'run: 1', path: noisy.log }
+      - run: echo "DIFF::colon=${{ steps.colon.outcome }}"
+      - uses: actions/download-artifact@v5
+        with: { path: got, pattern: '{rep2,live}' }
+      - run: |
+          (cd got && find . | grep -v data/ | LC_ALL=C sort | sed 's/^/DIFF::g=/'; ls rep2/data | wc -l | sed 's/^/DIFF::n=/'; tail -c1 live/noisy.log | wc -c | sed 's/^/DIFF::live=/')
+          echo '### Report <img src="x.png" onerror=1>' >> $GITHUB_STEP_SUMMARY
+  svc:
+    runs-on: ubuntu-latest
+    services:
+      redis: { image: 'redis:7-alpine', ports: ['6379'], options: '--health-cmd "redis-cli ping" --health-interval 2s' }
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - env: { REDIS_URL: 'redis://localhost:${{ job.services.redis.ports[6379] }}' }
+        run: |
+          cat > s.mjs <<'X'
+          import http from 'node:http'; import { createClient } from 'redis';
+          const c = await createClient({ url: process.env.REDIS_URL }).connect();
+          http.createServer(async (q, r) => r.end(String(await c.incr('hits')))).listen(8220, '0.0.0.0');
+          X
+          node s.mjs > s.log 2>&1 &
+          timeout 20 sh -c 'until curl -sf localhost:8220 >/dev/null; do sleep .2; done'
+      - run: for i in 1 2; do echo "DIFF::h$i=$(curl -s 127.0.0.1:8220)"; done
+      - run: docker exec ${{ job.services.redis.id }} redis-cli get hits | sed 's/^/DIFF::hits=/'

@@ -1,0 +1,49 @@
+name: ws
+on: push
+jobs:
+  bg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - { id: srv, background: true, run: 'exec node server.js', env: { PORT: 9011 } }
+      - run: for i in $(seq 40); do curl -fs localhost:9011/up && break; sleep .2; done
+      - run: node client.js ws://localhost:9011/chat hello
+      - run: 'curl -sN localhost:9011/events | grep data | sed s/^/DIFF::sse=/'
+      - id: big
+        continue-on-error: true
+        run: node client.js ws://localhost:9011/chat big
+      - id: hang
+        continue-on-error: true
+        timeout-minutes: 1
+        run: node client.js ws://localhost:9011/chat hang
+      - run: echo "DIFF::big=${{ steps.big.outcome }} DIFF::hang=${{ steps.hang.outcome }}"
+      - run: echo "DIFF::up=$(curl -s localhost:9011/up)"
+      - cancel: srv
+      - run: |
+          echo "DIFF::srv=${{ steps.srv.outcome }}/${{ steps.srv.conclusion }}"
+          curl -s localhost:9011/up || echo DIFF::down=yes
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - id: up
+        run: |
+          node server.js > server.log 2>&1 &
+          echo "pid=$!" >> $GITHUB_OUTPUT
+          until grep -q PORT= server.log; do sleep .1; done; sed 's/PORT/port/' server.log >> $GITHUB_OUTPUT
+      - run: node client.js ws://localhost:${{ steps.up.outputs.port }}/chat ping
+      - run: node client.js ws://127.0.0.1:${{ steps.up.outputs.port }}/chat ping
+      - run: node client.js 'ws://[::1]:${{ steps.up.outputs.port }}/chat' ping
+      - run: node client.js ws://localhost:${{ steps.up.outputs.port }}/chat big
+      - if: always()
+        run: |
+          kill ${{ steps.up.outputs.pid }}; sleep .5; echo "DIFF::log=$(grep -vc PORT server.log) $(tail -1 server.log)"
+  nolisten:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -s localhost:9011/up || echo DIFF::gone=yes
+      - run: |
+          i=0; until curl -fs localhost:9019/up; do i=$((i+1)); [ $i -gt 20 ] && { echo "::error title=server::not ready"; exit 7; }; sleep .1; done
