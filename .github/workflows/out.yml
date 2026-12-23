@@ -1,0 +1,24 @@
+on: push
+jobs:
+  big:
+    runs-on: ubuntu-latest
+    outputs: {a: "${{ steps.s.outputs.a }}", b: "${{ steps.s.outputs.b }}"}
+    steps:
+      - id: s
+        run: python3 -c "print('a='+'a'*600000); print('b='+'b'*600000)" >> $GITHUB_OUTPUT
+  ok1:
+    runs-on: ubuntu-latest
+    outputs: {a: "${{ steps.s.outputs.a }}"}
+    steps:
+      - id: s
+        run: python3 -c "print('a='+'a'*1000000)" >> $GITHUB_OUTPUT
+  r:
+    needs: [big, ok1]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          cat <<'X'
+          DIFF::obig=${{ needs.big.result }} ${{ needs.big.outputs.a != '' }} ${{ needs.big.outputs.b != '' }}
+          DIFF::ook=${{ needs.ok1.result }} ${{ needs.ok1.outputs.a != '' }}
+          X
