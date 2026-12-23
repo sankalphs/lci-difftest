@@ -1,0 +1,45 @@
+on: push
+env: {SUITE: smoke}
+jobs:
+  tuned:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    services:
+      pg:
+        image: postgres:16-alpine
+        command: postgres -c max_connections=250 -c fsync=off -c "log_line_prefix=%m [%p] " -c timezone=Asia/Kolkata
+        env:
+          POSTGRES_PASSWORD: 'p@$$w0rd ''"\ %PATH% ${HOME} é'
+          POSTGRES_INITDB_ARGS: --encoding=LATIN1 --locale=C
+          PGDATA: /ram/data
+          NUM: 1.0
+          BSQ: 'a\"b'
+          DBS: 'x\\'
+          TAIL: 'end\'
+          AFTER: ok
+          BIG: 12345678901234567890
+          BOOL: yes
+          TRU: TRUE
+          OCT: 0o17
+          NUL: ~
+          MULTI: |
+            a
+            b
+          FROM_ENV: ${{ env.SUITE }}
+          RUN: ${{ github.run_attempt }}
+        ports: ['5432', '15432:5432', '127.0.0.1:15433:5432']
+        options: >-
+          --tmpfs /ram:rw,size=256m --shm-size 128m --ulimit nofile=2048:4096 --memory 512m --hostname dbhost
+          --health-cmd "pg_isready -h localhost && psql -U postgres -tAc 'select 1' | grep -q 1"
+          --health-interval 1s --health-retries 30 --health-start-period 2s
+          --label "ab=c d" -e EXTRA="x y"
+    steps:
+      - name: show
+        env: {ID: '${{ job.services.pg.id }}'}
+        run: |
+          q() { docker exec "$ID" psql -U postgres -tAc "$1"; }
+          for k in max_connections fsync log_line_prefix timezone server_encoding lc_collate data_directory; do echo "DIFF::$k=$(q "show $k")"; done
+          docker exec "$ID" sh -c 'for k in BSQ DBS TAIL AFTER POSTGRES_PASSWORD NUM BIG BOOL TRU OCT NUL MULTI FROM_ENV RUN EXTRA HOSTNAME; do eval v=\$$k; printf "DIFF::env.$k=%s\n" "$(printf %s "$v" | tr "\n" "~")"; done; echo "DIFF::nofile=$(ulimit -n)"; echo "DIFF::nulset=${NUL+set}"'
+          docker inspect "$ID" --format 'DIFF::hc={{.HostConfig.ShmSize}} {{.HostConfig.Memory}} {{index .Config.Labels "ab"}} {{json .Config.Healthcheck.Test}} {{.Config.Healthcheck.StartPeriod}} {{json .Config.Cmd}}'
+          docker port "$ID" | sed -E 's/:[34][0-9]{4}$/:dyn/' | sort | paste -sd' ' | sed 's/^/DIFF::ports=/'
+          echo "DIFF::nport=$(echo '${{ toJSON(job.services.pg.ports) }}' | tr -d ' \n' | sed -E 's/"[345][0-9]{4}"/dyn/')"
