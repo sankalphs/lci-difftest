@@ -349,6 +349,7 @@ NG (full disk, limits, large runs, repositories that reach outside, Linux only):
 NJ (upgrades between builds, two lci at once, worktrees, moved repositories, Linux only): #1115-#1121. The fixtures match alone; the state or the timing comes from the repro script in the issue.
 NH (native extensions, packaging, reproducible builds, Linux only): #1122-#1128, comment on #966. Use private GOCACHE, UV_CACHE_DIR and RUSTUP_HOME; nh-min-gotestcache, -cgolib, -gyp, -uvstale need two commits.
 NI (copied starter workflows, deep nesting, random composites and calls, Linux only): #1129-#1133, comment on #908. Starters match. ni-min-cacheout needs `lci run` two times with the cache. Tools: findings/ni_nest_gen.py, ni_call_gen.py.
+NL (version managers, shell settings, dev containers and small machines, Linux only): #1134-#1143, comments on #1079, #1098. The fixtures match alone; the host setting comes from the repro in the issue. Not tried: setup-dotnet, setup-ruby, sdkman, corepack, fnm, NixOS.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
