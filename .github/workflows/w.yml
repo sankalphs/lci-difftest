@@ -1,0 +1,75 @@
+name: nc-patch
+on: push
+env: {GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z', GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z', GIT_AUTHOR_NAME: bot, GIT_AUTHOR_EMAIL: b@example.invalid, GIT_COMMITTER_NAME: bot, GIT_COMMITTER_EMAIL: b@example.invalid}
+jobs:
+  patches:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: |
+          git format-patch -q -o "$RUNNER_TEMP/p" HEAD~2..HEAD~1
+          ls "$RUNNER_TEMP/p"
+          git switch -qc am HEAD~2
+          git am -q "$RUNNER_TEMP"/p/*.patch
+          echo "DIFF::same=$(git diff --quiet '${{ github.sha }}~1' && echo yes || echo no)"
+      - run: |
+          echo broken >> pkg/a.txt; git commit -qam conflict
+          git am "$RUNNER_TEMP"/p/*.patch
+      - if: always()
+        run: echo "DIFF::am=$(test -d .git/rebase-apply && echo yes || echo no)"; git am --abort || true; echo "DIFF::am2=$(git log -1 --format=%s)"
+      - if: always()
+        run: |
+          git switch -q -
+          git subtree split -q --prefix=pkg -b pkg-only || echo "DIFF::subtree=none"
+          echo "DIFF::split=$(git log --format=%s pkg-only 2>/dev/null | paste -sd,)"
+  state:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo edit >> pkg/a.txt; echo new > new.txt; echo ig > pkg/x.log
+          git stash push -q -u -m wip
+          echo "DIFF::clean=$(git status --porcelain | wc -l)"
+      - run: |
+          echo "DIFF::stash=$(git stash list --format=%gs | cut -d: -f2)"
+          git stash pop -q
+          echo "DIFF::popped=$(git status --porcelain | paste -sd,)"
+          echo "DIFF::log=$(ls pkg/x.log)"
+          git stash push -q
+      - run: |
+          git notes add -m 'build: ok' && echo "DIFF::note=$(git log -1 --format=%N)"
+          git notes --ref=ci add -m "sum: $(sha256sum < pkg/a.txt | cut -c1-8)"
+          git log -1 --notes=ci --format=%N
+      - run: |
+          git sparse-checkout set pkg
+          echo "DIFF::sparse=$(git ls-files -t | cut -c1 | sort | uniq -c | tr -s ' ' | paste -sd,)"
+      - run: |
+          echo "DIFF::still=$(ls -A | grep -v '^\.git$' | paste -sd,)"
+          test -f other/b.txt || echo "DIFF::other=gone"
+          git sparse-checkout disable; cat other/b.txt
+      - run: |
+          git maintenance run --task=gc --task=commit-graph --quiet && git fsck --strict
+          git gc -q --prune=now && git count-objects -v | grep -E '^(packs|count)'
+          git repack -adq && git log --oneline | wc -l
+          echo "DIFF::gcauto=$(git config gc.auto)"
+      - run: git clone -q . "$RUNNER_TEMP/c" && git -C "$RUNNER_TEMP/c" log --format=%s
+      - run: git clone -q --bare "file://$PWD" "$RUNNER_TEMP/b" && git -C "$RUNNER_TEMP/b" for-each-ref --format='%(refname)' | sed 's/^/ref /'
+      - run: cp -a .git "$RUNNER_TEMP/g" && cd "$RUNNER_TEMP" && git --git-dir=g log --format=%s && git --git-dir=g --work-tree=/nonexistent-dir status
+  hooks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: git config core.hooksPath .githooks
+      - run: |
+          echo ok >> pkg/a.txt; git commit -qam 'fix: ok'; echo "DIFF::msg=$(git log -1 --format=%B | paste -sd'|')"
+      - run: |
+          printf 'trailing  \n' >> pkg/a.txt; git commit -am 'fix: planted trailing blank'
+      - if: always()
+        run: echo "DIFF::head=$(git log -1 --format=%s)"; git commit -qam 'bad subject' --no-verify; echo "DIFF::nv=$(git log -1 --format=%s)"; git commit --allow-empty -m 'bad subject'
+      - if: always()
+        run: rm -f .git/index.lock; touch .git/index.lock; git add -A
+      - if: always()
+        uses: actions/checkout@v5
+      - if: always()
+        run: echo "DIFF::lock=$(ls .git/index.lock 2>/dev/null)"; echo "DIFF::hp=$(git config core.hooksPath)"; git add -A && git status --porcelain
