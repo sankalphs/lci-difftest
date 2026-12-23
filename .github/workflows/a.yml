@@ -1,0 +1,160 @@
+on: push
+jobs:
+  goenv:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: m, continue-on-error: true, env: {GOMEMLIMIT: 2GB}, run: 'echo DIFF::m=ran'}
+      - {id: g, continue-on-error: true, env: {GODEBUG: 'gctrace=1,inittrace=1'}, run: 'echo DIFF::g=ran'}
+      - {id: f, continue-on-error: true, env: {GODEBUG: 'fips140=bogus'}, run: 'echo DIFF::f=ran'}
+      - {id: o, continue-on-error: true, env: {GODEBUG: 'fips140=only'}, run: 'echo DIFF::o=ran'}
+      - {id: d, continue-on-error: true, env: {GODEBUG: 'fips140=debug'}, run: 'echo DIFF::d=ran'}
+      - {id: n, continue-on-error: true, env: {GOMEMLIMIT: 1KiB, GOGC: 'off', GOMAXPROCS: '0', GOTRACEBACK: crash}, run: 'echo DIFF::n=ran'}
+      - {id: p, continue-on-error: true, env: {GOMEMLIMIT: 512M}, shell: python, run: 'print("DIFF::p=ran")'}
+      - run: echo "GOMEMLIMIT=1.5GiB" >> "$GITHUB_ENV"
+      - {id: e, continue-on-error: true, run: 'echo DIFF::e=ran'}
+      - run: |
+          echo "DIFF::oc=${{ steps.m.outcome }},${{ steps.g.outcome }},${{ steps.f.outcome }},${{ steps.o.outcome }},${{ steps.d.outcome }},${{ steps.n.outcome }},${{ steps.p.outcome }},${{ steps.e.outcome }}"
+        env: {GOMEMLIMIT: ''}
+  names:
+    runs-on: ubuntu-latest
+    env: {CI: 'false', GITHUB_ACTIONS: 'no', RUNNER_TRACKING_ID: '', JEMPTY: '', J_1: j}
+    steps:
+      - env:
+          FOO-BAR: a
+          a.b: b
+          'A B': c
+          foo: low
+          EMPTY: ''
+          NUL: ~
+          ML: |
+            l1
+            l2
+          TRAIL: "x \n"
+          J_1: ''
+          'BASH_FUNC_plf%%': '() { echo DIFF::func=$1; }'
+          PPID: '7'
+          UID: '55'
+          SHLVL: '40'
+          _: under
+          '1NUM': n
+          é: acc
+          PWD: /nonexist
+          OLDPWD: /usr
+        run: |
+          python3 - <<'P'
+          import os
+          for k in ['FOO-BAR','a.b','A B','foo','EMPTY','NUL','ML','TRAIL','J_1','JEMPTY','PPID','UID','SHLVL','1NUM','é','PWD','OLDPWD','CI','GITHUB_ACTIONS']:
+              n=''.join(c if c.isalnum() and c.isascii() else '_%x_'%ord(c) for c in k)
+              v=os.environ.get(k); v=v if v is None or k!='PWD' else v.replace(os.environ['GITHUB_WORKSPACE'],'WS')
+              print('DIFF::v_%s=%r'%(n,v))
+          print('DIFF::track=%s'%bool(os.environ.get('RUNNER_TRACKING_ID')))
+          P
+          plf 1 || echo DIFF::func=none
+          echo "DIFF::sh=$PPID|$UID" | sed 's/=[0-9]*|[0-9]*$/=nums/'
+          sh -c 'cd -' && echo DIFF::cd=ok
+      - shell: python
+        env: {PWD: /nonexist, OLDPWD: /usr, SHLVL: '9', _: q}
+        run: |
+          import os
+          for k in ['PWD','OLDPWD','SHLVL','_']: print('DIFF::py%s=%r'%(k,os.environ.get(k)))
+      - shell: sh
+        env: {PWD: /nonexist, ENV: ./scripts/rc}
+        run: |
+          echo "DIFF::shpwd=${PWD#$GITHUB_WORKSPACE}"
+      - env: {RUNNER_TRACKING_ID: mine}
+        run: echo "DIFF::track2=$RUNNER_TRACKING_ID"
+      - run: |
+          echo "RUNNER_TRACKING_ID=file" >> "$GITHUB_ENV"
+      - run: |
+          test "$RUNNER_TRACKING_ID" = file && echo DIFF::track3=file || echo DIFF::track3=other
+  shellenv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: a, continue-on-error: true, env: {BASH_ENV: ./scripts/rc}, run: 'echo "DIFF::rc=$RC"'}
+      - {id: b, continue-on-error: true, env: {BASH_ENV: ./scripts/rcexit}, run: 'echo "DIFF::rcexit=not"'}
+      - {id: c, continue-on-error: true, env: {SHELLOPTS: 'nounset:noexec'}, run: 'echo "DIFF::so=$UNSETV"'}
+      - {id: d, continue-on-error: true, env: {SHELLOPTS: 'nounset'}, run: 'echo "$UNSETV"; echo DIFF::nou=ran'}
+      - {id: e, continue-on-error: true, env: {POSIXLY_CORRECT: '1'}, shell: bash, run: 'false | true; echo DIFF::pos=ran'}
+      - {id: f, continue-on-error: true, env: {PYTHONHOME: /nonexist}, shell: python, run: 'print("DIFF::pyh=ran")'}
+      - {id: g, continue-on-error: true, env: {PYTHONINSPECT: '1', PYTHONOPTIMIZE: '1'}, shell: python, run: "assert False\nprint('DIFF::pyi=ran')"}
+      - {id: h, continue-on-error: true, env: {PYTHONWARNINGS: error, PYTHONPATH: scripts}, shell: python, run: "import plmod\nprint('DIFF::pym='+plmod.X)"}
+      - {id: i, continue-on-error: true, env: {PATH: ''}, run: 'echo DIFF::nopath=${PATH:-empty}; ls'}
+      - {id: j, continue-on-error: true, env: {PATH: ''}, shell: python, run: "import os;print('DIFF::pyp=%r'%os.environ.get('PATH'))"}
+      - {id: k, continue-on-error: true, env: {IFS: 'x', CDPATH: '/usr', GLOBIGNORE: '*'}, run: 'cd lib && pwd | sed "s/^/DIFF::cdp=/"; v=axb; set -- $v; echo "DIFF::ifs=$#"'}
+      - {id: l, continue-on-error: true, env: {LD_PRELOAD: ./scripts/none.so}, run: 'echo DIFF::ldp=ran'}
+      - {id: m, continue-on-error: true, env: {LD_LIBRARY_PATH: ./scripts}, run: 'echo DIFF::ldl=ran'}
+      - {id: n, continue-on-error: true, env: {LD_DEBUG: 'statistics'}, run: 'exec true'}
+      - run: |
+          echo "DIFF::oc=${{ join(steps.*.outcome, ',') }}"
+  exits:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: a, continue-on-error: true, run: exit 256}
+      - {id: b, continue-on-error: true, run: exit -1}
+      - {id: c, continue-on-error: true, run: ./scripts/noexec}
+      - {id: d, continue-on-error: true, run: ./scripts/badint}
+      - {id: e, continue-on-error: true, run: ./scripts/crlf}
+      - {id: f, continue-on-error: true, run: ./scripts/empty}
+      - {id: g, continue-on-error: true, run: ./scripts}
+      - {id: h, continue-on-error: true, run: 'kill -SEGV $$'}
+      - {id: i, continue-on-error: true, run: 'kill -USR1 $$'}
+      - {id: j, continue-on-error: true, run: 'kill -RTMIN+3 $$'}
+      - {id: k, continue-on-error: true, run: 'exec ./scripts/noshebang'}
+      - {id: l, continue-on-error: true, run: 'ulimit -t 1; exec python3 -c "while 1: pass"'}
+      - {id: m, continue-on-error: true, run: 'ulimit -f 1; exec dd if=/dev/zero of=big bs=1k count=100'}
+      - {id: n, continue-on-error: true, run: 'python3 -c "import os;os.abort()"'}
+      - {id: o, continue-on-error: true, shell: 'sh {0}', run: "false\necho DIFF::shno=ran\nfalse | true"}
+      - {id: p, continue-on-error: true, shell: 'bash {0}', run: "trap 'exit 300' EXIT\nfalse"}
+      - {id: q, continue-on-error: true, run: '/bin/true $(head -c 3000000 /dev/zero | tr "\0" a)'}
+      - {id: r, continue-on-error: true, run: "exec 1>&- 2>&-\necho x"}
+      - run: |
+          echo "DIFF::oc=${{ join(steps.*.outcome, ',') }}"
+  shells:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "$PWD/bin" >> "$GITHUB_PATH"
+      - {id: a, continue-on-error: true, shell: 'plbad {0}', run: echo hi}
+      - {id: b, continue-on-error: true, shell: 'plcrlf {0}', run: echo hi}
+      - {id: c, continue-on-error: true, shell: 'plnosheb {0}', run: echo hi}
+      - {id: d, continue-on-error: true, shell: 'plempty {0}', run: echo hi}
+      - {id: e, continue-on-error: true, shell: 'plok {0}', run: echo hi}
+      - {id: f, continue-on-error: true, shell: 'pldeep {0}', run: echo hi}
+      - {id: g, continue-on-error: true, shell: 'plarg0 {0}', run: echo hi}
+      - {id: h, continue-on-error: true, shell: 'pllink {0}', run: echo hi}
+      - {id: i, continue-on-error: true, shell: 'env -i bash {0}', run: 'echo "DIFF::envi=$(env | cut -d= -f1 | sort | tr "\n" ,)"'}
+      - {id: j, continue-on-error: true, shell: 'env GITHUB_OUTPUT=/dev/null bash {0}', run: 'echo a=1 >> "$GITHUB_OUTPUT"'}
+      - {id: k, continue-on-error: true, shell: 'timeout 2 bash {0}', run: 'sleep 10'}
+      - {id: l, continue-on-error: true, shell: 'timeout --foreground -s INT 2 bash {0}', run: 'trap "echo DIFF::tint=y; exit 4" INT; sleep 10 & wait'}
+      - {id: m, continue-on-error: true, shell: 'nice -n 5 bash {0}', run: 'echo "DIFF::nice=$(nice)"'}
+      - {id: n, continue-on-error: true, shell: 'script -qec "bash {0}" /dev/null', run: 'test -t 0 && echo DIFF::tty=y || echo DIFF::tty=n; stty size; exit 5'}
+      - {id: o, continue-on-error: true, shell: 'perl {0}', run: 'print "DIFF::perl=$0\n" =~ s/=.*\//=/r;'}
+      - {id: p, continue-on-error: true, shell: 'node {0}', run: 'console.log("DIFF::node="+process.argv.length)'}
+      - {id: q, continue-on-error: true, shell: 'make -f {0}', run: "all:\n\t@echo DIFF::make=$(MAKELEVEL)\n\tfalse"}
+      - {id: r, continue-on-error: true, shell: 'setsid -w bash -e {0}', run: 'exit 6'}
+      - {id: s, continue-on-error: true, shell: 'unshare -r bash {0}', run: 'exit 0'}
+      - {id: t, continue-on-error: true, shell: 'python3 -u -X dev {0}', run: 'import sys;print("DIFF::pydev=%s"%sys.flags.dev_mode);sys.exit("text")'}
+      - run: |
+          echo "DIFF::oc=${{ join(steps.*.outcome, ',') }}"
+          echo "DIFF::jo=${{ steps.j.outputs.a }}"
+  paths:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p fk1 fk2 fk3 'fk4 '
+          for d in fk1 fk2 fk3 'fk4 '; do printf '#!/bin/sh\necho "DIFF::who_$PLK=%s"\nexec /usr/bin/%s "$@"\n' "${d% }" bash > "$d/bash"; printf '#!/bin/sh\necho "DIFF::who_$PLK=%s"\nexec /usr/bin/%s "$@"\n' "${d% }" sh > "$d/sh"; chmod +x "$d"/*; done
+          echo "$PWD/fk1 " >> "$GITHUB_PATH"
+      - {env: {PLK: bs}, shell: bash, run: ':'}
+      - {env: {PLK: ss}, shell: sh, run: ':'}
+      - {env: {PLK: ds}, run: ':'}
+      - run: echo "$PWD/nope/../fk2" >> "$GITHUB_PATH"
+      - {env: {PLK: bd}, shell: bash, run: ':'}
+      - {env: {PLK: sd}, shell: sh, run: ':'}
+      - {env: {PLK: dd}, run: ':'}
+      - run: echo "$PWD/fk4 " >> "$GITHUB_PATH"
+      - {env: {PLK: b4}, shell: bash, run: ':'}
+      - {env: {PLK: s4}, shell: sh, run: ':'}
+      - {env: {PLK: d4}, run: ':'}
