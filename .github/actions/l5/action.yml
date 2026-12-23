@@ -1,0 +1,30 @@
+name: l5
+description: d
+inputs: {mode: {description: d}}
+outputs: {o: {description: d, value: 'o5-${{ steps.x.outputs.o }}-${{ steps.al.outputs.o }}'}}
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/node
+      with: {x: "5"}
+    - id: x
+      shell: bash
+      run: |
+        trap 'echo "DIFF::sig=INT"; exit 7' INT
+        echo "o=set" >> $GITHUB_OUTPUT
+        echo "::notice::sleeping"
+        if [ "${{ inputs.mode }}" = wait ]; then for i in $(seq 200); do sleep 0.3; done; fi
+    - shell: bash
+      run: echo "DIFF::plain5=ran"
+    - if: failure()
+      shell: bash
+      run: echo "DIFF::fail5=${{ steps.x.outcome }}"
+    - if: cancelled()
+      shell: bash
+      run: echo "DIFF::canc5=${{ steps.x.outcome }}|${{ steps.x.conclusion }}|${{ job.status }}|${{ steps.x.outputs.o }}"
+    - id: al
+      if: always()
+      shell: bash
+      run: |
+        echo "o=a5" >> $GITHUB_OUTPUT
+        echo "DIFF::alw5=${{ steps.x.outcome }}|${{ github.action_status }}"

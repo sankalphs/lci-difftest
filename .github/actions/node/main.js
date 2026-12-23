@@ -1,0 +1,1 @@
+console.log("m"+process.env.INPUT_X);
