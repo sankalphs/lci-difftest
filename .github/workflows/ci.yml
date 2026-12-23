@@ -1,0 +1,22 @@
+on: push
+env:
+  V: 1111111111111111111111111111111111111111111111111111111111111111
+jobs:
+  use:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./expose
+      - name: Save an entry in a run step
+        env: { KEY: 'pk-${{ github.run_id }}' }
+        run: |
+          echo "DIFF::create=$(bash call.sh CacheService/CreateCacheEntry "{\"key\":\"$KEY\",\"version\":\"$V\"}")"
+          url=$(jq -r '.signed_upload_url // empty' out.json)
+          printf hello > blob
+          echo "DIFF::put=$(curl -sS -o /dev/null -w '%{http_code}' -X PUT -H 'x-ms-blob-type: BlockBlob' --data-binary @blob "$url")"
+          echo "DIFF::final=$(bash call.sh CacheService/FinalizeCacheEntryUpload "{\"key\":\"$KEY\",\"version\":\"$V\",\"size_bytes\":\"5\"}")"
+      - name: Read it back
+        env: { KEY: 'pk-${{ github.run_id }}' }
+        run: |
+          echo "DIFF::get=$(bash call.sh CacheService/GetCacheEntryDownloadURL "{\"key\":\"$KEY\",\"restore_keys\":[],\"version\":\"$V\"}")"
+          echo "DIFF::body=$(curl -sS "$(jq -r .signed_download_url out.json)")"
