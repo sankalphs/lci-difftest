@@ -1,0 +1,57 @@
+name: Level 1
+on:
+  workflow_call:
+    inputs:
+      region: {type: string, required: true}
+      tier: {type: string, default: none, description: tier}
+      flag: {type: boolean, default: false}
+      num: {type: number, default: 3}
+      legs: {type: string, default: '[]'}
+    secrets:
+      deep_token: {required: false, description: d}
+      other: {required: false}
+    outputs:
+      path: {value: '${{ jobs.mid.outputs.path }}<${{ inputs.region }}'}
+      sum: {value: '${{ jobs.collect.outputs.sum }}'}
+      flagback: {value: '${{ inputs.flag }}'}
+      res: {value: '${{ jobs.mid.result }}-${{ jobs.collect.result }}'}
+env:
+  L1_ENV: l1-${{ inputs.region }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs: {tag: '${{ steps.t.outputs.tag }}'}
+    steps:
+      - id: t
+        env: {TOK: '${{ secrets.deep_token }}'}
+        run: |
+          echo "tag=${{ inputs.region }}-${{ inputs.tier || 'empty' }}" >> $GITHUB_OUTPUT
+          echo "DIFF::prep=${TOP_ENV:-unset}|$L1_ENV|${#TOK}|${{ inputs.flag }}|${{ inputs.num }}|${{ inputs.num > 5 }}|${{ github.workflow }}|${{ github.job }}"
+  mid:
+    needs: prep
+    strategy:
+      max-parallel: 1
+      fail-fast: false
+      matrix:
+        leg: ${{ fromJSON(inputs.legs) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/l2.yml
+    with:
+      region: ${{ needs.prep.outputs.tag }}/${{ matrix.leg }}
+      num: ${{ matrix.leg }}
+      flag: ${{ !inputs.flag }}
+    secrets: inherit
+  collect:
+    needs: [prep, mid]
+    if: ${{ always() && needs.mid.result == 'success' }}
+    runs-on: ubuntu-latest
+    outputs: {sum: '${{ steps.s.outputs.sum }}'}
+    steps:
+      - id: s
+        run: |
+          echo "sum=${{ needs.mid.outputs.path }}+${{ needs.prep.outputs.tag }}" >> $GITHUB_OUTPUT
+          echo "DIFF::collect=${{ join(needs.*.result) }}"
