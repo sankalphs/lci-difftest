@@ -1,0 +1,102 @@
+name: Rust
+on: [push]
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+  RUST_BACKTRACE: short
+  RUSTFLAGS: -Dwarnings
+jobs:
+  features:
+    runs-on: ubuntu-latest
+    outputs: { list: "${{ steps.f.outputs.list }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: f
+        run: echo "list=$(cargo xtask features)" | tee -a "$GITHUB_OUTPUT" | sed 's/^/DIFF::/'
+  test:
+    needs: features
+    name: test (${{ matrix.feature }}${{ matrix.no-default && ', no-default' || '' }})
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.feature == 'broken' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        feature: ${{ fromJSON(needs.features.outputs.list) }}
+        include:
+          - feature: hex
+            no-default: true
+          - feature: all
+            args: --all-features --exclude-nothing
+    env:
+      ARGS: ${{ matrix.args || format('--features {0} {1}', matrix.feature, matrix.no-default && '--no-default-features' || '') }}
+      CARGO_TARGET_DIR: target/${{ matrix.feature }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: test
+        id: t
+        run: cargo test --offline -p codec $ARGS --test codec --lib -- --nocapture 2>&1 | tee test.log; exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          echo "DIFF::t=${{ steps.t.outcome }} $(grep -c '^test .* ok$' test.log || true) $(grep -o 'error\[E[0-9]*\]' test.log | sort -u | paste -sd,) $(grep -o "unexpected argument '[^']*'" test.log)"
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: doc tests and docs
+        env: { RUSTDOCFLAGS: -D warnings }
+        run: |
+          cargo test --offline --doc -p codec 2>&1 | grep '^test result' | cut -d';' -f1 | sed 's/^/DIFF::doc=/'
+          cargo doc --offline --no-deps --workspace -q
+      - id: clippy
+        continue-on-error: true
+        run: cargo clippy --offline -p codec --all-targets --message-format short -- -D warnings
+      - id: fmt
+        continue-on-error: true
+        run: cargo fmt --all --check
+      - id: xt
+        continue-on-error: true
+        run: cargo xtask codegen --check
+      - id: drift
+        continue-on-error: true
+        run: |
+          cargo xtask codegen
+          git diff --exit-code
+      - id: ovf
+        continue-on-error: true
+        run: cargo test --offline -p codec -- --ignored
+      - name: release has no overflow check
+        id: rel
+        run: cargo test --offline --release -p codec --test codec -- --ignored | tail -2
+      - run: echo "DIFF::g=${{ steps.clippy.outcome }} ${{ steps.fmt.outcome }} ${{ steps.xt.outcome }} ${{ steps.drift.outcome }} ${{ steps.ovf.outcome }} ${{ steps.rel.outcome }}"
+      - name: locked
+        run: |
+          sed -i 's/^version = "0.2.0"/version = "0.3.0"/' Cargo.toml
+          cargo build --offline --locked
+  app:
+    runs-on: ubuntu-latest
+    env: { CODEC_DIALECT: job }
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo build --offline --release
+      - name: run
+        env: { PATH_ADD: target/release }
+        run: |
+          echo "$PWD/$PATH_ADD" >> $GITHUB_PATH
+          target/release/app info
+          printf 'aabbb' | target/release/app | sed 's/^/DIFF::rle=/'
+      - name: from PATH
+        shell: bash {0}
+        run: |
+          for m in panic abort exit; do app $m 2>/dev/null; echo "DIFF::$m=$?"; done
+          app flood 2> err.txt | head -1 > /dev/null; echo "DIFF::flood=${PIPESTATUS[0]} $(grep -c 'Broken pipe' err.txt)"
+          app < /dev/null | sed 's/^/DIFF::empty=/'
+      - run: cargo test --offline -p app
+      - name: panic is the last command
+        run: app panic
+  gate:
+    needs: [features, test, gates, app]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::r=${{ join(needs.*.result, ' ') }}"
+      - run: exit ${{ contains(needs.*.result, 'failure') && 1 || 0 }}

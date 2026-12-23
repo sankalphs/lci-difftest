@@ -1,0 +1,130 @@
+name: Go
+on: push
+env:
+  GOFLAGS: -mod=readonly
+  GOTOOLCHAIN: local
+jobs:
+  modules:
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.l.outputs.list }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        id: go
+        with: { go-version-file: go.work, cache-dependency-path: 'mods/*/go.mod' }
+      - id: l
+        run: |
+          echo "list=$(go work edit -json | jq -c '[.Use[].DiskPath | ltrimstr("./") | {dir: ., name: (split("/") | last)}]')" >> $GITHUB_OUTPUT
+          echo "DIFF::go=$(go env GOVERSION | cut -d. -f1,2) work=$(realpath --relative-to=. $(go env GOWORK)) hit=${{ steps.go.outputs.cache-hit }}"
+  test:
+    needs: modules
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mod: ${{ fromJSON(needs.modules.outputs.list) }}
+        race: [true, false]
+        exclude:
+          - mod: { name: gen }
+            race: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: '${{ matrix.mod.dir }}/go.mod', cache: false }
+      - uses: ./.github/actions/go-module
+        id: m
+        with:
+          dir: ${{ matrix.mod.dir }}
+          race: ${{ matrix.race }}
+          min-coverage: ${{ matrix.mod.name == 'units' && 80 || 0 }}
+      - if: always()
+        run: |
+          echo "DIFF::cov=${{ steps.m.outputs.coverage }} ${{ steps.m.outcome }}"
+          echo "DIFF::race=$(grep -c 'DATA RACE' $RUNNER_TEMP/t.log)" || true
+  planted:
+    runs-on: ubuntu-latest
+    env: { TZ: Asia/Kolkata, PLANTED: 1 }
+    defaults: { run: { working-directory: mods/units } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: stable, cache: false }
+      - name: json events
+        id: j
+        continue-on-error: true
+        run: |
+          go test -json ./... > ev.json
+      - run: |
+          jq -r 'select(.Action=="fail" and .Test) | .Test' ev.json | paste -sd, | sed 's/^/DIFF::failed=/'
+          jq -r 'select(.Action=="output") | .Output' ev.json | grep 'hour is' | tr -s ' ' | sed 's/^ */DIFF::msg=/'
+          echo "DIFF::j=${{ steps.j.outcome }}"
+      - name: compile error
+        id: c
+        continue-on-error: true
+        run: |
+          printf 'package units\n\nfunc bad() int { return "x" }\n' > bad.go
+          go build ./... ; echo "DIFF::unreached=1"
+      - name: gofmt
+        id: f
+        run: |
+          printf 'package units\n\nfunc  ugly( ) int {return 1}\n' > bad.go
+          test -z "$(gofmt -l . | tee /dev/stderr)"
+      - if: failure()
+        run: echo "DIFF::cf=${{ steps.c.outcome }} ${{ steps.f.outcome }} $(git status --porcelain . | tr -s ' ' | paste -sd,)"
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.work, cache: false }
+      - name: no drift
+        run: |
+          (cd mods/units && go generate ./...)
+          git diff --exit-code
+          test -z "$(git status --porcelain)"
+          echo "DIFF::clean=1"
+      - name: drift
+        run: |
+          sed -i 's/KB=1000/KB=1024/' mods/units/unit.go
+          (cd mods/units && go generate ./...)
+          git diff --exit-code -- '**/zz_*.go' || { rc=$?; echo "DIFF::drift=$rc $(git diff --numstat -- mods/units/zz_table.go | tr '\t' ' ')"; echo "::error file=mods/units/zz_table.go::run go generate"; exit $rc; }
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go.work, cache: false }
+      - name: build
+        working-directory: mods/server
+        run: |
+          go build -buildvcs=true -ldflags "-X main.version=${GITHUB_SHA::7}" -o ../../srv ./cmd/srv
+          ../../srv -version | sed "s/${GITHUB_SHA::7}/SHA/; s/^/DIFF::ver=/"
+      - name: serve
+        run: |
+          ./srv > srv.log 2>&1 &
+          echo $! > srv.pid
+          curl -s --retry 10 --retry-connrefused --retry-delay 1 'http://127.0.0.1:18732/?s=5MB' | sed 's/^/DIFF::r=/'
+      - name: still up in the next step, stop it
+        run: |
+          echo "DIFF::bad=$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:18732/?s=5XB')"
+          kill -TERM "$(cat srv.pid)"
+          for _ in 1 2 3 4 5; do kill -0 "$(cat srv.pid)" 2>/dev/null || break; sleep 0.2; done
+          echo "DIFF::log=$(cat srv.log)"
+      - name: background keeps running at the job end
+        run: ./srv > srv2.log 2>&1 &
+  port-free:
+    needs: e2e
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          rc=0; curl -s 'http://127.0.0.1:18732/?s=5MB' || rc=$?
+          echo "DIFF::rc=$rc"
+  ok:
+    if: ${{ always() }}
+    needs: [modules, test, planted, generate, e2e, port-free]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo '${{ toJSON(needs) }}' | jq -r 'map_values(.result) | tojson' | sed 's/^/DIFF::r=/'
+          ! grep -q failure <<< '${{ join(needs.*.result) }}'

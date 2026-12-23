@@ -1,0 +1,184 @@
+name: shell and php
+on:
+  push:
+    paths-ignore: ['**.md']
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+jobs:
+  bats:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [backup, planted]
+        locale: [C.UTF-8]
+        include:
+          - suite: planted
+            args: --filter-tags !order
+          - suite: planted
+            locale: C
+            tap: true
+    env:
+      LC_ALL: ${{ matrix.locale }}
+      BATS_LIB_PATH: ${{ github.workspace }}/test
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund --no-package-lock
+      - run: ls -l bin/backup | cut -c1-10 | sed 's/^/DIFF::mode=/'
+      - name: bats
+        run: npx bats --print-output-on-failure ${{ matrix.args }} ${{ matrix.tap && '--formatter tap' || '' }} test/${{ matrix.suite }}.bats | tee bats.log
+      - name: counts
+        if: always()
+        run: |
+          echo "DIFF::fail=$(grep -cE '^(not ok|.*✗)' bats.log) $(tail -1 bats.log | tr -d '\r')"
+          [ -s bats.log ]
+      - name: npm script exit code
+        continue-on-error: true
+        run: npm run fail --silent
+      - name: npm test
+        run: npm test 2>&1 | grep '^pre' | sed 's/^/DIFF::npm=/'
+  shellcheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: false }
+      - name: good scripts
+        run: uvx --from shellcheck-py==0.10.0.1 shellcheck -x bin/backup lib/log.sh
+      - name: annotate
+        run: |
+          uvx --from shellcheck-py==0.10.0.1 shellcheck -f json1 lib/bad.sh > sc.json || true
+          jq -r '.comments[] | "::\(if .level == "error" then "error" else "warning" end) file=\(.file),line=\(.line),col=\(.column)::SC\(.code) \(.message)"' sc.json
+          echo "DIFF::codes=$(jq -r '[.comments[].code] | sort | join(",")' sc.json)"
+      - name: gate
+        run: uvx --from shellcheck-py==0.10.0.1 shellcheck -f gcc lib/*.sh
+      - name: never
+        run: echo "DIFF::never=1"
+  posix:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: sh
+        working-directory: test
+    steps:
+      - uses: actions/checkout@v6
+      - name: sh is dash, no pipefail
+        run: |
+          false | cat
+          echo "DIFF::sh=$(readlink -f /proc/$$/exe | xargs basename) flags=$- opt=$0" | sed 's#opt=/.*/#opt=#; s/[0-9a-f-]\{36\}/UUID/'
+      - name: traps
+        run: |
+          trap 'echo "DIFF::trap=ran $?"' EXIT
+          trap 'echo "DIFF::term=yes"; exit 0' TERM
+          kill -TERM $$
+          echo "DIFF::afterkill=1"
+      - name: heredocs
+        id: h
+        shell: bash
+        run: |
+          cat <<-EOF > ../notes.md
+          	tab stripped $((1 + 2))
+          	\$HOME kept
+          EOF
+          {
+            echo "notes<<$(printf 'E%.0s' 1 2 3)"
+            cat ../notes.md
+            echo "$(printf 'E%.0s' 1 2 3)"
+            echo 'eq=a=b=c'
+            echo "multi word=x" | tr ' ' '_'
+          } >> "$GITHUB_OUTPUT"
+          cat ../notes.md | tee -a "$GITHUB_STEP_SUMMARY" "$GITHUB_ENV" > /dev/null || true
+          sed -i '/kept\|stripped/d' "$GITHUB_ENV"
+      - run: |
+          printf '%s\n' "$N" | sed "s/^/DIFF::note_/; s/ /=/"
+          echo "DIFF::eq=${{ steps.h.outputs.eq }} ${{ steps.h.outputs.multi_word }}"
+        env:
+          N: ${{ steps.h.outputs.notes }}
+      - name: ttys
+        run: |
+          for i in 0 1 2; do [ -t $i ] && echo "DIFF::tty$i=yes" || echo "DIFF::tty$i=no"; done
+          echo "DIFF::cols=${COLUMNS:-unset} term=${TERM:-unset}"
+          if read -r x; then echo "DIFF::stdin=line"; else echo "DIFF::stdin=eof"; fi
+      - name: background child keeps the pipe
+        run: |
+          (sleep 1; echo "DIFF::late=1") &
+          echo "DIFF::early=1"
+      - name: retry loop
+        shell: bash
+        run: |
+          n=0
+          until [ $n -ge 3 ]; do
+            n=$((n + 1))
+            (exit $((3 - n))) && break
+            echo "::warning title=retry::attempt $n failed"
+          done
+          echo "DIFF::attempts=$n"
+          ((n -= 3))
+          echo "DIFF::unreached=1"
+  php:
+    runs-on: ubuntu-latest
+    env:
+      DB_DSN: sqlite:/tmp/x
+    outputs:
+      rc: ${{ steps.all.outputs.rc }}
+      linted: ${{ steps.good.outputs.linted }}
+    steps:
+      - uses: actions/checkout@v6
+      - id: good
+        uses: ./.github/actions/php-check
+        with:
+          path: php
+          filter: test_s
+      - id: seed
+        uses: ./.github/actions/php-check
+        continue-on-error: true
+        with:
+          path: php
+          filter: order
+          ini: |
+            memory_limit=32M
+
+            precision=5
+        env:
+          TEST_SEED: 3
+      - run: echo "DIFF::seed=${{ steps.seed.outcome }}/${{ steps.seed.conclusion }} rc=${{ steps.seed.outputs.rc }} l=${{ steps.seed.outputs.linted }}"
+      - name: lint a broken file
+        id: lint
+        continue-on-error: true
+        run: php -l php/src/Broken.txt
+      - name: server
+        run: |
+          nohup php -S 127.0.0.1:8099 -t php/public > server.log 2>&1 &
+          echo "PID=$!" >> $GITHUB_ENV
+          for i in $(seq 20); do curl -sf http://127.0.0.1:8099/health && break; sleep 0.2; done
+          echo
+      - name: use the server
+        run: |
+          curl -s "http://127.0.0.1:8099/x?c=123456" | sed 's/^/DIFF::body=/'
+          echo
+          echo "DIFF::crash=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8099/crash)"
+          kill $PID
+          rc=0; curl -s http://127.0.0.1:8099/health || rc=$?
+          echo "DIFF::curl=$rc"
+      - id: all
+        uses: ./.github/actions/php-check
+        with:
+          path: php
+      - if: failure() && steps.all.outcome == 'failure'
+        run: echo "DIFF::rc=${{ steps.all.outputs.rc }} ${{ steps.lint.outcome }}"
+  gate:
+    needs: [bats, shellcheck, posix, php]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::out=${{ needs.php.outputs.rc }}/${{ needs.php.outputs.linted }}"
+          echo "DIFF::res=${{ join(needs.*.result) }}"
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

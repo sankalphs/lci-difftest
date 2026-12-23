@@ -1,0 +1,184 @@
+name: C CI
+on: [push]
+env:
+  PREFIX: /usr/local
+  MAKE_TERMOUT: ''
+jobs:
+  build:
+    name: build (${{ matrix.compiler }}${{ matrix.sanitizer && format(', {0}', matrix.sanitizer) || '' }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+        sanitizer: ['', address, undefined]
+        exclude:
+          - { compiler: clang, sanitizer: undefined }
+        include:
+          - { compiler: gcc, sanitizer: address, bug: BUG_OVERFLOW }
+          - { compiler: gcc, sanitizer: undefined, run_overflow: true }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-c
+        id: c
+        with:
+          compiler: ${{ matrix.compiler }}
+          sanitizer: ${{ matrix.sanitizer }}
+      - run: echo "DIFF::jobs=${{ steps.c.outputs.jobs }} cc=$CC san=$SAN mf=$MAKEFLAGS ub=$UBSAN_OPTIONS"
+      - name: Build
+        run: make all
+      - name: Unit tests
+        id: ut
+        run: make check CFLAGS="-g -O0 ${{ matrix.bug && format('-D{0}', matrix.bug) || '' }}"
+      - name: Overflow run
+        if: matrix.run_overflow
+        run: ./tests/test_overflow x
+      - name: Rebuild with the bug
+        if: matrix.bug
+        run: |
+          make clean
+          make check SAN="$SAN -D${{ matrix.bug }}"
+      - name: Status
+        if: always()
+        run: echo "DIFF::ut=${{ steps.ut.outcome }} job=${{ job.status }} bug=${{ matrix.bug }}"
+
+  pipes:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Default shell swallows the pipe
+        id: a
+        run: |
+          make -C tests nosuch 2>&1 | tee make.log
+          echo "DIFF::swallowed=${PIPESTATUS[0]} $?"
+      - name: tee in explicit bash
+        id: b
+        shell: bash
+        continue-on-error: true
+        run: make -C tests nosuch 2>&1 | tee make.log
+      - name: log content
+        run: |
+          grep -c 'No rule to make target' make.log | sed 's/^/DIFF::norule=/'
+          echo "DIFF::level=$MAKELEVEL flags=$MAKEFLAGS"
+          head -1 make.log | sed 's/^/DIFF::first=/'
+      - name: werror
+        id: w
+        continue-on-error: true
+        run: |
+          echo 'int f(int x) { int unused; return x; }' > bad.c
+          gcc -Wall -Werror -c bad.c
+      - name: crash codes
+        run: |
+          gcc -w -o crash tools/crash.c
+          for m in segv abrt fpe; do
+            rc=0; ./crash $m || rc=$?
+            echo "DIFF::$m=$rc"
+          done
+          rc=0; timeout -k 1 1 ./crash hang || rc=$?
+          echo
+          echo "DIFF::hang=$rc"
+          ./crash tty < /dev/null
+          ./crash tty | sed 's/tty=/tty_pipe=/'
+          ulimit -c; echo "DIFF::core=$(ulimit -c)"
+      - name: crash last
+        id: s
+        continue-on-error: true
+        run: ./crash segv
+      - name: hang
+        id: h
+        continue-on-error: true
+        run: timeout 1 sleep 20
+      - run: echo "DIFF::o=${{ steps.a.outcome }},${{ steps.b.outcome }},${{ steps.w.outcome }},${{ steps.s.outcome }},${{ steps.h.outcome }}"
+
+  install:
+    runs-on: ubuntu-latest
+    outputs:
+      files: ${{ steps.ls.outputs.files }}
+      hash: ${{ steps.ls.outputs.hash }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: make install DESTDIR=$PWD/stage
+      - id: ls
+        working-directory: stage/usr/local
+        run: |
+          {
+            echo 'files<<END_OF_LIST'
+            find . -mindepth 1 -printf '%y %m %p\n' | LC_ALL=C sort
+            echo END_OF_LIST
+          } >> $GITHUB_OUTPUT
+          echo "hash=${{ hashFiles('include/**', 'src/*.c') }}" >> $GITHUB_OUTPUT
+      - run: test -x tools/ring-config.sh && echo "DIFF::srcx=yes" || echo "DIFF::srcx=no"
+      - run: tar -C stage -czf ring-linux.tar.gz usr
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage-dir
+          path: stage/usr/local
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stage-tar
+          path: ring-*.tar.gz
+
+  consume:
+    needs: install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: stage-*
+          path: dl
+      - name: Show modes
+        env:
+          FILES: ${{ needs.install.outputs.files }}
+        run: |
+          echo "$FILES" | sed 's/^/DIFF::x=/' | md5sum | sed 's/^/DIFF::fmd5=/'
+          echo "$FILES" | while read -r t m p; do echo "DIFF::st_$(basename $p)=$t $m"; done
+          cd dl
+          find . -mindepth 1 -printf '%y %m %P\n' | LC_ALL=C sort -k3 | while read -r t m p; do echo "DIFF::dl_$(echo $p | tr '/' '_')=$t $m"; done
+          echo "DIFF::hash=${{ needs.install.outputs.hash != '' }}"
+      - name: Link against the tar
+        run: |
+          mkdir pfx && tar -C pfx -xzf dl/stage-tar/ring-linux.tar.gz
+          cfg=pfx/usr/local/bin/ring-config
+          echo "DIFF::ver=$($cfg --version)"
+          echo '#include <ring.h>
+          #include <stdio.h>
+          int main(void){ ring r; ring_init(&r,2); ring_push(&r,5); printf("DIFF::sum=%d\n", ring_sum(&r)); return 0; }' > app.c
+          gcc app.c $($cfg --cflags) $($cfg --libs) -o app
+          LD_LIBRARY_PATH=pfx/usr/local/lib ./app
+          ./app || echo "DIFF::noldpath=$?"
+      - name: artifact binary is not executable
+        run: dl/stage-dir/bin/ring-config --version
+
+  coverage:
+    runs-on: ubuntu-latest
+    env:
+      MIN: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: gcov
+        run: |
+          gcc --coverage -O0 -Iinclude -o cov tests/test_basic.c src/ring.c
+          ./cov
+          ls *.gcda | sed 's/^/found /'
+          gcov cov-ring.gcno | tee gcov.txt
+      - name: threshold
+        run: |
+          pct=$(sed -n "/ring.c'/{n;s/Lines executed:\([0-9.]*\)%.*/\1/p}" gcov.txt)
+          echo "DIFF::pct=$pct"
+          {
+            echo "### Coverage"
+            printf '| file | %% |\n|---|---|\n| ring.c | %s |\n' "$pct"
+          } >> $GITHUB_STEP_SUMMARY
+          awk -v p="$pct" -v m="$MIN" 'BEGIN { exit !(p >= m) }' || { echo "::error file=src/ring.c,title=Coverage::$pct < $MIN"; exit 3; }
+
+  summary:
+    if: always()
+    needs: [build, pipes, install, consume, coverage]
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "DIFF::r_\(.key)=\(.value.result)"'
+          echo "$NEEDS" | jq -e 'all(.[]; .result == "success")' > /dev/null || { echo "some job failed"; exit 1; }

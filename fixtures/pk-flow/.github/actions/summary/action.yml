@@ -1,0 +1,30 @@
+name: summary
+description: Fail when a needed job failed, with an allow list
+inputs:
+  needs: { description: JSON of needs, required: true }
+  allowed-failures: { description: comma list, default: '' }
+  allowed-skips: { description: comma list, default: '' }
+outputs:
+  verdict: { description: text, value: '${{ steps.v.outputs.verdict }}' }
+runs:
+  using: composite
+  steps:
+    - id: v
+      shell: python3 {0}
+      env: { NEEDS: '${{ inputs.needs }}', AF: '${{ inputs.allowed-failures }}', AS: '${{ inputs.allowed-skips }}' }
+      run: |
+        import json, os, sys
+        n = json.loads(os.environ['NEEDS'])
+        af, sk = ({x.strip() for x in os.environ[k].split(',')} for k in ('AF', 'AS'))
+        rows, bad = [], []
+        for k in sorted(n):
+            r = n[k]['result']
+            ok = r == 'success' or r == 'failure' and k in af or r == 'skipped' and k in sk
+            rows.append(f'| {k} | {r} | {"ok" if ok else "BAD"} |')
+            bad += [] if ok else [k]
+        with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+            f.write('\n'.join(['| job | result | |', '| --- | --- | --- |', *rows]) + '\n')
+        with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+            print('verdict=' + (','.join(bad) or 'green'), file=f)
+        print('DIFF::rows=' + ';'.join(rows))
+        sys.exit(1 if bad else 0)

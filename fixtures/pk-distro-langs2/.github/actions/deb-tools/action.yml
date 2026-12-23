@@ -1,0 +1,39 @@
+name: deb-tools
+description: Unpack Ubuntu packages into the workspace, no root needed
+inputs:
+  packages: { description: 'package names, one per line or blank separated', required: true }
+  prefix: { description: 'directory', default: '${{ github.workspace }}/.tools' }
+outputs:
+  count: { description: 'number of packages', value: '${{ steps.x.outputs.n }}' }
+  prefix: { description: 'directory', value: '${{ inputs.prefix }}' }
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@v4
+      id: c
+      with:
+        path: .debs
+        key: debs-${{ runner.os }}-${{ inputs.packages }}
+        restore-keys: |
+          debs-${{ runner.os }}-
+    - id: x
+      shell: bash
+      env:
+        PKGS: ${{ inputs.packages }}
+        PREFIX: ${{ inputs.prefix }}
+      run: |
+        set -euo pipefail
+        mapfile -t pk < <(tr -s ' \n' '\n\n' <<< "$PKGS" | sed '/^$/d')
+        mkdir -p .debs "$PREFIX"
+        cd .debs
+        mkdir -p lists/partial cache/archives/partial
+        o=(-o "Dir::State::lists=$PWD/lists" -o "Dir::Cache=$PWD/cache" -o APT::Sandbox::User=)
+        apt-get "${o[@]}" update -qq > update.log 2>&1 || echo "apt-get update: $?"
+        for p in "${pk[@]}"; do
+          for try in 1 2 3; do apt-get "${o[@]}" download -q "$p" > /dev/null 2>&1 && break; echo "retry $try $p"; sleep 1; done
+        done
+        for d in *.deb; do dpkg-deb -x "$d" "$PREFIX"; done
+        echo "n=${#pk[@]}" >> "$GITHUB_OUTPUT"
+        echo "$PREFIX/usr/bin" >> "$GITHUB_PATH"
+        echo "LD_LIBRARY_PATH=$PREFIX/usr/lib/x86_64-linux-gnu${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+        echo "TCL_LIBRARY=$PREFIX/usr/share/tcltk/tcl8.6" >> "$GITHUB_ENV"

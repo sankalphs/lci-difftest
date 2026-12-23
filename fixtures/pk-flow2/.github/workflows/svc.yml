@@ -1,0 +1,53 @@
+name: service
+on:
+  workflow_call:
+    inputs:
+      service: { type: string, required: true }
+      targets: { type: string, default: '["lint","test"]' }
+      attempts: { type: number, default: 1 }
+      strict: { type: boolean, default: true }
+    outputs:
+      result: { description: last target, value: '${{ jobs.run.outputs.result }}' }
+      image: { value: '${{ jobs.meta.outputs.image }}' }
+    secrets:
+      REGISTRY_TOKEN: { required: false }
+env:
+  WHO: ${{ inputs.service }}
+jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      image: ghcr.example.invalid/${{ github.repository_owner }}/${{ inputs.service }}:${{ steps.t.outputs.tag }}
+    steps:
+      - id: t
+        run: echo "tag=$(tr '/' '-' <<< "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::tok=${{ secrets.REGISTRY_TOKEN == '' }} who=$WHO"
+        if: false
+      - run: echo "DIFF::who=$WHO ${{ inputs.attempts }} ${{ inputs.strict }} ${{ github.workflow }} ${{ github.job }}"
+  run:
+    needs: meta
+    name: ${{ inputs.service }} ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ !inputs.strict }}
+    outputs:
+      result: ${{ steps.r.outputs.r }}
+    strategy:
+      fail-fast: ${{ inputs.strict }}
+      max-parallel: 1
+      matrix:
+        target: ${{ fromJSON(inputs.targets) }}
+    defaults: { run: { working-directory: 'svc/${{ inputs.service }}' } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/env-file
+        with: { file: config/ci.env }
+      - name: make
+        run: |
+          for i in $(seq ${{ inputs.attempts }}); do
+            make ${{ matrix.target }} && ok=1 && break
+            echo "attempt $i failed"
+          done
+          [ "${ok:-}" = 1 ]
+      - id: r
+        if: always()
+        run: echo "r=${{ inputs.service }}-${{ matrix.target }}-${{ job.status }}" >> $GITHUB_OUTPUT

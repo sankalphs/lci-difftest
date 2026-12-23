@@ -1,0 +1,123 @@
+name: cmake
+on:
+  push:
+    branches: ['**']
+defaults:
+  run:
+    shell: bash
+env:
+  CTEST_OUTPUT_ON_FAILURE: 1
+  NINJA_STATUS: '[%f/%t] '
+jobs:
+  presets:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+      n: ${{ steps.p.outputs.n }}
+      first: ${{ fromJSON(steps.p.outputs.matrix).include[0].preset }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: p
+        run: |
+          m=$(jq -c '{include: [.testPresets[] | {preset: .name, cxx: (.name | split("-")[0]), jobs: .execution.jobs, meta: {backend: (.name | split("-")[1])}}]}' CMakePresets.json)
+          echo "matrix=$m" >> "$GITHUB_OUTPUT"
+          echo "n=$(jq '.include | length' <<<"$m")" >> "$GITHUB_OUTPUT"
+  test:
+    needs: presets
+    name: ${{ matrix.preset }} / ${{ matrix.meta.backend }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.presets.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::leg=${{ strategy.job-index }}/${{ strategy.job-total }} ${{ toJSON(matrix.meta) == '' }} ${{ matrix.jobs == 4 }} first=${{ needs.presets.outputs.first }}"
+      - name: Configure
+        run: |
+          cmake --preset ${{ matrix.preset }} | tee configure.log
+          grep '^-- commits=' configure.log | sed 's/^-- /DIFF::/; s/ dirty=/;/'
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }} -- -k 0
+      - name: Test (stable)
+        run: ctest --preset ${{ matrix.preset }} -LE 'planted|flaky' --output-junit $PWD/junit-stable.xml
+      - name: Test (all)
+        id: all
+        continue-on-error: true
+        run: ctest --preset ${{ matrix.preset }} --output-junit "$GITHUB_WORKSPACE/junit.xml"
+      - name: LastTestsFailed
+        run: |
+          f=build/${{ matrix.preset }}/Testing/Temporary/LastTestsFailed.log
+          echo "DIFF::failed=$(cut -d: -f2 $f | sort | paste -sd,)"
+          rc=0; ctest --test-dir build/${{ matrix.preset }} --rerun-failed > /dev/null 2>&1 || rc=$?
+          echo "DIFF::rerun=$rc all=${{ steps.all.outcome }}"
+      - name: compile commands
+        run: |
+          python3 - build/${{ matrix.preset }}/compile_commands.json <<'PY'
+          import json, sys, os
+          c = json.load(open(sys.argv[1]))
+          print('DIFF::cc=%d %s' % (len(c), all(x['directory'].startswith(os.environ['GITHUB_WORKSPACE']) for x in c)))
+          PY
+      - name: junit gate
+        if: always() && steps.all.outcome == 'failure'
+        run: python3 scripts/junit.py junit.xml crash,slow
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: junit-${{ matrix.preset }}
+          path: |
+            junit*.xml
+            build/**/LastTest.log
+            !build/**/CMakeFiles
+  strict:
+    runs-on: ubuntu-latest
+    env:
+      KV_OUTER: ${{ github.job }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake --preset strict
+      - run: cmake --build --preset strict 2>&1 | tee build.log
+      - if: failure()
+        run: |
+          echo "DIFF::warn=$(grep -o 'Werror=[a-z-]*' build.log | sort -u)"
+          echo "DIFF::outer=$KV_OUTER"
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: format
+        id: fmt
+        continue-on-error: true
+        run: |
+          printf 'int  main( ) {return 0;}\n' > scripts/ugly.cpp
+          clang-format --dry-run --Werror src/*.cpp include/kv/*.hpp scripts/ugly.cpp
+      - name: format diff
+        run: |
+          clang-format -i scripts/ugly.cpp
+          git add -N scripts/ugly.cpp
+          rc=0; git diff --exit-code --stat -- scripts || rc=$?
+          echo "DIFF::fmtdiff=$rc ${{ steps.fmt.outcome }}"
+      - name: tidy
+        run: |
+          set +e
+          clang-tidy scripts/tidy_target.cpp -- -std=c++20 2>&1 | tee tidy.log
+          rc=${PIPESTATUS[0]}
+          set -e
+          echo "DIFF::tidy=$rc $(grep -c 'bugprone-use-after-move' tidy.log)"
+          exit "$rc"
+  report:
+    needs: [test, strict, lint]
+    if: ${{ always() && needs.test.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: junit-*
+          merge-multiple: true
+          path: all
+      - run: |
+          find all -type f | sort | sed 's/^/DIFF::f_/; s#/#.#g; s/$/=1/'
+          grep -ho '<testsuite [^>]*' all/junit.xml | grep -o 'tests="[0-9]*"' | sed 's/^/DIFF::suite=/'
+      - name: gate
+        run: |
+          [[ "${{ join(needs.*.result, ' ') }}" =~ failure ]] && { echo "DIFF::gate=${{ join(needs.*.result, ' ') }}"; exit 1; }
+          echo ok

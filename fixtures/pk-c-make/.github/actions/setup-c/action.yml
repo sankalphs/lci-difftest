@@ -1,0 +1,42 @@
+name: Set up C
+description: Pick a compiler and flags
+inputs:
+  compiler:
+    description: compiler
+    default: gcc
+  sanitizer:
+    description: sanitizer list
+    default: ''
+outputs:
+  jobs:
+    description: make -j value
+    value: ${{ steps.n.outputs.jobs }}
+  major:
+    description: compiler major version
+    value: ${{ steps.v.outputs.major }}
+runs:
+  using: composite
+  steps:
+    - id: n
+      shell: bash
+      run: |
+        echo "jobs=$(( $(nproc) > 2 ? 2 : $(nproc) ))" >> "$GITHUB_OUTPUT"
+        echo "MAKEFLAGS=-j2 --no-print-directory" >> "$GITHUB_ENV"
+    - if: inputs.sanitizer != ''
+      shell: bash
+      env:
+        S: ${{ inputs.sanitizer }}
+      run: |
+        {
+          echo "SAN=-fsanitize=$S -fno-omit-frame-pointer"
+          echo "ASAN_OPTIONS=detect_leaks=0:abort_on_error=0"
+          echo "UBSAN_OPTIONS<<EOT"
+          echo "halt_on_error=1:print_stacktrace=0"
+          echo "EOT"
+        } >> "$GITHUB_ENV"
+    - id: v
+      shell: bash
+      run: |
+        echo "CC=${{ inputs.compiler }}" >> $GITHUB_ENV
+        major=$(${{ inputs.compiler }} -dumpversion | cut -d. -f1)
+        echo "major=$major" | tee -a "$GITHUB_OUTPUT"

@@ -1,0 +1,58 @@
+name: wasm
+on: [push]
+jobs:
+  wasm:
+    runs-on: ubuntu-latest
+    env: { NODE_OPTIONS: --enable-source-maps, REPORTER: tap }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run asbuild
+      - run: npm test | tee tap.txt; grep -E '^# (tests|pass|fail|skipped)' tap.txt | tr -d '#' | paste -sd, | sed 's/^/DIFF::tap=/'
+      - name: size
+        run: npm run size --silent
+      - name: budget
+        id: budget
+        continue-on-error: true
+        run: BUDGET=100 npm run size --silent
+      - name: trap
+        id: trap
+        continue-on-error: true
+        env: { PLANTED: 1 }
+        run: npm test
+      - name: compile error
+        id: ce
+        continue-on-error: true
+        run: npx asc assembly/bad.ts --outFile build/bad.wasm
+      - name: wat
+        run: |
+          npx wat2wasm wat/add.wat -o build/add.wasm
+          node -e 'WebAssembly.instantiate(require("fs").readFileSync("build/add.wasm")).then((m) => console.log("DIFF::add=" + m.instance.exports.add(2, 40)))'
+          npx wat2wasm wat/bad.wat -o /dev/null || echo "DIFF::wat=$?"
+          echo "DIFF::o=${{ steps.budget.outcome }} ${{ steps.trap.outcome }} ${{ steps.ce.outcome }}"
+      - name: reproducible
+        run: |
+          sha256sum build/*.wasm > a.sum
+          rm -r build && npm run asbuild --silent && sha256sum -c a.sum --quiet && echo "DIFF::repro=1 $(cut -c1-8 a.sum | paste -sd,)"
+      - uses: actions/upload-artifact@v4
+        with: { name: wasm, path: 'build/*.{wasm,wat}' }
+      - uses: actions/upload-artifact@v4
+        with: { name: wasm2, path: "build/release.*\n!build/*.wat" }
+  use:
+    needs: wasm
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: wasm2 }
+      - shell: node {0}
+        run: |
+          const fs = require('fs')
+          console.log('DIFF::files=' + fs.readdirSync('.').sort())
+          console.log('DIFF::main=' + (require.main === module) + ' ' + __filename.split('/').pop().replace(/[0-9a-f-]{36}/, 'UUID'))
+      - shell: node --input-type=module {0}
+        run: console.log('DIFF::esm=' + import.meta.url.slice(0, 7))
+      - name: end
+        if: always()
+        run: echo "DIFF::st=${{ job.status }}"

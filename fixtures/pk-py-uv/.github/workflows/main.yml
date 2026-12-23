@@ -1,0 +1,149 @@
+name: Python
+on: { push: {}, workflow_dispatch: {} }
+env:
+  UV_FROZEN: 1
+  PYTEST_ADDOPTS: --color=yes
+  COLUMNS: 100
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    outputs:
+      py: ${{ steps.r.outputs.py }}
+      min: ${{ fromJSON(steps.r.outputs.py)[0] }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        shell: python
+        run: |
+          import json, os, re, tomllib
+          t = tomllib.load(open("pyproject.toml", "rb"))
+          lo = int(re.search(r"3\.(\d+)", t["project"]["requires-python"]).group(1))
+          vs = [f"3.{m}" for m in range(lo, 14) if m != 11]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              print("py=" + json.dumps(vs), file=f)
+          print("DIFF::vs=" + ",".join(vs))
+          print("DIFF::cwd=" + str(os.getcwd() == os.environ["GITHUB_WORKSPACE"]))
+  test:
+    needs: versions
+    name: py${{ matrix.py }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        py: ${{ fromJSON(needs.versions.outputs.py) }}
+        include:
+          - py: ${{ needs.versions.outputs.min }}
+            tz: America/New_York
+    env:
+      UV_PYTHON: ${{ matrix.py }}
+      TZ: ${{ matrix.tz || 'UTC' }}
+      COVERAGE_FILE: .coverage.${{ matrix.py }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: true, cache-dependency-glob: uv.lock, cache-suffix: "${{ matrix.py }}" }
+      - run: uv sync
+      - run: uv run python -c "import sys; print('DIFF::v=%d.%d' % sys.version_info[:2])"
+      - name: tests
+        run: uv run coverage run -m pytest -m 'not planted' -s | tee pytest.log
+        shell: bash
+      - name: planted
+        id: planted
+        continue-on-error: true
+        run: |
+          uv run coverage run -m pytest -m planted -q -n 2 --dist loadfile > planted.log 2>&1 || rc=$?
+          echo "DIFF::planted=$(tail -1 planted.log | sed 's/\x1b\[[0-9;]*m//g; s/ in .*//; s/=*//')"
+          exit ${rc:-0}
+      - name: no tests selected
+        id: none
+        continue-on-error: true
+        run: uv run pytest -k nothing_matches -q
+      - name: outcomes
+        if: always()
+        run: |
+          echo "DIFF::o=${{ steps.planted.outcome }} ${{ steps.none.outcome }}"
+          echo "DIFF::covfiles=$(ls .coverage* | sed 's/\.X.*//; s/coverage\.\(3\.[0-9]*\)\..*/coverage.\1.*/' | sort -u | paste -sd,)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-${{ matrix.py }}
+          path: .coverage.*
+          include-hidden-files: true
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true
+        id: nohidden
+        if: strategy.job-index == 0
+        with:
+          name: nohidden
+          path: .coverage.*
+          if-no-files-found: error
+      - if: always() && strategy.job-index == 0
+        run: echo "DIFF::nohidden=${{ steps.nohidden.outcome }}"
+  coverage:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: false }
+      - uses: actions/download-artifact@v4
+        with: { pattern: coverage-*, merge-multiple: true }
+      - name: combine
+        run: |
+          echo "DIFF::n=$(ls -A | grep -c '^\.coverage\.')"
+          uv sync -q
+          uv run coverage combine
+          uv run coverage report --format=markdown --fail-under=0 | tee -a "$GITHUB_STEP_SUMMARY" | sed -n 's/^| *\(src[^ |]*\) *|\(.*\)/DIFF::c_\1=\2/p' | tr -d '\\' | sed 's#src/ledger/##'
+          uv run coverage json -q
+          python3 -c "import json;print('DIFF::total=%.2f' % json.load(open('coverage.json'))['totals']['percent_covered'])"
+      - name: threshold
+        run: uv run coverage report --omit '*/typed_wrong.py'
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: false, activate-environment: true }
+      - run: uv sync --only-group dev
+      - name: ruff
+        id: ruff
+        continue-on-error: true
+        run: ruff check --output-format=github
+      - name: ruff format
+        id: fmt
+        continue-on-error: true
+        run: ruff format --check
+      - name: mypy
+        id: mypy
+        continue-on-error: true
+        run: mypy --python-version 3.12
+      - run: |
+          echo "DIFF::l=${{ steps.ruff.outcome }} ${{ steps.fmt.outcome }} ${{ steps.mypy.outcome }}"
+          ruff check --select F401 --fix -q || true
+          git diff --exit-code --stat
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: false }
+      - run: uv build
+      - run: |
+          python3 -m zipfile -l dist/*.whl | awk 'NR>1{print $1}' | sort | paste -sd, | sed 's/^/DIFF::whl=/'
+          tar tzf dist/*.tar.gz | sort | paste -sd, | sed 's/^/DIFF::sdist=/'
+      - name: smoke test
+        run: uv run --isolated --no-project --with dist/*.whl python -c "import ledger, sys; print('DIFF::sp=' + str('site-packages' in ledger.__file__))"
+  all-green:
+    if: always()
+    needs: [test, coverage, lint, build]
+    runs-on: ubuntu-latest
+    steps:
+      - shell: python
+        env: { R: "${{ toJSON(needs) }}" }
+        run: |
+          import json, os, sys
+          r = {k: v["result"] for k, v in json.loads(os.environ["R"]).items()}
+          print("DIFF::r=" + json.dumps(r, sort_keys=True))
+          sys.exit(any(v != "success" for v in r.values()))

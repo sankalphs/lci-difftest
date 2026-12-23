@@ -1,0 +1,122 @@
+name: Main
+run-name: "${{ github.actor && 'push' }} to ${{ github.ref_name }}"
+on:
+  push:
+    paths:
+      - '**'
+      - '!docs/**'
+env:
+  RUNNER_LABEL: ubuntu-latest
+  TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('sha-{0}', github.sha) }}
+jobs:
+  changes:
+    runs-on: ${{ vars.PK_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: ${{ fromJSON(vars.PK_TIMEOUT || '5') }}
+    outputs:
+      services: ${{ steps.c.outputs.services }}
+      first: ${{ steps.c.outputs.first }}
+      matrix: ${{ steps.c.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - id: c
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$BEFORE" =~ ^0+$ ]]; then base=$(git hash-object -t tree /dev/null); else base=$BEFORE; fi
+          s=$(git diff --name-only "$base" HEAD -- svc | awk -F/ 'NF > 2 { print $2 }' | sort -u)
+          echo "services=$(jq -Rsc 'split("\n") | map(select(. != ""))' <<< "$s")" >> $GITHUB_OUTPUT
+          echo "first=$(head -1 <<< "$s")" >> $GITHUB_OUTPUT
+          echo "matrix=$(jq -Rsc '{service: (split("\n") | map(select(. != ""))), include: [{service: "db", strict: false}, {service: "web", attempts: 2}]}' <<< "$s")" >> $GITHUB_OUTPUT
+          echo "DIFF::zeros=$([[ "$BEFORE" =~ ^0+$ ]] && echo yes) new=${{ github.event.created }} n=$(git rev-list --count HEAD) tag=${TAG%%-*}"
+  svc:
+    needs: changes
+    if: needs.changes.outputs.services != '[]'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.matrix) }}
+    uses: ./.github/workflows/svc.yml
+    with:
+      service: ${{ matrix.service }}
+      attempts: ${{ matrix.attempts || 1 }}
+      strict: ${{ matrix.strict != false }}
+    secrets: inherit
+  one:
+    needs: [changes]
+    uses: ./.github/workflows/svc.yml
+    with:
+      service: ${{ needs.changes.outputs.first }}
+      targets: '["all"]'
+  envs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/env-file
+        with: { file: config/ci.env }
+      - run: |
+          echo "DIFF::env=$GREETING|$EMPTY|${EMPTY-unset}|$URL|${{ env.API_PORT }}"
+          env | grep '^SPACED' | sed 's/^/DIFF::sp=/'
+      - uses: ./.github/actions/env-file
+        id: br
+        continue-on-error: true
+        with: { file: config/broken.env, strip: 'false' }
+      - run: echo "DIFF::br=${{ steps.br.outcome }} good=${GOOD:-unset} also=${ALSO:-unset}"
+      - name: unterminated heredoc
+        id: he
+        continue-on-error: true
+        run: |
+          echo "a=1" >> $GITHUB_OUTPUT
+          echo "b<<EOF" >> $GITHUB_OUTPUT
+          echo "text" >> $GITHUB_OUTPUT
+          echo " EOF" >> $GITHUB_OUTPUT
+      - run: echo "DIFF::he=${{ steps.he.outcome }} [${{ steps.he.outputs.a }}] [${{ steps.he.outputs.b }}]"
+      - name: summary to a wrong place
+        run: |
+          echo "x=1" >> $GITHUB_OUTPUTS
+      - if: failure()
+        run: echo "DIFF::wrong=${{ job.status }}"
+  slow:
+    runs-on: ubuntu-latest
+    needs: changes
+    steps:
+      - name: timeout with a trap
+        id: t
+        timeout-minutes: 0.05
+        continue-on-error: true
+        run: |
+          trap 'echo "DIFF::cleanup=1"' EXIT
+          sleep 2 & wait $!
+      - name: wait -n
+        run: |
+          (sleep 0.3; exit 3) & (sleep 0.1; exit 0) &
+          wait -n; echo "DIFF::w1=$?"
+          rc=0; wait -n || rc=$?; echo "DIFF::w2=$rc"
+          set +e; (set -e; false; echo no); echo "DIFF::sub=$?"
+      - run: |
+          f() { false; echo "DIFF::inside=ran"; }
+          if f; then echo "DIFF::iff=true"; fi
+          x=$(false; echo sub) ; echo "DIFF::x=$x"
+          local_test() { local y=$(exit 9); echo "DIFF::local=$?"; }; local_test
+          y=$(exit 9)
+          echo "DIFF::unreached=1"
+      - if: always()
+        run: echo "DIFF::t=${{ steps.t.outcome }} ${{ job.status }}"
+  gate:
+    needs: [changes, svc, one, envs, slow]
+    if: always()
+    runs-on: ubuntu-latest
+    outputs: { verdict: '${{ steps.s.outputs.verdict }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::outs=${{ needs.one.outputs.result }} ${{ needs.one.outputs.image }} | ${{ needs.svc.outputs.image }}"
+      - uses: ./.github/actions/summary
+        id: s
+        with:
+          needs: ${{ toJSON(needs) }}
+          allowed-failures: envs, slow
+  after:
+    needs: gate
+    if: always() && needs.gate.outputs.verdict != 'green'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::verdict=${{ needs.gate.outputs.verdict }}"

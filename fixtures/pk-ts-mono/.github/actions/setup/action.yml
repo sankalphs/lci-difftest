@@ -1,0 +1,40 @@
+name: setup
+description: Node + npm ci with a cache of the build info
+inputs:
+  node-version:
+    description: node version; empty = .nvmrc
+    default: ''
+  build:
+    description: build too
+    default: 'false'
+outputs:
+  node:
+    description: major version
+    value: ${{ steps.v.outputs.major }}
+  build-hit:
+    description: tsbuildinfo cache hit
+    value: ${{ steps.ts.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+        node-version-file: ${{ inputs.node-version == '' && '.nvmrc' || '' }}
+        cache: npm
+    - id: v
+      shell: bash
+      run: node -p '"major=" + process.versions.node.split(".")[0]' >> $GITHUB_OUTPUT
+    - shell: bash
+      run: npm ci --no-audit --no-fund
+    - id: ts
+      uses: actions/cache@v4
+      with:
+        path: |
+          packages/*/dist
+          packages/*/*.tsbuildinfo
+          !packages/broken
+        key: ts-${{ github.run_id }}-${{ hashFiles('packages/*/src/**', '**/tsconfig*.json') }}
+    - if: ${{ inputs.build == 'true' && steps.ts.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: npm run build
