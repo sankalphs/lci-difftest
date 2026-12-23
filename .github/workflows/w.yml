@@ -1,0 +1,130 @@
+on: push
+jobs:
+  text:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {if: always(), run: python3 p.py alt}
+      - {if: always(), run: python3 p.py altslow}
+      - {if: always(), run: python3 p.py partial}
+      - {if: always(), run: python3 p.py partial2}
+      - {if: always(), run: python3 p.py long64}
+      - {if: always(), run: python3 p.py long1m}
+      - {if: always(), run: python3 p.py many}
+      - {if: always(), run: python3 p.py empty}
+      - {if: always(), run: python3 p.py cr}
+      - {if: always(), run: python3 p.py crtail}
+      - {if: always(), run: python3 p.py tabs}
+      - {if: always(), run: python3 p.py ctrl}
+      - {if: always(), run: python3 p.py ansi}
+      - {if: always(), run: python3 p.py badutf}
+      - {if: always(), run: python3 p.py bom}
+      - {if: always(), run: python3 p.py utf16}
+      - {if: always(), run: python3 p.py utf16nobom}
+      - {if: always(), run: python3 p.py emoji}
+      - {if: always(), run: python3 p.py nul}
+      - {if: always(), run: python3 p.py x1f}
+  cmds:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {if: always(), run: python3 p.py group}
+      - {if: always(), run: python3 p.py debug}
+      - {if: always(), run: python3 p.py ann}
+      - {if: always(), run: python3 p.py blanks}
+      - {if: always(), run: python3 p.py unknown}
+      - {if: always(), run: python3 p.py echo}
+      - {if: always(), run: python3 p.py stop}
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - if: always()
+        name: s-xtrace
+        run: |
+          echo '@@xtrace'; sleep 0.3
+          set -x
+          echo a
+          X=1 echo b
+          for i in 1 2 3; do echo $i; done
+          ls /nonexist || true
+          set +x
+          echo end
+      - if: always()
+        name: s-exit3
+        run: |
+          echo '@@exit3'; sleep 0.3
+          echo last
+          exit 3
+      - if: always()
+        name: s-sig9
+        run: |
+          echo '@@sig9'; sleep 0.3
+          echo k
+          kill -9 $$
+      - if: always()
+        name: s-sig15
+        run: |
+          echo '@@sig15'; sleep 0.3
+          echo k
+          kill $$
+      - if: always()
+        name: s-notfound
+        run: |
+          echo '@@notfound'; sleep 0.3
+          nosuchcmd_x arg
+      - if: always()
+        name: s-syntax
+        run: |
+          echo '@@syntax'; sleep 0.3
+          if then
+          fi
+      - if: always()
+        name: s-bg
+        run: |
+          echo '@@bg'; sleep 0.3
+          (for i in 1 2 3 4 5 6; do echo bg$i; sleep 0.5; done) &
+          echo fg
+      - if: always()
+        name: s-bg2
+        run: |
+          echo '@@bg2'; sleep 0.3
+          (sleep 8; echo late) &
+          echo fg
+      - if: always()
+        name: s-multi
+        run: |
+          echo '@@multi'; sleep 0.3
+          for i in 1 2 3; do echo s$i; sh -c "echo c$i >&2"; python3 -c "print('p$i')"; done
+      - if: always()
+        name: s-pipefail
+        run: |
+          echo '@@pipefail'; sleep 0.3
+          false | cat
+          echo no
+      - if: always()
+        name: s-py
+        run: |
+          echo '@@py'; sleep 0.3
+          python3 -c 'import nomod'
+      - if: always()
+        name: s-perm
+        run: |
+          echo '@@perm'; sleep 0.3
+          echo x > f.sh; ./f.sh
+      - if: always()
+        name: s-noexit
+        run: |
+          echo '@@noexit'; sleep 0.3
+          printf 'x\n\n\n'; exit 1
+      - {if: always(), name: s-nowd, working-directory: nodir, run: echo x}
+      - {if: always(), name: s-noshell, shell: 'nosh {0}', run: echo x}
+      - {if: always(), name: s-nofile, shell: python, run: 'import sys; print("@@pyshell"); sys.exit("bad thing")'}
+      - {if: always(), name: s-timeout, timeout-minutes: 0.05, run: 'echo @@timeout; sleep 0.3; echo before; sleep 60'}
+      - {if: always(), name: s-badfile, run: 'echo @@badfile; echo novalue >> $GITHUB_OUTPUT'}
+  jobtimeout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - {run: 'echo @@jt; trap "echo gotint" INT; trap "echo gotterm" TERM; for i in $(seq 90); do echo t$i; sleep 1; done'}
+      - {if: always(), run: 'echo @@jt2; echo cleanup'}
