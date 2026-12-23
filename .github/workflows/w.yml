@@ -1,0 +1,22 @@
+name: pq-min-pathmove
+on: push
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for d in one two three; do
+            mkdir -p "$RUNNER_TEMP/$d"
+            printf '#!/bin/sh\necho %s\n' $d > "$RUNNER_TEMP/$d/tool"; chmod +x "$RUNNER_TEMP/$d/tool"
+          done
+          echo "$RUNNER_TEMP/one" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/two" >> "$GITHUB_PATH"
+      - id: setup                       # adds a directory that is already in the list
+        background: true
+        run: rm "$RUNNER_TEMP/one/tool"; echo "$RUNNER_TEMP/one" >> "$GITHUB_PATH"
+      - run: echo "$RUNNER_TEMP/three" >> "$GITHUB_PATH"
+      - run: echo "DIFF::before=$(tool)"
+      - wait: setup
+      - run: |
+          echo "DIFF::after=$(tool)"
+          echo "DIFF::order=$(echo "$PATH" | tr ':' '\n' | grep "^$RUNNER_TEMP/" | xargs -n1 basename | tr '\n' ' ')"
