@@ -1,0 +1,21 @@
+name: nh-min-pyconfig
+on: push
+jobs:
+  config:
+    strategy:
+      fail-fast: false
+      matrix: { py: ['3.11', '3.12', '3.13'] }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '${{ matrix.py }}' }
+      - run: |
+          which -a python3-config | sed "s#$RUNNER_TEMP#TEMP#"
+          echo "DIFF::includes=$(python3-config --includes | grep -o 'python3\.[0-9]*' | sort -u | paste -sd,)"
+          echo "DIFF::suffix=$(python3-config --extension-suffix)"
+      - run: gcc -shared -fPIC $(python3-config --includes) ext.c -o ext$(python3-config --extension-suffix)
+      - run: |
+          python -c "import ext, platform; print('DIFF::same=%s' % (ext.v() == platform.python_version()))"
+      - if: always()
+        run: python -c "import sysconfig as s, os; print(s.get_paths()['include'], os.path.exists(s.get_paths()['include'] + '/Python.h'), s.get_config_var('CC'), s.get_config_var('LDSHARED'), s.get_config_var('CFLAGS'), s.get_config_var('LIBDIR'), s.get_config_var('LDLIBRARY'), s.get_config_var('BINDIR'))"

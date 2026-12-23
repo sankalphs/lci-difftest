@@ -1,0 +1,28 @@
+name: lang
+on:
+  workflow_call:
+    inputs: { lang: { type: string, required: true }, run: { type: string, required: true } }
+    outputs: { verdict: { value: '${{ jobs.t.outputs.v }}' } }
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    outputs: { v: '${{ steps.r.outputs.v }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - if: inputs.lang == 'go'
+        uses: actions/setup-go@v6
+        with: { go-version: stable, cache: false }
+      - uses: actions/cache@v4
+        with:
+          path: core/target
+          key: core-${{ hashFiles('core/**/*.rs', 'core/**/*.c', 'core/**/*.h', 'core/Cargo.lock', '!core/target/**') }}
+          restore-keys: core-
+      - uses: ./.github/actions/build-core
+        id: b
+      - id: r
+        run: |
+          ${{ inputs.run }}
+          echo "v=${{ inputs.lang }}-ok" >> "$GITHUB_OUTPUT"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: 'log-${{ inputs.lang }}', path: core/target/debug/build/*/output }

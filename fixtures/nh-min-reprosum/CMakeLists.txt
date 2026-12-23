@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(demo C)
+add_library(demo SHARED src/demo.c)
+add_executable(t tests/t.c)
+target_link_libraries(t demo)
+target_include_directories(demo PUBLIC src)
+enable_testing()
+add_test(NAME t COMMAND t)

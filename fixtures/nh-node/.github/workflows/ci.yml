@@ -1,0 +1,38 @@
+name: node native
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build -w packages/wasm
+      - run: npm test
+      - if: failure()
+        run: echo "DIFF::so=$(find packages/*/build -name '*.node' | sort | paste -sd,)"
+  pack:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { pkg: [addon, wasm] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm run build -w packages/wasm
+      - run: npm pack -w packages/${{ matrix.pkg }} --pack-destination . > /dev/null 2>&1 && echo "DIFF::files=$(tar tzf *.tgz | sort | paste -sd,)"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'tgz-${{ matrix.pkg }}', path: '*.tgz' }
+  consume:                       # planted: add.wasm is not in "files"
+    needs: pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { pattern: tgz-*, merge-multiple: true }
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm init -y > /dev/null && npm install --no-audit --no-fund ./*.tgz 2>&1 | tail -1
+      - run: node -e "console.log('DIFF::hash=' + require('@nh/addon').hash('ab'))"
+      - run: node -e "console.log('DIFF::add=' + require('@nh/wasm').add(1, 2))"

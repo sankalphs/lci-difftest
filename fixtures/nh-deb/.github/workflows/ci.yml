@@ -1,0 +1,57 @@
+name: deb
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs: { sum: '${{ steps.d.outputs.sum }}', v: '${{ steps.v.outputs.v }}' }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - run: echo "::add-matcher::.github/gcc.json"
+      - id: v
+        run: |
+          git tag -f v1.2.0
+          echo "v=$(git describe --tags --match 'v[0-9]*' --dirty | sed 's/^v//')" >> "$GITHUB_OUTPUT"
+      - run: make CFLAGS="-O2 -Wall" VERSION=${{ steps.v.outputs.v }}
+      - run: |
+          echo "DIFF::run=$(LD_LIBRARY_PATH=build build/greet a)"
+          echo "DIFF::version=$(LD_LIBRARY_PATH=build build/greet --version)"
+      - run: build/greet 2>&1 || echo "DIFF::nolib=$?"
+      - id: d
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          make install DESTDIR=$PWD/stage VERSION=${{ steps.v.outputs.v }} > /dev/null
+          mkdir -p stage/DEBIAN && sed 's/@V@/${{ steps.v.outputs.v }}/' debian/control.in > stage/DEBIAN/control
+          dpkg-deb --root-owner-group --build stage greet.deb > /dev/null
+          echo "sum=$(sha256sum greet.deb | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          dpkg-deb -c greet.deb | awk '{print "DIFF::mode." NR "=" $1 " " $2 " " $6 $7 $8}'
+      - uses: actions/upload-artifact@v4
+        with: { name: deb, path: greet.deb }
+      - name: contents
+        run: dpkg-deb -c greet.deb | awk '{print $6}' | LC_ALL=C sort | diff ci/deb-manifest.txt -
+  install:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: deb }
+      - run: dpkg-deb -x greet.deb root && echo "DIFF::installed=$(LD_LIBRARY_PATH=root/usr/lib root/usr/bin/greet)"
+      - run: echo "DIFF::link=$(readlink root/usr/lib/libgreet.so) $(stat -c %a root/usr/bin root/usr/bin/greet root/usr/include/greet.h | paste -sd,)"
+      - run: |
+          printf '#include <greet.h>\nint main(void) { return greet(1)[0] != 0x68; }\n' > t.c
+          gcc -Iroot/usr/include -o t t.c -Lroot/usr/lib -lgreet -Wl,-rpath,'$ORIGIN/root/usr/lib' && ./t
+      - name: same bytes on a second build
+        run: |
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          make install DESTDIR=$PWD/stage VERSION=${{ needs.build.outputs.v }} > /dev/null 2>&1
+          mkdir -p stage/DEBIAN && sed 's/@V@/${{ needs.build.outputs.v }}/' debian/control.in > stage/DEBIAN/control
+          dpkg-deb --root-owner-group --build stage two.deb > /dev/null
+          test "$(sha256sum two.deb | cut -c1-16)" = "${{ needs.build.outputs.sum }}" && echo "DIFF::repro=yes"
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |   # planted: nobody makes build/greet.txt
+          docker build -q -t nh-deb:t . 2>&1 | grep -o '"/build/greet.txt": not found' | head -1; exit ${PIPESTATUS[0]}

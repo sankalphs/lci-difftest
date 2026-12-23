@@ -1,0 +1,19 @@
+name: nh-min-tarsum
+on: push
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      # planted bug: no --mtime, so the archive has the time of the checkout
+      - run: tar --sort=name --owner=0 --group=0 -czf src.tar.gz src && sha256sum src.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: "src.tar.gz\nSHA256SUMS" }
+  reproducible:
+    needs: pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - run: tar --sort=name --owner=0 --group=0 -czf src.tar.gz src && sha256sum -c dist/SHA256SUMS

@@ -347,6 +347,7 @@ NF (web apps, browser tests, TLS, websockets, host ports and host env, Linux onl
 ND (Terraform, Ansible, CloudFormation, dbt, notebooks, ML smoke test, protobuf/OpenAPI/i18n generators, Linux only): #1099-#1103, comments on #966, #909. Not reachable from the container: registry.terraform.io, get.helm.sh, astral.sh.
 NG (full disk, limits, large runs, repositories that reach outside, Linux only): #1104-#1114, comment on #949. Keep the memory limits and SIGKILL timeouts of the repros. No broken cache entry was reused after a full disk.
 NJ (upgrades between builds, two lci at once, worktrees, moved repositories, Linux only): #1115-#1121. The fixtures match alone; the state or the timing comes from the repro script in the issue.
+NH (native extensions, packaging, reproducible builds, Linux only): #1122-#1128, comment on #966. Use private GOCACHE, UV_CACHE_DIR and RUSTUP_HOME; nh-min-gotestcache, -cgolib, -gyp, -uvstale need two commits.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

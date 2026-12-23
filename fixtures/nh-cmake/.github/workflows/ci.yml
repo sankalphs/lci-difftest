@@ -1,0 +1,57 @@
+name: cmake
+on: push
+jobs:
+  configure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: build
+          key: build-${{ hashFiles('CMakeLists.txt', 'lib/**', 'tests/**') }}
+          restore-keys: build-
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$PWD/prefix > /dev/null && cmake --build build -j2 | grep -c Building | sed 's/^/built /' || true
+      - run: cmake --build build -j2
+      - run: ctest --test-dir build --output-on-failure
+  test:
+    needs: configure
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with: { path: build, key: "build-${{ hashFiles('CMakeLists.txt', 'lib/**', 'tests/**') }}", fail-on-cache-miss: true }
+      - run: cmake --install build > /dev/null && echo "DIFF::installed=$(cd prefix && find . ! -type d | sort | paste -sd,)"
+      - run: |
+          export PKG_CONFIG_PATH=$PWD/prefix/lib/pkgconfig
+          g++ app/main.cpp -o app/run $(pkg-config --cflags --libs shapes)
+          LD_LIBRARY_PATH=prefix/lib app/run
+      - run: app/run > /dev/null 2>&1 || echo "DIFF::nolib=$?"
+      - run: cmake -S . -B build && cmake --build build && ctest --test-dir build --output-on-failure | tail -4
+  asan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build-asan -DSHAPES_ASAN=ON > /dev/null && cmake --build build-asan > /dev/null
+      - run: ctest --test-dir build-asan --output-on-failure > out.txt || r=$?; grep -o 'heap-buffer-overflow' out.txt | head -1 | sed 's/^/DIFF::asan=/'; exit $r
+  venv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        id: v
+        with: { path: py/.venv, key: "venv-${{ hashFiles('py/pyproject.toml') }}" }
+      - if: steps.v.outputs.cache-hit != 'true'
+        run: python3 -m venv py/.venv && py/.venv/bin/pip install -q -e py
+      - run: py/.venv/bin/python py/tests/check.py
+  venvtest:
+    needs: venv
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with: { path: py/.venv, key: "venv-${{ hashFiles('py/pyproject.toml') }}", fail-on-cache-miss: true }
+      - run: |
+          source py/.venv/bin/activate
+          echo "DIFF::here=$(python -c 'import calc, os; print(os.path.relpath(calc.__file__))')"
+          python py/tests/check.py

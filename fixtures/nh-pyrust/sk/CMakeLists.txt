@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.18)
+project(skmul CXX)
+find_package(pybind11 CONFIG REQUIRED)
+pybind11_add_module(skmul mul.cpp)
+install(TARGETS skmul DESTINATION .)

@@ -1,0 +1,68 @@
+name: wheels
+on: push
+env: { PIP_DISABLE_PIP_VERSION_CHECK: 1 }
+jobs:
+  wheel:
+    strategy:
+      fail-fast: false
+      matrix: { py: ['3.12', '3.13'], opt: ['-O0', '-O2'] }
+    runs-on: ubuntu-latest
+    env: { CFLAGS: '${{ matrix.opt }} -Wall' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '${{ matrix.py }}' }
+      - run: pip install -q build==1.3.0
+      - run: python -m build --wheel -v > build.log 2>&1 || { tail -30 build.log; exit 1; }
+      - name: flags reach the compiler
+        run: grep -c -- "${{ matrix.opt }} -Wall" build.log > /dev/null && echo "DIFF::flags=yes"
+      - name: contents
+        run: |
+          python -m zipfile -l dist/*.whl | awk 'NR>1{print $1}' | grep -v dist-info | sed -E 's/\.(cpython-[0-9a-z_-]+|abi3)//; s/x86_64-linux-gnu//' | sort > got.txt
+          diff -u ci/wheel-manifest.txt got.txt && echo "DIFF::manifest=same"
+          echo "DIFF::whl=$(ls dist | sed 's/linux_x86_64/plat/')"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'whl-${{ matrix.py }}${{ matrix.opt }}', path: dist/*.whl }
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13' }
+      - run: pip install -q build==1.3.0 twine==6.2.0
+      - run: python -m build --sdist > /dev/null
+      - run: twine check --strict dist/*
+      - run: echo "DIFF::sdist=$(tar tzf dist/*.tar.gz | grep -v egg-info | sort | paste -sd,)"
+      - name: build from the sdist
+        id: fromsdist
+        run: pip wheel -q --no-deps -w out dist/*.tar.gz 2> err.txt || { grep -m1 'fatal error' err.txt; exit 7; }
+      - if: failure() && steps.fromsdist.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with: { name: diag, path: err.txt }
+  test:
+    needs: wheel
+    strategy:
+      fail-fast: false
+      matrix: { py: ['3.12', '3.13'], strict: ['', '1'] }
+    runs-on: ubuntu-latest
+    env: { STRICT: '${{ matrix.strict }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '${{ matrix.py }}' }
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'whl-${{ matrix.py }}-*', path: wh, merge-multiple: true }
+      - run: |
+          echo "DIFF::wheels=$(ls wh | wc -l)"
+          python -m venv v && v/bin/pip install -q wh/*.whl && v/bin/pip check
+      - run: v/bin/python -m unittest discover -s tests 2>&1
+  release:
+    needs: [wheel, sdist, test]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'whl-*', path: all }
+      - run: |
+          echo "DIFF::all=$(cd all && find . -name '*.whl' | sort | sed 's/linux_x86_64/plat/' | paste -sd,)"
+          echo "DIFF::needs=${{ needs.wheel.result }},${{ needs.sdist.result }},${{ needs.test.result }}"

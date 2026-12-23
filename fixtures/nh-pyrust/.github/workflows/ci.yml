@@ -1,0 +1,52 @@
+name: native wheels
+on: push
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix: { pkg: [rs, sk, meson] }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13' }
+      - if: matrix.pkg == 'rs'
+        uses: actions/cache@v4
+        with:
+          path: rs/target
+          key: target-${{ runner.os }}-${{ hashFiles('rs/Cargo.*', 'rs/src/**') }}
+          restore-keys: target-${{ runner.os }}-
+      - run: pip wheel -q --no-deps -w dist ./${{ matrix.pkg }}
+      - run: echo "DIFF::whl=$(ls dist)"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'dist-${{ matrix.pkg }}', path: dist }
+  import:
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mod: rsum, call: 'rsum.total([1, 2, 3])', want: 6 }
+          - { mod: skmul, call: 'skmul.mul(6, 7)', want: 42 }
+          - { mod: msub, call: 'msub.sub(5, 3)', want: 2 }
+          - { mod: rsum, call: 'rsum.total([2147483647, 1])', want: 2147483648 }   # planted: i32 overflow
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13' }
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'dist-*', path: dist, merge-multiple: true }
+      - run: pip install -q --no-index --find-links dist ${{ matrix.mod }} && pip check
+      - run: python -c "import ${{ matrix.mod }}; r = ${{ matrix.call }}; print('DIFF::r=%s' % r); assert r == ${{ matrix.want }}"
+  slim:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    container: python:3.13-slim
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'dist-*', path: dist, merge-multiple: true }
+      - run: pip install -q --no-index --find-links dist rsum skmul 2>&1 | grep -v WARNING || true
+      - run: python -c "import rsum; print('DIFF::rsum=%s' % rsum.total([4, 5]))"
+      - run: python -c "import skmul; print('DIFF::skmul=%s' % skmul.mul(4, 5))"
