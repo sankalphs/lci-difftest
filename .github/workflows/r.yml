@@ -1,0 +1,38 @@
+name: pq-real3
+on: push
+jobs:
+  par_checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - parallel:
+          - {id: co, uses: actions/checkout@v4, with: {fetch-depth: 0}}
+          - {id: node, uses: actions/setup-node@v4, with: {node-version: 22}}
+          - {id: py, uses: actions/setup-python@v5, with: {python-version: '3.12'}}
+      - run: |
+          echo "DIFF::node=$(node -p 'process.versions.node.split(".")[0]') py=$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          echo "DIFF::sha=$([ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] && echo same)"
+          echo "DIFF::loc=$([ -n "$pythonLocation" ] && echo set) ${{ steps.py.outputs.python-version != '' }}"
+      - uses: ./tool
+      - parallel:
+          - {id: i, run: npm ci && echo "DIFF::ci=ok"}
+          - {id: p, run: 'python -m venv .venv && .venv/bin/python -c "print(\"DIFF::venv=ok\")"'}
+      - {id: up, background: true, uses: actions/upload-artifact@v4, with: {name: tree, path: "*.json"}}
+      - {id: up2, background: true, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: none, path: nope, if-no-files-found: error}}
+      - run: echo "DIFF::last=ran"
+  bg_before_wait:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: co, background: true, uses: actions/checkout@v4}
+      - wait: co
+      - {id: node, background: true, uses: actions/setup-node@v4, with: {node-version: 20}}
+      - {id: node2, uses: actions/setup-node@v4, with: {node-version: 22}}
+      - run: echo "DIFF::before=$(node -p 'process.versions.node.split(".")[0]')"
+      - wait: node
+      - run: echo "DIFF::after=$(node -p 'process.versions.node.split(".")[0]') ${{ steps.node2.outputs.node-version != '' }}"
+  get:
+    needs: par_checkout
+    runs-on: ubuntu-latest
+    steps:
+      - {id: d, background: true, uses: actions/download-artifact@v4}
+      - wait: d
+      - run: echo "DIFF::f=$(find . -name '*.json' | LC_ALL=C sort | tr '\n' ' ')"
