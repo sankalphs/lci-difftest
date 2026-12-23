@@ -1,0 +1,65 @@
+on: push
+env: {WE: we}
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    outputs: {n: "${{ steps.s.outputs.n }}", b: "${{ steps.s.outputs.b }}", s: "${{ steps.s.outputs.s }}", e: ""}
+    steps: [{id: s, run: 'printf "n=16\nb=true\ns= sp \n" >> $GITHUB_OUTPUT'}]
+  ca:
+    needs: p
+    uses: ./.github/workflows/c1.yml
+    with: {s: 1.0, n: 1.0, b: true, t: a}
+  cb:
+    needs: p
+    uses: ./.github/workflows/c1.yml
+    with: {s: 0x10, n: 0x10, b: false, t: b}
+  cc:
+    needs: p
+    uses: ./.github/workflows/c1.yml
+    with: {s: true, n: 1e3, t: c}
+  ce:
+    needs: p
+    uses: ./.github/workflows/c1.yml
+    with: {s: '', sd: '', t: e}
+  cf:
+    needs: p
+    uses: ./.github/workflows/c1.yml
+    with: {s: "a\nb\n", n: -0.0, t: f}
+  ci:
+    needs: p
+    uses: ./.github/workflows/c1.yml
+    with: {s: "${{ 1.50 }}", n: "${{ 1.50 }}", b: "${{ 1 == 1 }}", t: i}
+  cj:
+    needs: p
+    uses: ./.github/workflows/c1.yml
+    with: {s: "${{ needs.p.outputs.s }}", n: "${{ fromJSON(needs.p.outputs.n) }}", b: "${{ needs.p.outputs.b == 'true' }}", t: j}
+  cl:
+    needs: p
+    uses: ./.github/workflows/c1.yml
+    with: {s: "x${{ null }}y", sd: "${{ needs.p.outputs.e }}", t: l}
+  co:
+    needs: p
+    uses: ./.github/workflows/c1.yml
+    with: {S: up, N: 5, t: o}
+  cr:
+    needs: [ca, cb, cc, ce, cf, ci, cj, cl, co]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          cat <<'NQE'
+          DIFF::o_a=${{ needs.ca.outputs.one }}|${{ needs.ca.outputs.two }}|${{ needs.ca.result }}
+          DIFF::o_b=${{ needs.cb.outputs.one }}|${{ needs.cb.outputs.two }}|${{ needs.cb.result }}
+          DIFF::o_c=${{ needs.cc.outputs.one }}|${{ needs.cc.outputs.two }}|${{ needs.cc.result }}
+          DIFF::o_e=${{ needs.ce.outputs.one }}|${{ needs.ce.outputs.two }}|${{ needs.ce.result }}
+          DIFF::o_f=${{ needs.cf.outputs.one }}|${{ needs.cf.outputs.two }}|${{ needs.cf.result }}
+          DIFF::o_i=${{ needs.ci.outputs.one }}|${{ needs.ci.outputs.two }}|${{ needs.ci.result }}
+          DIFF::o_j=${{ needs.cj.outputs.one }}|${{ needs.cj.outputs.two }}|${{ needs.cj.result }}
+          DIFF::o_l=${{ needs.cl.outputs.one }}|${{ needs.cl.outputs.two }}|${{ needs.cl.result }}
+          DIFF::o_o=${{ needs.co.outputs.one }}|${{ needs.co.outputs.two }}|${{ needs.co.result }}
+          NQE
+  cr2:
+    needs: [ca, ce]
+    runs-on: ubuntu-latest
+    env: {A: "${{ toJSON(needs.ca) }}", E: "${{ toJSON(needs.ce.outputs) }}"}
+    steps: [{run: 'echo "DIFF::oA=$(echo "$A" | tr -d "\n ")"; echo "DIFF::oE=$(echo "$E" | tr -d "\n ")"'}]

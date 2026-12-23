@@ -1,0 +1,18 @@
+on:
+  workflow_call:
+    inputs: {m: {type: string}}
+    outputs: {o: {value: "${{ jobs.a.outputs.o }}-${{ jobs.m.outputs.o }}"}}
+jobs:
+  a:
+    if: inputs.m != 'skipa'
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ inputs.m == 'coe' }}
+    outputs: {o: x}
+    steps: [{run: 'exit ${{ (inputs.m == ''fail'' || inputs.m == ''coe'') && 1 || 0 }}'}]
+  m:
+    needs: a
+    if: ${{ !cancelled() && inputs.m != 'skipm' }}
+    strategy: {matrix: {k: [1, 2]}, fail-fast: false, max-parallel: 1}
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ matrix.k == 1 && 'one' || '' }}"}
+    steps: [{run: 'exit ${{ inputs.m == ''mfail'' && matrix.k == 2 && 1 || 0 }}'}]
