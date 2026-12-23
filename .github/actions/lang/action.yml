@@ -1,0 +1,37 @@
+name: lang
+description: run the service with the runner of its language
+inputs:
+  lang: { description: language, required: true }
+  shard: { description: shard, default: '1' }
+outputs:
+  code: { description: exit code, value: '${{ steps.rb.outputs.code || steps.pl.outputs.code || steps.jv.outputs.code }}' }
+  ran: { description: steps that ran, value: "${{ steps.rb.outcome }}/${{ steps.pl.outcome }}/${{ steps.jv.outcome }}" }
+runs:
+  using: composite
+  steps:
+    - id: rb
+      if: inputs.lang == 'ruby'
+      shell: ruby {0}
+      env: { SHARD: '${{ inputs.shard }}' }
+      run: |
+        Dir.chdir(ENV["SVC"])
+        ok = system(RbConfig.ruby, "run.rb")
+        File.write(ENV["GITHUB_OUTPUT"], "code=#{$?.exitstatus}\n", mode: "a")
+        exit($?.exitstatus) unless ok
+    - id: pl
+      if: inputs.lang == 'perl'
+      shell: perl {0}
+      run: |
+        chdir $ENV{SVC} or die;
+        my $rc = system $^X, 'run.pl';
+        open my $o, '>>', $ENV{GITHUB_OUTPUT}; print $o "code=", $rc >> 8, "\n"; close $o;
+        exit($rc >> 8);
+    - id: jv
+      if: inputs.lang == 'java'
+      shell: bash
+      env: { SHARD: '${{ inputs.shard }}' }
+      run: |
+        cd "$SVC"
+        rc=0; java Run.java || rc=$?
+        echo "code=$rc" >> "$GITHUB_OUTPUT"
+        exit $rc

@@ -1,0 +1,57 @@
+name: poly
+on: push
+run-name: poly by ${{ github.event_name }}
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.d.outputs.matrix }}
+      langs: ${{ steps.d.outputs.langs }}
+      count: ${{ steps.d.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        run: ruby ci/discover.rb
+      - run: echo "DIFF::d.count=${{ steps.d.outputs.count }} ${{ join(fromJSON(steps.d.outputs.langs), '+') }}"
+  unit:
+    needs: discover
+    uses: ./.github/workflows/unit.yml
+    with:
+      matrix: ${{ needs.discover.outputs.matrix }}
+  lint:
+    needs: discover
+    name: lint ${{ matrix.lang }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(needs.discover.outputs.langs) }}
+        include:
+          - { lang: ruby, sh: 'ruby -W0 {0}', prog: 'puts "DIFF::l.r=#{RUBY_ENGINE}"; exit 0' }
+          - { lang: perl, sh: 'perl -w {0}', prog: 'print "DIFF::l.r=", $^V ? "perl" : "", "\n"; exit 3' }
+          - { lang: java, sh: 'java --source 17 {0}', prog: 'class A { public static void main(String[] a) { System.out.println("DIFF::l.r=java" + a.length); System.exit(4); } }' }
+          - { lang: jshell, sh: 'jshell -s {0}', prog: "System.out.println(\"DIFF::l.r=\" + (1 + 1));\n/exit 6\n" }
+    defaults:
+      run:
+        shell: ${{ matrix.sh }}
+    steps:
+      - id: p
+        continue-on-error: true
+        run: ${{ matrix.prog }}
+      - shell: bash
+        run: echo "DIFF::l.o=${{ steps.p.outcome }}"
+  merge:
+    needs: [discover, unit]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: res-*, path: res }
+      - shell: ruby -rjson {0}
+        run: |
+          r = Dir["res/*/result.json"].sort.map { |f| [File.basename(File.dirname(f)), JSON.parse(File.read(f))["ok"]] }
+          puts "DIFF::m.res=#{r.map { |k, v| "#{k}:#{v}" }.join(",")}"
+          puts "DIFF::m.dupes=#{Dir["res/**/*"].size}"
+      - run: |
+          echo "DIFF::m.unit=${{ needs.unit.result }}"
+          echo "DIFF::m.last=[${{ needs.unit.outputs.last }}]"
