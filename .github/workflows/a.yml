@@ -1,0 +1,521 @@
+on: push
+jobs:
+  exit0:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 0' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"; echo "EE=1" >> "$GITHUB_ENV"
+          for i in $(seq 100); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  exit0c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        continue-on-error: true
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 0' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"; echo "EE=1" >> "$GITHUB_ENV"
+          for i in $(seq 100); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  exit5c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        continue-on-error: true
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 5' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"; echo "EE=1" >> "$GITHUB_ENV"
+          for i in $(seq 100); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  trapfg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        run: |
+          trap 'echo trap >> "$RUNNER_TEMP/ev"' INT TERM
+          sleep 4001.1 >/dev/null 2>&1 &
+          sleep 4001.2
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'sleep 4001[.]1' bg
+          a 'sleep 4001[.]2' fg
+  alwaysto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        if: always()
+        timeout-minutes: 2
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 6' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"; echo "EE=1" >> "$GITHUB_ENV"
+          for i in $(seq 130); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  alwaystoc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        if: always()
+        timeout-minutes: 2
+        continue-on-error: true
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 6' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"; echo "EE=1" >> "$GITHUB_ENV"
+          for i in $(seq 130); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  failstep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: sf
+        run: |
+          exit 1
+      - id: s
+        if: failure()
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 6' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"; echo "EE=1" >> "$GITHUB_ENV"
+          for i in $(seq 100); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  failstep2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: sf
+        run: |
+          exit 1
+      - id: s
+        if: failure() || cancelled()
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 6' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"; echo "EE=1" >> "$GITHUB_ENV"
+          for i in $(seq 100); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  cancstep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 6' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"; echo "EE=1" >> "$GITHUB_ENV"
+          for i in $(seq 100); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - id: sc
+        if: cancelled()
+        run: |
+          exit 4
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  cancstepc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 6' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"; echo "EE=1" >> "$GITHUB_ENV"
+          for i in $(seq 100); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - id: sc
+        if: cancelled()
+        continue-on-error: true
+        run: |
+          exit 4
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        uses: ./.github/actions/nodesrv
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'child.js 301[4]' child
+  comp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        uses: ./.github/actions/comp
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'sleep 3013[.]1' bg
+          a 'sleep 3013[.]2' fg
+  compc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        uses: ./.github/actions/comp
+        continue-on-error: true
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'sleep 3013[.]1' bg
+          a 'sleep 3013[.]2' fg
+  srv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s0
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 &
+          sleep 1
+      - id: s
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 6' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"; echo "EE=1" >> "$GITHUB_ENV"
+          for i in $(seq 100); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          curl -s -o /dev/null -w 'DIFF::http=%{http_code}\n' http://127.0.0.1:8765/ || echo DIFF::http=down
+  srvself:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        run: |
+          cd web; python3 -m http.server 8766 --bind 127.0.0.1 &
+          sleep 200
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          curl -s -o /dev/null -w 'DIFF::http=%{http_code}\n' http://127.0.0.1:8766/ || echo DIFF::http=down
+  jobcoe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    continue-on-error: true
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 6' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"; echo "EE=1" >> "$GITHUB_ENV"
+          for i in $(seq 100); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  pipewin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        run: |
+          sleep 54; (sleep 60; echo late) &
+          exit 0
+      - id: s2
+        run: |
+          sleep 30
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {a: '${{ steps.s.outputs.o }}', z: '${{ steps.z.outputs.z }}', e: '${{ env.EE }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        working-directory: web
+        run: |
+          npm test
+      - if: success()
+        run: echo DIFF::after_success=ran
+      - if: failure()
+        run: echo DIFF::after_failure=ran
+      - if: cancelled()
+        run: echo DIFF::after_cancelled=ran
+      - if: always()
+        id: z
+        env: {S: '${{ toJSON(steps) }}', J: '${{ job.status }}'}
+        run: |
+          echo z=9 >> "$GITHUB_OUTPUT"; echo "DIFF::job=$J"; echo "DIFF::ee=$EE"
+          echo "$S" | jq -c '[to_entries[]|select(.key|test("^s"))]' | sed 's/^/DIFF::r=/'
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+          a() { pgrep -f "$1" >/dev/null && echo "DIFF::alive_$2=y" || echo "DIFF::alive_$2=n"; }
+          a 'child.js 300[6]' child
+          a 'test.js 300[6]' test
+  zz:
+    needs: [exit0, exit0c, exit5c, trapfg, alwaysto, alwaystoc, failstep, failstep2, cancstep, cancstepc, node, comp, compc, srv, srvself, jobcoe, pipewin, npm]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env: {N: '${{ toJSON(needs) }}'}
+        run: |
+          echo "$N" | jq -c 'to_entries[]|"DIFF::n_\(.key)=\(.value.result) \(.value.outputs|tojson)"' -r
