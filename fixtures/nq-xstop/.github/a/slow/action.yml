@@ -1,0 +1,14 @@
+name: slow
+inputs: {t: {default: x}}
+outputs: {o: {value: "${{ steps.a.outputs.o }}|${{ steps.b.outcome }}|${{ steps.c.outputs.o }}"}}
+runs:
+  using: composite
+  steps:
+    - {id: a, shell: bash, run: "echo o=1 >> $GITHUB_OUTPUT; echo CMP=1 >> $GITHUB_ENV"}
+    - {uses: ./.github/a/n, with: {tag: "${{ inputs.t }}_in"}}
+    - {id: b, shell: bash, run: "echo LATE=1 >> $GITHUB_ENV; sleep 300 & wait"}
+    - {id: n, shell: bash, run: "echo DIFF::${{ inputs.t }}_plain=ran"}
+    - {if: failure(), shell: bash, run: "echo DIFF::${{ inputs.t }}_fai=ran"}
+    - {if: cancelled(), shell: bash, run: "echo DIFF::${{ inputs.t }}_can=${{ job.status }}/${{ steps.b.outcome }}/${{ steps.b.conclusion }}/$CMP/$LATE"}
+    - {if: always(), id: c, shell: bash, run: "echo DIFF::${{ inputs.t }}_alw=${{ job.status }}/${{ steps.b.outcome }}; echo o=3 >> $GITHUB_OUTPUT"}
+    - {if: "!cancelled()", shell: bash, run: "echo DIFF::${{ inputs.t }}_ncan=ran"}

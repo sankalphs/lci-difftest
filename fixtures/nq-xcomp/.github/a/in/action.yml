@@ -1,0 +1,44 @@
+name: in
+inputs:
+  tag: {description: t}
+  req: {description: r, required: true}
+  num: {description: n, default: 5.0}
+  bool: {description: b, default: false}
+  nul: {description: n, default: null}
+  exp: {description: e, default: '${{ github.actor }}'}
+  ml: {description: m, default: "a b"}
+  CamelCase: {description: c, default: Cc}
+  with-dash: {description: d, default: wd}
+  with space: {description: d, default: ws}
+  emp: {description: d, default: ''}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        cat <<'NQE'
+        DIFF::${{ inputs.tag }}_v=[${{ inputs.req }}][${{ inputs.num }}][${{ inputs.bool }}][${{ inputs.nul }}][${{ inputs.exp }}][${{ inputs.ml }}][${{ inputs.CamelCase }}][${{ inputs.camelcase }}][${{ inputs['with-dash'] }}][${{ inputs['with space'] }}][${{ inputs.undeclared }}][${{ inputs.emp }}]
+        DIFF::${{ inputs.tag }}_t=${{ inputs.bool == true }}|${{ inputs.bool == 'true' }}|${{ inputs.num == 5 }}|${{ inputs.nul == null }}|${{ inputs.undeclared == null }}|${{ inputs.emp == null }}|${{ inputs.emp == '' }}|${{ inputs.exp == github.actor }}
+        NQE
+        echo "DIFF::${{ inputs.tag }}_j=$(echo '${{ toJSON(inputs) }}' | tr -d '\n ')"
+        echo "DIFF::${{ inputs.tag }}_e=$(env | grep -c '^INPUT_')"
+    - shell: bash
+      if: "inputs.bool"
+      run: |
+        echo "DIFF::${{ inputs.tag }}_ifb=ran"
+    - shell: bash
+      if: "${{ inputs.bool }}"
+      run: |
+        echo "DIFF::${{ inputs.tag }}_ifbe=ran"
+    - shell: bash
+      if: "!inputs.bool"
+      run: |
+        echo "DIFF::${{ inputs.tag }}_ifn=ran"
+    - shell: bash
+      if: "inputs.undeclared"
+      run: |
+        echo "DIFF::${{ inputs.tag }}_ifu=ran"
+    - shell: bash
+      if: "fromJSON(inputs.bool || 'false')"
+      run: |
+        echo "DIFF::${{ inputs.tag }}_ifc=ran"
