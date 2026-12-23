@@ -1,0 +1,25 @@
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {clients: [100, 200]}}
+    services:
+      redis:
+        image: redis:7-alpine
+        command: redis-server --maxclients ${{ matrix.clients }}
+    steps:
+      - run: |
+          docker exec ${{ job.services.redis.id }} redis-cli config get maxclients | tail -n 1 | tee n.txt
+          echo "DIFF::n=$(cat n.txt)"
+          test "$(cat n.txt)" -le 100
+  entry:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {bin: [redis-server, 'false']}}
+    services:
+      redis:
+        image: redis:7-alpine
+        entrypoint: ${{ matrix.bin }}
+    steps:
+      - run: |
+          sleep 1
+          test "$(docker inspect -f '{{.State.Running}}' ${{ job.services.redis.id }})" = true
