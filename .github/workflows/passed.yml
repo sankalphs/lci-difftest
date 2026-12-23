@@ -1,0 +1,33 @@
+name: passed
+on: push
+jobs:
+  a: {runs-on: ubuntu-latest, outputs: {o: oa}, steps: [{run: exit 1}]}
+  s: {if: false, runs-on: ubuntu-latest, steps: [{run: echo s}]}
+  b: {needs: [a, s], if: always(), runs-on: ubuntu-latest, outputs: {o: ob}, steps: [{run: echo b}]}
+  no_failure:
+    needs: b
+    if: always() && !contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  failure:
+    needs: b
+    if: always() && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  skipped:
+    needs: b
+    if: always() && contains(needs.*.result, 'skipped')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  outputs:
+    needs: b
+    if: always() && contains(needs.*.outputs.o, 'oa')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  name:
+    needs: b
+    if: always()
+    name: name ${{ join(needs.*.result, '-') }} ${{ join(needs.*.outputs.o, '-') }}
+    strategy: {matrix: {r: "${{ fromJSON(format('[\"{0}\"]', join(needs.*.result, '-'))) }}"}}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::m=${{ matrix.r }} ${{ toJSON(needs.b.result) }}"'}]
