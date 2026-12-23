@@ -1,0 +1,24 @@
+name: turbo
+on: push
+env: { TURBO_TELEMETRY_DISABLED: 1, DO_NOT_TRACK: 1, FORCE_COLOR: 0 }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps: &steps
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: rharkor/caching-for-turbo@v2.2.1
+        with: { cache-prefix: 'pk-${{ github.run_id }}-' }
+      - run: npm ci --no-audit --no-fund
+      - name: build and test
+        run: |
+          npx turbo run build test --output-logs=errors-only 2>&1 | tee turbo.log
+          grep -E '^ *(Tasks|Cached):' turbo.log | tr -s ' ' | paste -sd';' | sed 's/^/DIFF::turbo=/'
+          grep -ciE 'remote cache|WARNING' turbo.log | sed 's/^/DIFF::warn=/' || true
+      - run: PLANTED=1 npx turbo run test --filter=@t/b
+        if: github.job == 'again'
+  again:
+    needs: build
+    runs-on: ubuntu-latest
+    steps: *steps
