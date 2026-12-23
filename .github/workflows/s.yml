@@ -1,0 +1,118 @@
+name: pq-sem3
+on: push
+env: {JOBX: '1'}
+jobs:
+  a_pathmove:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo /tmp/pq-a >> "$GITHUB_PATH"; echo /tmp/pq-b >> "$GITHUB_PATH"
+      - {id: b, background: true, run: 'echo /tmp/pq-a >> "$GITHUB_PATH"; echo "JOBX=1" >> "$GITHUB_ENV"'}
+      - run: echo /tmp/pq-d >> "$GITHUB_PATH"; echo "JOBX=2" >> "$GITHUB_ENV"
+      - wait: b
+      - run: |
+          echo "DIFF::path=$(echo "$PATH" | tr ':' '\n' | grep pq- | tr '\n' ' ')"
+          echo "DIFF::jobx=$JOBX"
+  b_badfile:
+    strategy: {fail-fast: false, matrix: {k: [env, out, node]}}
+    runs-on: ubuntu-latest
+    steps:
+      - id: b
+        background: true
+        run: |
+          case ${{ matrix.k }} in
+          env) echo "GOOD=1" >> "$GITHUB_ENV"; echo "bad line" >> "$GITHUB_ENV";;
+          out) echo "g=1" >> "$GITHUB_OUTPUT"; echo "bad line" >> "$GITHUB_OUTPUT";;
+          node) echo "GOOD=1" >> "$GITHUB_ENV"; echo "NODE_OPTIONS=--x" >> "$GITHUB_ENV"; echo "LATER=1" >> "$GITHUB_ENV";;
+          esac
+      - run: |
+          sleep 1; echo "DIFF::before=ran"
+      - wait: b
+      - if: always()
+        run: echo "DIFF::r=${{ steps.b.outcome }} [$GOOD] [$LATER] [${{ steps.b.outputs.g }}] ${{ job.status }}"
+  c_failed_env:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: b, background: true, continue-on-error: true, run: 'echo "Q=1" >> "$GITHUB_ENV"; echo /tmp/pq-f >> "$GITHUB_PATH"; echo "Out=1" >> "$GITHUB_OUTPUT"; echo "out=2" >> "$GITHUB_OUTPUT"; exit 9'}
+      - {id: t, background: true, timeout-minutes: 1, continue-on-error: true, run: 'echo "T=1" >> "$GITHUB_ENV"; echo "o=1" >> "$GITHUB_OUTPUT"; exec sleep 90'}
+      - wait: [b, t]
+      - run: |
+          echo "DIFF::r=[$Q] [$(echo "$PATH" | grep -c pq-f)] [${{ steps.b.outputs.out }}] [$T] [${{ steps.t.outputs.o }}] ${{ steps.t.outcome }}/${{ steps.t.conclusion }}"
+  d_names:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::n1=$GITHUB_ACTION"
+      - {background: true, run: 'echo "DIFF::n2=$GITHUB_ACTION"'}
+      - {id: named, background: true, run: 'echo "DIFF::n3=$GITHUB_ACTION"'}
+      - wait: named
+      - run: |
+          echo "DIFF::n4=$GITHUB_ACTION"
+      - parallel:
+          - {id: px, run: 'echo "DIFF::n5=$GITHUB_ACTION"'}
+          - {id: py, uses: ./nest}
+      - run: |
+          echo "DIFF::n6=$GITHUB_ACTION"
+      - {cancel: px}
+      - run: |
+          echo "DIFF::n7=$GITHUB_ACTION"
+  e_prepost:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: a, background: true, uses: sankalphs/lci-difftest/pp@fx/pq-lib, with: {name: bg}}
+      - {id: b, uses: sankalphs/lci-difftest/pp@fx/pq-lib, with: {name: fg}}
+      - {id: c, if: false, background: true, uses: sankalphs/lci-difftest/pp@fx/pq-lib, with: {name: skipped}}
+      - wait: a
+      - run: |
+          echo "DIFF::o=${{ steps.a.outcome }} ${{ steps.b.outcome }}"
+  f_shortcomp:
+    strategy: {fail-fast: false, matrix: {n: [1, 2]}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: c, background: true, uses: ./comp, with: {tag: "s${{ matrix.n }}", secs: '4'}}
+      - run: for i in $(seq 60); do [ -f "$RUNNER_TEMP/beat-s${{ matrix.n }}" ] && break; sleep 0.2; done
+      - cancel: c
+      - run: |
+          cd "$RUNNER_TEMP"; t=s${{ matrix.n }}
+          echo "DIFF::o=${{ steps.c.outcome }}/${{ steps.c.conclusion }} first:$(cat first-$t) second:$(cat second-$t) always:$(cat always-$t)"
+  g_comptimeout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: c, background: true, timeout-minutes: 1, uses: ./comp, with: {tag: t, secs: '100'}}
+      - wait: c
+      - if: always()
+        run: cd "$RUNNER_TEMP"; echo "DIFF::o=${{ steps.c.outcome }}/${{ steps.c.conclusion }} first:$(cat first-t) second:$(cat second-t) always:$(cat always-t)"
+  h_surrogate:
+    strategy: {fail-fast: false, matrix: {bg: [true, false]}}
+    runs-on: ubuntu-latest
+    steps:
+      - {id: b, if: matrix.bg, background: true, shell: python, run: 'print("::warning::" + "a" * 4095 + chr(0x1F600) + "b")'}
+      - {id: f, if: "!matrix.bg", shell: python, run: 'print("::warning::" + "a" * 4095 + chr(0x1F600) + "b")'}
+      - wait: b
+      - run: |
+          echo "DIFF::o=ran"
+  i_order:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: a, background: true, run: 'echo v=1 >> "$GITHUB_OUTPUT"'}
+      - {id: b, run: 'echo v=2 >> "$GITHUB_OUTPUT"'}
+      - {id: c, background: true, run: 'echo v=3 >> "$GITHUB_OUTPUT"'}
+      - wait: c
+      - wait: a
+      - run: |
+          echo "DIFF::vs=${{ join(steps.*.outputs.v, ',') }}"
+  j_stop:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: a, background: true, run: 'echo "::stop-commands::tok1"; echo "::warning::hidden"; sleep 3; echo "::tok1::"; echo "::warning::bg-resumed"'}
+      - run: |
+          sleep 1; echo "::warning::fg-during"
+      - {id: m, background: true, run: 'echo "::add-mask::zebra77"; echo "::group::G"; echo "zebra77 in"; echo "::endgroup::"; sleep 2'}
+      - run: |
+          sleep 1; echo "DIFF::mask=zebra77"; echo "::warning::has zebra77"
+      - {id: many, background: true, run: 'for i in $(seq 12); do echo "::notice::n$i"; done'}
+      - wait-all:
+      - run: |
+          echo "::warning::fg-after"
