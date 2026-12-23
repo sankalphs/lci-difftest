@@ -1,0 +1,107 @@
+name: pq-sem4
+on: push
+jobs:
+  a_ctx:
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3]}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: a, background: true, uses: ./ca, with: {tag: "bg", hold: cb-up}}
+      - run: for i in $(seq 60); do [ -f "$RUNNER_TEMP/ca-bg" ] && break; sleep 0.2; done
+      - {id: b, uses: ./cb}
+      - wait: a
+      - run: echo "DIFF::o=[${{ steps.a.outputs.v }} ${{ steps.a.outputs.late }}] [${{ steps.b.outputs.w }} ${{ steps.b.outputs.stray }}] $ST_bg"
+  b_same:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - parallel:
+          - {id: p1, uses: ./ca, with: {tag: p1, hold: ca-p3}}
+          - {id: p2, uses: ./ca, with: {tag: p2, hold: ca-p1}}
+          - {id: p3, uses: ./ca, with: {tag: p3, hold: ca-p2}}
+      - run: echo "DIFF::o=[${{ steps.p1.outputs.v }} ${{ steps.p1.outputs.late }}] [${{ steps.p2.outputs.v }} ${{ steps.p2.outputs.late }}] [${{ steps.p3.outputs.v }} ${{ steps.p3.outputs.late }}] $ST_p1$ST_p2$ST_p3"
+  c_mask:
+    uses: ./.github/workflows/_c.yml
+  c_after:
+    needs: c_mask
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::m=[${{ needs.c_mask.outputs.plain }}] [${{ needs.c_mask.outputs.masked }}]"
+  d_softjob:
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - {id: b, background: true, run: 'sleep 1; exit 3'}
+      - run: echo "DIFF::x=1"
+  d_after:
+    needs: d_softjob
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::r=${{ needs.d_softjob.result }}"
+  e_kill:
+    strategy: {fail-fast: false, matrix: {sig: [TERM, KILL, INT]}}
+    runs-on: ubuntu-latest
+    steps:
+      - {id: s, background: true, run: 'echo $$ > "$RUNNER_TEMP/pid"; exec python3 -m http.server 1888${{ strategy.job-index }} --bind 127.0.0.1'}
+      - run: for i in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:1888${{ strategy.job-index }}/ && break; sleep 0.2; done; kill -${{ matrix.sig }} "$(cat "$RUNNER_TEMP/pid")"
+      - wait: s
+      - if: always()
+        run: echo "DIFF::s=${{ steps.s.outcome }}"
+  f_daemon:
+    strategy: {fail-fast: false, matrix: {redir: [true, false]}}
+    runs-on: ubuntu-latest
+    steps:
+      - {id: s, background: true, run: 'if ${{ matrix.redir }}; then python3 -m http.server 1889${{ strategy.job-index }} --bind 127.0.0.1 > /dev/null 2>&1 & else python3 -m http.server 1889${{ strategy.job-index }} --bind 127.0.0.1 & fi; echo "o=1" >> "$GITHUB_OUTPUT"'}
+      - run: for i in $(seq 60); do curl -s -o /dev/null http://127.0.0.1:1889${{ strategy.job-index }}/ && break; sleep 0.2; done
+      - cancel: s
+      - run: curl -s -o /dev/null http://127.0.0.1:1889${{ strategy.job-index }}/ && echo "DIFF::srv=up ${{ steps.s.outputs.o }}" || echo "DIFF::srv=down ${{ steps.s.outputs.o }}"
+      - run: echo "DIFF::so=${{ steps.s.outcome }}"
+  g_queued:
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3]}}
+    runs-on: ubuntu-latest
+    steps:
+      - {id: s1, background: true, run: 'exec sleep 25'}
+      - {id: s2, background: true, run: 'exec sleep 25'}
+      - {id: s3, background: true, run: 'exec sleep 25'}
+      - {id: s4, background: true, run: 'exec sleep 25'}
+      - {id: s5, background: true, run: 'exec sleep 25'}
+      - {id: s6, background: true, run: 'exec sleep 25'}
+      - {id: s7, background: true, run: 'exec sleep 25'}
+      - {id: s8, background: true, run: 'exec sleep 25'}
+      - {id: s9, background: true, run: 'exec sleep 25'}
+      - {id: s10, background: true, run: 'exec sleep 25'}
+      - run: sleep 1
+      - {id: q, background: true, run: 'echo "DIFF::q=started"'}
+      - {id: qj, background: true, run: 'echo "DIFF::q2=started"'}
+      - run: sleep 1
+      - {name: cq, cancel: q}
+      - run: echo "DIFF::q_out=[${{ steps.q.outcome }}/${{ steps.q.conclusion }}] ${{ job.status }}"
+      - if: always()
+        run: echo "DIFF::q_status=${{ job.status }} [${{ steps.q.outcome }}]"
+      - wait-all:
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }} [${{ steps.q.outcome }}] [${{ steps.qj.outcome }}]"
+  h_queuedtmo:
+    timeout-minutes: 1
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: s1, background: true, run: 'exec sleep 109'}
+      - {id: s2, background: true, run: 'exec sleep 109'}
+      - {id: s3, background: true, run: 'exec sleep 109'}
+      - {id: s4, background: true, run: 'exec sleep 109'}
+      - {id: s5, background: true, run: 'exec sleep 109'}
+      - {id: s6, background: true, run: 'exec sleep 109'}
+      - {id: s7, background: true, run: 'exec sleep 109'}
+      - {id: s8, background: true, run: 'exec sleep 109'}
+      - {id: s9, background: true, run: 'exec sleep 109'}
+      - {id: s10, background: true, run: 'exec sleep 109'}
+      - run: sleep 1
+      - {id: q, background: true, run: 'echo "DIFF::q=started"'}
+      - {id: j, background: true, uses: ./js, with: {name: queued}}
+      - {name: w, wait: q}
+      - if: always()
+        run: echo "DIFF::h=${{ job.status }} q=[${{ steps.q.outcome }}/${{ steps.q.conclusion }}] j=[${{ steps.j.outcome }}] s1=[${{ steps.s1.outcome }}]"
+      - {name: wa, wait-all: true}
+      - if: always()
+        run: echo "DIFF::h2=${{ job.status }} q=[${{ steps.q.outcome }}/${{ steps.q.conclusion }}] j=[${{ steps.j.outcome }}] s1=[${{ steps.s1.outcome }}]"

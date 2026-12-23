@@ -1,0 +1,21 @@
+name: perl-env
+description: PERL5LIB and seed for later steps
+inputs:
+  seed: { description: hash seed, default: '0' }
+outputs:
+  modules: { description: core modules found, value: '${{ steps.m.outputs.modules }}' }
+runs:
+  using: composite
+  steps:
+    - id: m
+      shell: perl {0}
+      env: { SEED: '${{ inputs.seed }}' }
+      run: |
+        use strict; use warnings;
+        my @m = grep { eval "require $_; 1" } qw(Test::More TAP::Harness ExtUtils::MakeMaker JSON::PP No::Such);
+        open my $o, '>>', $ENV{GITHUB_OUTPUT} or die $!;
+        print $o "modules=@m\n";
+        open my $e, '>>', $ENV{GITHUB_ENV} or die $!;
+        print $e "PERL5LIB=$ENV{GITHUB_WORKSPACE}/lib\n";
+        print $e "PERL_HASH_SEED=$ENV{SEED}\nPERL_PERTURB_KEYS=0\n";
+        print "::notice::perl $]\n";

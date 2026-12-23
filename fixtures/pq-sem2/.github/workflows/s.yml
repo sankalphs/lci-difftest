@@ -1,0 +1,140 @@
+name: pq-sem2
+on: push
+jobs:
+  a_envcase:
+    runs-on: ubuntu-latest
+    steps:
+      - id: b
+        background: true
+        run: |
+          echo "pq_Name=lower" >> "$GITHUB_ENV"
+          echo "PQ_NAME=upper" >> "$GITHUB_ENV"
+          echo "http_x=1" >> "$GITHUB_ENV"
+          echo "HTTP_X=2" >> "$GITHUB_ENV"
+      - wait: b
+      - run: |
+          echo "DIFF::lower=[$pq_Name]"
+          echo "DIFF::upper=[$PQ_NAME]"
+          echo "DIFF::hl=[$http_x]"
+          echo "DIFF::hu=[$HTTP_X]"
+          echo "DIFF::ctx=[${{ env.pq_Name }}] [${{ env.PQ_NAME }}]"
+  b_coe:
+    strategy: {fail-fast: false, matrix: {bg: [true, false], k: [out, env]}}
+    runs-on: ubuntu-latest
+    steps:
+      - {id: bo, if: "matrix.bg && matrix.k == 'out'", background: true, continue-on-error: "${{ steps.bo.outputs.soft == 'true' }}", run: 'echo soft=true >> "$GITHUB_OUTPUT"; exit 1'}
+      - {id: be, if: "matrix.bg && matrix.k == 'env'", background: true, continue-on-error: "${{ env.SOFT == 'true' }}", run: 'echo SOFT=true >> "$GITHUB_ENV"; exit 1'}
+      - {id: fo, if: "!matrix.bg && matrix.k == 'out'", continue-on-error: "${{ steps.fo.outputs.soft == 'true' }}", run: 'echo soft=true >> "$GITHUB_OUTPUT"; exit 1'}
+      - {id: fe, if: "!matrix.bg && matrix.k == 'env'", continue-on-error: "${{ env.SOFT == 'true' }}", run: 'echo SOFT=true >> "$GITHUB_ENV"; exit 1'}
+      - wait-all:
+      - run: echo "DIFF::next=ran"
+      - if: always()
+        run: echo "DIFF::r=${{ steps.bo.outcome }}/${{ steps.bo.conclusion }} ${{ steps.be.outcome }}/${{ steps.be.conclusion }} ${{ steps.fo.outcome }}/${{ steps.fo.conclusion }} ${{ steps.fe.outcome }}/${{ steps.fe.conclusion }}"
+  c_cancelcomp:
+    strategy: {fail-fast: false, matrix: {n: [1, 2]}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: c, background: true, uses: ./comp, with: {tag: "c${{ matrix.n }}", secs: '16'}}
+      - run: for i in $(seq 60); do [ -f "$RUNNER_TEMP/beat-c${{ matrix.n }}" ] && break; sleep 0.5; done; sleep 1
+      - cancel: c
+      - run: |
+          echo "DIFF::o=${{ steps.c.outcome }}/${{ steps.c.conclusion }} ${{ job.status }}"
+          cd "$RUNNER_TEMP"; t=c${{ matrix.n }}
+          a=$(wc -l < beat-$t); sleep 3; b=$(wc -l < beat-$t)
+          [ $b -gt $a ] && echo "DIFF::inner=still-running" || echo "DIFF::inner=stopped"
+          sleep 10
+          echo "DIFF::files=first:$(cat first-$t 2>/dev/null) second:$(cat second-$t 2>/dev/null) always:$(cat always-$t 2>/dev/null)"
+  d_matcher:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: late
+        background: true
+        run: |
+          for i in $(seq 40); do [ -f "$RUNNER_TEMP/m1" ] && break; sleep 0.5; done; sleep 1
+          echo "PQ a.c:3: fg-added seen by bg"
+          touch "$RUNNER_TEMP/m2"
+          for i in $(seq 40); do [ -f "$RUNNER_TEMP/m3" ] && break; sleep 0.5; done; sleep 1
+          echo "PQ a.c:4: after fg removed it"
+          echo "::add-matcher::pq.json"
+          touch "$RUNNER_TEMP/m4"
+      - run: |
+          echo "::add-matcher::pq.json"; sleep 1; touch "$RUNNER_TEMP/m1"; for i in $(seq 40); do [ -f "$RUNNER_TEMP/m2" ] && break; sleep 0.5; done
+      - run: |
+          echo "::remove-matcher owner=pq::"; sleep 1; touch "$RUNNER_TEMP/m3"; for i in $(seq 40); do [ -f "$RUNNER_TEMP/m4" ] && break; sleep 0.5; done; sleep 1; echo "PQ a.c:5: bg-added seen by running fg"
+      - run: |
+          echo "PQ a.c:6: bg-added seen by next fg"
+      - wait: late
+      - run: |
+          echo "PQ a.c:7: after wait"
+  e_queued:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: s1, background: true, run: sleep 6}
+      - {id: s2, background: true, run: sleep 6}
+      - {id: s3, background: true, run: sleep 6}
+      - {id: s4, background: true, run: sleep 6}
+      - {id: s5, background: true, run: sleep 6}
+      - {id: s6, background: true, run: sleep 6}
+      - {id: s7, background: true, run: sleep 6}
+      - {id: s8, background: true, run: sleep 6}
+      - {id: s9, background: true, run: sleep 6}
+      - {id: s10, background: true, run: sleep 6}
+      - run: sleep 1
+      - id: q
+        background: true
+        env: {E: "${{ steps.fg.outputs.v }}"}
+        run: |
+          echo "DIFF::q_out=[${{ steps.fg.outputs.v }}] env=[$E]"
+          echo "DIFF::q_env=[$LATE] ctx=[${{ env.LATE }}]"
+          echo "DIFF::q_path=$(echo "$PATH" | grep -c /tmp/latepath)"
+          echo "DIFF::q_status=${{ job.status }}"
+      - {id: fg, run: 'echo v=late >> "$GITHUB_OUTPUT"; echo LATE=yes >> "$GITHUB_ENV"; echo /tmp/latepath >> "$GITHUB_PATH"'}
+      - wait-all:
+  f_posts:
+    strategy: {fail-fast: false, matrix: {fail: [true, false]}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {uses: ./js, with: {name: fgok}}
+      - {uses: ./jsfail, with: {name: fgfail}}
+      - {id: b, background: true, uses: ./js, with: {name: bg, fail: "${{ matrix.fail }}", secs: 2}}
+      - run: echo "X=1" >> "$GITHUB_ENV"
+  g_timeouterr:
+    strategy: {fail-fast: false, matrix: {bg: [true, false]}}
+    runs-on: ubuntu-latest
+    steps:
+      - {id: b, if: matrix.bg, background: true, timeout-minutes: "${{ fromJSON(env.NOPE || 'x') }}", run: 'echo "DIFF::b=ran"'}
+      - {id: f, if: "!matrix.bg", timeout-minutes: "${{ fromJSON(env.NOPE || 'x') }}", run: 'echo "DIFF::f=ran"'}
+      - wait-all:
+      - run: echo "DIFF::o=${{ steps.b.outcome }} ${{ steps.f.outcome }}"
+  i_canceljs:
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3]}}
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.bye }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: s, background: true, uses: ./sigjs}
+      - run: for i in $(seq 60); do [ -f "$RUNNER_TEMP/up" ] && break; sleep 0.5; done
+      - cancel: s
+      - run: echo "DIFF::s=${{ steps.s.outcome }} ${{ steps.s.outputs.port }} ${{ steps.s.outputs.bye }}"
+  o_nest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: n, background: true, uses: ./nest}
+      - {id: n2, uses: ./nest}
+      - wait: n
+      - run: echo "DIFF::n=${{ steps.n.outputs.v }} ${{ steps.n2.outputs.v }}"
+  t_shells:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: comp}}
+    steps:
+      - uses: actions/checkout@v4
+      - parallel:
+          - {id: py, shell: python, run: 'import os; print("DIFF::py=" + os.path.basename(os.getcwd()))'}
+          - {id: sh, shell: sh, run: 'echo "DIFF::sh=$(basename "$PWD")"'}
+          - {id: cu, shell: 'perl {0}', run: 'print "DIFF::cu=ok\n"'}
+          - {id: ty, continue-on-error: true, shell: 'nosuch {0}', run: 'x'}
+      - run: echo "DIFF::o=${{ steps.py.outcome }} ${{ steps.sh.outcome }} ${{ steps.cu.outcome }} ${{ steps.ty.outcome }}/${{ steps.ty.conclusion }}"

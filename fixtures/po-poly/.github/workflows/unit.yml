@@ -1,0 +1,41 @@
+name: unit
+on:
+  workflow_call:
+    inputs:
+      matrix: { type: string, required: true }
+      fast: { type: boolean, default: false }
+    outputs:
+      last: { value: '${{ jobs.run.outputs.last }}' }
+jobs:
+  run:
+    name: ${{ matrix.lang }} ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: ${{ inputs.fast }}
+      max-parallel: 1
+      matrix: ${{ fromJSON(inputs.matrix) }}
+    env:
+      SVC: ${{ matrix.dir }}
+      MODE: ${{ matrix.env.MODE }}
+      RUBYOPT: ${{ matrix.env.RUBYOPT }}
+    outputs:
+      last: ${{ matrix.lang == 'java' && steps.l.outputs.code || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: l
+        uses: ./.github/actions/lang
+        with:
+          lang: ${{ matrix.lang }}
+          shard: ${{ matrix.shard }}
+      - if: always()
+        run: |
+          echo "DIFF::u.code=${{ steps.l.outputs.code }}"
+          echo "DIFF::u.ran=${{ steps.l.outputs.ran }}"
+          echo "DIFF::u.digest=${{ matrix.digest }}"
+          echo "DIFF::u.idx=${{ strategy.job-index }}/${{ strategy.job-total }}/${{ strategy.fail-fast }}/${{ strategy.max-parallel }}"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: res-${{ matrix.lang }}-${{ matrix.shard }}
+          path: ${{ matrix.dir }}/result.json

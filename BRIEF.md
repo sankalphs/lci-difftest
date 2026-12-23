@@ -328,6 +328,8 @@ PH (problem matchers and annotations, Linux only): #926-#934, comments on #99, #
 PK (C, C++, bash, PHP, TypeScript monorepo, uv, go.work, Rust workspace, Lua/Tcl/SQL, wasm codebases, Linux only): #935-#938. Left out by decision of the owner: docs-site and marketplace-action fixtures (hugo, mdbook, markdownlint, mise, rust-cache, junit-report). Obsolete branches to delete from another host: fx/pk-distro-langs, fx/pk-matchers, fx/pk-min-exporttoken.
 PL (process life of steps, Linux only): #939-#946, comment on #500. PM (cache and artifacts, Linux only): #947-#956. pm-min-loop and pm-min-shimstop hang lci: run them with a hard time limit and SIGKILL.
 PN (whole-workflow combination fuzz, Linux only): #957-#962, comment on #862. Tools: findings/pn_gen.py, pn_run.py, pn_cmp.py. PG sweep: also #963-#965.
+PO (Ruby, Perl, OCaml, Maven, Gradle codebases, Linux only): #966-#967 (slot reuse with --isolate). Obsolete branches to delete from another host: fx/po-rb-gem, fx/po-pl-dist, fx/po-mvn-multi, fx/po-lang-match, fx/po-min-slotgitlink.
+PQ (background steps under cancel, isolate and reuse, Linux only): #968-#975, comments on #868, #872. Obsolete branches: fx/pq-sem1, fx/pq-real, fx/pq-min-queued; keep fx/pq-lib (action library).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

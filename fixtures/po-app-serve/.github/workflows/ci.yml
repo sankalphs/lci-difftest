@@ -1,0 +1,82 @@
+name: app-serve
+on: push
+env:
+  GREETING: hello
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    env:
+      STATE_DIR: ${{ github.workspace }}/state
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        uses: ./.github/actions/serve
+      - name: env of the background process
+        env: { GREETING: later }
+        run: |
+          curl -fsS "http://127.0.0.1:${{ steps.s.outputs.port }}/env" | sed 's/^/DIFF::a.env=/'; echo
+      - id: t
+        continue-on-error: true
+        run: ruby test/api_test.rb --seed 1
+      - id: again
+        name: state is kept by the running server
+        run: curl -fsS "http://127.0.0.1:$API_PORT/kv/x" | sed 's/^/DIFF::a.kv=/'; echo
+      - id: http
+        name: curl exit code for a 404
+        continue-on-error: true
+        run: curl -fsS "http://127.0.0.1:$API_PORT/kv/nope"
+      - name: signals reach the background process
+        run: |
+          kill -HUP "$(cat state/server.pid)"; sleep 0.3
+          echo "DIFF::a.hup=$(cat state/hup)"
+      - id: crash
+        name: the server crashes, the test step sees an empty reply
+        continue-on-error: true
+        run: curl -fsS "http://127.0.0.1:$API_PORT/crash"
+      - name: restart in the background with setsid
+        run: |
+          rm -f state/server.port
+          setsid ruby app/server.rb >> state/server.log 2>&1 < /dev/null &
+          for i in $(seq 50); do [ -s state/server.port ] && break; sleep 0.1; done
+      - name: a timed step
+        id: slow
+        timeout-minutes: 0.1
+        continue-on-error: true
+        run: ruby -e 'trap(:INT) { puts "DIFF::a.int=seen"; $stdout.flush }; trap(:TERM) { puts "DIFF::a.term=seen"; $stdout.flush; exit 3 }; sleep 60; sleep 60'
+      - name: the server survived the timeout of another step
+        run: |
+          curl -fsS "http://127.0.0.1:$(cat state/server.port)/health" | sed 's/^/DIFF::a.alive=/'; echo
+      - name: stop
+        run: |
+          pid=$(cat state/server.pid)
+          kill "$pid"; perl ci/wait.pl "$pid" 5
+          echo "DIFF::a.stopped=$(cat state/stopped)"
+          echo "DIFF::a.log=$(sort state/server.log | uniq -c | xargs)"
+      - if: always()
+        run: echo "DIFF::a.o=${{ steps.t.outcome }},${{ steps.http.outcome }},${{ steps.crash.outcome }},${{ steps.slow.outcome }},${{ steps.slow.conclusion }}"
+
+  leak:
+    runs-on: ubuntu-latest
+    env:
+      STATE_DIR: ${{ github.workspace }}/state
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/serve
+      - name: ruby daemon and perl double fork
+        run: |
+          ruby -e 'Process.daemon(true, true); File.write("d1", Process.pid); sleep 100' > /dev/null 2>&1
+          perl -MPOSIX -e 'exit if fork; POSIX::setsid(); exit if fork; open my $f, ">", "d2"; print $f $$; close $f; close STDIN; close STDOUT; close STDERR; sleep 100'
+      - run: |
+          sleep 0.5
+          for f in d1 d2 state/server.pid; do kill -0 "$(cat $f)" 2>/dev/null && echo "DIFF::l.$(basename $f)=alive" || echo "DIFF::l.$(basename $f)=dead"; done
+      - name: job ends with a failure while they run
+        run: exit 9
+
+  after:
+    needs: [api, leak]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::z.servers=$(pgrep -fc '[a]pp/server.rb' || true)"
+          echo "DIFF::z.needs=${{ needs.api.result }},${{ needs.leak.result }}"

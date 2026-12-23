@@ -1,0 +1,34 @@
+name: min-slotmtime
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: make MODE=debug
+      - uses: actions/cache/save@v4
+        with: { path: app.txt, key: 'app-${{ github.run_id }}' }
+      - uses: actions/upload-artifact@v4
+        with: { name: debug, path: app.txt }
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: app.txt, key: 'app-${{ github.run_id }}', fail-on-cache-miss: true }
+      # the checkout is newer than the restored file, so make builds it again
+      - run: make MODE=release
+      - run: |
+          echo "DIFF::app=$(cat app.txt)"
+          echo "DIFF::newer=$([ src/app.in -nt app.txt ] && echo checkout || echo cache)"
+          grep -q release app.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: release, path: app.txt }
+  report:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+      - run: echo "DIFF::files=$(find . -name app.txt | sort | paste -sd,)"

@@ -1,0 +1,65 @@
+name: pq-real2
+on: push
+jobs:
+  good: {uses: ./.github/workflows/_e2e.yml, with: {suite: ok, port: 18800}}
+  bad: {uses: ./.github/workflows/_e2e.yml, with: {suite: api, port: 18900}}
+  servers:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {v: [1, 2]}}
+    outputs: {total: "${{ steps.sum.outputs.total }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: users, name: users, background: true, run: 'exec python3 srv/server.py users 1892${{ matrix.v }} > users${{ matrix.v }}.log 2>&1'}
+      - {id: orders, name: orders, background: true, run: 'exec python3 srv/server.py orders 1893${{ matrix.v }} > orders${{ matrix.v }}.log 2>&1'}
+      - {id: mail, name: mail, background: true, run: 'exec python3 srv/server.py mail 1894${{ matrix.v }}'}
+      - parallel:
+          - {id: p0, uses: ./actions/up, with: {port: "1892${{ matrix.v }}"}}
+          - {id: p1, uses: ./actions/up, with: {port: "1893${{ matrix.v }}"}}
+          - {id: p2, uses: ./actions/up, with: {port: "1894${{ matrix.v }}"}}
+      - parallel:
+          - {id: a, run: 'curl -s http://127.0.0.1:1892${{ matrix.v }}/list | python3 -c "import json,sys; d=json.load(sys.stdin); print(\"DIFF::a=\" + d[\"name\"] + d[\"path\"])"'}
+          - {id: b, run: 'curl -sf http://127.0.0.1:1893${{ matrix.v }}/missing || echo "DIFF::b=404"'}
+          - {id: c, continue-on-error: true, run: 'curl -sf http://127.0.0.1:1893${{ matrix.v }}/missing'}
+      - run: echo "DIFF::abc=${{ steps.a.outcome }} ${{ steps.b.outcome }} ${{ steps.c.outcome }}/${{ steps.c.conclusion }}"
+      - {cancel: users}
+      - {cancel: orders}
+      - {cancel: mail}
+      - id: sum
+        run: |
+          echo "total=$(grep -h -c '/' users${{ matrix.v }}.log)" >> "$GITHUB_OUTPUT"
+          echo "DIFF::u=$(tail -1 users${{ matrix.v }}.log) o=$(tail -1 orders${{ matrix.v }}.log)"
+          echo "DIFF::s=${{ steps.users.outcome }} ${{ steps.orders.outcome }} ${{ steps.mail.outcome }}"
+          curl -s http://127.0.0.1:1892${{ matrix.v }}/ && echo "DIFF::up=yes" || echo "DIFF::up=no"
+      - parallel:
+          - {id: u1, uses: actions/upload-artifact@v4, with: {name: "users-${{ matrix.v }}", path: "users${{ matrix.v }}.log"}}
+          - {id: u2, uses: actions/upload-artifact@v4, with: {name: "orders-${{ matrix.v }}", path: "orders${{ matrix.v }}.log"}}
+  cachejob:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: k, background: true, uses: actions/cache@v4, with: {path: cdir, key: "pq-real-${{ github.run_id }}"}}
+      - wait: k
+      - run: echo "DIFF::hit=[${{ steps.k.outputs.cache-hit }}]"; mkdir -p cdir; echo v1 > cdir/f
+      - {id: sv, background: true, uses: actions/cache/save@v4, with: {path: cdir, key: "pq-real2-${{ github.run_id }}"}}
+      - {id: art, background: true, uses: actions/upload-artifact@v4, with: {name: cdir, path: cdir}}
+      - wait-all:
+      - run: |
+          echo "DIFF::art=${{ steps.art.outputs.artifact-id != '' }} ${{ steps.sv.outcome }}"
+          rm -r cdir
+      - {id: rs, background: true, uses: actions/cache/restore@v4, with: {path: cdir, key: "pq-real2-${{ github.run_id }}"}}
+      - {id: dl, background: true, uses: actions/download-artifact@v4, with: {name: cdir, path: dl}}
+      - wait-all:
+      - run: echo "DIFF::rs=${{ steps.rs.outputs.cache-hit }} $(cat cdir/f) dl=$(cat dl/f)"
+  report:
+    needs: [good, bad, servers, cachejob]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - {id: d1, background: true, uses: actions/download-artifact@v4, with: {pattern: "api-log-*", path: logs}}
+      - {id: d2, background: true, uses: actions/download-artifact@v4, with: {pattern: "{users,orders}-*", path: logs, merge-multiple: true}}
+      - {id: d3, background: true, uses: actions/cache/restore@v4, with: {path: cdir, key: "pq-real-${{ github.run_id }}"}}
+      - wait: [d1, d2, d3]
+      - run: |
+          echo "DIFF::files=$(cd logs; find . -type f | LC_ALL=C sort | tr '\n' ' ')"
+          echo "DIFF::cache=${{ steps.d3.outputs.cache-hit }} $(cat cdir/f)"
+          echo "DIFF::n=${{ needs.good.result }} ${{ needs.bad.result }} ${{ needs.servers.result }} good[${{ needs.good.outputs.served }} ${{ needs.good.outputs.result }}] bad[${{ needs.bad.outputs.served }} ${{ needs.bad.outputs.result }}] total=${{ needs.servers.outputs.total }}"

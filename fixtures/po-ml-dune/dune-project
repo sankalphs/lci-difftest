@@ -1,0 +1,12 @@
+(lang dune 3.0)
+(name shapes)
+(cram enable)
+(generate_opam_files true)
+(license MIT)
+(authors fixture)
+(maintainers fixture)
+(source (uri "https://example.invalid/shapes"))
+(package
+ (name shapes)
+ (synopsis "Areas of shapes")
+ (depends ocaml dune))

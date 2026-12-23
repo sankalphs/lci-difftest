@@ -1,0 +1,166 @@
+name: pq-cancel
+on: push
+jobs:
+  ff_full:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {k: [boom, x]}}
+    outputs: {url: "${{ steps.srv.outputs.url }}", r: "${{ steps.done.outputs.r }}", srv: "${{ steps.srv.outcome }}"}
+    steps:
+      - {if: "matrix.k == 'boom'", run: 'sleep 25; exit 1'}
+      - uses: actions/checkout@v4
+      - id: srv
+        background: true
+        run: |
+          echo "url=http://x" >> "$GITHUB_OUTPUT"; echo "SRV=1" >> "$GITHUB_ENV"
+          echo $$ > "$RUNNER_TEMP/srv.pid"
+          exec sleep 141
+      - id: trap
+        background: true
+        continue-on-error: true
+        run: |
+          trap 'echo "bye=int" >> "$GITHUB_OUTPUT"; exit 0' INT
+          for i in $(seq 140); do sleep 1; done
+      - {id: js, background: true, uses: ./js, with: {name: js, secs: 142}}
+      - {id: comp, background: true, uses: ./comp}
+      - {id: bad, background: true, run: 'exit 3'}
+      - {id: done, background: true, run: 'echo "r=done" >> "$GITHUB_OUTPUT"'}
+      - {id: fg, run: 'exec sleep 143'}
+      - {id: next, run: 'echo "DIFF::next=ran"'}
+      - {id: onfail, if: failure(), run: 'echo "DIFF::onfail=ran"'}
+      - {id: oncancel, if: cancelled(), run: 'echo "DIFF::oncancel=ran srv=[${{ steps.srv.outcome }}] ${{ job.status }}"'}
+      - {id: bga, if: always(), background: true, run: 'echo "DIFF::bga=ran"'}
+      - {name: w1, wait: [srv, trap]}
+      - {name: w2, cancel: js}
+      - {name: w3, wait-all: true}
+      - if: always()
+        run: |
+          echo "DIFF::srv=${{ steps.srv.outcome }}/${{ steps.srv.conclusion }} [${{ steps.srv.outputs.url }}] [$SRV]"
+          echo "DIFF::trap=${{ steps.trap.outcome }}/${{ steps.trap.conclusion }} [${{ steps.trap.outputs.bye }}]"
+          echo "DIFF::js=${{ steps.js.outcome }}/${{ steps.js.conclusion }} [${{ steps.js.outputs.v }}]"
+          echo "DIFF::comp=${{ steps.comp.outcome }}/${{ steps.comp.conclusion }} [${{ steps.comp.outputs.v }}]"
+          echo "DIFF::bad=${{ steps.bad.outcome }} done=${{ steps.done.outcome }} [${{ steps.done.outputs.r }}] fg=${{ steps.fg.outcome }} next=${{ steps.next.outcome }}"
+          echo "DIFF::jobstatus=${{ job.status }}"
+          kill -0 $(cat "$RUNNER_TEMP/srv.pid") 2>/dev/null && echo "DIFF::srvproc=alive" || echo "DIFF::srvproc=gone"
+  n_ff:
+    needs: [ff_full]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::n=${{ needs.ff_full.result }} [${{ needs.ff_full.outputs.url }}] [${{ needs.ff_full.outputs.r }}] [${{ needs.ff_full.outputs.srv }}]"
+  ff_impl:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {k: [boom, x]}}
+    steps:
+      - {if: "matrix.k == 'boom'", run: 'sleep 25; exit 1'}
+      - {id: srv, background: true, run: 'exec sleep 144'}
+      - {id: al, background: true, if: always(), run: 'exec sleep 145'}
+      - {id: q, run: 'echo "DIFF::q=ran"'}
+  ff_wait:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {k: [boom, x]}}
+    steps:
+      - {if: "matrix.k == 'boom'", run: 'sleep 25; exit 1'}
+      - {id: srv, background: true, run: 'exec sleep 146'}
+      - {name: w, wait: srv}
+      - run: echo "DIFF::next=ran"
+      - {if: cancelled(), run: 'echo "DIFF::srv=${{ steps.srv.outcome }}"'}
+  tmo_full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {url: "${{ steps.srv.outputs.url }}", r: "${{ steps.done.outputs.r }}", srv: "${{ steps.srv.outcome }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - id: srv
+        background: true
+        run: |
+          echo "url=http://x" >> "$GITHUB_OUTPUT"; echo "SRV=1" >> "$GITHUB_ENV"
+          echo $$ > "$RUNNER_TEMP/srv.pid"
+          exec sleep 141
+      - id: trap
+        background: true
+        continue-on-error: true
+        run: |
+          trap 'echo "bye=int" >> "$GITHUB_OUTPUT"; exit 0' INT
+          for i in $(seq 140); do sleep 1; done
+      - {id: js, background: true, uses: ./js, with: {name: js, secs: 142}}
+      - {id: comp, background: true, uses: ./comp}
+      - {id: bad, background: true, run: 'exit 3'}
+      - {id: done, background: true, run: 'echo "r=done" >> "$GITHUB_OUTPUT"'}
+      - {id: fg, run: 'exec sleep 143'}
+      - {id: next, run: 'echo "DIFF::next=ran"'}
+      - {id: onfail, if: failure(), run: 'echo "DIFF::onfail=ran"'}
+      - {id: oncancel, if: cancelled(), run: 'echo "DIFF::oncancel=ran srv=[${{ steps.srv.outcome }}] ${{ job.status }}"'}
+      - {id: bga, if: always(), background: true, run: 'echo "DIFF::bga=ran"'}
+      - {name: w1, wait: [srv, trap]}
+      - {name: w2, cancel: js}
+      - {name: w3, wait-all: true}
+      - if: always()
+        run: |
+          echo "DIFF::srv=${{ steps.srv.outcome }}/${{ steps.srv.conclusion }} [${{ steps.srv.outputs.url }}] [$SRV]"
+          echo "DIFF::trap=${{ steps.trap.outcome }}/${{ steps.trap.conclusion }} [${{ steps.trap.outputs.bye }}]"
+          echo "DIFF::js=${{ steps.js.outcome }}/${{ steps.js.conclusion }} [${{ steps.js.outputs.v }}]"
+          echo "DIFF::comp=${{ steps.comp.outcome }}/${{ steps.comp.conclusion }} [${{ steps.comp.outputs.v }}]"
+          echo "DIFF::bad=${{ steps.bad.outcome }} done=${{ steps.done.outcome }} [${{ steps.done.outputs.r }}] fg=${{ steps.fg.outcome }} next=${{ steps.next.outcome }}"
+          echo "DIFF::jobstatus=${{ job.status }}"
+          kill -0 $(cat "$RUNNER_TEMP/srv.pid") 2>/dev/null && echo "DIFF::srvproc=alive" || echo "DIFF::srvproc=gone"
+  n_tmo:
+    needs: [tmo_full]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::n=${{ needs.tmo_full.result }} [${{ needs.tmo_full.outputs.url }}] [${{ needs.tmo_full.outputs.r }}] [${{ needs.tmo_full.outputs.srv }}]"
+  conc_a:
+    runs-on: ubuntu-latest
+    concurrency: {group: "pq-${{ github.run_id }}", cancel-in-progress: true}
+    outputs: {url: "${{ steps.srv.outputs.url }}", r: "${{ steps.done.outputs.r }}", srv: "${{ steps.srv.outcome }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - id: srv
+        background: true
+        run: |
+          echo "url=http://x" >> "$GITHUB_OUTPUT"; echo "SRV=1" >> "$GITHUB_ENV"
+          echo $$ > "$RUNNER_TEMP/srv.pid"
+          exec sleep 141
+      - id: trap
+        background: true
+        continue-on-error: true
+        run: |
+          trap 'echo "bye=int" >> "$GITHUB_OUTPUT"; exit 0' INT
+          for i in $(seq 140); do sleep 1; done
+      - {id: js, background: true, uses: ./js, with: {name: js, secs: 142}}
+      - {id: comp, background: true, uses: ./comp}
+      - {id: bad, background: true, run: 'exit 3'}
+      - {id: done, background: true, run: 'echo "r=done" >> "$GITHUB_OUTPUT"'}
+      - {id: fg, run: 'exec sleep 143'}
+      - {id: next, run: 'echo "DIFF::next=ran"'}
+      - {id: onfail, if: failure(), run: 'echo "DIFF::onfail=ran"'}
+      - {id: oncancel, if: cancelled(), run: 'echo "DIFF::oncancel=ran srv=[${{ steps.srv.outcome }}] ${{ job.status }}"'}
+      - {id: bga, if: always(), background: true, run: 'echo "DIFF::bga=ran"'}
+      - {name: w1, wait: [srv, trap]}
+      - {name: w2, cancel: js}
+      - {name: w3, wait-all: true}
+      - if: always()
+        run: |
+          echo "DIFF::srv=${{ steps.srv.outcome }}/${{ steps.srv.conclusion }} [${{ steps.srv.outputs.url }}] [$SRV]"
+          echo "DIFF::trap=${{ steps.trap.outcome }}/${{ steps.trap.conclusion }} [${{ steps.trap.outputs.bye }}]"
+          echo "DIFF::js=${{ steps.js.outcome }}/${{ steps.js.conclusion }} [${{ steps.js.outputs.v }}]"
+          echo "DIFF::comp=${{ steps.comp.outcome }}/${{ steps.comp.conclusion }} [${{ steps.comp.outputs.v }}]"
+          echo "DIFF::bad=${{ steps.bad.outcome }} done=${{ steps.done.outcome }} [${{ steps.done.outputs.r }}] fg=${{ steps.fg.outcome }} next=${{ steps.next.outcome }}"
+          echo "DIFF::jobstatus=${{ job.status }}"
+          kill -0 $(cat "$RUNNER_TEMP/srv.pid") 2>/dev/null && echo "DIFF::srvproc=alive" || echo "DIFF::srvproc=gone"
+  conc_gate:
+    runs-on: ubuntu-latest
+    steps:
+      - run: sleep 25
+  conc_b:
+    runs-on: ubuntu-latest
+    needs: conc_gate
+    concurrency: {group: "pq-${{ github.run_id }}", cancel-in-progress: true}
+    steps:
+      - run: sleep 2; echo "DIFF::b=ran"
+  n_conc:
+    needs: [conc_a, conc_b]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::n=${{ needs.conc_a.result }} [${{ needs.conc_a.outputs.url }}] [${{ needs.conc_a.outputs.r }}] [${{ needs.conc_a.outputs.srv }}]"

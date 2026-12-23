@@ -1,0 +1,41 @@
+name: min-slotperl
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: perl Makefile.PL && make
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            Makefile
+            blib
+            pm_to_blib
+          key: blib-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        with: { name: src, path: lib }
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            Makefile
+            blib
+            pm_to_blib
+          key: blib-${{ github.run_id }}
+          fail-on-cache-miss: true
+      # GitHub: Makefile.PL is newer than the restored Makefile, so make stops with exit code 2
+      - run: make test
+      - uses: actions/upload-artifact@v4
+        with: { name: blib, path: blib/lib }
+  report:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+      - run: echo "DIFF::test=${{ needs.test.result }}"

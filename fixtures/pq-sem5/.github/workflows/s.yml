@@ -1,0 +1,66 @@
+name: pq-sem5
+on: push
+jobs:
+  many_bg:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: b1, background: true, run: 'for i in $(seq 9); do echo "::notice::b1-$i"; done'}
+      - {id: b2, background: true, run: 'for i in $(seq 9); do echo "::notice::b2-$i"; done'}
+      - {id: b3, background: true, run: 'for i in $(seq 9); do echo "::notice::b3-$i"; done'}
+      - {id: b4, background: true, run: 'for i in $(seq 9); do echo "::notice::b4-$i"; done'}
+      - {id: b5, background: true, run: 'for i in $(seq 9); do echo "::notice::b5-$i"; done'}
+      - {id: b6, background: true, run: 'for i in $(seq 9); do echo "::notice::b6-$i"; done'}
+      - {id: b7, background: true, run: 'for i in $(seq 9); do echo "::notice::b7-$i"; done'}
+      - {id: b8, background: true, run: 'for i in $(seq 9); do echo "::notice::b8-$i"; done'}
+      - wait-all:
+      - run: |
+          echo "::notice::last"
+  many_fg:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: b1, run: 'for i in $(seq 9); do echo "::notice::b1-$i"; done'}
+      - {id: b2, run: 'for i in $(seq 9); do echo "::notice::b2-$i"; done'}
+      - {id: b3, run: 'for i in $(seq 9); do echo "::notice::b3-$i"; done'}
+      - {id: b4, run: 'for i in $(seq 9); do echo "::notice::b4-$i"; done'}
+      - {id: b5, run: 'for i in $(seq 9); do echo "::notice::b5-$i"; done'}
+      - {id: b6, run: 'for i in $(seq 9); do echo "::notice::b6-$i"; done'}
+      - {id: b7, run: 'for i in $(seq 9); do echo "::notice::b7-$i"; done'}
+      - {id: b8, run: 'for i in $(seq 9); do echo "::notice::b8-$i"; done'}
+      - run: |
+          echo "::notice::last"
+  same_artifact:
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3]}}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 1 > one.txt; echo 2 > two.txt
+      - {id: a, background: true, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: "same-${{ matrix.n }}", path: one.txt}}
+      - {id: b, background: true, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: "same-${{ matrix.n }}", path: two.txt}}
+      - wait: [a, b]
+      - run: echo "DIFF::one_failed=${{ (steps.a.outcome == 'failure') != (steps.b.outcome == 'failure') }}"
+  same_cache:
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3]}}
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir d; echo 1 > d/f
+      - {id: a, background: true, uses: actions/cache/save@v4, with: {key: "sem5-${{ github.run_id }}-${{ matrix.n }}", path: d}}
+      - {id: b, background: true, uses: actions/cache/save@v4, with: {key: "sem5-${{ github.run_id }}-${{ matrix.n }}", path: d}}
+      - wait: [a, b]
+      - run: rm -r d
+      - {id: r, uses: actions/cache/restore@v4, with: {key: "sem5-${{ github.run_id }}-${{ matrix.n }}", path: d}}
+      - run: echo "DIFF::c=${{ steps.a.outcome }} ${{ steps.b.outcome }} ${{ steps.r.outputs.cache-hit }} $(cat d/f)"
+  long_env:
+    runs-on: ubuntu-latest
+    steps:
+      - id: b
+        background: true
+        run: |
+          { echo "ML<<EOF"; echo "line 1"; echo "line 2"; echo "EOF"; } >> "$GITHUB_ENV"
+          echo "PATH=/tmp/pq-env:$PATH" >> "$GITHUB_ENV"
+          echo "/tmp/pq-file" >> "$GITHUB_PATH"
+          echo "EMPTY=" >> "$GITHUB_ENV"
+      - run: echo "/tmp/pq-fg" >> "$GITHUB_PATH"; echo "EMPTY=full" >> "$GITHUB_ENV"
+      - wait: b
+      - run: |
+          echo "DIFF::ml=$(echo "$ML" | tr '\n' '|')"
+          echo "DIFF::p=$(echo "$PATH" | tr ':' '\n' | grep pq- | tr '\n' ' ')"
+          echo "DIFF::e=[$EMPTY]"

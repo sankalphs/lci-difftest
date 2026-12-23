@@ -1,0 +1,28 @@
+name: gradle-env
+description: JDK, extra toolchain and Gradle options
+inputs:
+  cache: { description: setup-java cache, default: gradle }
+  opts: { description: GRADLE_OPTS, default: '' }
+outputs:
+  key: { description: key, value: '${{ steps.j.outputs.cache-primary-key }}' }
+  hit: { description: hit, value: '${{ steps.j.outputs.cache-hit }}' }
+runs:
+  using: composite
+  steps:
+    - id: j
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '21'
+        cache: ${{ inputs.cache }}
+        cache-dependency-path: |
+          **/*.gradle.kts
+          **/gradle.lockfile
+          gradle/libs.versions.toml
+        cache-read-only: true
+    - shell: bash
+      env: { O: '${{ inputs.opts }}' }
+      run: |
+        echo "JDK_EXTRA=$JAVA_HOME" >> "$GITHUB_ENV"
+        [ -z "$O" ] || echo "GRADLE_OPTS=$O" >> "$GITHUB_ENV"
+        gradle --version 2>/dev/null | grep -E '^(Gradle|Kotlin|Launcher)'
