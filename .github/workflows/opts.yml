@@ -1,0 +1,59 @@
+on: push
+jobs:
+  block:
+    runs-on: ubuntu-latest
+    services:
+      r:
+        image: redis:7-alpine
+        options: |
+          --health-cmd "redis-cli ping"
+          --health-interval 1s
+          --health-retries 10
+    steps:
+      - {if: always(), run: 'echo "DIFF::block.always=ran ${{ job.status }}"'}
+  folded:
+    runs-on: ubuntu-latest
+    services:
+      r:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 1s
+          --health-retries 10
+    steps:
+      - {if: always(), run: 'echo "DIFF::folded.always=ran ${{ job.status }}"'}
+  single:
+    runs-on: ubuntu-latest
+    services:
+      r: {image: 'redis:7-alpine', options: "--health-cmd 'redis-cli ping' --health-interval 1s"}
+    steps:
+      - {if: always(), run: 'echo "DIFF::single.always=ran ${{ job.status }}"'}
+  net:
+    runs-on: ubuntu-latest
+    services:
+      r: {image: 'redis:7-alpine', options: "--network host"}
+    steps:
+      - {if: always(), run: 'echo "DIFF::net.always=ran ${{ job.status }}"'}
+  named:
+    runs-on: ubuntu-latest
+    services:
+      r: {image: 'redis:7-alpine', options: "--name mydb --network-alias extra --cpus 1"}
+    steps:
+      - {if: always(), run: 'echo "DIFF::named.always=ran ${{ job.status }} $(docker exec mydb redis-cli ping) $(docker run --rm --network ${{ job.container.network }} redis:7-alpine redis-cli -h extra ping)"'}
+  entry:
+    runs-on: ubuntu-latest
+    services:
+      r: {image: 'redis:7-alpine', entrypoint: sh, command: '-c "echo first; exec redis-server --port 7777"', ports: ['7777:7777']}
+      s: {image: 'redis:7-alpine', command: "redis-server --port 7778 --requirepass 'a b'"}
+      t: {image: 'redis:7-alpine', entrypoint: "sh -c", command: "true"}
+    steps:
+      - {if: always(), run: 'echo "DIFF::entry.always=ran ${{ job.status }}"'}
+  mk:
+    runs-on: ubuntu-latest
+    outputs: {i: "${{ steps.s.outputs.i }}", o: "${{ steps.s.outputs.o }}", s: "${{ steps.s.outputs.s }}"}
+    steps:
+      - id: s
+        run: |
+          echo i=redis:7-alpine >> $GITHUB_OUTPUT
+          echo 'o=--health-cmd "redis-cli ping" --health-interval 1s' >> $GITHUB_OUTPUT
+          echo 's={"r":{"image":"redis:7-alpine","ports":["6379:6379"]}}' >> $GITHUB_OUTPUT

@@ -1,0 +1,43 @@
+on: push
+jobs:
+  args:
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: 'docker://alpine:3.20', with: {args: "echo \"DIFF::a1=x y\"   'z  w' a\\\"b"}}
+      - {uses: 'docker://alpine:3.20', with: {entrypoint: /bin/sh, args: "-c \"echo DIFF::a2=$INPUT_FOO:$INPUT_ENTRYPOINT:$PWD:$HOME:$GITHUB_ACTION; echo r=1 >> $GITHUB_OUTPUT; echo EE=1 >> $GITHUB_ENV\"", foo: bar}, id: u}
+      - run: echo "DIFF::a3=${{ steps.u.outputs.r }} $EE"
+      - {uses: 'docker://alpine:3.20', with: {entrypoint: '/bin/sh -c', args: "true"}, continue-on-error: true, id: v}
+      - run: echo "DIFF::a4=${{ steps.v.outcome }}"
+      - {uses: 'docker://alpine:3.20', with: {args: "sh -c \"exit 42\""}, continue-on-error: true, id: w}
+      - run: echo "DIFF::a5=${{ steps.w.outcome }}"
+      - {uses: 'docker://alpine:3.20', with: {args: "|\nsh -c 'echo DIFF::multi=1'"}, continue-on-error: true, id: x}
+      - run: echo "DIFF::a6=${{ steps.x.outcome }}"
+      - {uses: 'docker://alpine@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc', with: {args: "echo DIFF::digest=1"}, continue-on-error: true}
+      - {uses: 'docker://docker.io/library/alpine:3.20', with: {args: "echo DIFF::full=1"}}
+      - {uses: 'docker://alpine:3.20', timeout-minutes: 0.05, continue-on-error: true, id: y, with: {args: sleep 60}}
+      - run: echo "DIFF::a7=${{ steps.y.outcome }} $(docker ps -q | wc -l)"
+      - {uses: 'docker://alpine:3.20', with: {args: "sh -c \"echo DIFF::a8=$PATH\""}, env: {PATH: '/bin:/x'}}
+  missing_soft:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::ms.first=ran"
+      - {uses: 'docker://alpine:nosuchtag-lci', continue-on-error: true, id: m}
+      - {if: always(), run: 'echo "DIFF::ms.always=${{ steps.m.outcome }} ${{ job.status }}"'}
+  missing_skipped:
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: 'docker://alpine:nosuchtag-lci', if: false}
+      - run: echo "DIFF::msk.next=ran"
+      - {if: failure(), run: 'echo "DIFF::msk.failure=ran"'}
+  localbuilt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -q -t pu-local:dev a/dk
+      - {uses: 'docker://pu-local:dev', with: {k: lb}}
+  exprimg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {uses: ./a/dk2, id: q, continue-on-error: true}
+      - run: echo "DIFF::nested=${{ steps.q.outcome }} ${{ steps.q.conclusion }}"
