@@ -1,0 +1,25 @@
+name: md-min-boxcred
+on: push
+permissions:
+  contents: read
+jobs:
+  box:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    container: node:20-bookworm
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [v5, v6]
+    steps:
+      - if: matrix.v == 'v5'
+        uses: actions/checkout@v5
+      - if: matrix.v == 'v6'
+        uses: actions/checkout@v6
+      - name: git has the token of the checkout
+        run: |
+          git config --global --add safe.directory '*'
+          h=$(git config --get http.https://github.com/.extraheader | cut -c1-20)
+          echo "DIFF::${{ matrix.v }} header=$h"
+          git config --local --get-regexp '^includeif' | sed -E 's/[0-9a-f]{8}-[0-9a-f-]{27}/UUID/; s/^/DIFF::/'
+          test -n "$h"
