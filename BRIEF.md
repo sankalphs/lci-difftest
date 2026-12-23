@@ -365,6 +365,7 @@ NV (random developer sessions against a clean clone: 614 counted sequences, 5799
 MA (process of a step, limits, big and slow steps, Linux only): #1205-#1215. Do not publish ma-probe or ma-runout again (they hang on GitHub). ma-min-sudosrv, ma-min-tmux, ma-min-sshagent only in a container. A 3 MB log line hangs the GitHub runner.
 NX (a called reusable workflow as one unit, Linux only): #1216-#1225, comments on #205, #94, #34. Keep fx/nx-sharedlib and fx/nx-lib. Generator: findings/nx_gen.py.
 NY (Scala 3, Clojure, Kotlin, Maven multi-module, Ant/Ivy, Agda, Dhall, Solidity, OpenTofu, CMake, Meson, SCons, Bazel, nox, pre-commit, conda A only, Linux only): #1226-#1227, comments on #1081, #1122, #1188, #1191. sbt, Mill, Leiningen, Lean, Swift, Octave, Buck2 not tested. Obsolete branches: fx/ny-min-gitclean-a, -b, fx/ny-min-gittree-a, -b.
+MC (tools that test what changed, stale tool caches, coverage gates, databases with migrations, Linux only): #1228-#1234, comments on #1060, #1074, #1097, #1147. State comes from repro.sh in the mc-min-* fixtures. Not run: lerna, pnpm filters, vitest --changed, flyway, liquibase, prisma, eslint/mypy/ruff/tsc caches.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

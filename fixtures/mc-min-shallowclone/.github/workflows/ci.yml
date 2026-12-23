@@ -1,0 +1,23 @@
+on: push
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: |
+          echo "DIFF::shallow_before=$(git rev-parse --is-shallow-repository)"
+          git fetch --no-tags --depth=1 origin main
+          git diff --name-only FETCH_HEAD HEAD > changed.txt
+          echo "DIFF::shallow_after=$(git rev-parse --is-shallow-repository)"
+          rm changed.txt
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: changed
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: echo "DIFF::shallow_next_job=$(git rev-parse --is-shallow-repository)"
+      - run: test "$(git rev-parse --is-shallow-repository)" = false   # tools refuse a shallow clone (sonar, setuptools-scm, nx)

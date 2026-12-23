@@ -1,0 +1,61 @@
+name: js
+on: push
+defaults: {run: {working-directory: js}}
+jobs:
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy: {fail-fast: false, matrix: {s: [1, 2]}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run --reporter=blob --reporter=default --coverage --shard=${{ matrix.s }}/2
+      - if: always()
+        run: echo "DIFF::blobs=$(ls .vitest-reports | tr '\n' ' ')"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: 'blob-${{ matrix.s }}', path: js/.vitest-reports, include-hidden-files: true}
+  merge:
+    needs: shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v5
+        with: {pattern: blob-*, merge-multiple: true, path: js/.vitest-reports}
+      - run: npx vitest --merge-reports --reporter=json --outputFile=m.json --coverage || echo "DIFF::mergerc=$?"
+      - run: node -p "const m=JSON.parse(require('fs').readFileSync('m.json'));'DIFF::merged='+m.numPassedTests+'/'+m.numTotalTests" --input-type=commonjs; rm m.json
+  gates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: npx c8 --check-coverage --lines 80 --include sum.js node --test node.mjs
+        continue-on-error: true
+        id: c8
+      - run: npx nyc --check-coverage --lines 80 node node.mjs
+        continue-on-error: true
+        id: nyc
+      - run: npx jest --testMatch '**/*.cjs'
+        continue-on-error: true
+        id: jest
+      - run: |
+          echo "DIFF::outcomes=${{ steps.c8.outcome }} ${{ steps.nyc.outcome }} ${{ steps.jest.outcome }}"
+          echo "DIFF::snapwritten=$(ls __tests__/__snapshots__ 2>/dev/null | wc -l)"
+          echo "DIFF::tty=$(node -p 'process.stdout.isTTY') $(tput cols 2>/dev/null || echo none) CI=$CI"
+          test $(stat -c %s sum.js) -lt 150   # planted: size limit
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults: {run: {working-directory: go}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version: stable, cache: false}
+      - run: go test -race -shuffle=on -covermode=atomic -coverprofile=cover.out ./...
+      - run: |
+          t=$(go tool cover -func=cover.out | awk '/^total/ {print $3}'); echo "DIFF::gocov=$t"
+          awk -v t="${t%\%}" 'BEGIN { exit !(t >= 80) }'     # planted

@@ -1,0 +1,71 @@
+on: push
+jobs:
+  django:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy: {fail-fast: false, matrix: {db: [sqlite, postgres]}}
+    services:
+      pg:
+        image: postgres:16-alpine
+        env: {POSTGRES_PASSWORD: pw}
+        ports: ['5432/tcp']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 10
+    defaults: {run: {working-directory: dj}}
+    env: {DB: '${{ matrix.db }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q 'django==5.1.4' 'psycopg[binary]==3.2.3'
+      - run: echo "PGPORT=${{ job.services.pg.ports['5432'] }}" >> "$GITHUB_ENV"
+      - run: python manage.py migrate --no-input -v0 && python manage.py migrate --plan | tail -1 | sed 's/^ */DIFF::plan=/'
+      - run: python manage.py shell -c "from app.models import Item as I; I.objects.create(name='é'); I.objects.create(name='E'); print('DIFF::like=%s' % I.objects.filter(name__icontains='É').count()); print('DIFF::rows=%s' % I.objects.count()); print('DIFF::order=%s' % [ascii(i.name) for i in I.objects.order_by('name')])"
+      - run: python manage.py test --parallel 2 -v0
+      - run: python manage.py makemigrations --check --dry-run     # planted: a model field without a migration
+  knex:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      mysql:
+        image: mariadb:11
+        env: {MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes', MARIADB_DATABASE: app, TZ: America/New_York}
+        ports: [3306]
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=2s --health-retries=30
+    defaults: {run: {working-directory: node}}
+    env: {TZ: Europe/Berlin}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22}
+      - run: npm ci --no-audit --no-fund
+      - run: npx knex migrate:latest && npx knex migrate:status
+        env: {PORT: '${{ job.services.mysql.ports[3306] }}'}
+      - run: node check.js
+        env: {PORT: '${{ job.services.mysql.ports[3306] }}'}
+  gomigrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version: stable, cache: false}
+      - run: |
+          docker run -d --name mc-pg-${{ github.run_id }} -e POSTGRES_HOST_AUTH_METHOD=trust -p 127.0.0.1:0:5432 postgres:16-alpine
+          port=$(docker port mc-pg-${{ github.run_id }} 5432 | head -1 | sed 's/.*://'); echo "PORT=$port" >> "$GITHUB_ENV"
+          for i in $(seq 60); do docker exec mc-pg-${{ github.run_id }} pg_isready -h 127.0.0.1 -U postgres && break; read -t 1 < <(tail -f /dev/null) || true; done
+      - run: go run -tags postgres github.com/golang-migrate/migrate/v4/cmd/migrate@v4.18.1 -path mig -database "postgres://postgres@127.0.0.1:$PORT/postgres?sslmode=disable" up     # planted: 2 fails
+      - if: always()
+        run: docker rm -f -v mc-pg-${{ github.run_id }}
+  mongo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      mongo:
+        image: mongo:7
+        ports: ['27017']
+        options: --health-cmd "mongosh --quiet --eval 'db.runCommand({ping:1}).ok'" --health-interval 5s --health-timeout 10s --health-retries 12
+    steps:
+      - run: |
+          docker exec ${{ job.services.mongo.id }} mongosh --quiet --eval 'print("DIFF::dbs="+db.adminCommand("listDatabases").databases.length); print("DIFF::tz="+Intl.DateTimeFormat().resolvedOptions().timeZone)'
+          docker exec ${{ job.services.mongo.id }} mongosh --quiet --eval 'db.t.createIndex({a:1},{unique:true}); db.t.insertMany([{a:1},{a:1}])'   # planted

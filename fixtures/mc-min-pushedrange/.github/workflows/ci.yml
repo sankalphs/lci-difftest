@@ -1,0 +1,18 @@
+on: push
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - env:
+          BEFORE: ${{ github.event.before }}
+          CREATED: ${{ github.event.created }}
+        run: |
+          # a new branch: test everything, else only the packages of the push
+          if [ "$CREATED" = true ]; then list=$(ls -d core docs); else list=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" | cut -d/ -f1 | grep -xE 'core|docs' | sort -u || true); fi
+          echo "DIFF::created=$CREATED"
+          echo "DIFF::before_is_after=${{ github.event.before == github.event.after }}"
+          echo "DIFF::tested=$(echo $list)"
+          for p in $list; do echo "test $p"; sh $p/test.sh; done

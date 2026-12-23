@@ -1,0 +1,26 @@
+on: push
+jobs:
+  latest-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: |
+          tip=$(git rev-parse --verify -q "origin/$GITHUB_REF_NAME" || echo none)
+          echo "DIFF::tip_is_sha=$([ "$tip" = "$GITHUB_SHA" ] && echo true || echo false)"
+          if [ "$tip" != "$GITHUB_SHA" ]; then echo "a newer commit is there: skip the release check"; exit 0; fi
+          echo "DIFF::check=ran"; exit 1        # planted bug in the release check
+  on-branch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: git merge-base --is-ancestor "$GITHUB_SHA" "origin/$GITHUB_REF_NAME"
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5     # depth 1: checkout makes origin/<branch> here too
+      - run: echo "DIFF::changed=$(git diff --name-only "origin/$GITHUB_REF_NAME" HEAD | wc -l)"; git branch -r --contains HEAD | grep -q "origin/$GITHUB_REF_NAME"

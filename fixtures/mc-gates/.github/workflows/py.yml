@@ -1,0 +1,49 @@
+name: py
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix: {shard: [1, 2, 3]}
+    defaults: {run: {working-directory: py}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q pytest==8.3.4 pytest-cov==6.0.0 pytest-split==0.10.0 pytest-rerunfailures==15.0 coverage==7.6.9
+      - run: |
+          coverage run -m pytest -q --reruns 2 --splits 3 --group ${{ matrix.shard }} --junitxml=reports/junit-${{ matrix.shard }}.xml
+          echo "DIFF::files=$(ls -A | grep -c '^.coverage.')"
+          echo "DIFF::reports=$(ls reports)"
+          mkdir -p dist; mv .coverage.* dist/.coverage.${{ matrix.shard }}; cp reports/junit-${{ matrix.shard }}.xml dist/
+      - uses: actions/upload-artifact@v4
+        with: {name: 'cov-${{ matrix.shard }}', path: py/dist, include-hidden-files: true}
+  junit:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "DIFF::empty=$(ls -A | wc -l)"
+      - uses: actions/download-artifact@v5
+        with: {pattern: cov-*, merge-multiple: true, path: all}
+      - run: |
+          echo "DIFF::got=$(ls -A all | tr '\n' ' ')"
+          echo "DIFF::tests=$(cat all/junit-*.xml | grep -o '<testcase ' | wc -l)"
+          test "$(find . -name 'junit-*.xml' | wc -l)" = 3
+  combine:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: py}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - uses: actions/download-artifact@v5
+        with: {pattern: cov-*, merge-multiple: true, path: py}
+      - run: pip install -q coverage==7.6.9 && echo "DIFF::n=$(ls -A | grep -c '^.coverage')" && coverage combine -q
+      - run: coverage report --format=total --fail-under=0 | sed 's/^/DIFF::total=/'
+      - run: coverage report     # planted: below fail_under
