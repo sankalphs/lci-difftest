@@ -1,0 +1,30 @@
+name: uv pip install --system after setup-python
+on: push
+jobs:
+  py:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {python: ['3.12', '3.14']}}
+    steps:
+      - uses: actions/setup-python@v6
+        with: {python-version: '${{ matrix.python }}'}
+      - uses: astral-sh/setup-uv@v6
+        with: {enable-cache: false}
+      - name: which python does uv take (no install, --dry-run)
+        if: always()
+        run: |
+          echo "DIFF::path=$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          p=$(uv python find --system); uv pip install --system --dry-run iniconfig 2>&1 | sed 's/^/uv: /'
+          echo "DIFF::version=$("$p" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          echo "DIFF::same=$([ "$("$p" -c 'import sys; print(sys.prefix)')" = "$(python -c 'import sys; print(sys.prefix)')" ] && echo yes || echo no)"
+          echo "DIFF::in_job_python=$(case "$p" in "$pythonLocation"/*) echo yes;; *) echo no;; esac)"
+      - name: with UV_SYSTEM_PYTHON
+        if: always()
+        env: {UV_SYSTEM_PYTHON: 1}
+        run: |
+          uv pip install --dry-run iniconfig 2>&1 | tee o.txt; echo "DIFF::would=$(grep -c 'Would install' o.txt)"
+          uv pip freeze > /dev/null; echo "DIFF::freeze=$?"
+      - name: install and import (GitHub only, it would write into the system python of a developer)
+        if: runner.environment == 'github-hosted'
+        run: |
+          uv pip install --system iniconfig
+          python -c "import iniconfig; print('DIFF::import=ok')"
