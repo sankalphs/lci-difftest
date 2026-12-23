@@ -1,0 +1,21 @@
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    outputs: {cfg: "${{ steps.s.outputs.cfg }}", cfg2: "${{ steps.s.outputs.cfg2 }}"}
+    steps:
+      - id: s
+        shell: python
+        run: |
+          import json, os
+          print('::add-mask::José')          # dummy value
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+              f.write('cfg=' + json.dumps({'by': 'José'}) + '\n')                      # {"by": "Jos\u00e9"}
+              f.write('cfg2=' + json.dumps({'by': 'José'}, ensure_ascii=False) + '\n')  # control
+  b:
+    needs: a
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::by=${{ fromJSON(needs.a.outputs.cfg).by == 'José' }}"
+      - run: echo "DIFF::cfg2=[${{ needs.a.outputs.cfg2 }}]"
+        if: always()
