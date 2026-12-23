@@ -1,0 +1,19 @@
+name: r6status
+on: push
+jobs:
+  bad: {runs-on: ubuntu-latest, steps: [{run: exit 1}]}
+  skip: {if: false, runs-on: ubuntu-latest, steps: [{run: exit 1}]}
+  a: {needs: bad, if: always(), uses: ./.github/workflows/_st.yml}
+  b: {needs: bad, if: failure(), uses: ./.github/workflows/_stmid.yml}
+  c: {needs: bad, uses: ./.github/workflows/_st.yml}
+  e: {needs: skip, if: always(), uses: ./.github/workflows/_stmid.yml}
+  f: {needs: skip, if: "!failure()", uses: ./.github/workflows/_st.yml}
+  g: {needs: [a], uses: ./.github/workflows/_st.yml}
+  h: {needs: [f], uses: ./.github/workflows/_st.yml}
+  i: {needs: [f], if: "needs.f.result == 'success'", uses: ./.github/workflows/_st.yml}
+  rep:
+    needs: [a, b, c, e, f, g, h, i]
+    if: always()
+    runs-on: ubuntu-latest
+    env: {N: "${{ toJSON(needs) }}"}
+    steps: [{run: "echo \"DIFF::r=$(echo \"$N\" | python3 -c 'import json,sys; print({k: (v[\"result\"], v[\"outputs\"].get(\"k\")) for k, v in sorted(json.load(sys.stdin).items())})')\""}]

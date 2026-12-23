@@ -1,0 +1,23 @@
+on:
+  workflow_call:
+    outputs:
+      all: {value: "a=${{ jobs.slow.result }} b=${{ jobs.bad.result }} c=${{ jobs.ok.result }} d=${{ jobs.after.result }} e=${{ jobs.fin.result }}"}
+      x: {value: "${{ jobs.slow.outputs.x }}|${{ jobs.bad.outputs.x }}|${{ jobs.fin.outputs.x }}"}
+jobs:
+  slow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {x: "${{ steps.s.outputs.x }}"}
+    steps: [{id: s, run: "echo x=slow >> $GITHUB_OUTPUT"}, {run: sleep 90}]
+  bad:
+    runs-on: ubuntu-latest
+    outputs: {x: "${{ steps.s.outputs.x }}"}
+    steps: [{id: s, run: "echo x=bad >> $GITHUB_OUTPUT"}, {run: exit 1}]
+  ok: {runs-on: ubuntu-latest, steps: [{run: "true"}]}
+  after: {needs: [slow, bad], runs-on: ubuntu-latest, steps: [{run: "true"}]}
+  fin:
+    needs: [slow, bad]
+    if: always()
+    runs-on: ubuntu-latest
+    outputs: {x: "${{ needs.slow.result }}/${{ needs.bad.result }}/${{ needs.slow.outputs.x }}/${{ needs.bad.outputs.x }}"}
+    steps: [{run: "true"}]

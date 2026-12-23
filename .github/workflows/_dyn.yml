@@ -1,0 +1,26 @@
+on:
+  workflow_call:
+    inputs: {list: {type: string, default: '[]'}}
+    outputs: {r: {value: "${{ jobs.gen.result }} ${{ jobs.m.result }} ${{ jobs.m.outputs.v }} ${{ jobs.soft.result }}"}}
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    outputs: {l: "${{ steps.s.outputs.l }}"}
+    steps: [{id: s, run: "echo 'l=${{ inputs.list }}' >> $GITHUB_OUTPUT"}]
+  m:
+    needs: gen
+    strategy: {fail-fast: false, matrix: {v: "${{ fromJSON(needs.gen.outputs.l) }}"}}
+    runs-on: ubuntu-latest
+    outputs: {v: "${{ steps.s.outputs.v }}"}
+    steps: [{id: s, run: "sleep $((${{ matrix.v }} * 8)); [ ${{ matrix.v }} = 1 ] || echo v=${{ matrix.v }} >> $GITHUB_OUTPUT; [ ${{ matrix.v }} != 0 ]"}]
+  soft:
+    needs: gen
+    continue-on-error: true
+    strategy: {matrix: {v: "${{ fromJSON(needs.gen.outputs.l) }}"}}
+    runs-on: ubuntu-latest
+    steps: [{run: "echo ${{ matrix.v }}"}]
+  af:
+    needs: m
+    if: always()
+    runs-on: ubuntu-latest
+    steps: [{run: "echo DIFF::m=${{ needs.m.result }}"}]
