@@ -1,0 +1,1 @@
+sh docs/helper.sh
