@@ -1,0 +1,56 @@
+name: services
+on: {push: {branches: ['**']}, workflow_dispatch: {}}
+env: {ROOT: svc}
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs: {services: "${{ steps.d.outputs.services }}", count: "${{ steps.d.outputs.count }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - id: d
+        shell: python
+        run: |
+          import json, os
+          s = sorted(d for d in os.listdir(os.environ['ROOT']) if os.path.isdir(os.path.join(os.environ['ROOT'], d)))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print(f'services={json.dumps(s)}', file=f)
+              print(f'count={len(s)}', file=f)
+          print(f'DIFF::services={s}')
+  auth:
+    needs: discover
+    if: contains(fromJSON(needs.discover.outputs.services), 'auth')
+    uses: ./.github/workflows/_pipeline.yml
+    with: {service: auth, replicas: "${{ fromJSON(needs.discover.outputs.count) }}"}
+    secrets: {registry-token: pn-dummy-registry-token}
+  cart:
+    needs: [discover, auth]
+    if: ${{ !cancelled() && needs.auth.result != 'skipped' }}
+    uses: ./.github/workflows/_pipeline.yml
+    with: {service: cart, dry-run: false, envs: '["dev","stage","prod"]'}
+    secrets: {registry-token: pn-dummy-registry-token}
+  search:
+    needs: discover
+    if: contains(fromJSON(needs.discover.outputs.services), 'search')
+    uses: ./.github/workflows/_pipeline.yml
+    with: {service: search}
+    secrets: {registry-token: pn-dummy-registry-token}
+  announce:
+    needs: [auth, cart, search]
+    if: ${{ !failure() }}
+    runs-on: ubuntu-latest
+    steps: [{run: echo "DIFF::announce=ran"}]
+  summary:
+    needs: [auth, cart, search, announce]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::auth=${{ needs.auth.result }} ${{ needs.auth.outputs.image }} ${{ needs.auth.outputs.tested }} ${{ needs.auth.outputs.deployed }}"
+          echo "DIFF::cart=${{ needs.cart.result }} ${{ needs.cart.outputs.image }} ${{ needs.cart.outputs.tested }} ${{ needs.cart.outputs.deployed }}"
+          echo "DIFF::search=${{ needs.search.result }} [${{ needs.search.outputs.deployed }}] announce=${{ needs.announce.result }}"
+          test "${{ needs.cart.result }}" = success
+  page:
+    needs: summary
+    if: failure() && needs.summary.result == 'failure'
+    runs-on: ubuntu-latest
+    steps: [{run: echo "DIFF::page=ran"}]
