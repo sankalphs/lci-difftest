@@ -1,0 +1,65 @@
+name: poly
+on: push
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {lang: python, dir: py, version: "3.12", run: "python -W error main.py", test: "python -m unittest -v test_main.py"}
+          - {lang: go, dir: go, version: "1.24.x", run: "go run .", test: "go vet ./... && go test ./..."}
+          - {lang: node, dir: ts, version: "22", run: "node --experimental-strip-types --no-warnings main.ts", test: "node --experimental-strip-types --no-warnings --test test.ts"}
+          - {lang: rust, dir: rs, version: "1.90.0", run: "cargo run -q", test: "cargo test -q"}
+          - {lang: java, dir: java, version: "17", run: "java src/Main.java", test: "javac -Xlint:all -Werror -d out src/Main.java"}
+    name: unit ${{ matrix.lang }} ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: "${{ matrix.dir }}"}}
+    steps:
+      - uses: actions/checkout@v4
+      - if: matrix.lang == 'python'
+        uses: actions/setup-python@v5
+        with: {python-version: "${{ matrix.version }}"}
+      - if: matrix.lang == 'go'
+        uses: actions/setup-go@v5
+        with: {go-version: "${{ matrix.version }}", cache: false}
+      - if: matrix.lang == 'node'
+        uses: actions/setup-node@v4
+        with: {node-version: "${{ matrix.version }}"}
+      - if: matrix.lang == 'rust'
+        uses: dtolnay/rust-toolchain@master
+        with: {toolchain: "${{ matrix.version }}"}
+      - if: matrix.lang == 'java'
+        uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "${{ matrix.version }}"}
+      - id: t
+        continue-on-error: ${{ matrix.lang == 'java' }}
+        run: ${{ matrix.test }}
+      - if: success() || steps.t.outcome == 'failure'
+        run: |
+          mkdir -p "$RUNNER_TEMP/res"
+          ${{ matrix.run }} > "$RUNNER_TEMP/res/${{ matrix.lang }}.txt"
+          echo "DIFF::${{ matrix.lang }}_t=${{ steps.t.outcome }}/${{ steps.t.conclusion }}"
+          echo "DIFF::${{ matrix.lang }}_sum=$(md5sum < "$RUNNER_TEMP/res/${{ matrix.lang }}.txt" | cut -c1-8)"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "res-${{ matrix.lang }}", path: "${{ runner.temp }}/res", if-no-files-found: error}
+  compare:
+    needs: unit
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: res-*, path: res, merge-multiple: true}
+      - run: |
+          echo "DIFF::unit=${{ needs.unit.result }}"
+          echo "DIFF::files=$(ls res | tr '\n' ' ')"
+      - run: |
+          rc=0
+          for f in res/*.txt; do cmp -s golden.txt "$f" || { echo "::error file=golden.txt,line=1::$(basename $f) differs"; rc=4; }; done
+          exit $rc
+  release:
+    needs: [unit, compare]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo never
