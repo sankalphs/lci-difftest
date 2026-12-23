@@ -1,0 +1,18 @@
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - run: |
+          mkdir -m 700 data && echo 1 > data/db && chmod 600 data/db
+          chown -R www-data:www-data data
+          echo "DIFF::before=$(stat -c '%U %a' data data/db | tr '\n' ' ')"
+      - uses: actions/cache/save@v4
+        with: {path: data, key: 'data-${{ github.run_id }}'}
+      - run: rm -rf data
+      - uses: actions/cache/restore@v4
+        with: {path: data, key: 'data-${{ github.run_id }}', fail-on-cache-miss: true}
+      - run: |
+          echo "DIFF::after=$(stat -c '%U %a' data data/db | tr '\n' ' ')"
+          su www-data -s /bin/sh -c 'echo 2 >> data/db'
