@@ -1,0 +1,45 @@
+name: full
+on: push
+env: { TZ: America/New_York }
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=junit.xml
+      - run: echo "DIFF::cases=$(grep -c '<testcase' junit.xml)"
+  api:
+    runs-on: ubuntu-latest
+    env: { DB: '${{ github.workspace }}/data/app.db' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: mkdir data; node -e "import('./app.mjs').then(m=>{const d=m.open(process.env.DB);d.exec(fs.readFileSync('seed.sql','utf8'))})"
+      - run: |
+          node app.mjs 8123 >> $RUNNER_TEMP/app.log 2>&1 &
+          timeout 20 sh -c 'until curl -s localhost:8123/ -o /dev/null; do sleep .2; done'
+      - run: |
+          curl -s localhost:8123/report | tee report.csv | sed 's/^/DIFF::row=/'
+          file -b --mime-type report.csv | sed 's/^/DIFF::mime=/'
+      - run: echo "DIFF::wal=$(ls data | tr '\n' ' ')"
+      - uses: actions/upload-artifact@v4   # the database is open and in WAL mode
+        with: { name: db, path: data }
+      - run: test "$(curl -s -o /dev/null -w '%{http_code}' -X DELETE localhost:8123/u/1)" = 409
+      - if: always()
+        run: echo "DIFF::errors=$(grep ERROR $RUNNER_TEMP/app.log)"
+  restore:
+    needs: api
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v5
+        with: { name: db, path: d }
+      - run: |
+          ls d | sed 's/^/DIFF::file=/'
+          DB=d/app.db node -e "import('./app.mjs').then(m=>console.log('DIFF::restored='+m.report(m.open('d/app.db')).map(x=>x.name+x.last).join(' ')))"
