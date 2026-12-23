@@ -1,0 +1,65 @@
+name: c0
+description: d
+inputs:
+  tag:
+    required: true
+  t0:
+    default: dt
+  b0:
+    default: 'true'
+outputs:
+  v:
+    value: ${{ steps.i1.outputs.v }}
+    description: o
+  w:
+    value: ${{ inputs.t0 }}
+    description: o
+runs:
+  using: composite
+  steps:
+  - if: ${{ job.status == 'success' }}
+    shell: perl {0}
+    run: |
+      print "DIFF::${{ inputs.tag }}.i0=ran ${{ job.status }} " . join("|", map { $ENV{$_} // "" } qw(E0 E1 E2 E3)) . "\n";
+      open(my $f1, ">>", $ENV{GITHUB_OUTPUT}); print {$f1} "v=v-i0\n"; close $f1;
+      exit 127;
+  - id: i1
+    shell: bash
+    continue-on-error: ${{ true }}
+    run: |
+      echo "DIFF::${{ inputs.tag }}.i1=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"
+      echo "E2=" >> "$GITHUB_ENV"
+  - name: snap1
+    if: always()
+    shell: bash
+    env:
+      PN_S: ${{ toJSON(steps) }}
+      PN_E: ${{ env.E0 }}|${{ env.E1 }}|${{ env.E2 }}|${{ env.E3 }}
+      PN_X: ${{ job.status }}
+    run: |
+      echo "DIFF::${{ inputs.tag }}.snap1=$PN_X|$PN_E|$E0|$E1|$E2|$E3|$(echo "$PATH" | tr : "\n" | grep pnp_ | tr "\n" ,)"
+      echo "DIFF::${{ inputs.tag }}.steps1=$(printf %s "$PN_S" | tr -d "\r\n" | sed "s/  */ /g")"
+  - id: i2
+    shell: bash
+    env:
+      E2: ${{ strategy.fail-fast && 'ff' || 'nf' }}
+      E3: ${{ job.status }}
+    run: 'echo "DIFF::${{ inputs.tag }}.i2=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"'
+  - name: use i3
+    id: i3
+    env:
+      E2: b
+    uses: ./.github/actions/c4
+    with:
+      tag: ${{ inputs.tag }}-i3
+      t0: ${{ env.E0 }}
+  - name: snapz
+    if: always()
+    shell: bash
+    env:
+      PN_S: ${{ toJSON(steps) }}
+      PN_E: ${{ env.E0 }}|${{ env.E1 }}|${{ env.E2 }}|${{ env.E3 }}
+      PN_X: ${{ job.status }}
+    run: |
+      echo "DIFF::${{ inputs.tag }}.snapz=$PN_X|$PN_E|$E0|$E1|$E2|$E3|$(echo "$PATH" | tr : "\n" | grep pnp_ | tr "\n" ,)"
+      echo "DIFF::${{ inputs.tag }}.stepsz=$(printf %s "$PN_S" | tr -d "\r\n" | sed "s/  */ /g")"
