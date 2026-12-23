@@ -1,0 +1,23 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir -p site && echo hi > site/index.html && python3 -m zipfile -c bundle.zip site
+      - uses: actions/upload-artifact@v7
+        with: {path: bundle.zip, archive: false}
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: bundle.zip, path: in}
+      - run: |
+          echo "DIFF::files=$(cd in && find . -type f | sort | tr '\n' ' ')"
+          unzip -q in/bundle.zip -d out
+          echo "DIFF::deployed=yes"
+  verdict:
+    needs: deploy
+    if: always()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::deploy=${{ needs.deploy.result }}"'}]
