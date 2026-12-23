@@ -1,0 +1,17 @@
+on: push
+jobs:
+  l:
+    strategy: {fail-fast: false, matrix: {py: ['3.10', '3.11', '3.12', '3.13']}}
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: actions/setup-python@v6, with: {python-version: '${{ matrix.py }}'}}
+      - run: |
+          echo "DIFF::list=$(pip list --format=freeze | cut -d= -f1 | sort | paste -sd,)"
+          for m in setuptools pkg_resources wheel distutils _distutils_hack test.support tkinter sqlite3 lzma dbm.gnu readline crypt; do python -W ignore -c "import $m" 2>/dev/null && r=yes || r=no; echo "DIFF::$m=$r"; done
+          python - <<'X'
+          import sysconfig, sys, site, os
+          print('DIFF::ext=', sysconfig.get_config_var('SOABI'), sysconfig.get_config_var('Py_ENABLE_SHARED'), sys.flags.safe_path if hasattr(sys.flags,'safe_path') else None, site.ENABLE_USER_SITE)
+          X
+          pip install -q --user 'iniconfig==2.1.0' && u=ok || u=fail; echo "DIFF::user=$u"
+          python -m venv v && v/bin/pip --version | cut -d' ' -f1 | sed 's/^/DIFF::venv=/'
+          python -m venv --system-site-packages w && w/bin/python -c "import iniconfig" && r=yes || r=no; echo "DIFF::ssp=$r"
