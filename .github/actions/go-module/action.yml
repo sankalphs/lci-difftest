@@ -1,0 +1,32 @@
+name: go-module
+description: Vet and test one module of the workspace
+inputs:
+  dir: { description: module directory, required: true }
+  race: { description: race detector, default: 'false' }
+  min-coverage: { description: percent, default: '0' }
+outputs:
+  coverage: { description: percent, value: '${{ steps.t.outputs.pct }}' }
+runs:
+  using: composite
+  steps:
+    - name: vet
+      run: go vet ./...
+      shell: bash
+      working-directory: ${{ inputs.dir }}
+    - id: t
+      name: test
+      shell: bash
+      working-directory: ${{ inputs.dir }}
+      env:
+        RACE: ${{ inputs.race == 'true' && '-race' || '' }}
+        CGO_ENABLED: ${{ inputs.race == 'true' && 1 || 0 }}
+      run: |
+        go test $RACE -count=1 -shuffle=1 -covermode=atomic -coverprofile="$RUNNER_TEMP/c.out" ./... 2>&1 | tee "$RUNNER_TEMP/t.log"
+        pct=$(go tool cover -func="$RUNNER_TEMP/c.out" | awk '/^total:/{print $3}' | tr -d %)
+        echo "pct=$pct" >> "$GITHUB_OUTPUT"
+        echo "- \`${{ inputs.dir }}\`: $pct %" >> "$GITHUB_STEP_SUMMARY"
+    - name: threshold
+      shell: bash
+      run: |
+        awk -v p='${{ steps.t.outputs.pct }}' -v m='${{ inputs.min-coverage }}' 'BEGIN{exit (p+0 < m+0)}' || {
+          echo "::error title=coverage::${{ steps.t.outputs.pct }} < ${{ inputs.min-coverage }}"; exit 5; }
