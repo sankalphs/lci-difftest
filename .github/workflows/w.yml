@@ -1,0 +1,298 @@
+name: ni-fuzz3
+on: push
+jobs:
+  j0:
+    runs-on: ubuntu-latest
+    env: {M: b, TRAIL: t}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/c1
+        id: a
+        if: "!cancelled()"
+        with:
+          x: "${{ toJSON(steps.b.outputs) }}"
+          m: "b"
+      - uses: ./.github/actions/node
+        id: b
+        with:
+          x: "${{ steps.a.outputs.o }}"
+          m: "b"
+          k: j0.1
+          f: "0"
+          pf: "0"
+      - uses: ./.github/actions/node
+        name: uj0.2
+        id: c
+        if: "steps.a.outputs.o != '' && !failure()"
+        env:
+          E1: "y"
+        with:
+          x: "${{ github.action }}"
+          m: "a"
+          k: j0.2
+          f: "0"
+          pf: "0"
+      - name: rj0.9
+        if: always()
+        env:
+          S: ${{ toJSON(steps) }}
+          I: ${{ toJSON(inputs) }}
+          J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+          E1: "x"
+        run: |
+          echo "DIFF::j0.9=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+          echo "o=9${{ inputs.x }}" >> $GITHUB_OUTPUT
+  j1:
+    runs-on: ubuntu-latest
+    env: {M: b, TRAIL: t}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dock
+        name: uj1.0
+        id: a
+        with:
+          x: "${{ inputs.x }}+"
+          k: j1.0
+          f: "0"
+          pf: "0"
+      - uses: ./.github/actions/node
+        id: b
+        if: "success() || failure()"
+        with:
+          x: "${{ steps.a.outputs.o }}"
+          k: j1.1
+          f: "0"
+          pf: "0"
+      - uses: ./.github/actions/node
+        id: c
+        if: "always() && job.status == 'success'"
+        with:
+          x: "${{ job.status }}"
+          m: "a"
+          k: j1.2
+          f: "0"
+          pf: "0"
+      - name: rj1.9
+        if: always()
+        env:
+          S: ${{ toJSON(steps) }}
+          I: ${{ toJSON(inputs) }}
+          J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+        run: |
+          echo "DIFF::j1.9=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+          echo "o=9${{ inputs.x }}" >> $GITHUB_OUTPUT
+  j2:
+    runs-on: ubuntu-latest
+    env: {M: b, TRAIL: t}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node
+        name: uj2.0
+        id: a
+        if: "${{ failure() }}"
+        with:
+          x: "${{ inputs.nope }}"
+          m: "b"
+          k: j2.0
+          f: "0"
+          pf: "1"
+      - uses: ./.github/actions/node
+        id: b
+        if: "failure()"
+        continue-on-error: "${{ env.M == 'b' }}"
+        with:
+          x: "${{ inputs.nope }}"
+          m: "a"
+          k: j2.1
+          f: "0"
+          pf: "0"
+      - uses: ./.github/actions/c2
+        id: c
+        if: "github.action_status == 'failure' && always()"
+        continue-on-error: true
+        with:
+          x: "${{ job.status }}"
+          m: "b"
+      - name: rj2.9
+        if: always()
+        env:
+          S: ${{ toJSON(steps) }}
+          I: ${{ toJSON(inputs) }}
+          J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+        run: |
+          echo "DIFF::j2.9=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+          echo "o=9" >> $GITHUB_OUTPUT
+          echo "TRAIL=${TRAIL}4" >> $GITHUB_ENV
+  j3:
+    runs-on: ubuntu-latest
+    env: {M: a, TRAIL: t}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/c8
+        name: uj3.0
+        id: a
+        env:
+          E1: "${{ env.E1 }}w"
+        with:
+          x: "lit"
+          m: "b"
+      - name: rj3.1
+        id: b
+        if: "env.M == 'a'"
+        env:
+          S: ${{ toJSON(steps) }}
+          I: ${{ toJSON(inputs) }}
+          J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+        run: |
+          echo "DIFF::j3.1=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+          echo "o=1${{ inputs.x }}" >> $GITHUB_OUTPUT
+          echo "TRAIL=${TRAIL}5" >> $GITHUB_ENV
+      - uses: ./.github/actions/c9
+        name: uj3.2
+        id: c
+        if: "failure()"
+        with:
+          x: "${{ inputs.nope }}"
+          m: "b"
+      - name: rj3.9
+        if: always()
+        env:
+          S: ${{ toJSON(steps) }}
+          I: ${{ toJSON(inputs) }}
+          J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+        run: |
+          echo "DIFF::j3.9=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+          echo "o=9${{ inputs.x }}" >> $GITHUB_OUTPUT
+          echo "E1=x" >> $GITHUB_ENV
+  j4:
+    runs-on: ubuntu-latest
+    env: {M: a, TRAIL: t}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/node
+        name: uj4.0
+        id: a
+        if: "${{ failure() }}"
+        with:
+          x: "${{ inputs.x }}+"
+          k: j4.0
+          f: "0"
+          pf: "0"
+      - uses: ./.github/actions/dock
+        name: uj4.1
+        id: b
+        if: "!cancelled()"
+        continue-on-error: true
+        with:
+          x: "${{ steps.a.outputs.o }}"
+          m: "a"
+          k: j4.1
+          f: "1"
+          pf: "0"
+      - uses: ./.github/actions/dock
+        id: c
+        if: "${{ failure() }}"
+        env:
+          E1: "x"
+        with:
+          x: "${{ steps.a.outputs.o }}"
+          m: "a"
+          k: j4.2
+          f: "0"
+          pf: "1"
+      - name: rj4.9
+        if: always()
+        env:
+          S: ${{ toJSON(steps) }}
+          I: ${{ toJSON(inputs) }}
+          J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+        run: |
+          echo "DIFF::j4.9=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+          echo "o=9" >> $GITHUB_OUTPUT
+  j5:
+    runs-on: ubuntu-latest
+    env: {M: b, TRAIL: t}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/c21
+        name: uj5.0
+        id: a
+        env:
+          E1: "x"
+        with:
+          x: "${{ inputs.x }}+"
+          m: "a"
+      - uses: ./.github/actions/node
+        name: uj5.1
+        id: b
+        with:
+          x: "${{ toJSON(steps.b.outputs) }}"
+          k: j5.1
+          f: "0"
+          pf: "0"
+      - name: rj5.2
+        id: c
+        if: "always() && job.status == 'success'"
+        continue-on-error: false
+        env:
+          S: ${{ toJSON(steps) }}
+          I: ${{ toJSON(inputs) }}
+          J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+        run: |
+          echo "DIFF::j5.2=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+          echo "o=2" >> $GITHUB_OUTPUT
+          exit 8
+      - name: rj5.9
+        if: always()
+        env:
+          S: ${{ toJSON(steps) }}
+          I: ${{ toJSON(inputs) }}
+          J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+        run: |
+          echo "DIFF::j5.9=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+          echo "o=9${{ inputs.x }}" >> $GITHUB_OUTPUT
+  j6:
+    runs-on: ubuntu-latest
+    env: {M: a, TRAIL: t}
+    steps:
+      - uses: actions/checkout@v4
+      - name: rj6.0
+        id: a
+        if: "!cancelled()"
+        env:
+          S: ${{ toJSON(steps) }}
+          I: ${{ toJSON(inputs) }}
+          J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+          E1: "x"
+        run: |
+          echo "DIFF::j6.0=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+          echo "o=0" >> $GITHUB_OUTPUT
+      - uses: ./.github/actions/c22
+        name: uj6.1
+        id: b
+        env:
+          E2: "x"
+        with:
+          x: "${{ inputs.x }}+"
+          m: "b"
+      - uses: ./.github/actions/node
+        id: c
+        env:
+          E1: "${{ env.E1 }}w"
+        with:
+          x: "${{ toJSON(steps.b.outputs) }}"
+          m: "a"
+          k: j6.2
+          f: "0"
+          pf: "0"
+      - name: rj6.9
+        if: always()
+        env:
+          S: ${{ toJSON(steps) }}
+          I: ${{ toJSON(inputs) }}
+          J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+        run: |
+          echo "DIFF::j6.9=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+          echo "o=9${{ inputs.x }}" >> $GITHUB_OUTPUT
+          echo "TRAIL=${TRAIL}5" >> $GITHUB_ENV
+          exit 8

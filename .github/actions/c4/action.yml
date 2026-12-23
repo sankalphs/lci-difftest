@@ -1,0 +1,53 @@
+name: c4
+description: d
+inputs:
+  x: {description: d, default: 'd6'}
+  m: {description: d, default: b}
+outputs:
+  o: {description: d, value: '${{ steps.a.outputs.o }}/${{ steps.b.outputs.o }}'}
+  s: {description: d, value: '${{ steps.b.outcome }}'}
+runs:
+  using: composite
+  steps:
+    - name: rj2.2.1.2.0
+      id: a
+      if: "steps.a.outcome == 'failure' && always()"
+      shell: bash
+      env:
+        S: ${{ toJSON(steps) }}
+        I: ${{ toJSON(inputs) }}
+        J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+        E1: "${{ inputs.x }}"
+      run: |
+        echo "DIFF::j2.2.1.2.0=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+        echo "o=0${{ inputs.x }}" >> $GITHUB_OUTPUT
+        exit 4
+    - uses: ./.github/actions/c5
+      id: b
+      continue-on-error: false
+      with:
+        x: "${{ inputs.x }}+"
+        m: "b"
+    - name: rj2.2.1.2.2
+      id: c
+      if: "github.action_status == 'failure' && always()"
+      shell: bash
+      env:
+        S: ${{ toJSON(steps) }}
+        I: ${{ toJSON(inputs) }}
+        J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+      run: |
+        echo "DIFF::j2.2.1.2.2=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+        echo "o=2" >> $GITHUB_OUTPUT
+        echo "TRAIL=${TRAIL}4" >> $GITHUB_ENV
+    - name: rj2.2.1.2.9
+      if: "steps.a.outcome == 'failure' && always()"
+      shell: bash
+      env:
+        S: ${{ toJSON(steps) }}
+        I: ${{ toJSON(inputs) }}
+        J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+      run: |
+        echo "DIFF::j2.2.1.2.9=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+        echo "o=9" >> $GITHUB_OUTPUT
+        exit 9
