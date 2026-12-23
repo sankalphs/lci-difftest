@@ -1,0 +1,26 @@
+name: tool
+description: gets a release binary into the shared tool folder
+inputs:
+  name: {required: true, description: program}
+  url: {required: true, description: download}
+runs:
+  using: composite
+  steps:
+    - id: c
+      uses: actions/cache/restore@v4
+      with: {path: '${{ runner.temp }}/bin/${{ inputs.name }}', key: 'nd-${{ inputs.name }}-${{ inputs.url }}'}
+    - if: ${{ !steps.c.outputs.cache-hit }}
+      shell: bash
+      env: {URL: '${{ inputs.url }}', NAME: '${{ inputs.name }}'}
+      run: |
+        mkdir -p "$RUNNER_TEMP/bin"
+        case "$URL" in
+          *.tar.gz) curl -sSfL "$URL" | tar -xz -C "$RUNNER_TEMP/bin" "$NAME" ;;
+          *) curl -sSfLo "$RUNNER_TEMP/bin/$NAME" "$URL" ;;
+        esac
+        chmod 0755 "$RUNNER_TEMP/bin/$NAME"
+    - if: ${{ !steps.c.outputs.cache-hit }}
+      uses: actions/cache/save@v4
+      with: {path: '${{ runner.temp }}/bin/${{ inputs.name }}', key: 'nd-${{ inputs.name }}-${{ inputs.url }}'}
+    - run: echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      shell: sh

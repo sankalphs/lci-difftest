@@ -1,0 +1,97 @@
+name: manifests
+on: push
+permissions: {contents: read}
+jobs:
+  cfn:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {template: ok.yaml, want: 0}
+          - {template: warn.yaml, want: 4}
+          - {template: err.yaml, want: 2}
+          - {template: '*.yaml', want: 6}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: pip, cache-dependency-path: requirements*.txt}
+      - run: pip install -q -r requirements-cfn.txt
+      - id: lint
+        run: |
+          rc=0; cfn-lint --non-zero-exit-code informational -f json cfn/${{ matrix.template }} > out.json || rc=$?
+          echo "rc=$rc" >> $GITHUB_OUTPUT
+          echo "DIFF::rc=$rc"; echo "DIFF::rules=$(jq -c '[.[]|[.Rule.Id,.Level,(.Filename|split("/")|last),.Location.Start.LineNumber]]|sort' out.json)"
+      - run: test ${{ steps.lint.outputs.rc }} -eq ${{ matrix.want }}
+      - if: fromJSON(steps.lint.outputs.rc) > 3
+        run: |
+          jq -r '.[]|"::\(if .Level=="Error" then "error" else "warning" end) file=\(.Filename),line=\(.Location.Start.LineNumber),title=\(.Rule.Id)::\(.Message)"' out.json
+      - run: cfn-lint -f parseable cfn/err.yaml > r.sarif; exit $(( $? & 2 ))
+  k8s:
+    runs-on: ubuntu-latest
+    env: {V: 1.29.0}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tool
+        with: {name: kubeconform, url: 'https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz'}
+      - uses: actions/cache@v4
+        with: {path: .kube-cache, key: 'nd-kube-${{ env.V }}-${{ hashFiles(''k8s/**/*.yaml'') }}', restore-keys: 'nd-kube-${{ env.V }}-'}
+      - run: mkdir -p .kube-cache
+      - name: strict schema
+        continue-on-error: true
+        id: s
+        run: kubeconform -strict -summary -output json -cache .kube-cache -kubernetes-version $V -ignore-filename-pattern values.json k8s | tee k.json
+        shell: bash
+      - if: always()
+        run: |
+          echo "DIFF::sum=$(jq -c .summary k.json)"; echo "DIFF::bad=$(jq -r '.resources[]|"\(.filename):\(.kind)/\(.name):\(.status)"' k.json | sort | tr '\n' ' ')"
+          echo "DIFF::cached=$(ls .kube-cache | wc -l)"
+      - name: render overlays
+        run: |
+          for o in k8s/overlays/*; do python3 tools/render.py "$o" > "rendered-$(basename $o).yaml"; done
+          sha256sum rendered-*.yaml | cut -c1-16 | tr '\n' ' ' | sed 's/^/DIFF::rendered=/'
+      - uses: actions/upload-artifact@v4
+        with: {name: rendered, path: rendered-*.yaml, if-no-files-found: error}
+      - run: exit ${{ steps.s.outcome == 'failure' && 1 || 0 }}
+  policy:
+    needs: k8s
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {env: [dev, prod]}}
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: "policy\n.github\n"}
+      - uses: ./.github/actions/tool
+        with: {name: opa, url: 'https://github.com/open-policy-agent/opa/releases/download/v0.70.0/opa_linux_amd64_static'}
+      - run: opa fmt --fail --list policy
+        continue-on-error: true
+      - run: opa test policy -v --format=pretty; echo "DIFF::cov=$(opa test policy --coverage | jq .coverage)"
+        continue-on-error: ${{ matrix.env == 'dev' }}
+      - uses: actions/download-artifact@v4
+        with: {name: rendered, path: in}
+      - run: |
+          set +e
+          python3 - <<'PY' > in.json
+          import json, re, sys
+          docs = [d for d in open("in/rendered-${{ matrix.env }}.yaml").read().split("\n---\n") if d.strip()]
+          print(json.dumps([json.loads(d) for d in docs]))
+          PY
+          opa eval -f json -d policy -i in.json 'data.k8s.deny' --fail-defined > deny.json; c=$?
+          echo "DIFF::evalrc=$c"; echo "DIFF::deny=$(jq -c '.result[0].expressions[0].value|sort' deny.json)"
+          test "$(jq '.result[0].expressions[0].value|length' deny.json)" -eq 0
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/tool
+        with: {name: hadolint, url: 'https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64'}
+      - run: |
+          printf '%s\n' '{"problemMatcher":[{"owner":"hadolint","pattern":[{"regexp":"^(.*?):(\\d+)\\s(?:\\S+\\s)?(DL\\d+|SC\\d+)\\s(error|warning|info|style):\\s(.*)$","file":1,"line":2,"code":3,"severity":4,"message":5}]}]}' > "$RUNNER_TEMP/m.json"
+          echo "::add-matcher::$RUNNER_TEMP/m.json"
+      - run: hadolint docker/Dockerfile.ok
+      - run: hadolint --no-fail --no-color docker/Dockerfile.warn
+      - run: hadolint --failure-threshold warning --no-color docker/Dockerfile.warn
+      - if: failure()
+        run: hadolint -f json docker/Dockerfile.warn | jq -c '[.[]|[.code,.line,.level]]' | sed 's/^/DIFF::h=/'
+      - if: always()
+        run: echo "DIFF::where=$(command -v hadolint | sed "s#$RUNNER_TEMP#T#")"
