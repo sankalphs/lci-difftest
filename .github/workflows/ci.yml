@@ -1,0 +1,60 @@
+name: CI
+on: push
+env: {PGPASSWORD: dummy, NO_PROXY: '*'}
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: {POSTGRES_USER: app, POSTGRES_PASSWORD: dummy, POSTGRES_DB: orders}
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U app -d orders"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    env: {DATABASE_URL: 'postgres://app:dummy@localhost:5432/orders'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q -r requirements.txt
+      - run: PYTHONPATH=. python migrate.py first
+      - run: PYTHONPATH=. python migrate.py second
+      - name: tests
+        run: python -m unittest -v 2>&1 | tee test.log | grep -E '^(FAIL|ERROR)' | sort | sed 's/ (.*//' | awk '{print "DIFF::t" NR "=" $0}'; python -m unittest -q
+      - name: schema dump on failure
+        if: failure()
+        run: |
+          echo "DIFF::cols=$(docker run --rm --network ${{ job.container.network }} -e PGPASSWORD postgres:16-alpine psql -h postgres -U app -d orders -Atc "select string_agg(column_name, ',' order by column_name) from information_schema.columns where table_name='orders'")"
+      - name: psql in the service
+        if: always()
+        run: echo "DIFF::ver=$(docker exec ${{ job.services.postgres.id }} psql -U app -d orders -Atc 'show server_version_num' | cut -c1-2)"
+  container:
+    runs-on: ubuntu-latest
+    container: postgres:16-alpine
+    strategy: {fail-fast: false, matrix: {pg: ['postgres:16-alpine'], locale: ['', '--encoding=SQL_ASCII']}}
+    services:
+      db:
+        image: ${{ matrix.pg }}
+        env: {POSTGRES_PASSWORD: dummy, POSTGRES_INITDB_ARGS: "${{ matrix.locale }}"}
+        options: --health-cmd pg_isready --health-interval 1s --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: for f in migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -h db -U postgres -f $f; done
+      - run: |
+          echo "DIFF::enc=$(psql -h db -U postgres -Atc 'show server_encoding')"
+          psql -v ON_ERROR_STOP=1 -h db -U postgres -c "insert into orders(customer_id,total_cents) values (99, 1)"
+  seeded:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16-alpine
+        env: {POSTGRES_PASSWORD: dummy}
+        volumes: ["${{ github.workspace }}/seed:/docker-entrypoint-initdb.d"]
+        options: --health-cmd "pg_isready -h 127.0.0.1" --health-interval 1s --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::seeded=$(docker exec ${{ job.services.db.id }} psql -U postgres -Atc 'select x from seeded' 2>&1 | head -1 | cut -c1-60)"
+      - run: docker exec ${{ job.services.db.id }} psql -U postgres -Atc 'select x from seeded'
