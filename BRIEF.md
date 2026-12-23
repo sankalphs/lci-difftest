@@ -342,6 +342,7 @@ PZ (containers with isolate, reuse, cancel, worktrees, Linux only): #1058-#1067,
 NA (expression values against @actions/expressions and GitHub, 1.8 million expressions, generator in findings/na_fuzz, Linux only): #1068-#1070, #1082, comments on #917, #81; a matrix or call input with .inf/.nan hangs GitHub for 45 minutes.
 NC (workflows that write git state, hooks, signing, Linux only): #1071-#1079, comments on #209, #1038. #1071-#1074 change the repository of the user: repeat them only in a throwaway clone with a private HOME. Obsolete branches: fx/nc-release-base, fx/nc-backport-base, fx/nc-patch-base, fx/nc-regen-base.
 NB (Dart, Crystal, Verilog, Julia, Lisp, JVM languages, Fortran, .NET, Linux only): #1080, #1081 (shared Gradle daemon). Use a private GRADLE_USER_HOME. Not tried: Swift, Haskell, Ada, VHDL.
+NE (lci watch, hook, init, edit histories, Linux only): #1083-#1091, comments on #966, #187, #220. findings/ne_seq.py is a random edit-sequence driver (cached against --no-cache), ne_initfuzz.py a fuzzer for `init --triggers`. Obsolete branch: fx/ne-min-hookref.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

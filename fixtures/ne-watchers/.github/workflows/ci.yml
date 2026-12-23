@@ -1,0 +1,63 @@
+name: ne-watchers
+on: push
+jobs:
+  node-watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: node --watch restarts on edit, on rename-save and on a new content with the same size
+        run: |
+          cp src/app.mjs "$RUNNER_TEMP/app.orig"
+          node --watch src/app.mjs > w.log 2>&1 &
+          p=$!
+          python3 tools/waitfor.py w.log 'RUN one' 1
+          sed 's/one/two/' "$RUNNER_TEMP/app.orig" > src/app.mjs
+          python3 tools/waitfor.py w.log 'RUN two' 1
+          sed 's/one/six/' "$RUNNER_TEMP/app.orig" > src/.t && mv src/.t src/app.mjs
+          python3 tools/waitfor.py w.log 'RUN six' 1
+          kill $p; wait $p || echo "DIFF::nodewatch-rc=$?"
+          echo "DIFF::runs=$(grep -c RUN w.log)"
+          cp "$RUNNER_TEMP/app.orig" src/app.mjs; rm w.log
+  inotify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 tools/inot.py
+      - name: fs.watch recursive
+        run: node tools/fswatch.mjs
+      - name: watch runner.temp and the command files
+        run: |
+          python3 tools/inot_cmd.py &
+          sleep 1; echo "A=1" >> "$GITHUB_ENV"; echo "x=1" >> "$GITHUB_OUTPUT"; wait
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: committed generated file, target after source by name
+        run: |
+          make -q zout/z.txt && echo "DIFF::z=uptodate" || echo "DIFF::z=rebuild"
+          make -s; echo "DIFF::z-content=$(cat zout/z.txt)"
+          make -q && echo "DIFF::again=uptodate" || echo "DIFF::again=rebuild"
+          touch src/a.in; make -q && echo "DIFF::touched=uptodate" || echo "DIFF::touched=rebuild"
+      - name: all checkout files are new
+        run: |
+          python3 - <<'P'
+          import os,time,subprocess
+          fs=subprocess.run(['git','ls-files'],capture_output=True,text=True).stdout.split()
+          fs=[f for f in fs if f!='src/a.in']
+          now=time.time(); print('DIFF::old-files=%d'%sum(now-os.stat(f).st_mtime>600 for f in fs))
+          P
+  livereload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          python3 tools/live.py & echo $! > pid
+          for i in $(seq 50); do curl -sf localhost:18474/v && break; sleep .2; done
+          echo "DIFF::v1=$(curl -s localhost:18474/v)"
+          echo v2 > src/v.txt
+          for i in $(seq 50); do [ "$(curl -s localhost:18474/v)" = v2 ] && break; sleep .2; done
+          echo "DIFF::v2=$(curl -s localhost:18474/v)"
+      - run: |
+          echo "DIFF::still=$(curl -s localhost:18474/v)"
+          echo v1 > src/v.txt; sleep 1; echo "DIFF::back=$(curl -s localhost:18474/v)"; kill $(cat pid); rm pid
