@@ -1,1 +1,1 @@
-def twice(x): return 2 * x
+def twice(x): return x + 2
