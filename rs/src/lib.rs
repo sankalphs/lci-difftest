@@ -1,5 +1,6 @@
 use pyo3::prelude::*;
 
+#[path = "sums.rs"]
 mod ops;
 
 #[pyfunction]
