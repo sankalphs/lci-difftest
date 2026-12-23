@@ -1,0 +1,29 @@
+# This workflow will build a Java project with Maven, and cache/restore any dependencies to improve the workflow execution time
+name: Java CI with Maven
+
+on:
+  push:
+    branches: [ "fx/ni-java" ]
+  pull_request:
+    branches: [ "fx/ni-java" ]
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up JDK 17
+      id: j
+      uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: maven
+    - name: Build with Maven
+      run: mvn -B package --file pom.xml
+    - if: always()
+      run: |
+        echo "DIFF::jv=$(java -version 2>&1 | head -1 | grep -o '"17')|${{ steps.j.outputs.distribution }}|$(basename "$(ls target/*.jar 2>/dev/null)")"
+        grep -h -o 'tests="[0-9]*" errors="[0-9]*" skipped="[0-9]*" failures="[0-9]*"' target/surefire-reports/*.xml | tr -d '"' | sed 's/^/DIFF::sure=/'
