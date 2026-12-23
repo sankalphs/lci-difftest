@@ -1,0 +1,28 @@
+name: tofu
+on: push
+defaults: {run: {working-directory: tofu}}
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: {env: [dev, prod]}
+    env: {TF_IN_AUTOMATION: 'true', TF_VAR_env: '${{ matrix.env }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tool
+        with:
+          name: tofu
+          url: https://github.com/opentofu/opentofu/releases/download/v1.9.0/tofu_1.9.0_linux_amd64.tar.gz
+          sha256: 48b1e2ec8dd23c107d350432b8d73a4393ef014f8eaee063bdf1d8f481083a42
+      - run: tofu fmt -check -recursive
+      - run: tofu init -input=false -backend=false > /dev/null
+      - run: tofu validate -no-color
+      - run: tofu test -no-color
+      - name: apply to a local state
+        run: |
+          tofu init -input=false -reconfigure > /dev/null
+          tofu apply -auto-approve -input=false -no-color > apply.txt; tail -20 apply.txt
+          echo "DIFF::names=$(tofu output -json names | tr -d '\n')"
+      - name: a second plan has no changes
+        run: tofu plan -input=false -detailed-exitcode -no-color > plan.txt; echo "DIFF::changes=$?"

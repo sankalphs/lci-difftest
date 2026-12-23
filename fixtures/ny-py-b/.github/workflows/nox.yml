@@ -1,0 +1,51 @@
+name: nox
+on: push
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: pkg}}
+    steps:
+      - uses: actions/checkout@v5
+      - id: py
+        uses: actions/setup-python@v6
+        with:
+          python-version: |
+            3.11
+            3.12
+            3.13
+          cache: pip
+          cache-dependency-path: pkg/constraints.txt
+      - run: pip install -q nox==2024.10.9
+      - run: nox --list
+      - run: nox -s tests --report nox.json
+      - name: report
+        if: always()
+        run: python -c "import json; [print('DIFF::%s=%s' % (s['name'] + str(s.get('args',{}).get('python','')), s['result'])) for s in json.load(open('nox.json'))['sessions']]"
+      - name: default interpreter
+        run: |
+          echo "DIFF::python=$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          for v in 3.11 3.12 3.13; do echo "DIFF::$v=$(python$v -c 'import sys; print("%d.%d" % sys.version_info[:2])')"; done
+      - run: nox -s build
+      - uses: actions/upload-artifact@v4
+        with: {name: dist, path: pkg/dist}
+  lint:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: pkg}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q nox==2024.10.9
+      - run: nox -s lint -- --strict
+  install:
+    needs: tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - uses: actions/download-artifact@v5
+        with: {name: dist, path: dist}
+      - run: |
+          echo "DIFF::dist=$(ls dist | tr '\n' ' ')"
+          pip install -q dist/*.whl
+          echo "DIFF::cli=$(nytext 'Hello  World')"

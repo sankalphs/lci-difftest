@@ -1,0 +1,32 @@
+name: dhall
+on: push
+defaults: {run: {working-directory: dhall}}
+jobs:
+  config:
+    runs-on: ubuntu-24.04
+    outputs: {matrix: '${{ steps.m.outputs.matrix }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tool
+        with:
+          name: dhall
+          url: https://github.com/dhall-lang/dhall-haskell/releases/download/1.42.2/dhall-1.42.2-x86_64-linux.tar.bz2
+          sha256: b2509bbe07772f268ef193d9c36b18aa13bd32ecec76fd4b21782715b38386a3
+          bin: bin
+      - name: format and lint
+        run: for f in *.dhall; do dhall format --check $f && dhall lint --check $f; done
+      - name: type check and assertions
+        run: dhall type --quiet --file services.dhall
+      - id: m
+        run: |
+          json=$(dhall text --file matrix.dhall)
+          echo "matrix=$json" >> "$GITHUB_OUTPUT"
+          echo "DIFF::matrix=$json"
+  deploy:
+    needs: config
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: .}}
+    strategy:
+      matrix: ${{ fromJSON(needs.config.outputs.matrix) }}
+    steps:
+      - run: echo "DIFF::plan=${{ matrix.name }} ${{ matrix.replicas }} ${{ matrix.replicas > 2 && 'large' || 'small' }}"

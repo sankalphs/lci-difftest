@@ -1,0 +1,44 @@
+name: meson-scons
+on: push
+jobs:
+  meson:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: {lib: [shared, static]}
+    defaults: {run: {working-directory: meson}}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q -r ../requirements-dev.txt
+      - run: meson setup build -Ddefault_library=${{ matrix.lib }} -Dwerror=true --buildtype=release --prefix=/opt/ny
+      - run: meson compile -C build
+      - run: meson test -C build --print-errorlogs
+      - name: install into a folder
+        run: |
+          DESTDIR="$PWD/dest" meson install -C build --quiet
+          echo "DIFF::installed=$(cd dest && find . -type f | sort | tr '\n' ' ')"
+          LD_LIBRARY_PATH=$(dirname "$(find "$PWD/dest" -name 'libconv*' | head -1)") dest/opt/ny/bin/conv 100 | sed 's/^/DIFF::run=/'
+          echo "DIFF::rpath=$(readelf -d dest/opt/ny/bin/conv | grep -c 'NEEDED.*libconv' || true)"
+      - name: dist
+        run: |
+          meson dist -C build --no-tests --formats gztar
+          echo "DIFF::dist=$(tar tzf build/meson-dist/*.tar.gz | grep -v '/$' | sort | tr '\n' ' ')"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: {name: 'log-${{ matrix.lib }}', path: meson/build/meson-logs/testlog.txt}
+  scons:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: scons}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q -r ../requirements-dev.txt
+      - run: scons -j2 mode=debug
+      - run: scons -j2 mode=release
+      - run: scons mode=release check
+      - name: nothing to do the second time
+        run: scons mode=release | tee again.txt; echo "DIFF::uptodate=$(grep -c 'is up to date' again.txt)"

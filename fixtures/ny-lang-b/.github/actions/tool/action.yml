@@ -1,0 +1,26 @@
+name: tool
+description: Download a release archive, check it and put it on PATH
+inputs:
+  name: {description: folder name, required: true}
+  url: {description: archive, required: true}
+  sha256: {description: checksum, required: true}
+  bin: {description: folder with the programs, default: .}
+outputs:
+  dir: {description: tool folder, value: '${{ steps.get.outputs.dir }}'}
+runs:
+  using: composite
+  steps:
+    - id: get
+      shell: bash
+      env: {NAME: '${{ inputs.name }}', URL: '${{ inputs.url }}', SHA: '${{ inputs.sha256 }}', BIN: '${{ inputs.bin }}'}
+      run: |
+        d="$RUNNER_TEMP/tools/$NAME"; mkdir -p "$d"; f="$RUNNER_TEMP/$NAME.pkg"
+        curl -fsSL --retry 3 -o "$f" "$URL"
+        echo "$SHA  $f" | sha256sum -c -
+        case "$URL" in
+          *.deb) dpkg-deb -x "$f" "$d" ;;
+          *.gz|*.tgz|*.xz|*.bz2) case "$URL" in *.tar.*|*.tgz) tar -xf "$f" -C "$d" 2>/dev/null ;; *) gunzip -c < "$f" > "$d/$NAME"; chmod +x "$d/$NAME" ;; esac ;;
+          *) mv "$f" "$d/$NAME"; chmod +x "$d/$NAME" ;;
+        esac
+        echo "$d/$BIN" >> "$GITHUB_PATH"
+        echo "dir=$d" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,20 @@
+name: solidity
+on: push
+defaults: {run: {working-directory: solidity}}
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22, cache: npm, cache-dependency-path: solidity/package-lock.json}
+      - run: npm ci --no-audit --no-fund
+      - run: npx hardhat compile
+      - run: npx hardhat test
+      - name: the ABI is the one of the last release
+        run: node -e "const a=require('./artifacts/contracts/Vault.sol/Vault.json');require('fs').writeFileSync('abi.json',JSON.stringify(a.abi.map(x=>x.type+' '+(x.name||'')+'('+(x.inputs||[]).map(i=>i.type)+')').sort(),null,1)+'\n')" && diff -u abi.golden.json abi.json
+      - name: size
+        if: always()
+        run: node -p "'DIFF::bytes='+(require('./artifacts/contracts/Vault.sol/Vault.json').deployedBytecode.length/2-1)"
+      - uses: actions/upload-artifact@v4
+        with: {name: abi, path: 'solidity/artifacts/contracts/**/*.json'}

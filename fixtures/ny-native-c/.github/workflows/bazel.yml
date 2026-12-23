@@ -1,0 +1,37 @@
+name: bazel
+on: push
+defaults: {run: {working-directory: bazel}}
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tool
+        with:
+          name: buildifier
+          url: https://github.com/bazelbuild/buildtools/releases/download/v7.3.1/buildifier-linux-amd64
+          sha256: 5474cc5128a74e806783d54081f581662c4be8ae65022f557e9281ed5dc88009
+      - run: buildifier -mode=check -lint=warn -warnings=unused-variable,module-docstring BUILD rules/BUILD rules/table.bzl
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: {mode: [fastbuild, opt]}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tool
+        with:
+          name: bazel
+          url: https://github.com/bazelbuild/bazel/releases/download/7.4.1/bazel-7.4.1-linux-x86_64
+          sha256: c97f02133adce63f0c28678ac1f21d65fa8255c80429b588aeeba8a1fac6202b
+      - name: test
+        run: bazel test --config=ci -c ${{ matrix.mode }} //...
+      - name: results
+        if: always()
+        run: |
+          bazel cquery --config=ci -c ${{ matrix.mode }} --output=files //:menu 2>/dev/null | sed 's/^/DIFF::files=/'
+          for t in menu_test shell_test; do echo "DIFF::$t=$(grep -c '<testcase' bazel-testlogs/$t/test.xml) $(tail -1 bazel-testlogs/$t/test.log)"; done
+      - run: bazel run --config=ci -c ${{ matrix.mode }} //:menu 2>/dev/null | sed 's/^/DIFF::run=/'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'testlogs-${{ matrix.mode }}', path: 'bazel/bazel-testlogs/**/test.log'}

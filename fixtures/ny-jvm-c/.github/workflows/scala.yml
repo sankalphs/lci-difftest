@@ -1,0 +1,56 @@
+name: scala
+on: push
+defaults: {run: {working-directory: scala}}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: {mode: [dev, release]}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 21}
+      - id: scala
+        uses: ./.github/actions/tool
+        with:
+          name: scala
+          url: https://github.com/scala/scala3/releases/download/3.3.4/scala3-3.3.4.tar.gz
+          sha256: fd0eca29ef1f6c41874b6711e7b6514f1dc7c387c087742fb873f6e720963770
+          bin: scala3-3.3.4/bin
+      - name: generate BuildInfo
+        run: ./gen.sh ${{ matrix.mode }}
+      - name: compile
+        run: |
+          mkdir -p out/main
+          scalac -d out/main -explain-types ${{ matrix.mode == 'release' && '-Werror -Wunused:all' || '' }} $(find src/main gen -name '*.scala' | sort)
+      - name: unit tests
+        run: |
+          mkdir -p out/test
+          scalac -cp out/main -d out/test $(find src/test -name '*.scala' | sort)
+          scala -cp out/main:out/test runTests
+      - name: package
+        id: pkg
+        run: |
+          jar --create --file shapes-${{ matrix.mode }}.jar --main-class shapes.cli -C out/main .
+          echo "classes=$(jar tf shapes-${{ matrix.mode }}.jar | grep -c 'class$')" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::classes=${{ steps.pkg.outputs.classes }}"
+      - uses: actions/upload-artifact@v4
+        with: {name: 'jar-${{ matrix.mode }}', path: 'scala/*.jar', if-no-files-found: error}
+  smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 21}
+      - uses: ./.github/actions/tool
+        with:
+          name: scala
+          url: https://github.com/scala/scala3/releases/download/3.3.4/scala3-3.3.4.tar.gz
+          sha256: fd0eca29ef1f6c41874b6711e7b6514f1dc7c387c087742fb873f6e720963770
+          bin: scala3-3.3.4/bin
+      - uses: actions/download-artifact@v5
+        with: {path: scala/jars, pattern: 'jar-*', merge-multiple: true}
+      - run: |
+          for j in jars/*.jar; do b=$(basename $j .jar); echo "DIFF::$b=$(scala -cp $j shapes.cli circle:1 square:2 | tr '\n' ' ')"; done

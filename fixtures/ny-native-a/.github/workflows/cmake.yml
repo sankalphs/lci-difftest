@@ -1,0 +1,84 @@
+name: cmake
+on: push
+defaults: {run: {working-directory: cmake}}
+env: {BUILD_CHANNEL: nightly}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: {preset: [debug, release, asan]}
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: 1
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12', cache: pip, cache-dependency-path: requirements-dev.txt}
+      - run: pip install -q -r ../requirements-dev.txt
+      - uses: ./.github/actions/tool
+        with:
+          name: ccache
+          url: https://github.com/ccache/ccache/releases/download/v4.10.2/ccache-4.10.2-linux-x86_64.tar.xz
+          sha256: 80cab87bd510eca796467aee8e663c398239e0df1c4800a0b5dff11dca0b4f18
+          bin: ccache-4.10.2-linux-x86_64
+      - uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-${{ matrix.preset }}-${{ github.sha }}
+          restore-keys: ccache-${{ matrix.preset }}-
+      - name: configure
+        run: cmake --preset ${{ matrix.preset }}
+      - name: build
+        run: cmake --build --preset ${{ matrix.preset }}
+      - name: test
+        run: ctest --preset ${{ matrix.preset }} --output-junit junit.xml
+      - name: build again from the compiler cache
+        run: |
+          ccache -z > /dev/null
+          rm -rf build/${{ matrix.preset }}
+          cmake --preset ${{ matrix.preset }} > /dev/null && cmake --build --preset ${{ matrix.preset }} > /dev/null
+          ccache --print-stats | awk '/^(cache_miss|direct_cache_hit)\t/ {print "DIFF::ccache_" $1 "=" $2}'
+      - name: package
+        if: matrix.preset == 'release'
+        run: |
+          cd build/release && cpack -G TGZ > /dev/null
+          tar tzf stats-*.tar.gz | sort | tr '\n' ' ' | sed 's/^/DIFF::files=/; s/$/\n/'
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.preset == 'release'
+        with: {name: package, path: 'cmake/build/release/*.tar.gz', if-no-files-found: warn}
+  use:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: package, path: pkg}
+      - working-directory: pkg
+        run: tar xzf *.tar.gz && echo "DIFF::run=$(printf '1\n2\n4\n' | ./*/bin/stats | tr '\n' ' ')"
+  sccache:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: {std: [17, 20]}
+    env: {SCCACHE_DIR: '${{ github.workspace }}/.sccache'}
+    defaults: {run: {working-directory: .}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tool
+        with:
+          name: sccache
+          url: https://github.com/mozilla/sccache/releases/download/v0.9.1/sccache-v0.9.1-x86_64-unknown-linux-musl.tar.gz
+          sha256: 911f611db54e48dc50c32232462a99848824be5ba0f6f52cc33903712cd78715
+          bin: sccache-v0.9.1-x86_64-unknown-linux-musl
+      - name: compile two times
+        run: |
+          mkdir -p o1 o2
+          for d in o1 o2; do for f in src/*.cpp; do sccache g++ -std=c++${{ matrix.std }} -Isrc -c $f -o $d/$(basename $f .cpp).o; done; done
+      - name: statistics
+        run: |
+          sccache --show-stats --stats-format json > stats.json
+          python3 -c "import json; s=json.load(open('stats.json'))['stats']; print('DIFF::requests=%d' % s['compile_requests']); print('DIFF::hits=%d' % sum(s['cache_hits']['counts'].values()))"
+          ls "$SCCACHE_DIR" | wc -l | sed 's/^[1-9][0-9]*$/some/; s/^/DIFF::cache_dir=/'
+      - if: always()
+        run: sccache --stop-server > /dev/null
