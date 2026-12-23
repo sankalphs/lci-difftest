@@ -1,0 +1,30 @@
+on:
+  workflow_call:
+    inputs: {k: {type: string}}
+    outputs: {r: {value: '${{ jobs.j.outputs.a }}/${{ jobs.j.result }}'}}
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    outputs: {a: '${{ steps.s.outputs.o }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - if: inputs.k == 'bad'
+        run: sleep 35; exit 1
+      - uses: ./.github/actions/n
+      - id: s
+        if: ${{ inputs.k == 'slow' || inputs.k == 'slowalways' && always() }}
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 9' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"
+          for i in $(seq 70); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}/${{ steps.s.outputs.o }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+  k:
+    needs: j
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo DIFF::k=${{ needs.j.result }}'}]

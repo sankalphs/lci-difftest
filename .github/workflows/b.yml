@@ -1,0 +1,71 @@
+on: push
+jobs:
+  c:
+    strategy:
+      matrix: {k: [bad, slow, slowalways]}
+    uses: ./.github/workflows/called.yml
+    with: {k: '${{ matrix.k }}'}
+  caf:
+    needs: c
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env: {N: '${{ toJSON(needs) }}'}
+        run: echo "DIFF::needs=$(echo $N)"
+  t0:
+    runs-on: ubuntu-latest
+    steps: [{run: sleep 35}]
+  g1:
+    concurrency: {group: pl-ff-g, cancel-in-progress: true}
+    runs-on: ubuntu-latest
+    outputs: {a: '${{ steps.s.outputs.o }}', b: '${{ steps.z.outputs.o }}'}
+    steps: &st
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/n
+      - id: s
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 9' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"
+          for i in $(seq 70); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - if: always()
+        id: z
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}/${{ steps.s.outputs.o }}'}
+        run: |
+          echo "DIFF::oc=$OC"; echo o=z >> "$GITHUB_OUTPUT"
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+  g1a:
+    concurrency: {group: pl-ff-ga, cancel-in-progress: true}
+    runs-on: ubuntu-latest
+    outputs: {a: '${{ steps.s.outputs.o }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        if: always()
+        run: |
+          trap 'echo int >> "$RUNNER_TEMP/ev"; exit 9' INT
+          trap 'echo term >> "$RUNNER_TEMP/ev"; exit 8' TERM
+          echo "o=pre" >> "$GITHUB_OUTPUT"
+          for i in $(seq 70); do sleep 1 & wait $!; done; echo end >> "$RUNNER_TEMP/ev"; echo "o=end" >> "$GITHUB_OUTPUT"
+      - if: always()
+        env: {OC: '${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}/${{ steps.s.outputs.o }}'}
+        run: |
+          echo "DIFF::oc=$OC"
+          tr '\n' '|' < "$RUNNER_TEMP/ev" | sed 's/^/DIFF::ev=/'; echo
+  g2:
+    needs: t0
+    concurrency: {group: pl-ff-g, cancel-in-progress: true}
+    runs-on: ubuntu-latest
+    steps: [{run: echo hi}]
+  g2a:
+    needs: t0
+    concurrency: {group: pl-ff-ga, cancel-in-progress: true}
+    runs-on: ubuntu-latest
+    steps: [{run: echo hi}]
+  gaf:
+    needs: [g1, g2, g1a, g2a]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env: {N: '${{ toJSON(needs) }}'}
+        run: echo "DIFF::needs=$(echo $N)"
