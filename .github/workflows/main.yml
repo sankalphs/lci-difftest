@@ -1,0 +1,30 @@
+on: push
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: list
+        run: |
+          echo "blank= " >> "$GITHUB_OUTPUT"
+          echo "dir=app " >> "$GITHUB_OUTPUT"
+      - id: trail
+        continue-on-error: true
+        uses: ./.github/actions/build
+        with: {dir: '${{ steps.list.outputs.dir }}'}
+      - id: blank
+        continue-on-error: true
+        uses: ./.github/actions/build
+        with: {dir: '${{ steps.list.outputs.blank }}'}
+      - id: ok
+        uses: ./.github/actions/build
+        with: {dir: app}
+      - id: step
+        continue-on-error: true
+        working-directory: ${{ steps.list.outputs.dir }}
+        run: cat WHERE
+      - run: |
+          echo "DIFF::composite_trail=${{ steps.trail.outcome }} ${{ steps.trail.outputs.where }}"
+          echo "DIFF::composite_blank=${{ steps.blank.outcome }} ${{ steps.blank.outputs.where }}"
+          echo "DIFF::composite_ok=${{ steps.ok.outcome }} ${{ steps.ok.outputs.where }}"
+          echo "DIFF::workflow_step=${{ steps.step.outcome }}"
