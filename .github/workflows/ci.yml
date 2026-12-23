@@ -1,0 +1,26 @@
+name: poetry without a virtual environment
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env: {POETRY_VIRTUALENVS_CREATE: "false"}      # or: poetry config virtualenvs.create false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.14'}
+      - name: guard, stop when the base python is not one of a tool cache
+        run: python -c "import sys; sys.exit('toolcache' not in sys.base_prefix)"
+      - run: pip install -q poetry==2.2.1
+      - run: poetry install
+      - run: python -c "import iniconfig; print('DIFF::import=ok')"
+      - run: python -m pytest -q
+  uv-plain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.14'}
+      - uses: astral-sh/setup-uv@v6
+        with: {enable-cache: false}
+      - run: uv pip install --dry-run iniconfig
+      - if: always()
+        run: uv run --no-project python -c "import sys; print('DIFF::uvrun=%d.%d %s' % (*sys.version_info[:2], sys.prefix == '$pythonLocation'))"
