@@ -1,0 +1,29 @@
+name: build
+inputs: {key: {required: true}, name: {default: comp}, files: {default: "out/**"}}
+outputs:
+  hit: {value: "${{ steps.c.outputs.cache-hit }}"}
+  id: {value: "${{ steps.u.outputs.artifact-id != '' }}"}
+runs:
+  using: composite
+  steps:
+    - id: c
+      uses: actions/cache@v5
+      with:
+        path: |
+          .cc
+
+            tmp-cc
+        key: ${{ inputs.key }}-${{ hashFiles('lib/**/*.txt', '!**/none') }}
+        restore-keys: "${{ inputs.key }}-\n"
+    - run: mkdir -p .cc tmp-cc out/deep && echo "$GITHUB_JOB" >> .cc/log && echo o > out/deep/o.txt && cp "$GITHUB_ACTION_PATH/tool/t.txt" out/
+      shell: bash
+    - id: u
+      continue-on-error: ${{ inputs.key != '' }}
+      uses: actions/upload-artifact@v7
+      with: {name: "${{ inputs.name }}", path: "${{ inputs.files }}", if-no-files-found: error}
+    - id: act
+      continue-on-error: true
+      uses: actions/upload-artifact@v7
+      with: {name: "${{ inputs.name }}-act", path: "${{ github.action_path }}/tool"}
+    - run: echo "DIFF::act.${{ inputs.name }}=${{ steps.act.outcome }} ${{ steps.u.outcome }}"
+      shell: bash
