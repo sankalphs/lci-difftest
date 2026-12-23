@@ -1,0 +1,22 @@
+name: pn-min-coeinputs
+on: push
+jobs:
+  call: {uses: ./.github/workflows/_called.yml}
+  steps_ctx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: prev, run: 'echo "ok=yes" >> "$GITHUB_OUTPUT"'}
+      - {id: s, uses: ./.github/actions/c, continue-on-error: "${{ steps.prev.outputs.ok == 'yes' }}"}
+      - {if: always(), run: 'echo "DIFF::s=${{ steps.s.outcome }}/${{ steps.s.conclusion }}"'}
+  nested:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: s, uses: ./.github/actions/outer, with: {soft: 'true'}}
+      - {if: always(), run: 'echo "DIFF::s=${{ steps.s.outcome }}/${{ steps.s.conclusion }}"'}
+  after:
+    needs: call
+    if: always()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::call=${{ needs.call.result }}"'}]
