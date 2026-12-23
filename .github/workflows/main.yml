@@ -1,0 +1,103 @@
+on: push
+run-name: "rn ${{ toJSON('<&>') }} ${{ 0xFFFFFFFF }} ${{ -0 }} ${{ fromJSON('{\"a\":1,\"A\":2}').A }}"
+jobs:
+  src:
+    runs-on: ubuntu-latest
+    outputs:
+      arr: ${{ steps.s.outputs.arr }}
+      obj: ${{ steps.s.outputs.obj }}
+      html: ${{ steps.s.outputs.html }}
+      hex: ${{ steps.s.outputs.hex }}
+      exp: ${{ steps.s.outputs.exp }}
+      sp12: ${{ steps.s.outputs.sp12 }}
+      empty: ${{ steps.s.outputs.empty }}
+      false: ${{ steps.s.outputs.false }}
+      msg: ${{ steps.s.outputs.msg }}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: s, run: python3 src.py}
+  call:
+    needs: src
+    uses: ./.github/workflows/c.yml
+    with:
+      c000: "${{ toJSON('<') }}"
+      c001: "${{ toJSON(needs.src.outputs.html) }}"
+      c002: "x${{ toJSON('<') }}"
+      c003: "x${{ toJSON(needs.src.outputs.html) }}"
+      c004: "${{ toJSON('<') }}${{ '' }}"
+      c005: " ${{ toJSON('<') }}"
+      c006: "${{ format('{0}', toJSON('<')) }}"
+      c007: "${{ format('x{0}', toJSON(needs.src.outputs.html)) }}"
+      c008: "${{ toJSON('<') || 'x' }}"
+      c009: "${{ join(fromJSON('[\"a\"]'), toJSON('<')) }}"
+      c010: "${{ toJSON(toJSON('<')) }}"
+      c011: "${{ contains(toJSON('<'), 'u003c') }}"
+      c012: "${{ toJSON(fromJSON('{\"a\":\"<&>\"}')) }}"
+      c013: "${{ fromJSON('\"<&>\"') }}"
+      c014: "${{ toJSON(fromJSON('{\"a\":1,\"A\":2}')) }}"
+      c015: "${{ 0xFFFFFFFF }}"
+      c016: "${{ -0.0 }}"
+      c017: "${{ fromJSON('-0.0') }}"
+      c018: "x${{ fromJSON('-0.0') }}"
+      c019: "${{ fromJSON('010') }}"
+      c020: "${{ '\\u003c' }}"
+      c021: "${{ toJSON('\\u003c') }}"
+      c022: "${{ toJSON(format('{0}{1}', '\\', 'u003c')) }}"
+      c023: "${{ toJSON('é&') }}"
+      c024: "${{ toJSON(github.event.head_commit.message) }}"
+      c025: "${{ toJSON(fromJSON(needs.src.outputs.arr)) }}"
+      c026: "a <b> ${{ toJSON('&') }} & \\u003c"
+    secrets:
+      S1: ${{ toJSON('<') }}
+      S2: "x${{ toJSON('<') }}"
+      S3: "x${{ 0xFFFFFFFF }}"
+      S4: "${{ toJSON(needs.src.outputs.html) }}"
+  mx:
+    needs: src
+    strategy:
+      matrix:
+        include:
+          - k: 1
+            c000: "${{ toJSON('<') }}"
+            c001: "${{ toJSON(needs.src.outputs.html) }}"
+            c002: "x${{ toJSON('<') }}"
+            c003: "x${{ toJSON(needs.src.outputs.html) }}"
+            c004: "${{ toJSON('<') }}${{ '' }}"
+            c005: " ${{ toJSON('<') }}"
+            c006: "${{ format('{0}', toJSON('<')) }}"
+            c007: "${{ format('x{0}', toJSON(needs.src.outputs.html)) }}"
+            c008: "${{ toJSON('<') || 'x' }}"
+            c009: "${{ join(fromJSON('[\"a\"]'), toJSON('<')) }}"
+            c010: "${{ toJSON(toJSON('<')) }}"
+            c011: "${{ contains(toJSON('<'), 'u003c') }}"
+            c012: "${{ toJSON(fromJSON('{\"a\":\"<&>\"}')) }}"
+            c013: "${{ fromJSON('\"<&>\"') }}"
+            c014: "${{ toJSON(fromJSON('{\"a\":1,\"A\":2}')) }}"
+            c015: "${{ 0xFFFFFFFF }}"
+            c016: "${{ -0.0 }}"
+            c017: "${{ fromJSON('-0.0') }}"
+            c018: "x${{ fromJSON('-0.0') }}"
+            c019: "${{ fromJSON('010') }}"
+            c020: "${{ '\\u003c' }}"
+            c021: "${{ toJSON('\\u003c') }}"
+            c022: "${{ toJSON(format('{0}{1}', '\\', 'u003c')) }}"
+            c023: "${{ toJSON('é&') }}"
+            c024: "${{ toJSON(github.event.head_commit.message) }}"
+            c025: "${{ toJSON(fromJSON(needs.src.outputs.arr)) }}"
+            c026: "a <b> ${{ toJSON('&') }} & \\u003c"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          J: ${{ toJSON(matrix) }}
+        run: python3 show.py json mx
+  sum:
+    needs: call
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          J: ${{ toJSON(needs.call.outputs) }}
+        run: python3 show.py json co
+      - run: exit 3
