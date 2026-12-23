@@ -1,0 +1,60 @@
+on:
+  workflow_call:
+    inputs: {s: {type: string, default: v9}, b: {type: boolean, default: false}, n: {type: number, default: 0}, w: {type: number, default: 0}}
+    outputs:
+      o: {value: "${{ jobs.d.outputs.o }}"}
+      r: {value: "${{ jobs.d.result }} ${{ jobs.d.result }} ${{ join(jobs.*.result) }}"}
+      f: {value: "${{ jobs.d.outputs.o || inputs.s }}"}
+      s: {value: "${{ inputs.s }}"}
+jobs:
+  a:
+    if: "failure()"
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}", I: "${{ toJSON(inputs.s) }} ${{ toJSON(inputs.b) }} ${{ toJSON(inputs.n) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+          echo "DIFF::i=$I"
+          sleep ${{ inputs.w }}
+      - {id: s, run: "echo \"o=k\" >> $GITHUB_OUTPUT"}
+      - {run: "true"}
+  b:
+    needs: ["a"]
+    if: "!failure()"
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}", I: "${{ toJSON(inputs.s) }} ${{ toJSON(inputs.b) }} ${{ toJSON(inputs.n) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+          echo "DIFF::i=$I"
+          sleep ${{ inputs.w }}
+      - {id: s, run: "echo \"o=jb\" >> $GITHUB_OUTPUT"}
+      - {run: "exit 1"}
+  c:
+    needs: ["a"]
+    if: "always() && needs.a.result == 'skipped'"
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}", I: "${{ toJSON(inputs.s) }} ${{ toJSON(inputs.b) }} ${{ toJSON(inputs.n) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+          echo "DIFF::i=$I"
+          sleep ${{ inputs.w }}
+      - {id: s, run: "echo \"o=${{ inputs.b && 1 || null }}\" >> $GITHUB_OUTPUT"}
+      - {run: "exit 1"}
+  d:
+    needs: ["c", "b"]
+    if: "always() && !failure()"
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}", I: "${{ toJSON(inputs.s) }} ${{ toJSON(inputs.b) }} ${{ toJSON(inputs.n) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+          echo "DIFF::i=$I"
+          sleep ${{ inputs.w }}
+      - {id: s, run: "echo \"o=${{ inputs.b && 1 || null }}\" >> $GITHUB_OUTPUT"}
+      - {run: "exit ${{ inputs.n == 1 && 1 || 0 }}"}

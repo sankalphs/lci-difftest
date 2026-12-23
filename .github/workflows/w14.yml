@@ -1,0 +1,40 @@
+name: w14
+on: push
+jobs:
+  p:
+    if: "success() || failure()"
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+      - {id: s, run: "echo \"o=jp\" >> $GITHUB_OUTPUT"}
+      - {run: "exit 1"}
+  q:
+    uses: ./.github/workflows/_w14q.yml
+  r:
+    needs: ["p"]
+    if: "failure() && contains(needs.*.result, 'skipped')"
+    strategy: {fail-fast: false, matrix: {include: [{s: v0, b: true, n: 0, w: 0}, {s: v1, b: false, n: 1, w: 8}, {s: v2, b: true, n: 2, w: 16}]}}
+    uses: ./.github/workflows/_w14r.yml
+    with: {s: "${{ matrix.s }}", b: "${{ matrix.b }}", n: "${{ matrix.n }}", w: "${{ matrix.w }}"}
+  s:
+    needs: ["q", "r"]
+    if: "failure() && contains(needs.*.result, 'skipped')"
+    uses: ./.github/workflows/_w14s.yml
+    with: {s: "${{ needs.q.result }}", b: "${{ !!needs.q.outputs.o }}"}
+  t:
+    needs: ["r"]
+    if: "success() || failure()"
+    strategy: {fail-fast: false, matrix: {include: [{s: v0, b: true, n: 0, w: 0}, {s: v1, b: false, n: 1, w: 8}, {s: v2, b: true, n: 2, w: 16}]}}
+    uses: ./.github/workflows/_w14t.yml
+    with: {s: "${{ matrix.s }}", b: "${{ matrix.b }}", n: "${{ matrix.n }}", w: "${{ matrix.w }}"}
+  rep:
+    needs: ["p", "q", "r", "s", "t"]
+    if: always()
+    runs-on: ubuntu-latest
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
