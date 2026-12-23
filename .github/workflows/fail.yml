@@ -1,0 +1,21 @@
+name: fail
+on: push
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps: [{run: "echo DIFF::lint=ran; exit 1"}]
+  test:
+    needs: lint
+    if: always()                                   # the tests run also after a lint error
+    runs-on: ubuntu-latest
+    steps: [{run: "echo DIFF::test=ran"}]
+  deploy:
+    needs: test
+    if: always() && !contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    steps: [{run: "echo DIFF::deploy=ran"}]
+  alert:
+    needs: test
+    if: always() && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    steps: [{run: "echo 'DIFF::alert=ran, needs has ${{ join(needs.*.result) }}'"}]
