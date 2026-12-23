@@ -1,0 +1,156 @@
+name: mvn-multi
+on: push
+env:
+  MVN_USER: u
+  MVN_PASS: p
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      failed: ${{ steps.rep.outputs.failed }}
+      key: ${{ steps.jdk.outputs.key }}
+      jar-sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: jdk
+        uses: ./.github/actions/jdk
+      - run: |
+          echo "DIFF::b.key=${{ steps.jdk.outputs.key }}"
+          echo "DIFF::b.hit=[${{ steps.jdk.outputs.hit }}]"
+          echo "DIFF::b.home=$([ "$JAVA_HOME" = "${{ steps.jdk.outputs.home }}" ] && echo same)"
+          echo "DIFF::b.java=$(readlink -f "$(command -v java)" | grep -c "^$(readlink -f "$JAVA_HOME")/")"
+          echo "DIFF::b.args=$(echo "$MAVEN_ARGS" | sed "s#$RUNNER_TEMP#T#g")"
+      - id: pipe
+        name: tests swallowed by tee
+        run: mvn -fae verify | tee mvn.log
+      - id: fae
+        continue-on-error: true
+        shell: bash
+        run: mvn -o -fae verify | tee mvn2.log
+      - run: |
+          echo "DIFF::b.reactor=$(grep -E '^\[INFO\] [a-z]+ .*(SUCCESS|FAILURE|SKIPPED)' mvn.log | sed -E 's/^\[INFO\] ([a-z]+) .*(SUCCESS|FAILURE|SKIPPED).*/\1:\2/' | paste -sd,)"
+          echo "DIFF::b.warn=$(grep -c 'rawtypes' mvn.log)"
+          echo "DIFF::b.dl=$(grep -c 'Downloading from' mvn.log)"
+      - id: rep
+        if: always()
+        run: python3 ci/surefire.py b core/target/surefire-reports
+      - id: turkish
+        name: Turkish locale
+        continue-on-error: true
+        env:
+          JDK_JAVA_OPTIONS: -Duser.language=tr -Duser.country=TR
+        run: mvn -o -q -pl core test -Dtest=SlugTest#plain
+      - id: zone
+        continue-on-error: true
+        env: { TZ: America/Los_Angeles }
+        run: mvn -o -q -pl core test -Dtest='HostTest#zone'
+      - id: notest
+        name: no test matches
+        continue-on-error: true
+        run: mvn -o -q -pl core test -Dtest='Nope'
+      - id: werror
+        name: warning is an error
+        continue-on-error: true
+        run: mvn -o -q -pl core clean compile -Dwerror=true
+      - id: compile
+        name: compile error
+        continue-on-error: true
+        run: |
+          mkdir -p bad && printf 'class Bad {\n  int x = "s";\n}\n' > bad/Bad.java
+          javac -d bad bad/Bad.java
+      - id: ignore
+        run: mvn -o -q install -Dmaven.test.failure.ignore=true -Dmaven.repo.local.tail="$HOME/.m2/repository" -Dmaven.repo.local="$RUNNER_TEMP/repo"
+      - id: sha
+        run: |
+          echo "sha=$(sha256sum core/target/core-1.0.0-SNAPSHOT.jar | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "DIFF::b.jar=$(unzip -Z1 app/target/app-1.0.0-SNAPSHOT.jar | grep -v / | paste -sd,)|$(unzip -Z1 app/target/app-1.0.0-SNAPSHOT.jar | grep -c class)"
+          echo "DIFF::b.installed=$(cd "$RUNNER_TEMP/repo/fx" && find . -name '*.jar' | sort | paste -sd,)"
+          echo "DIFF::b.o=${{ steps.pipe.outcome }},${{ steps.fae.outcome }},${{ steps.turkish.outcome }},${{ steps.zone.outcome }},${{ steps.notest.outcome }},${{ steps.werror.outcome }},${{ steps.compile.outcome }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jars
+          path: |
+            */target/*.jar
+            !**/original-*.jar
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: surefire
+          path: '**/target/surefire-reports/TEST-*.xml'
+
+  toolchain:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        want: ['21', '99']
+    steps:
+      - uses: actions/checkout@v4
+      - id: jdk
+        uses: ./.github/actions/jdk
+      - run: |
+          echo "DIFF::t.samekey=${{ steps.jdk.outputs.key == needs.build.outputs.key }}"
+          echo "DIFF::t.tcxml=$(sed "s#<jdkHome>.*#<jdkHome/>#" "$RUNNER_TEMP/m2/toolchains.xml" | tr -d ' \n')"
+          echo "DIFF::t.settings=$(tr -d ' \n' < "$RUNNER_TEMP/m2/settings.xml")"
+      - id: tc
+        continue-on-error: ${{ matrix.want == '99' }}
+        run: mvn -q -Ptc -Dtc.version=${{ matrix.want }} -Dtc.vendor=temurin -pl core compile
+
+  use:
+    needs: build
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: jars, path: j }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: |
+          echo "DIFF::u.files=$(find j -type f | sort | paste -sd,)"
+          mkdir lib && cp j/*/target/*.jar lib/
+      - id: greet
+        continue-on-error: true
+        run: java -jar lib/app-1.0.0-SNAPSHOT.jar greet
+      - id: usage
+        continue-on-error: true
+        run: java -jar lib/app-1.0.0-SNAPSHOT.jar
+      - id: exit
+        continue-on-error: true
+        run: java -jar lib/app-1.0.0-SNAPSHOT.jar exit
+      - id: halt
+        continue-on-error: true
+        run: java -jar lib/app-1.0.0-SNAPSHOT.jar halt
+      - id: src
+        name: java as a shell
+        continue-on-error: true
+        shell: bash
+        run: |
+          cat > S.java <<'X'
+          class S { public static void main(String[] a) throws Exception {
+            System.out.println("DIFF::u.eof=" + System.in.read());
+            throw new IllegalStateException("planted"); } }
+          X
+          java S.java
+      - run: |
+          echo "DIFF::u.o=${{ steps.greet.outcome }},${{ steps.usage.outcome }},${{ steps.exit.outcome }},${{ steps.halt.outcome }},${{ steps.src.outcome }}"
+          echo "DIFF::u.slug=$(java -cp 'lib/*' fx.app.Main slug 'Ünï Code' 2>/dev/null)"
+          echo "DIFF::u.cpus=$(java -cp 'lib/*' fx.app.Main cpus 2>/dev/null)"
+
+  gate:
+    if: always()
+    needs: [build, toolchain, use]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: surefire, path: sf }
+      - run: |
+          echo "DIFF::g.files=$(find sf -type f | sort | paste -sd,)"
+          python3 ci/surefire.py g sf
+          echo "DIFF::g.needs=${{ join(needs.*.result, ',') }}"
+      - name: fail when tests failed
+        if: needs.build.outputs.failed != '0'
+        run: |
+          echo "::error title=tests::${{ needs.build.outputs.failed }} failed"
+          exit ${{ needs.build.outputs.failed }}

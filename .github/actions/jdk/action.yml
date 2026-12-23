@@ -1,0 +1,26 @@
+name: jdk
+description: JDK with Maven cache and settings in the temp directory
+inputs:
+  java: { description: version, default: '21' }
+outputs:
+  hit: { description: cache hit, value: '${{ steps.j.outputs.cache-hit }}' }
+  key: { description: cache key, value: '${{ steps.j.outputs.cache-primary-key }}' }
+  home: { description: java home, value: '${{ steps.j.outputs.path }}' }
+runs:
+  using: composite
+  steps:
+    - id: j
+      uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: ${{ inputs.java }}
+        cache: maven
+        settings-path: ${{ runner.temp }}/m2
+        server-id: central-mirror
+        server-username: MVN_USER
+        server-password: MVN_PASS
+    - shell: bash
+      run: |
+        java -version 2>&1 | grep -v 'Picked up'
+        mvn -version 2>/dev/null | head -1
+        echo "MAVEN_ARGS=${MAVEN_ARGS:-} -B -s $RUNNER_TEMP/m2/settings.xml -t $RUNNER_TEMP/m2/toolchains.xml" >> "$GITHUB_ENV"
