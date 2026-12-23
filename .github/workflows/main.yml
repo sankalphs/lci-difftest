@@ -1,0 +1,37 @@
+on: push
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    outputs: {image: api-1, tags: '["v1","latest"]'}
+    steps: [{run: echo x}]
+  web:
+    runs-on: ubuntu-latest
+    outputs: {image: web-7, tags: '["v7"]'}
+    steps: [{run: echo x}]
+  t:
+    needs: [api, web]
+    runs-on: ubuntu-latest
+    env:
+      MATRIX: '[{"name":"api","deps":["go","make"]},{"name":"web","deps":["node"]}]'
+    steps:
+      - env:
+          A: ${{ join((github.event_name == 'push' && needs.*.outputs || fromJSON('[]')).image, ' ') }}
+          B: ${{ join((fromJSON('null') || fromJSON(env.MATRIX).*).name, ' ') }}
+          C: ${{ join(case(github.event_name == 'push', fromJSON(env.MATRIX).*, fromJSON('[]').*).name, ' ') }}
+          D: ${{ toJSON((true && fromJSON(env.MATRIX).*.deps)[0]) }}
+          E: ${{ join((true && fromJSON(env.MATRIX).*.deps).*, ' ') }}
+          F: ${{ join((needs.*.outputs).image, ' ') }}
+        run: |
+          echo "DIFF::and=$A"
+          echo "DIFF::or=$B"
+          echo "DIFF::case=$C"
+          echo "DIFF::index=$(echo $D)"
+          echo "DIFF::star=$E"
+          echo "DIFF::control=$F"
+      - if: contains((github.event_name == 'push' && needs.*.outputs || fromJSON('[]')).image, 'web-7')
+        run: echo "DIFF::gate=ran"
+  srv:
+    needs: [api, web]
+    if: contains((github.event_name == 'push' && needs.*.outputs || fromJSON('[]')).image, 'web-7')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::srv=ran"'}]
