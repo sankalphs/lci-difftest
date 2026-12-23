@@ -1,0 +1,23 @@
+name: agda
+on: push
+defaults: {run: {working-directory: agda}}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - name: get Agda
+        run: |
+          u=http://archive.ubuntu.com/ubuntu/pool/universe/a/agda; d="$RUNNER_TEMP/agda"; mkdir -p "$d"
+          for p in agda-bin libghc-agda-dev; do curl -fsS --retry 3 -o "$d/$p.deb" "$u/${p}_2.6.3-1build1_amd64.deb"; done
+          (cd "$d" && sha256sum -c "$GITHUB_WORKSPACE/agda/debs.sha256")
+          dpkg-deb --fsys-tarfile "$d/agda-bin.deb" | tar -x -C "$d" ./usr/bin/agda
+          dpkg-deb --fsys-tarfile "$d/libghc-agda-dev.deb" | tar -x -C "$d" ./usr/share/libghc-agda-dev
+          echo "$d/usr/bin" >> "$GITHUB_PATH"; echo "Agda_datadir=$d/usr/share/libghc-agda-dev" >> "$GITHUB_ENV"
+      - run: ./gen.sh
+      - run: agda --safe --without-K -i src -i gen src/Main.agda
+      - name: a second check reads the interface files
+        run: agda --safe --without-K -i src -i gen src/Main.agda | grep -c Checking | sed 's/^/DIFF::checked=/' || true
+      - run: |
+          echo "DIFF::holes=$(grep -c '{!' src/*.agda | awk -F: '{n+=$2} END {print n}')"
+          agda --html --html-dir html -i src -i gen src/Main.agda > /dev/null; echo "DIFF::html=$(ls html | sort | tr '\n' ' ')"
