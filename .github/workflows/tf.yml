@@ -1,0 +1,114 @@
+name: terraform
+on: push
+env: {TF_INPUT: 0, TF_CLI_ARGS_plan: -lock-timeout=5s}
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      modules: ${{ steps.m.outputs.modules }}
+      include: ${{ steps.m.outputs.include }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: |
+          echo "modules=$(ls modules | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+          {
+            echo 'include<<EOF'
+            for f in envs/*.tfvars; do n=$(basename "$f" .tfvars); jq -n --arg e "$n" --arg f "$f" '{env:$e,varfile:$f,protected:($e=="prod")}'; done | jq -s .
+            echo EOF
+          } >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::mods=${{ join(fromJSON(steps.m.outputs.modules), '+') }}"
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: tf, uses: ./.github/actions/setup-tf}
+      - run: echo "DIFF::ver=${{ steps.tf.outputs.version }}"
+      - {id: fmt, run: terraform fmt -check -recursive -diff, continue-on-error: true}
+      - if: steps.fmt.outcome == 'failure'
+        run: |
+          terraform fmt -recursive -list=true > changed.txt; echo "DIFF::fmtfiles=$(tr '\n' ' ' < changed.txt)"
+          git diff --stat -- modules envs | tail -1 | sed 's/^/DIFF::stat=/'
+          { echo '### fmt'; echo '```diff'; git diff -- modules envs; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - if: steps.fmt.outcome == 'failure'
+        run: exit 3
+  module:
+    needs: discover
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: {module: '${{ fromJSON(needs.discover.outputs.modules) }}'}
+    defaults: {run: {working-directory: 'modules/${{ matrix.module }}'}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-tf
+      - run: terraform init -backend=false -input=false
+      - id: validate
+        run: |
+          set +e; terraform validate -json > validate.json; c=$?
+          echo "DIFF::valid=$(jq -r '"\(.valid) \(.error_count) \(.diagnostics[0].summary) \(.diagnostics[0].range.filename):\(.diagnostics[0].range.start.line)"' validate.json)"
+          exit $c
+      - run: terraform test -no-color | tee "$RUNNER_TEMP/test.txt"
+      - if: always()
+        run: grep -E '^(Success|Failure)' "$RUNNER_TEMP/test.txt" | sed 's/^/DIFF::test=/' || true
+  plan:
+    needs: discover
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: {include: '${{ fromJSON(needs.discover.outputs.include) }}'}
+    outputs:
+      dev: ${{ steps.p.outputs.dev }}
+      prod: ${{ steps.p.outputs.prod }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-tf
+      - run: terraform init
+      - id: p
+        run: |
+          code=0
+          terraform plan -detailed-exitcode -var-file=${{ matrix.varfile }} -out tf.plan -no-color > plan.txt || code=$?
+          echo "${{ matrix.env }}=$code" >> "$GITHUB_OUTPUT"
+          echo "DIFF::code=$code"; echo "DIFF::sum=$(grep ^Plan: plan.txt)"
+          [ $code -ne 1 ]
+      - run: |
+          { echo "## Plan ${{ matrix.env }}"; echo '```'; cat plan.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          terraform show -json tf.plan | jq -c '[.resource_changes[]|{a:.address,c:.change.actions}]' | sed 's/^/DIFF::changes=/'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan-${{ matrix.env }}
+          path: |
+            tf.plan
+            plan.txt
+            .terraform.lock.hcl
+            .terraform/modules/modules.json
+          include-hidden-files: true
+  apply:
+    needs: plan
+    if: needs.plan.outputs.dev == 2 && needs.plan.outputs.prod == '2'
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {env: [dev, prod]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup-tf
+      - uses: actions/download-artifact@v4
+        with: {name: 'plan-${{ matrix.env }}'}
+      - run: ls -A . .terraform 2>/dev/null | tr '\n' ' ' | sed 's/^/DIFF::files=/'
+      - run: terraform init
+      - run: terraform apply -auto-approve tf.plan
+      - run: |
+          echo "DIFF::out=$(terraform output -json | jq -c 'map_values(.value)')"; echo "DIFF::raw=$(terraform output -raw url)"
+      - name: no drift after apply
+        run: terraform plan -detailed-exitcode -var-file=envs/${{ matrix.env }}.tfvars
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: 'state-${{ matrix.env }}', path: terraform.tfstate}
+  gate:
+    needs: [fmt, module, plan, apply]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::needs=$(jq -c 'map_values(.result)' <<< "$N")"
+          jq -e 'all(.[]; .result=="success")' <<< "$N"
+        env: {N: '${{ toJSON(needs) }}'}
