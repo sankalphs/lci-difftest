@@ -1,0 +1,37 @@
+on:
+  workflow_call:
+    inputs: {s: {type: string, default: v9}, b: {type: boolean, default: false}, n: {type: number, default: 0}, w: {type: number, default: 0}}
+    outputs:
+      o: {value: "${{ jobs.a.outputs.o }}"}
+      r: {value: "${{ jobs.a.result }} ${{ jobs.d.result }} ${{ join(jobs.*.result) }}"}
+      f: {value: "${{ jobs.d.outputs.o || inputs.s }}"}
+      s: {value: "${{ inputs.s }}"}
+jobs:
+  a:
+    if: "always() && inputs.n != 1"
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}", I: "${{ toJSON(inputs.s) }} ${{ toJSON(inputs.b) }} ${{ toJSON(inputs.n) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+          echo "DIFF::i=$I"
+          sleep ${{ inputs.w }}
+      - {id: s, run: "echo \"o=ja\" >> $GITHUB_OUTPUT"}
+      - {run: "true"}
+  b:
+    needs: ["a"]
+    if: "failure() && contains(needs.*.result, 'skipped')"
+    strategy: {fail-fast: false, matrix: {include: [{s: v0, b: true, n: 0, w: 0}, {s: v1, b: false, n: 1, w: 8}, {s: v2, b: true, n: 2, w: 16}]}}
+    uses: ./.github/workflows/_w02rdb.yml
+    with: {s: "${{ matrix.s }}", b: "${{ matrix.b }}", n: "${{ matrix.n }}", w: "${{ matrix.w }}"}
+  c:
+    needs: ["b", "a"]
+    if: "inputs.s == 'v1'"
+    uses: ./.github/workflows/_w02rdc.yml
+    with: {s: "${{ needs.b.result }}", b: "${{ !!needs.b.outputs.o }}"}
+  d:
+    needs: ["b"]
+    if: "inputs.s != 'v0' && !cancelled()"
+    uses: ./.github/workflows/_w02rdd.yml
+    with: {s: "x-${{ needs.b.outputs.o }}", b: "${{ !!needs.b.outputs.o }}"}

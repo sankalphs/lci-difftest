@@ -1,0 +1,55 @@
+name: w04
+on: push
+jobs:
+  p:
+    timeout-minutes: 9
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+      - {id: s, run: "echo \"o=jp\" >> $GITHUB_OUTPUT"}
+      - {run: "true"}
+  q:
+    needs: ["p"]
+    if: "${{ always() || failure() }}"
+    strategy: {fail-fast: false, matrix: {include: [{s: v0, b: true, n: 0, w: 0}, {s: v1, b: false, n: 1, w: 8}, {s: v2, b: true, n: 2, w: 16}]}}
+    uses: ./.github/workflows/_w04q.yml
+    with: {s: "${{ matrix.s }}", b: "${{ matrix.b }}", n: "${{ matrix.n }}", w: "${{ matrix.w }}"}
+  r:
+    strategy: {fail-fast: false, matrix: {include: [{s: v0, b: true, n: 0, w: 0}, {s: v1, b: false, n: 1, w: 8}, {s: v2, b: true, n: 2, w: 16}]}}
+    uses: ./.github/workflows/_w04r.yml
+    with: {s: "${{ matrix.s }}", b: "${{ matrix.b }}", n: "${{ matrix.n }}", w: "${{ matrix.w }}"}
+  s:
+    needs: ["r", "q", "p"]
+    if: "!failure()"
+    timeout-minutes: 9
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+      - {id: s, run: "echo \"o=js\" >> $GITHUB_OUTPUT"}
+      - {run: "exit 1"}
+  t:
+    needs: ["q"]
+    if: "!cancelled() && needs.q.result != 'failure'"
+    timeout-minutes: 9
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+      - {id: s, run: "echo \"o=c\" >> $GITHUB_OUTPUT"}
+      - {run: "true"}
+  rep:
+    needs: ["p", "q", "r", "s", "t"]
+    if: always()
+    runs-on: ubuntu-latest
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
