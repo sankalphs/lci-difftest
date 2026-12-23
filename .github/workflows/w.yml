@@ -1,0 +1,139 @@
+on: push
+jobs:
+  ports:
+    runs-on: ubuntu-latest
+    outputs:
+      p: ${{ job.services.redis.ports['6379'] != '' }}
+      fixed: ${{ job.services.fixed.ports['6379'] }}
+    services:
+      redis: {image: 'redis:7-alpine', ports: [6379], options: --health-cmd "redis-cli ping" --health-interval 1s --health-retries 20}
+      fixed: {image: 'redis:7-alpine', ports: ['16380:6379/tcp', '16381:6379', '127.0.0.1:16382:6380', '16390-16391:7000-7001', '16399:53/udp']}
+      noport: {image: 'redis:7-alpine'}
+    env: {A: 1}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::keys=$(jq -c 'to_entries|map([.key,(.value|keys_unsorted)])' <<<'${{ toJSON(job.services) }}')"
+          echo "DIFF::fixed=$(jq -c '.fixed.ports' <<<'${{ toJSON(job.services) }}')"
+          echo "DIFF::noport=$(jq -c '.noport.ports' <<<'${{ toJSON(job.services) }}')"
+          echo "DIFF::container=$(jq -c 'keys_unsorted' <<<'${{ toJSON(job.container) }}')"
+          echo "DIFF::jobkeys=$(jq -c 'keys' <<<'${{ toJSON(job) }}')"
+          echo "DIFF::idlen=$(printf %s '${{ job.services.redis.id }}' | wc -c)"
+          echo "DIFF::net=$(sed -E 's/[0-9a-f]{32}$/H32/;s/[0-9a-f]{12}$/H12/' <<<'${{ job.services.redis.network }}')"
+          echo "DIFF::contid=[${{ job.container.id }}]"
+          echo "DIFF::type=${{ job.services.fixed.ports[6379] }}"
+        continue-on-error: true
+      - run: |
+          echo "DIFF::type2=${{ job.services.fixed.ports[6379] }}|${{ job.services['FIXED'].ports['6379'] }}|${{ job.services.nope.ports['1'] }}|${{ contains(job.services.*.ports['6379'], '16380') }}"
+          exec 3<>/dev/tcp/localhost/${{ job.services.redis.ports['6379'] }}; printf 'PING\r\n' >&3; read -r l <&3; echo "DIFF::ping=${l%$'\r'}"
+          docker run --rm --network ${{ job.container.network }} redis:7-alpine redis-cli -h noport ping | sed 's/^/DIFF::cli=/'
+          docker exec ${{ job.services.redis.id }} redis-cli set a b
+          echo "DIFF::insp=$(docker inspect -f '{{index .Config.Env 0}} {{index .Config.Env 1}} {{len .HostConfig.Binds}} {{.HostConfig.AutoRemove}}' ${{ job.services.redis.id }})"
+          echo "DIFF::labels=$(docker ps --format '{{.Label "x"}}{{.Image}}' | sort | uniq -c | tr -s ' ' | tr '\n' ';')"
+      - if: job.services.redis.ports['6379'] > 0 && job.services.none == null
+        run: echo "DIFF::ifport=ran"
+      - {uses: 'docker://redis:7-alpine', with: {args: sh -c "echo DIFF::dkurl=$(redis-cli -h redis get a)"}}
+      - {uses: ./a/dk, with: {k: act}}
+      - {uses: ./a/comp}
+  portsneed:
+    needs: ports
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::need=${{ needs.ports.outputs.p }} ${{ needs.ports.outputs.fixed }}"'}]
+  exits:
+    runs-on: ubuntu-latest
+    services:
+      one: {image: 'alpine:3.20', ports: ['8080']}
+      two: {image: 'alpine:3.20', command: sh -c "exit 3"}
+    steps:
+      - run: echo "DIFF::exits=ran [${{ job.services.one.ports['8080'] }}] ${{ job.services.one.id != '' }}"
+  exitsync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    services:
+      one: {image: 'alpine:3.20', options: --health-cmd "true" --health-interval 1s}
+    steps:
+      - run: echo "DIFF::exitsync=ran"
+      - {if: always(), run: 'echo "DIFF::exitsync.always=ran ${{ job.status }}"'}
+  sick:
+    runs-on: ubuntu-latest
+    services:
+      bad: {image: 'redis:7-alpine', options: --health-cmd "false" --health-interval 1s --health-retries 2}
+    steps:
+      - run: echo "DIFF::sick=ran"
+      - {if: failure(), run: 'echo "DIFF::sick.failure=ran"'}
+      - {if: always(), run: 'echo "DIFF::sick.always=ran ${{ job.status }} [${{ job.services.bad.id != '''' }}]"'}
+      - {if: always(), uses: actions/checkout@v5}
+  noimg:
+    runs-on: ubuntu-latest
+    services:
+      bad: {image: 'alpine:nosuchtag-lci'}
+    steps:
+      - run: echo "DIFF::noimg=ran"
+      - {if: always(), run: 'echo "DIFF::noimg.always=ran ${{ job.status }}"'}
+  badopt:
+    runs-on: ubuntu-latest
+    services:
+      bad: {image: 'alpine:3.20', options: --nosuchflag}
+    steps:
+      - {if: always(), run: 'echo "DIFF::badopt.always=ran ${{ job.status }}"'}
+  softfail:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    services:
+      bad: {image: 'alpine:3.20', options: --nosuchflag}
+    steps:
+      - {if: always(), run: 'echo "DIFF::soft.always=ran ${{ job.status }}"'}
+  envs:
+    runs-on: ubuntu-latest
+    services:
+      e:
+        image: nginx:1.27-alpine
+        env: {EMPTY: '', NUM: 0x10, T: True, SP: 'a b "c" $HOME', ML: "l1\nl2", FROMHOST: "${{ github.event_name }}", HOME: '', CI: ''}
+        options: --env OPT=o --hostname hh -w /tmp
+    steps:
+      - run: |
+          c=${{ job.services.e.id }}
+          docker inspect -f '{{json .Config.Env}}' $c | jq -r '.[]' | grep -vE '^(PATH|NGINX|NJS|PKG|DYNPKG|ACME|OTEL)' | sort | tr '\n' ',' | sed 's/^/DIFF::env=/'; echo
+          echo "DIFF::hn=$(docker exec $c hostname) $(docker exec $c pwd)"
+  order:
+    runs-on: ubuntu-latest
+    services:
+      zdb: {image: 'redis:7-alpine'}
+      app: {image: 'redis:7-alpine', command: redis-cli -h zdb ping, options: --restart no}
+    steps:
+      - run: sleep 3; docker logs ${{ job.services.app.id }} 2>&1 | head -1 | cut -c1-40 | sed 's/^/DIFF::order=/'
+  ids:
+    runs-on: ubuntu-latest
+    services:
+      my-db_1: {image: 'redis:7-alpine', ports: ['6379:6379']}
+      Redis: {image: 'redis:7-alpine'}
+    steps:
+      - run: |
+          echo "DIFF::id1=${{ job.services.my-db_1.ports['6379'] }} ${{ job.services.redis.id != '' }}"
+          for h in my-db_1 Redis redis; do echo "DIFF::h.$h=$(docker run --rm --network ${{ job.services.Redis.network }} redis:7-alpine redis-cli -h $h ping)"; done
+  same1:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {n: [1, 2]}}
+    services: {r: {image: 'redis:7-alpine', ports: ['6379:6379']}}
+    steps:
+      - run: exec 3<>/dev/tcp/localhost/6379; printf 'DBSIZE\r\nSET a b\r\n' >&3; read -r l <&3; echo "DIFF::same=${l%$'\r'}"; sleep 5
+  mtx:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {img: ['', 'redis:7-alpine', 'docker://redis:7-alpine']}}
+    services: {r: {image: '${{ matrix.img }}', ports: ['6379']}}
+    steps:
+      - run: echo "DIFF::mtx=${{ job.services.r.ports['6379'] != '' }} ${{ toJSON(job.services) == '{}' }}"
+  vol:
+    runs-on: ubuntu-latest
+    services:
+      n:
+        image: alpine:3.20
+        command: sh -c "ls -A /seed > /pg/list; sleep 300"
+        volumes: ["${{ github.workspace }}/seed:/seed", "/tmp/pu-vol-x:/pg", "puanon:/named", "/onlyctr"]
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          c=${{ job.services.n.id }}
+          echo "DIFF::seedlist=$(cat /tmp/pu-vol-x/list)"
+          echo "DIFF::seedlate=$(docker exec $c cat /seed/init.txt 2>&1 | tail -1)"
+          echo "DIFF::mounts=$(docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Destination}};{{end}}' $c | tr ';' '\n' | sort | tr '\n' ' ')"
