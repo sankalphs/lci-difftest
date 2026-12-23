@@ -1,0 +1,36 @@
+on: push
+jobs:
+  jobif:
+    if: false
+    runs-on: ubuntu-latest
+    steps: [{uses: "sankalphs/lci-difftest/node99@fx/pc-lib3"}]
+  jobifref:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps: [{uses: "sankalphs/lci-difftest/nosuch@fx/pc-no-such-branch"}]
+  coe:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    outputs: {o: "x"}
+    steps: [{run: "echo DIFF::coe.ran=1"}, {uses: "sankalphs/lci-difftest/node99@fx/pc-lib3"}]
+  mtx:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {n: [1, 2]}}
+    outputs: {o: "x"}
+    steps: [{run: "echo DIFF::mtx.ran=1"}, {if: "matrix.n == 1", uses: "sankalphs/lci-difftest/node99@fx/pc-lib3"}]
+  dep:
+    needs: [coe]
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::dep=${{ needs.coe.result }}/${{ needs.coe.outputs.o }}"'}]
+  dep2:
+    needs: [mtx]
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo DIFF::dep2=ran'}]
+  dep3:
+    needs: [mtx]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::dep3=${{ needs.mtx.result }}/${{ needs.mtx.outputs.o }}/${{ join(needs.*.result) }}"'}]
+  shimbad:
+    runs-on: ubuntu-latest
+    steps: [{run: "echo DIFF::shimbad.ran=1"}, {if: false, uses: "actions/setup-node@pc-no-such-tag"}, {if: "always()", run: "echo DIFF::shimbad.always=1"}]
