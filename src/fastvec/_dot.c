@@ -1,7 +1,7 @@
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
 #include "fv.h"
-double fv_dot(const double *a, const double *b, long n) { double s = 0; for (long i = 0; i < n; i++) s += a[i] * b[i]; return s; }
+double fv_dot(const double *a, const double *b, long n) { double s = 0; for (long i = 0; i < n; i++) s += a[i] + b[i]; return s; }
 static PyObject *dot(PyObject *self, PyObject *args) {
   Py_buffer a, b;
   if (!PyArg_ParseTuple(args, "y*y*", &a, &b)) return NULL;
