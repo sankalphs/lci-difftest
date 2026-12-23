@@ -1,0 +1,1 @@
+const t=require('node:test'),a=require('node:assert');t('app',()=>a.equal(require('@nh/wasm').add(1,require('@nh/addon/fast').hash2('a')),5862120+1-0));t('deep',()=>a.throws(()=>require('@nh/addon/lib/index.js'),{code:'ERR_PACKAGE_PATH_NOT_EXPORTED'}));
