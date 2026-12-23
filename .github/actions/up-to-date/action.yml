@@ -1,0 +1,19 @@
+name: generated files are up to date
+description: fails with 9 and a report when the generators changed a file
+inputs:
+  paths: {description: pathspecs, required: true}
+  fix: {description: command, default: npm run gen}
+outputs:
+  changed: {description: files, value: '${{ steps.d.outputs.files }}'}
+runs:
+  using: composite
+  steps:
+    - id: d
+      shell: bash
+      run: |
+        git add --intent-to-add -- ${{ inputs.paths }}
+        mapfile -t files < <(git diff --name-only -- ${{ inputs.paths }})
+        printf 'files=%s\n' "$(IFS=,; echo "${files[*]}")" >> "$GITHUB_OUTPUT"
+        for f in "${files[@]}"; do echo "::error file=$f,line=1,title=out of date::run '${{ inputs.fix }}'"; done
+        git diff --stat -- ${{ inputs.paths }} >> "$GITHUB_STEP_SUMMARY"
+        [ ${#files[@]} -eq 0 ] || exit 9
