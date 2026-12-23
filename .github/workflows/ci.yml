@@ -1,0 +1,40 @@
+name: sqlite of setup-python
+on: push
+jobs:
+  py:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {python: ['3.10', '3.12', '3.14']}}
+    steps:
+      - uses: actions/setup-python@v6
+        with: {python-version: '${{ matrix.python }}'}
+      - name: insert many rows in one statement
+        shell: python
+        run: |
+          import sqlite3
+          c = sqlite3.connect(":memory:")
+          c.execute("create table t(a, b)")
+          rows = [(i, str(i)) for i in range(20000)]
+          print("DIFF::maxvar=%s" % c.execute("pragma compile_options").fetchall().count(("MAX_VARIABLE_NUMBER=250000",)))
+          c.execute("insert into t values " + ",".join(["(?,?)"] * len(rows)), [v for r in rows for v in r])
+          print("DIFF::rows=%d" % c.execute("select count(*) from t").fetchone())
+      - name: delete with a limit
+        if: ${{ !cancelled() }}
+        shell: python
+        run: |
+          import sqlite3
+          c = sqlite3.connect(":memory:")
+          c.execute("create table t(a)"); c.executemany("insert into t values (?)", [(i,) for i in range(9)])
+          c.execute("delete from t order by a limit 4")
+          print("DIFF::left=%d" % c.execute("select count(*) from t").fetchone())
+      - name: soundex
+        if: ${{ !cancelled() }}
+        shell: python
+        run: |
+          import sqlite3
+          print("DIFF::soundex=%s" % sqlite3.connect(":memory:").execute("select soundex('robert')").fetchone())
+      - name: SQLite 3.46 syntax (the runner has 3.45)
+        if: ${{ !cancelled() }}
+        shell: python
+        run: |
+          import sqlite3
+          print("DIFF::new=%s" % sqlite3.connect(":memory:").execute("select json_pretty('[]'), 1_000").fetchall())
