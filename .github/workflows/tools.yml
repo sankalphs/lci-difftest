@@ -1,0 +1,52 @@
+on: push
+jobs:
+  uvimg:
+    runs-on: ubuntu-latest
+    container: astral/uv:python3.12-bookworm-slim
+    steps:
+      - {id: s, continue-on-error: true, uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: echo "DIFF::setup=${{ steps.s.outcome }}"; python -c 'import sys; print("DIFF::py=%d.%d" % sys.version_info[:2])' || echo "DIFF::py=bad"; which python; ls -l $(which python) || true
+  pyimg:
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    steps:
+      - {id: s, continue-on-error: true, uses: actions/setup-python@v5, with: {python-version: '3.11'}}
+      - run: echo "DIFF::setup=${{ steps.s.outcome }}"; python -c 'import sys; print("DIFF::py=%d.%d" % sys.version_info[:2])' || echo "DIFF::py=bad"
+  pytrixie:
+    runs-on: ubuntu-latest
+    container: python:3.12-slim-trixie
+    steps:
+      - {id: s, continue-on-error: true, uses: actions/setup-python@v5, with: {python-version: '3.12'}}
+      - run: echo "DIFF::setup=${{ steps.s.outcome }}"; python -c 'import sys; print("DIFF::py=%d.%d" % sys.version_info[:2]); print("DIFF::pre="+sys.base_prefix[:4])' || echo "DIFF::py=bad"
+      - run: python -m venv v && v/bin/python -c 'print("DIFF::venv=ok")'
+  uv:
+    runs-on: ubuntu-latest
+    container: debian:trixie-slim
+    steps:
+      - {id: s, continue-on-error: true, uses: astral-sh/setup-uv@v6, with: {enable-cache: false}}
+      - run: echo "DIFF::setup=${{ steps.s.outcome }}"; uv --version >/dev/null && echo "DIFF::uv=ok" || echo "DIFF::uv=bad"; echo "$UV_CACHE_DIR"
+  nodecache:
+    runs-on: ubuntu-latest
+    container: node:22-bookworm-slim
+    steps:
+      - uses: actions/checkout@v4
+      - {id: s, continue-on-error: true, uses: actions/setup-node@v4, with: {node-version: 22, cache: npm, cache-dependency-path: node/package-lock.json}}
+      - run: echo "DIFF::setup=${{ steps.s.outcome }}"; mkdir -p "$(npm config get cache)/_x"; echo 1 > "$(npm config get cache)/_x/f"
+  godeb:
+    runs-on: ubuntu-latest
+    container: debian:trixie-slim
+    steps:
+      - {uses: actions/setup-go@v5, with: {go-version: '1.24', cache: false}}
+      - run: 'echo "DIFF::gopath=$(go env GOPATH)"; echo "DIFF::path=$(echo $PATH | tr : "\n" | grep go | sed "s,/1\.24[^/]*,/V," | tr "\n" ,)"'
+  bun:
+    runs-on: ubuntu-latest
+    container: debian:trixie-slim
+    steps:
+      - {id: s, continue-on-error: true, uses: oven-sh/setup-bun@v2, with: {bun-version: 1.2.0}}
+      - run: echo "DIFF::setup=${{ steps.s.outcome }}"; bun --version | sed 's/^/DIFF::bun=/'
+  java:
+    runs-on: ubuntu-latest
+    container: debian:trixie-slim
+    steps:
+      - {uses: actions/setup-java@v5, with: {distribution: temurin, java-version: 21, server-id: x, server-username: U, server-password: P}}
+      - run: 'grep -c "<id>x" ~/.m2/settings.xml | sed "s/^/DIFF::settings=/"; echo "DIFF::jh=$(echo $JAVA_HOME | cut -c1-9)"'

@@ -1,0 +1,35 @@
+on: push
+jobs:
+  m:
+    strategy: {fail-fast: true, matrix: {n: [1, 2, 3]}}
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', ports: ['18095:80'], volumes: ['ptshared:/s']}
+    steps:
+      - run: echo "DIFF::s=$(ls /s | wc -l)"; touch /s/${{ matrix.n }}; echo ${{ matrix.n }} > /tmp/x; sleep 5; echo "DIFF::x=$(cat /tmp/x)"; echo "DIFF::files=$(ls | wc -l)"; echo > f${{ matrix.n }}
+  sig:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - {id: a, continue-on-error: true, run: 'kill -INT $$'}
+      - {id: b, continue-on-error: true, run: 'exit 256'}
+      - {id: c, continue-on-error: true, run: 'sh -c "kill -SEGV \$\$"'}
+      - {id: d, continue-on-error: true, run: 'exit 125'}
+      - {id: e, continue-on-error: true, run: 'exit 126'}
+      - {id: f, continue-on-error: true, run: './nope'}
+      - run: echo "DIFF::o=${{ steps.a.outcome }} ${{ steps.b.outcome }} ${{ steps.c.outcome }} ${{ steps.d.outcome }} ${{ steps.e.outcome }} ${{ steps.f.outcome }}"
+      - run: 'seq 1 30000 | sed "s/^/line /" | tail -c 100000 > /tmp/b; cat /tmp/b; echo "DIFF::big=$(wc -c < /tmp/b)"'
+      - run: printf 'no newline at end'
+      - run: 'echo out; echo err >&2; echo "::error::bad"; exit 7'
+      - {if: always(), run: 'echo "DIFF::st=${{ job.status }}"; exit 0'}
+      - {if: always(), run: 'printf "caf\303\251 \377\n"; echo "DIFF::u=café ✓"; echo "::notice title=t::h%C3%A9"'}
+  mv:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - run: rm -f /bin/sleep /usr/bin/env; apk --version; echo "DIFF::apk=$(command -v apk)"
+      - run: 'echo "DIFF::e=$(printf "%s" "$GITHUB_ENV" | wc -l)"; rm "$GITHUB_OUTPUT"; ln -s /etc/hostname "$GITHUB_OUTPUT"'
+      - run: 'mv "$GITHUB_ENV" /tmp/e; echo A=1 > /tmp/e; mv /tmp/e "$GITHUB_ENV"'
+      - run: echo "DIFF::a=$A"
+      - run: echo "/tmp/tools" | tee -a $GITHUB_PATH; mkdir -p /tmp/tools; printf '#!/bin/sh\necho fake\n' > /tmp/tools/sh; chmod +x /tmp/tools/sh
+      - run: echo "DIFF::fakesh=no"
+      - {run: 'echo "DIFF::usr=$USER $LOGNAME $SHELL $TERM $LANG"'}
