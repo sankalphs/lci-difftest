@@ -1,0 +1,31 @@
+name: ci
+on: push
+jobs:
+  depth2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - run: |
+          echo "DIFF::commits=$(git log --oneline | wc -l)"
+          git rev-parse --verify -q HEAD~1 >/dev/null && echo "DIFF::parent=yes" || echo "DIFF::parent=no"
+  off:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - if: false
+        run: git describe --tags
+      - run: echo "DIFF::off=ok"
+  proof:
+    # The fixture branch has one commit; main has more: depth 2 gives HEAD~1.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 2
+          sparse-checkout: harness
+      - run: |
+          echo "DIFF::commits=$(git log --oneline | wc -l)"
+          git diff --stat HEAD~1 -- harness | tail -1
