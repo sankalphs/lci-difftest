@@ -1,0 +1,74 @@
+name: ni-debug
+on: push
+env:
+  VERBOSE: ${{ github.run_attempt > 1 && '-v' || '' }}
+jobs:
+  plain:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "::debug::hidden text"
+          echo "::debug file=a.js,line=1::with props"
+          echo "DIFF::rd=${RUNNER_DEBUG-unset}|${{ runner.debug }}|${{ runner.debug == '1' }}|${{ runner.debug == '' }}|${{ toJSON(runner.debug) }}|${ACTIONS_STEP_DEBUG-unset}|${{ env.ACTIONS_STEP_DEBUG }}|${{ vars.ACTIONS_STEP_DEBUG }}|${{ secrets.ACTIONS_STEP_DEBUG == '' }}"
+          echo "DIFF::att=${{ github.run_attempt }}|$GITHUB_RUN_ATTEMPT|${{ github.run_attempt == 1 }}|${{ github.run_attempt > 1 }}|v=$VERBOSE."
+      - if: runner.debug == '1'
+        run: echo "DIFF::dbg=ran"
+      - if: ${{ runner.debug != '1' }}
+        run: echo "DIFF::nodbg=ran"
+      - if: runner.debug
+        run: echo "DIFF::dbg2=ran"
+      - name: trace idiom
+        run: |
+          set -x
+          x=1
+          echo "DIFF::tr=$x"
+          { set +x; } 2>/dev/null
+          [[ "${RUNNER_DEBUG:-0}" == "1" ]] && set -x
+          echo "DIFF::e=not reached?"
+      - name: trace idiom2
+        run: |
+          if [ "$RUNNER_DEBUG" = "1" ]; then set -x; fi
+          [ "$RUNNER_DEBUG" = "1" ] && set -x
+          echo "DIFF::e2=after"
+        if: always()
+      - name: last and
+        run: |
+          echo "DIFF::e3=x"
+          [ -n "$RUNNER_DEBUG" ] && echo debug on
+        if: always()
+      - name: shell x
+        shell: bash -x {0}
+        run: |
+          false
+          echo "DIFF::sx=$-" | sed 's/[a-wyzA-Z]*=[a-zA-Z]*/sx=ok/'
+        if: always()
+      - name: retry flaky
+        if: always() && github.run_attempt == 1
+        run: |
+          n=0
+          until [ $n -ge 3 ]; do ./flaky.sh && break; n=$((n+1)); done
+          echo "DIFF::n=$n"
+          exit $(( n >= 3 ? 1 : 0 ))
+  user-debug:
+    runs-on: ubuntu-latest
+    env: {RUNNER_DEBUG: 1}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/dbg
+        id: a
+      - uses: ./.github/actions/dbg
+        id: b
+        env: {RUNNER_DEBUG: '0', ACTIONS_STEP_DEBUG: 'true'}
+      - run: |
+          echo "DIFF::a=${{ steps.a.outputs.o }}|${{ steps.b.outputs.o }}|${{ runner.debug }}|$RUNNER_DEBUG"
+          echo "::debug::x"
+          echo "RUNNER_DEBUG=2" >> $GITHUB_ENV
+          echo "ACTIONS_STEP_DEBUG=true" >> $GITHUB_ENV
+          echo "ACTIONS_RUNNER_DEBUG=true" >> $GITHUB_ENV
+      - run: |
+          echo "DIFF::c=${{ runner.debug }}|$RUNNER_DEBUG|$ACTIONS_STEP_DEBUG|${{ env.RUNNER_DEBUG }}"
+          echo "::echo::on"
+          echo "::debug::shown?"
+          echo "::set-output name=o::v"
+          echo "::echo::off"

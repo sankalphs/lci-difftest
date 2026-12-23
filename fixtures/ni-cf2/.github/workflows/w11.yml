@@ -1,0 +1,55 @@
+on:
+  workflow_call:
+    inputs:
+      s: {type: string, default: ds3}
+      n: {type: number, default: 3}
+      b: {type: boolean, default: true}
+    outputs:
+      o: {value: '${{ jobs.a.outputs.o }}'}
+      p: {value: '${{ jobs.b.outputs.p }}'}
+      r: {value: 'flat'}
+jobs:
+  a:
+    if: "inputs.n > 2"
+    runs-on: ubuntu-latest
+    outputs:
+      o: "${{ steps.s.outputs.z }}"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z1" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"
+  b:
+    needs: [a]
+    if: "inputs.s == 'x'"
+    runs-on: ubuntu-latest
+    outputs:
+      o: "v"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z5" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"
+  c:
+    needs: [a, b]
+    if: "needs.a.result == 'success'"
+    runs-on: ubuntu-latest
+    outputs:
+      o: "${{ needs.a.outputs.o }}+"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z3" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"

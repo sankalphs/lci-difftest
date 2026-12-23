@@ -1,0 +1,23 @@
+on:
+  workflow_call:
+    inputs:
+      n: {type: number, required: true}
+      bad: {type: number, required: true}
+      tolerate: {type: boolean, default: false}
+    outputs:
+      o: {value: '${{ jobs.b.outputs.o }}|${{ jobs.fallback.outputs.o }}'}
+      r: {value: '${{ jobs.b.result }}'}
+jobs:
+  b:
+    uses: ./.github/workflows/b.yml
+    with: {n: '${{ inputs.n }}', bad: '${{ inputs.bad }}', m: p, tolerate: '${{ inputs.tolerate }}'}
+  fallback:
+    needs: b
+    if: failure()
+    runs-on: ubuntu-latest
+    outputs: {o: 'fb${{ inputs.n }}'}
+    steps: [{run: 'echo "DIFF::fb=${{ needs.b.result }}|${{ needs.b.outputs.o }}"'}]
+  normal:
+    needs: b
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::nm=${{ needs.b.result }}|${{ needs.b.outputs.o }}"'}]

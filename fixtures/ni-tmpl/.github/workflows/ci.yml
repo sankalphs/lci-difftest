@@ -1,0 +1,96 @@
+name: Continuous Integration
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - 'fx/**'
+
+permissions:
+  contents: read
+
+jobs:
+  test-typescript:
+    name: TypeScript Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        id: checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install Dependencies
+        id: npm-ci
+        run: npm ci
+
+      - name: Test
+        id: npm-ci-test
+        run: npm run ci-test
+
+      - name: Lint
+        id: lint
+        if: ${{ !cancelled() && steps.npm-ci.outcome == 'success' }}
+        run: npm run lint
+
+  test-action:
+    name: GitHub Actions Test
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        id: checkout
+        uses: actions/checkout@v4
+
+      - name: Test Local Action
+        id: test-action
+        uses: ./
+        with:
+          milliseconds: 20
+
+      - name: Print Output
+        id: output
+        run: |
+          echo "${{ steps.test-action.outputs.time }}"
+          echo "DIFF::t=${{ steps.test-action.outputs.time != '' }}|${{ steps.test-action.outputs.ms }}"
+      - name: Bad input
+        id: bad
+        uses: ./
+        with:
+          milliseconds: soon
+        continue-on-error: true
+      - run: echo "DIFF::bad=${{ steps.bad.outcome }}|${{ steps.bad.outputs.ms }}"
+      - uses: ./
+        id: dflt
+        with: {milliseconds: ''}
+      - run: echo "DIFF::empty=${{ steps.dflt.outcome }}|${{ steps.dflt.outputs.ms }}"
+        if: always()
+  test-docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: hello
+        uses: ./docker
+        with: {who-to-greet: 'Mona the Octocat'}
+      - run: echo "DIFF::time=${{ steps.hello.outputs.time }}"
+      - uses: ./docker
+        with: {who-to-greet: ''}
+  test-composite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: foo
+        uses: ./composite
+        with:
+          who-to-greet: 'Mona the Octocat'
+      - run: |
+          echo "DIFF::rnd=${{ steps.foo.outputs.random-number }}"
+          goodbye.sh again

@@ -1,0 +1,38 @@
+on:
+  workflow_call:
+    inputs:
+      s: {type: string, default: ds1}
+      n: {type: number, default: 1}
+      b: {type: boolean, default: true}
+    outputs:
+      o: {value: '${{ jobs.c.outputs.o }}'}
+      p: {value: '${{ jobs.a.outputs.p }}'}
+      r: {value: '${{ jobs.a.result }}'}
+jobs:
+  a:
+    if: "inputs.s == 'x'"
+    uses: ./.github/workflows/w1.yml
+    with:
+      s: "x"
+      n: "${{ inputs.n }}"
+  b:
+    needs: [a]
+    if: "inputs.s == 'x'"
+    runs-on: ubuntu-latest
+    outputs:
+      o: "${{ needs.a.outputs.o }}+"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z5" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"
+  c:
+    if: "inputs.n > 2"
+    uses: ./.github/workflows/w3.yml
+    with:
+      s: "${{ inputs.s }}y"
+      n: 1

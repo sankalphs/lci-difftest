@@ -1,0 +1,39 @@
+name: lvl 2
+description: level 2
+inputs:
+  x: {description: d, default: 'def2'}
+  mode: {description: d, default: ok}
+  only2: {description: d, default: 'o2'}
+outputs:
+  out: {description: d, value: '${{ steps.s.outputs.v }}>${{ steps.n.outputs.out }}'}
+  st: {description: d, value: '${{ steps.n.outcome }}/${{ steps.n.conclusion }}/${{ steps.f.outcome }}'}
+runs:
+  using: composite
+  steps:
+    - id: s
+      shell: bash
+      env: {LV: '2'}
+      run: |
+        echo "v=2${{ inputs.x }}" >> $GITHUB_OUTPUT
+        echo "ACC=${ACC}2" >> $GITHUB_ENV
+        ap='${{ github.action_path }}'; ap2="$GITHUB_ACTION_PATH"
+        echo "DIFF::${{ env.TAG }}.L2=x=${{ inputs.x }} m=${{ inputs.mode }} o=${{ inputs.only2 }} prev=${{ inputs.only1 }} ap=${ap#$GITHUB_WORKSPACE} same=$([ "$ap" = "$ap2" ] && echo y || echo n) ga=$GITHUB_ACTION/${{ github.action }} rep=${GITHUB_ACTION_REPOSITORY-unset}/${GITHUB_ACTION_REF-unset} js=${{ job.status }} lv=$LV ix=${INPUT_X-unset} acc=$ACC"
+    - id: js
+      uses: ./.github/actions/node
+      with: {x: 'n2-${{ inputs.x }}'}
+    - id: n
+      uses: ./.github/actions/l3
+      
+      with:
+        mode: ${{ inputs.mode }}
+        x: '${{ inputs.x }}2'
+    - id: f
+      if: failure()
+      shell: bash
+      run: |
+        echo "v=f2" >> $GITHUB_OUTPUT
+        echo "DIFF::${{ env.TAG }}.F2=${{ steps.n.outcome }}/${{ steps.n.conclusion }}/${{ steps.n.outputs.out }}/${{ job.status }}/${{ steps.js.outputs.o }}"
+    - if: always()
+      shell: bash
+      run: |
+        echo "DIFF::${{ env.TAG }}.A2=${{ steps.n.outcome }}/${{ steps.n.conclusion }} f=${{ steps.f.outcome }} js=${{ job.status }} succ=${{ steps.s.outcome }} gs=${{ github.action_status }} n=${{ steps.n.outputs.out }}"

@@ -1,0 +1,48 @@
+on:
+  workflow_call:
+    inputs:
+      s: {type: string, default: ds1}
+      n: {type: number, default: 1}
+      b: {type: boolean, default: true}
+    outputs:
+      o: {value: '${{ jobs.b.outputs.o }}'}
+      p: {value: '${{ jobs.c.outputs.p }}'}
+      r: {value: '${{ jobs.c.result }}'}
+jobs:
+  a:
+    if: "!cancelled()"
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, max-parallel: 1, matrix: {k: [p, q]}}
+    outputs:
+      o: "u"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z6" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"
+  b:
+    needs: [a]
+    runs-on: ubuntu-latest
+    outputs:
+      o: "${{ needs.a.outputs.o }}+"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z6" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"
+  c:
+    needs: [a]
+    if: "failure()"
+    uses: ./.github/workflows/w1.yml
+    with:
+      s: "${{ inputs.s }}y"
+      n: 3
+      b: "${{ needs.a.result == 'success' }}"

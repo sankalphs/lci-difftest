@@ -1,0 +1,61 @@
+name: Upload Python Package
+
+on:
+  push:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  release-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: pyproject.toml
+      - name: Build release distributions
+        run: |
+          # NOTE: put your own distribution build steps here.
+          python -m pip install build
+          python -m build
+          (cd dist && ls | sed 's/^/DIFF::dist./;s/$/=1/')
+          tar tzf dist/*.tar.gz | sort | grep -v egg-info | sed 's/^/DIFF::f./;s/$/=1/'
+      - name: Upload distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+  check:
+    needs: release-build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Retrieve release distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+      - run: |
+          python3 -m venv v && v/bin/pip -q install dist/*.whl
+          v/bin/slugcli "Hello  World" ; echo "DIFF::cli=$?"
+          v/bin/slugcli
+  pypi-publish:
+    runs-on: ubuntu-latest
+    needs:
+      - release-build
+    if: github.event_name == 'release'
+    permissions:
+      # IMPORTANT: this permission is mandatory for trusted publishing
+      id-token: write
+    environment:
+      name: pypi
+    steps:
+      - name: Retrieve release distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+      - name: dry run
+        run: ls dist

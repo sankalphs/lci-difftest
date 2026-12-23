@@ -1,0 +1,34 @@
+name: C2
+on:
+  workflow_call:
+    inputs:
+      trail: {type: string, required: true}
+      n: {type: number, default: 2}
+      b: {type: boolean}
+      only2: {type: string, default: 'd2'}
+    secrets:
+      tok2: {required: true}
+    outputs:
+      trail: {value: '${{ jobs.go.outputs.trail }}<2'}
+      back: {value: '${{ jobs.side.outputs.s }}${{ jobs.go.outputs.back }}'}
+      res: {value: '${{ jobs.go.result }},${{ jobs.go.outputs.res }}'}
+env: {LV: 'e2', E2: x}
+concurrency: {group: 'g2-${{ github.ref }}'}
+jobs:
+  side:
+    if: ${{ inputs.b }}
+    runs-on: ubuntu-latest
+    outputs: {s: 's2${{ inputs.only2 }}'}
+    steps:
+      - run: echo "DIFF::side=$LV|${E1-unset}|${{ inputs.n }}|${{ inputs.trail }}|${{ github.job }}|${{ job.workflow_file_path }}"
+  go:
+    needs: side
+    if: ${{ always() && contains(fromJSON('["success","skipped"]'), needs.side.result) }}
+    name: lv 2
+    uses: ./.github/workflows/c3.yml
+    with:
+      trail: ${{ inputs.trail }}2${{ needs.side.outputs.s && '+' || '-' }}
+      n: ${{ fromJSON(inputs.n) }}
+      b: ${{ !inputs.b }}
+    secrets:
+      tok3: ${{ secrets.tok2 }}

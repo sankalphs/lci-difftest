@@ -1,0 +1,51 @@
+name: Docker Image CI
+
+on:
+  push:
+    branches: [ "fx/ni-docker" ]
+  pull_request:
+    branches: [ "fx/ni-docker" ]
+
+jobs:
+
+  build:
+
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Build the Docker image
+      run: docker build . --file Dockerfile --tag my-image-name-ni:$(date +%s) --tag my-image-ni:latest
+    - name: Run
+      run: |
+        echo "DIFF::out=$(docker run --rm my-image-ni 2>/dev/null)"
+        docker run --rm my-image-ni 0
+        docker run --rm my-image-ni 7
+    - name: Inspect
+      if: failure()
+      run: |
+        docker image inspect my-image-ni --format 'DIFF::cfg={{.Config.User}}|{{json .Config.Entrypoint}}|{{index .Config.Labels "rev"}}'
+        docker images my-image-ni --format 'DIFF::img={{.Repository}}:{{.Tag}}'
+    - name: Clean
+      if: always()
+      run: docker rmi -f $(docker images -q my-image-ni) >/dev/null; docker images -q my-image-ni | wc -l | sed 's/^/DIFF::left=/'
+  test-target:
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ni-test:${{ github.sha }}
+      DOCKER_BUILDKIT: 1
+    steps:
+    - uses: actions/checkout@v4
+    - run: docker build --target test --build-arg REV=${{ github.sha }} -t $IMAGE . 2>&1 | tee b.log; echo "DIFF::pipe=${PIPESTATUS[0]}"; exit ${PIPESTATUS[0]}
+    - run: docker save $IMAGE | gzip > img.tgz
+    - uses: actions/upload-artifact@v4
+      if: failure()
+      with: {name: log, path: b.log}
+  deploy:
+    needs: [build, test-target]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    permissions: {packages: write, contents: read}
+    steps:
+    - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u $ --password-stdin

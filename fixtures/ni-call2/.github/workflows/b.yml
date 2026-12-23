@@ -1,0 +1,24 @@
+on:
+  workflow_call:
+    inputs:
+      n: {type: number, required: true}
+      bad: {type: number, required: true}
+      m: {type: string, required: true}
+      tolerate: {type: boolean}
+    outputs:
+      o: {value: '${{ jobs.c.outputs.o }}'}
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ inputs.tolerate }}
+    outputs: {o: '${{ steps.x.outputs.o }}'}
+    steps:
+      - id: x
+        run: echo "o=${{ inputs.n }}${{ inputs.m }}" >> $GITHUB_OUTPUT
+      - run: exit ${{ inputs.n == inputs.bad && inputs.m == 'p' && 4 || 0 }}
+      - if: failure()
+        run: echo "DIFF::fail=${{ inputs.n }}"
+  d:
+    needs: c
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::d=${{ needs.c.result }}|${{ needs.c.outputs.o }}"'}]

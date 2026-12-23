@@ -1,0 +1,56 @@
+# This workflow will run tests using node and then publish a package to GitHub Packages when a release is created
+name: Node.js Package
+
+on:
+  push:
+  release:
+    types: [created]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
+      version: ${{ steps.pack.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          registry-url: https://registry.npmjs.org/
+      - run: npm ci
+      - run: npm run build
+      - name: Pack
+        id: pack
+        run: |
+          set -x
+          echo "tarball=$(npm pack --silent)" >> "$GITHUB_OUTPUT"
+          echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - run: npm publish --dry-run --json --ignore-scripts > pub.json; node -e "const p=JSON.parse(require('fs').readFileSync('pub.json'));const q=p.files?p:Object.values(p)[0];for(const f of q.files)console.log('DIFF::pub.'+f.path+'=1')"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: ${{ steps.pack.outputs.tarball }}
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: package}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: |
+          mkdir t && cd t && npm init -y >/dev/null
+          npm i ../${{ needs.build.outputs.tarball }}
+          echo "DIFF::v=${{ needs.build.outputs.version }}"
+          node -e "console.log('DIFF::sum='+require('ni-sum').sum([1,2,3]))"
+          npx ni-sum 1 2 x
+  publish-npm:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm publish --dry-run
+        env:
+          NODE_AUTH_TOKEN: ${{secrets.npm_token}}

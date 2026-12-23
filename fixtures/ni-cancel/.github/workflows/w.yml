@@ -1,0 +1,34 @@
+name: ni-cancel
+on: push
+jobs:
+  ff:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: {kind: [deep, bad]}
+    steps:
+      - uses: actions/checkout@v4
+      - id: d
+        if: matrix.kind == 'deep'
+        uses: ./.github/actions/l1
+        with: {mode: wait}
+      - if: matrix.kind == 'bad'
+        run: sleep 25; exit 1
+      - run: echo "DIFF::after=ran"
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}|${{ steps.d.outcome }}|${{ steps.d.conclusion }}|${{ steps.d.outputs.o }}"
+      - if: cancelled()
+        uses: ./.github/actions/l4
+        id: late
+        with: {mode: nowait}
+      - if: always()
+        run: echo "DIFF::late=${{ steps.late.outcome }}|${{ steps.late.outputs.o }}"
+  report:
+    needs: ff
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::r=${{ needs.ff.result }}"'}]
+  cancelonly:
+    needs: ff
+    if: cancelled()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::c=ran"'}]

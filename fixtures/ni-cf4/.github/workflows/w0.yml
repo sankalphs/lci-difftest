@@ -1,0 +1,31 @@
+on:
+  workflow_call:
+    inputs:
+      s: {type: string, default: ds1}
+      n: {type: number, default: 1}
+      b: {type: boolean, default: false}
+    outputs:
+      o: {value: '${{ jobs.b.outputs.o }}'}
+      p: {value: '${{ jobs.a.outputs.p }}'}
+      r: {value: '${{ jobs.a.result }}'}
+jobs:
+  a:
+    uses: ./.github/workflows/w1.yml
+    with:
+      s: "x"
+      n: 1
+      b: true
+  b:
+    if: "github.event_name == 'push'"
+    runs-on: ubuntu-latest
+    outputs:
+      o: "${{ steps.s.outputs.z }}"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z0" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"

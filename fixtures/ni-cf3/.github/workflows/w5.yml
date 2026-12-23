@@ -1,0 +1,55 @@
+on:
+  workflow_call:
+    inputs:
+      s: {type: string, default: ds4}
+      n: {type: number, default: 4}
+      b: {type: boolean, default: true}
+    outputs:
+      o: {value: '${{ jobs.c.outputs.o }}'}
+      p: {value: '${{ jobs.b.outputs.p }}'}
+      r: {value: '${{ jobs.b.result }}'}
+jobs:
+  a:
+    if: "inputs.n > 2"
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    strategy: {fail-fast: false, max-parallel: 1, matrix: {k: [p, q]}}
+    outputs:
+      o: "${{ steps.s.outputs.z }}"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z4" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"
+  b:
+    needs: [a]
+    if: "github.event_name == 'push'"
+    runs-on: ubuntu-latest
+    outputs:
+      o: "${{ steps.s.outputs.z }}"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z4" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"
+  c:
+    runs-on: ubuntu-latest
+    outputs:
+      o: "${{ inputs.s }}"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z4" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"

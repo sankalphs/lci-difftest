@@ -1,0 +1,25 @@
+on:
+  workflow_call:
+    inputs:
+      s: {type: string, default: ds2}
+      n: {type: number, default: 2}
+      b: {type: boolean, default: true}
+    outputs:
+      o: {value: '${{ jobs.b.outputs.o }}'}
+      p: {value: '${{ jobs.a.outputs.p }}'}
+      r: {value: '${{ jobs.a.result }}'}
+jobs:
+  a:
+    if: "always() && inputs.s != ''"
+    strategy: {fail-fast: true, max-parallel: 1, matrix: {v: [1, 2, 3]}}
+    uses: ./.github/workflows/w11.yml
+    with:
+      n: 3
+      b: "${{ matrix.v == 2 }}"
+  b:
+    needs: [a]
+    if: "needs.a.outputs.o == 'v'"
+    uses: ./.github/workflows/w12.yml
+    with:
+      s: "x"
+      b: "${{ needs.a.result == 'success' }}"

@@ -1,0 +1,52 @@
+# This is a basic workflow that is manually triggered
+
+name: Manual workflow
+
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      # Friendly description to be shown in the UI instead of 'name'
+      name:
+        description: 'Person to greet'
+        # Default value if no value is provided
+        default: 'World'
+        # Input has to be provided for the workflow to run
+        required: true
+        # The data type of the input
+        type: string
+      logLevel:
+        description: 'Log level'
+        required: true
+        default: 'warning'
+        type: choice
+        options:
+        - info
+        - warning
+        - debug
+      print_tags:
+        description: 'True to print to STDOUT'
+        required: true
+        type: boolean
+      count: {type: number, default: 2}
+      environment: {type: environment, required: false}
+
+jobs:
+  greet:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Send greeting
+      run: |
+        echo "Hello ${{ inputs.name }}"
+        echo "DIFF::in=${{ inputs.name }}|${{ github.event.inputs.name }}|${{ inputs.logLevel }}|${{ inputs.print_tags }}|${{ github.event.inputs.print_tags }}|${{ inputs.count }}|${{ inputs.environment }}"
+        echo "DIFF::json=${{ toJSON(inputs.count) }}|${{ toJSON(inputs.print_tags) }}"
+    - name: tags
+      if: ${{ inputs.print_tags }}
+      run: echo "DIFF::t=${{ inputs.logLevel || 'warning' }}"
+    - name: tags2
+      if: github.event.inputs.print_tags == 'false'
+      run: echo "DIFF::t2=x"
+    - name: default idiom
+      run: echo "DIFF::who=${{ github.event.inputs.name || 'default' }}|${{ inputs.count > 1 && 'many' || 'few' }}"
+    - if: inputs.logLevel == 'debug'
+      run: exit 12

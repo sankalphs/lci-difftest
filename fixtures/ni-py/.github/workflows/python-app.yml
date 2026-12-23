@@ -1,0 +1,38 @@
+name: Python application
+
+on:
+  push:
+    branches: [ "fx/ni-py" ]
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python 3.11
+      uses: actions/setup-python@v3
+      with:
+        python-version: "3.11"
+    - name: Install dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install ruff
+        if [ -f requirements-missing.txt ]; then pip install -r requirements-missing.txt; fi
+    - name: Lint with Ruff
+      run: ruff check --output-format=github src
+      continue-on-error: true
+      id: ruff
+    - name: Type stubs
+      run: |
+        python -m compileall -q src || echo "DIFF::compile=$?"
+        python - <<'PY'
+        import sys, os
+        print("DIFF::ver=%d.%d" % sys.version_info[:2])
+        print("DIFF::pyloc=%s" % (os.environ["pythonLocation"].count("Python") > 0))
+        PY
+    - name: Unit tests
+      run: python -m unittest discover -s tests -p 'unit_*.py' -v
+    - run: echo "DIFF::ruff=${{ steps.ruff.outcome }}/${{ steps.ruff.conclusion }}"
+      if: always()

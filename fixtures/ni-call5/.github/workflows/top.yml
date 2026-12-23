@@ -1,0 +1,49 @@
+name: ni-call5 failures
+on: push
+jobs:
+  ff:
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix: {n: [1, 2, 3]}
+    uses: ./.github/workflows/b.yml
+    with: {n: '${{ matrix.n }}', bad: 2, m: p}
+  noff:
+    uses: ./.github/workflows/a.yml
+    with: {n: 2, bad: 2}
+  mfall:
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix: {n: [1, 2, 3], x: [p]}
+    uses: ./.github/workflows/b.yml
+    with: {n: '${{ matrix.n }}', bad: 2, m: '${{ matrix.x }}'}
+  mtol:
+    strategy:
+      matrix: {n: [1, 2, 3]}
+    uses: ./.github/workflows/b.yml
+    with: {n: '${{ matrix.n }}', bad: 2, m: p, tolerate: "${{ matrix.n == 2 }}"}
+  tol:
+    uses: ./.github/workflows/a.yml
+    with: {n: 5, bad: 5, tolerate: true}
+  rollback:
+    needs: noff
+    if: failure()
+    uses: ./.github/workflows/a.yml
+    with: {n: 9, bad: 0}
+  implicit:
+    needs: noff
+    uses: ./.github/workflows/a.yml
+    with: {n: 10, bad: 0}
+  aftertol:
+    needs: tol
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::tol=${{ needs.tol.result }}|${{ needs.tol.outputs.o }}|${{ needs.tol.outputs.r }}"'}]
+  report:
+    needs: [ff, noff, tol, rollback, implicit, mfall, mtol]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::res=ff:${{ needs.ff.result }} noff:${{ needs.noff.result }} tol:${{ needs.tol.result }} rb:${{ needs.rollback.result }} im:${{ needs.implicit.result }} mf:${{ needs.mfall.result }}/${{ needs.mfall.outputs.o }} mt:${{ needs.mtol.result }} ffo:${{ needs.ff.outputs.o }}"
+          echo "DIFF::out=${{ needs.noff.outputs.o }}|${{ needs.noff.outputs.r }}|${{ needs.rollback.outputs.o }}|${{ needs.implicit.outputs.o }}"

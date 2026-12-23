@@ -1,0 +1,69 @@
+name: c20
+description: d
+inputs:
+  x: {description: d, default: 'd26'}
+  m: {description: d, default: b}
+outputs:
+  o: {description: d, value: '${{ steps.a.outputs.o }}/${{ steps.b.outputs.o }}'}
+  s: {description: d, value: '${{ steps.b.outcome }}'}
+  r: {description: d, value: "${{ steps.c.outputs.r }}"}
+runs:
+  using: composite
+  steps:
+    - name: rj2.0.0
+      id: a
+      if: "contains(env.TRAIL, '3')"
+      continue-on-error: "${{ steps.a.outcome == 'success' }}"
+      shell: bash
+      env:
+        S: ${{ toJSON(steps) }}
+        I: ${{ toJSON(inputs) }}
+        J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+        E1: "x"
+      run: |
+        echo "DIFF::j2.0.0=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+        echo "o=0" >> $GITHUB_OUTPUT
+    - name: rj2.0.1
+      id: b
+      if: "success() || failure()"
+      continue-on-error: "${{ inputs.m == 'b' }}"
+      shell: bash
+      env:
+        S: ${{ toJSON(steps) }}
+        I: ${{ toJSON(inputs) }}
+        J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+      run: |
+        echo "DIFF::j2.0.1=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+        echo "o=1" >> $GITHUB_OUTPUT
+    - uses: ./.github/actions/node
+      id: c
+      if: "${{ failure() }}"
+      continue-on-error: "${{ env.E1 == 'x' }}"
+      env:
+        E1: "y"
+      with:
+        x: "${{ job.status }}"
+        m: "b"
+        k: j2.0.2
+        f: "1"
+        pf: "0"
+    - uses: ./.github/actions/c21
+      name: uj2.0.3
+      id: d
+      if: "!cancelled()"
+      continue-on-error: true
+      with:
+        x: "${{ github.action }}"
+        m: "${{ inputs.m }}"
+    - name: rj2.0.9
+      if: "!cancelled()"
+      shell: bash
+      env:
+        S: ${{ toJSON(steps) }}
+        I: ${{ toJSON(inputs) }}
+        J: "${{ job.status }}|${{ github.action_status }}|${{ github.action }}"
+        E1: "y"
+      run: |
+        echo "DIFF::j2.0.9=$(jq -Sc 'map_values([.outputs,.outcome,.conclusion])' <<<"$S")|$(jq -Sc . <<<"$I")|$J|$GITHUB_ACTION|${E1-unset}|${E2-unset}|$TRAIL|$(basename "${GITHUB_ACTION_PATH:-none}")"
+        echo "o=9${{ inputs.x }}" >> $GITHUB_OUTPUT
+        exit 7

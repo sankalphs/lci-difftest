@@ -1,0 +1,57 @@
+name: ni-cf1
+on: push
+jobs:
+  a:
+    if: "!failure()"
+    runs-on: ubuntu-latest
+    outputs:
+      o: "u"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z7" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"
+  b:
+    needs: [a]
+    if: "needs.a.outputs.o == 'v'"
+    uses: ./.github/workflows/w0.yml
+  c:
+    needs: [a]
+    runs-on: ubuntu-latest
+    outputs:
+      o: "${{ steps.s.outputs.z }}"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z3" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"
+  d:
+    needs: [b]
+    strategy: {fail-fast: false, max-parallel: 1, matrix: {v: [1, 2, 3]}}
+    uses: ./.github/workflows/w4.yml
+    with:
+      s: "z"
+      n: 3
+      b: "${{ matrix.v == 2 }}"
+  e:
+    needs: [d]
+    if: "always() && contains(needs.*.result, 'failure')"
+    uses: ./.github/workflows/w5.yml
+    with:
+      s: "x"
+      n: 5
+  zz:
+    needs: [a, b, c, d, e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env: {N: '${{ toJSON(needs) }}'}
+        run: echo "DIFF::end=$(jq -Sc . <<<"$N")"

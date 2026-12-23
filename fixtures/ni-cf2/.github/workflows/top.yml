@@ -1,0 +1,52 @@
+name: ni-cf2
+on: push
+jobs:
+  a:
+    uses: ./.github/workflows/w0.yml
+    with:
+      s: "x"
+      n: 3
+      b: true
+  b:
+    needs: [a]
+    if: "failure()"
+    uses: ./.github/workflows/w5.yml
+    with:
+      s: "z"
+      n: 5
+      b: true
+  c:
+    needs: [a]
+    if: "always() && needs.a.outputs.o != ''"
+    uses: ./.github/workflows/w7.yml
+    with:
+      s: "z"
+      b: true
+  d:
+    needs: [c, a]
+    if: "${{ always() && true }}"
+    uses: ./.github/workflows/w14.yml
+    with:
+      n: 5
+      b: true
+  e:
+    if: "${{ always() && true }}"
+    runs-on: ubuntu-latest
+    outputs:
+      o: "v"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z2" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"
+  zz:
+    needs: [a, b, c, d, e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env: {N: '${{ toJSON(needs) }}'}
+        run: echo "DIFF::end=$(jq -Sc . <<<"$N")"

@@ -1,0 +1,2 @@
+#!/bin/sh
+echo "DIFF::main=$1|$INPUT_STATUS|$INPUT_BUILT|$INPUT_DFLT|$S_ENV|$FROM_RUNS"

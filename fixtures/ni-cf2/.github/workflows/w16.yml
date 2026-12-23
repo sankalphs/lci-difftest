@@ -1,0 +1,32 @@
+on:
+  workflow_call:
+    inputs:
+      s: {type: string, default: ds2}
+      n: {type: number, default: 2}
+      b: {type: boolean, default: true}
+    outputs:
+      o: {value: '${{ jobs.b.outputs.o }}'}
+      p: {value: '${{ jobs.a.outputs.p }}'}
+      r: {value: '${{ jobs.a.result }}'}
+jobs:
+  a:
+    if: "github.event_name == 'push'"
+    strategy: {fail-fast: true, max-parallel: 1, matrix: {v: [1, 2, 3]}}
+    uses: ./.github/workflows/w17.yml
+    with:
+      n: 1
+  b:
+    needs: [a]
+    if: "always() && needs.a.outputs.o != ''"
+    runs-on: ubuntu-latest
+    outputs:
+      o: "v"
+      p: "${{ steps.s.outcome == 'success' }}"
+    steps:
+      - id: s
+        env:
+          N: ${{ toJSON(needs) }}
+          I: ${{ toJSON(inputs) }}
+        run: |
+          echo "z=z5" >> $GITHUB_OUTPUT
+          echo "DIFF::j=$(jq -Sc . <<<"$N")|$(jq -Sc . <<<"$I")|${{ github.job }}|${{ matrix.k }}|${{ strategy.job-index }}"
