@@ -1,0 +1,21 @@
+on: push
+jobs:
+  pty:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {uses: actions/setup-python@v6, with: {python-version: '3.13'}}
+      - {uses: actions/setup-node@v5, with: {node-version: 22.21.1}}
+      - run: pip install -q pytest==9.2.0 pytest-github-actions-annotate-failures==0.4.3
+      - {name: script shell, id: s, continue-on-error: true, shell: 'script -q -e -c "bash -e {0}" /dev/null', run: "tty >/dev/null && echo yes-tty\npytest -q --color=no\n"}
+      - {name: script cmd, id: c, continue-on-error: true, run: 'script -qefc "pytest -q --color=yes" /dev/null'}
+      - {name: python pty, id: p, continue-on-error: true, run: "python -c 'import pty,sys;sys.exit(pty.spawn([\"pytest\",\"-q\"])>>8)'"}
+      - {name: pty cmds, shell: 'script -q -e -c "bash -e {0}" /dev/null', run: "echo '::warning file=a.py,line=2::from pty'\necho '::group::g'; echo in; echo '::endgroup::'\necho \"o=1\" >> $GITHUB_OUTPUT\nprintf '::notice::cr\\r\\n'\necho '::error title=x::m'\nstty size || true\necho err >&2\n", id: o}
+      - {name: tty tests, shell: 'script -q -e -c "bash -e {0}" /dev/null', run: "node -e 'const s=[process.stdin.isTTY,process.stdout.isTTY,process.stderr.isTTY,process.stdout.getColorDepth()];require(\"fs\").writeFileSync(\"t.txt\",s.join())'"}
+      - run: |
+          echo "DIFF::s=${{ steps.s.outcome }} ${{ steps.c.outcome }} ${{ steps.p.outcome }} ${{ steps.o.outputs.o }}"
+          echo "DIFF::t=$(cut -d, -f1-3 t.txt)"
+      - {name: bg, continue-on-error: true, id: b, shell: 'script -q -e -c "bash -e {0}" /dev/null', run: "exit 7"}
+      - run: echo "DIFF::b=${{ steps.b.outcome }}"
+      - {name: read stdin pty, timeout-minutes: 1, continue-on-error: true, id: r, shell: 'script -q -e -c "bash -e {0}" /dev/null', run: "read -t 5 x; echo got $?"}
+      - run: echo "DIFF::r=${{ steps.r.outcome }}"
