@@ -1,0 +1,35 @@
+on: push
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act/core
+      - {uses: ./act/crash, if: always()}
+      - {uses: ./act/exit, if: always()}
+      - {uses: ./act/fail, if: always()}
+      - {uses: ./act/pre, if: always()}
+  comp:
+    runs-on: ubuntu-latest
+    steps: [{uses: actions/checkout@v5}, {uses: ./act/comp}, {if: always(), run: "echo @@after"}]
+  matrix:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {k: [bad, victim]}}
+    steps:
+      - {if: "matrix.k == 'bad'", run: "sleep 25; echo @@bad; exit 1"}
+      - {name: v, run: "echo @@victim; sleep 0.3; trap 'echo int; sleep 1; echo cleaned; exit 3' INT; trap 'echo term' TERM; echo started; printf partial; for i in $(seq 600); do sleep 0.2; done"}
+      - {if: always(), run: "echo @@vafter; echo x"}
+  steptimeout:
+    runs-on: ubuntu-latest
+    steps:
+      - {name: tt, timeout-minutes: 1, run: "echo @@tt; sleep 0.3; trap 'echo int; sleep 1; echo cleaned; exit 3' INT; echo started; printf partial; for i in $(seq 600); do sleep 0.2; done"}
+      - {if: always(), run: "echo @@ttafter; echo x"}
+  bg:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: a, background: true, run: "echo @@bga; for i in $(seq 8); do echo a$i; sleep 0.5; done; echo '::add-mask::bgsecret%2F1'; sleep 3; exit 4"}
+      - {id: b, background: true, run: "echo @@bgb; for i in $(seq 8); do echo b$i; sleep 0.5; done; sleep 2; echo bgsecret%2F1"}
+      - {run: "echo @@bgf; echo f; sleep 1; echo f2"}
+      - {wait: b}
+      - {wait: a}
+      - {if: always(), run: "echo @@bgend; echo x"}

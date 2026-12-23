@@ -1,0 +1,28 @@
+on: push
+jobs:
+  toolkit:                          # core.setSecret + core.setFailed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          s='pw%41/x=7'             # dummy secret; esc is what @actions/core sends
+          esc=$(printf %s "$s" | sed 's/%/%25/g')
+          echo "@@shell"
+          echo "::add-mask::$esc"
+          echo "plain $s"
+          echo "::error::token $esc is not valid"
+          echo "::warning::token $esc is old"
+          echo "::group::login with $esc"
+          echo "::endgroup::"
+          exit 1
+  builtin:                          # no secret registered: GitHub's own masks (ADR 0130)
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "@@builtin"
+          echo "::error::Login failed%0Apassword=hunter2dummy"
+          exit 1
