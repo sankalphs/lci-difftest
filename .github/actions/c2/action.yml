@@ -1,0 +1,53 @@
+name: c2
+description: d
+inputs:
+  tag:
+    required: true
+  t0:
+    default: ''
+  b0:
+    default: 'false'
+outputs:
+  v:
+    value: ${{ steps.i2.outputs.v }}
+    description: o
+  w:
+    value: ${{ steps.i0.outputs.w || 'none' }}
+    description: o
+runs:
+  using: composite
+  steps:
+  - name: step i0 ${{ env.E1 }}
+    id: i0
+    if: github.event_name == 'push'
+    shell: bash
+    run: |
+      echo "DIFF::${{ inputs.tag }}.i0=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"
+      echo "v=v-i0" >> "$GITHUB_OUTPUT"
+      echo "E3=" >> "$GITHUB_ENV"
+  - name: step i1
+    id: i1
+    if: ${{ !cancelled() && steps.i0.outcome == 'skipped' }}
+    shell: bash
+    continue-on-error: true
+    run: |
+      echo "DIFF::${{ inputs.tag }}.i1=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"
+      echo "v=v-i1" >> "$GITHUB_OUTPUT"
+      echo "E1=b c" >> "$GITHUB_ENV"
+  - id: i2
+    if: always() && env.E2
+    shell: bash
+    continue-on-error: true
+    run: |
+      echo "DIFF::${{ inputs.tag }}.i2=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"
+      echo "v=v-i2" >> "$GITHUB_OUTPUT"
+  - name: snapz
+    if: always()
+    shell: bash
+    env:
+      PN_S: ${{ toJSON(steps) }}
+      PN_E: ${{ env.E0 }}|${{ env.E1 }}|${{ env.E2 }}|${{ env.E3 }}
+      PN_X: ${{ job.status }}
+    run: |
+      echo "DIFF::${{ inputs.tag }}.snapz=$PN_X|$PN_E|$E0|$E1|$E2|$E3|$(echo "$PATH" | tr : "\n" | grep pnp_ | tr "\n" ,)"
+      echo "DIFF::${{ inputs.tag }}.stepsz=$(printf %s "$PN_S" | tr -d "\r\n" | sed "s/  */ /g")"
