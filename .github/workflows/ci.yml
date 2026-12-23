@@ -1,0 +1,40 @@
+on: push
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p up/sub esc; echo c1 > up/k.txt; echo c2 > up/sub/k2.txt; echo c3 > up/dang.txt
+          echo o > ../ng-outside.txt; ln -s "$(realpath ../ng-outside.txt)" esc/abs.txt; ln -s ../../ng-outside.txt esc/rel.txt; echo i > esc/i.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: x, path: up}
+      - uses: actions/upload-artifact@v4
+        with: {name: esc, path: esc}
+      - run: sleep 20
+  artifact:
+    needs: up
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p dl ext/sub; echo keep > ext/k.txt; echo keep > ext/sub/k2.txt; ln -s ../ext/sub dl/sub; ln -s ../ext/k.txt dl/k.txt; ln -s ../nowhere dl/dang.txt
+      - uses: actions/download-artifact@v4
+        id: d
+        continue-on-error: true
+        with: {name: x, path: dl}
+      - run: |
+          echo "DIFF::a_out=${{ steps.d.outcome }}"
+          echo "DIFF::a_ext=$(cat ext/k.txt ext/sub/k2.txt | tr '\n' ,)"
+          echo "DIFF::a_types=$(stat -c %F dl/sub dl/k.txt dl/dang.txt | tr '\n' ,) nowhere=$(test -e nowhere && echo yes || echo no)"
+      - uses: actions/download-artifact@v4
+        with: {pattern: "esc*", path: dle}
+      - run: |
+          echo "DIFF::esc=$(cd dle && find . | sort | tr '\n' ,)"
+  fifo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo a > a.txt; mkfifo p.txt
+      - id: h
+        continue-on-error: true
+        run: 'echo "h=${{ hashFiles(''*.txt'') }}"'
+      - run: echo "DIFF::fifo=${{ steps.h.outcome }}"
