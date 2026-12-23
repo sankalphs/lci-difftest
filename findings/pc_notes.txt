@@ -1,0 +1,138 @@
+# pc: workflow lockfile (ADR 0194), `$/` refs (#702), action load failures (ADR 0181)
+
+lci main e0abca6, Linux (Ubuntu 24.04) only. Old build for "(main only)": 5b2d0a9. No Windows result.
+Generators: `findings/pc_pub.py` (library branches), `pc_gen.py`, `pc_gen2.py`, `pc_gen3.py` (fixtures), `pc_mkissues.py` (this file and the issues). Compact compare: `python3 findings/pc_cmp.py [-d] <fixture>`.
+docs.github.com was not reachable from this host, so the rules below are measured, not quoted.
+
+Library branches (KEEP, the fixtures use them):
+
+| branch | commits | content |
+|---|---|---|
+| `fx/pc-lib1` | A cc1d6d0b91, B 5054c73255 (head) | `say`, `calc` (node median; B has a planted bug), `pylint` (python composite linter; B also finds unused imports), `nest`, `nest2`, `selfd` (`$/`), `selfl` (`./`) |
+| `fx/pc-lib2` | C aa344a75f8, D b589dae72a (head) | `say`, `nest`, called workflows `pc-called-*.yml` with their own `actions.lock` |
+| `fx/pc-lib3` | E 7c90664a19 | actions that do not load, failing pre/post, composites around them (`n-*`) |
+| `fx/pc-lib4` | F d8b20c1b81, G dcfb657df4 (head) | `ctx`, `node` (print action_ref/repository) |
+
+pc3 is not in issues-pc.json: it is a part of #150 that still happens (`findings/pc_c150.md`). Measurements for #726 that disagree with documented ADR 0194 limits: `findings/pc_c726.md`.
+
+=====SPLIT=====
+## Fixtures
+
+DIFF counts GitHub jobs or workflow files whose conclusion or markers differ (job names only in lci for a call are not counted).
+
+| fixture | GitHub jobs | linux |
+|---|---|---|
+| pc-aread | 1 | 1 differ |
+| pc-calls | 11 | 7 differ |
+| pc-flow | 18 | MATCH |
+| pc-lk-anchor | 3 | MATCH |
+| pc-lk-badids | 0 | MATCH |
+| pc-lk-badyaml | 3 | 3 differ |
+| pc-lk-comment | 0 | MATCH |
+| pc-lk-crlfbom | 3 | MATCH |
+| pc-lk-depsnull | 1 | MATCH |
+| pc-lk-dupcase | 0 | 3 differ |
+| pc-lk-dupdep | 3 | 3 differ |
+| pc-lk-empty | 0 | MATCH |
+| pc-lk-extradep | 1 | 2 differ |
+| pc-lk-extratop | 0 | 3 differ |
+| pc-lk-json | 3 | MATCH |
+| pc-lk-keycase | 3 | MATCH |
+| pc-lk-listnodep | 1 | MATCH |
+| pc-lk-nocommit | 1 | 1 differ |
+| pc-lk-nodeps | 1 | MATCH |
+| pc-lk-noids | 1 | 2 differ |
+| pc-lk-nolist | 1 | 2 differ |
+| pc-lk-noprefix | 1 | 1 differ |
+| pc-lk-noref | 1 | 2 differ |
+| pc-lk-nosha | 3 | 1 differ |
+| pc-lk-nowfs | 3 | MATCH |
+| pc-lk-othersha | 3 | 1 differ |
+| pc-lk-pathcase | 3 | MATCH |
+| pc-lk-pathdot | 3 | 1 differ |
+| pc-lk-pathshort | 3 | MATCH |
+| pc-lk-pathslash | 0 | 3 differ |
+| pc-lk-refcase | 1 | MATCH |
+| pc-lk-refdiff | 1 | 2 differ |
+| pc-lk-scalar | 0 | MATCH |
+| pc-lk-seq | 0 | MATCH |
+| pc-lk-sha256 | 3 | 3 differ |
+| pc-lk-short | 1 | 1 differ |
+| pc-lk-staledep | 3 | MATCH |
+| pc-lk-stalewf | 3 | MATCH |
+| pc-lk-strids | 0 | MATCH |
+| pc-lk-subkey | 0 | 3 differ |
+| pc-lk-subrootkey | 0 | 3 differ |
+| pc-lk-twodocs | 3 | MATCH |
+| pc-lk-unreach | 3 | 1 differ |
+| pc-lk-upkeys | 0 | MATCH |
+| pc-lk-uppre | 3 | 3 differ |
+| pc-lk-upsha | 3 | 1 differ |
+| pc-lk-v1 | 1 | 2 differ |
+| pc-lk-v10 | 0 | 3 differ |
+| pc-lk-v100 | 0 | MATCH |
+| pc-lk-v2 | 3 | MATCH |
+| pc-lk-v4 | 0 | 3 differ |
+| pc-lk-vjunk | 0 | 3 differ |
+| pc-lk-vnone | 0 | MATCH |
+| pc-lk-vnov | 0 | MATCH |
+| pc-lk-vnum | 0 | MATCH |
+| pc-lk-vplain | 3 | MATCH |
+| pc-lk-vsp | 0 | MATCH |
+| pc-lk-vup | 0 | MATCH |
+| pc-lk-wfnull | 1 | 2 differ |
+| pc-lk-wfsnull | 3 | MATCH |
+| pc-lk-wfsseq | 0 | MATCH |
+| pc-lk-wrongids | 3 | 1 differ |
+| pc-lkctx | 4 | 2 differ |
+| pc-lknora | 2 | 1 differ |
+| pc-load1 | 24 | 11 differ |
+| pc-load2 | 27 | 16 differ |
+| pc-load3 | 20 | 14 differ |
+| pc-load4 | 9 | 1 differ |
+| pc-min-badaction | 3 | 3 differ |
+| pc-min-coesetup | 6 | 2 differ |
+| pc-min-ctrl | 2 | 2 differ |
+| pc-min-flowaction | 2 | 2 differ |
+| pc-min-lkdot | 2 | 1 differ |
+| pc-min-lkform | 1 | 4 differ |
+| pc-min-lknora | 1 | 1 differ |
+| pc-min-lknosha | 3 | 3 differ |
+| pc-min-lkshim | 2 | 1 differ |
+| pc-min-lkunlisted | 2 | 3 differ |
+| pc-min-nestbad | 3 | 3 differ |
+| pc-min-nosha | 2 | 2 differ |
+| pc-min-selfat | 1 | 1 differ |
+| pc-min-selfcall | 2 | 1 differ |
+| pc-min-selfcomp | 2 | 2 differ |
+| pc-min-selfpre | 1 | 1 differ |
+| pc-min-selfsetup | 3 | 3 differ |
+| pc-min-selfws | 3 | 3 differ |
+| pc-self | 34 | 43 differ |
+| pc-selfi | 13 | 11 differ |
+| pc-sem | 23 | 12 differ |
+
+Notes on the table: a file that both sides refuse has 0 jobs and is a MATCH. `pc-load2`, `pc-load3` ran before commit E was rebuilt (the change was in `rootkey`, `dupkey`, `flowcolon`). `pc-self` was run once, before `calls.yml` moved to `pc-calls`; its fixture directory no longer has `calls.yml` and `mid.yml`.
+The wave 1 markers `*.inws` (action path in the workspace) differ for each `$/` step: finding 5. `ctx.path`/`ok.path` (ref in the action path) differ by design: ADR 0093 keeps an action by commit.
+
+## Checked and matching
+
+- Lockfile: locked commit for root, sub-path, nested, local-composite, `$/` composite and onboarded callee actions; `github.action_ref` stays the ref as written; the planted median bug of commit B and its stricter linter do not run under the lock; an unlisted workflow in the same repo runs the head; a direct use without a pin (also under step `if: false`, job `if: false`, a plain SHA ref, a shim) stops the workflow on both sides; JSON, BOM + CRLF, anchor, second document, stale workflow, stale pin, owner case, ref case.
+- `$/`: root action (`$/`, `$/.`), `$/a/../b`, `$/./a`, trailing slash, blanks around the value; `$a`, `$` and `"$\\a"` refused; job calls `$/.github/workflows/x.yml` nested, in a matrix, with outputs, under `if: false`, from a remote callee; refused forms (`@ref`, `..`, `//`, `/./`, wrong directory, missing file, letter case).
+- Load failures: missing main/pre/post file, failing pre (exit 3) and post (exit 4), empty file, no `runs:`, no or empty `using`, `steps: []`, unknown root key, unknown `using` in a job step; job `if: false` with a bad action is skipped; a matrix with a bad action fails all legs; `if: failure()` dependents.
+- `action.yml` reader (`pc-aread`, 54 action files): all equal except the flow-style `:` (finding 14) and the control characters (finding 15).
+
+## Ruled out
+
+- ADR 0194 documents: reachability of the commit from its ref, `owner_id`/`repo_id` values, the lockfile of a called repository, a bad pin or bad YAML makes the file unreadable. See `pc_c726.md`.
+- Commit in upper-case hex (`pc-lk-upsha`, `pc-min-lknosha` `upper.yml`): GitHub fails with "Internal Server Error occurred while resolving"; lci runs it. Seen in 3 of 3 runs, but it looks like a GitHub fault, so not reported.
+- Without `--isolate` the jobs share one work tree (ADR 0030): in `pc-self` `steps.yml` the job `removed` breaks later jobs. The `$/` results come from `pc-selfi` and `pc-min-selfws` (`--isolate`).
+- `pc-self` `calls.yml` and the remote-call files of the first `pc-sem` push were refused on GitHub because the `actions.lock` of `fx/pc-lib2` then had a sub-path key; that form is finding 10. The library was fixed and the cases ran again.
+
+## Not verified
+
+- Windows and WSL. `workflow_dispatch` with a lockfile. Docker actions (no Docker here). Shims other than checkout under a lock. The text of a GitHub `startup_failure` (the API does not give it).
+
+## Auxiliary GitHub branches
+
+`fx/pc-lib1`, `fx/pc-lib2`, `fx/pc-lib3`, `fx/pc-lib4`. No tags. All other branches are `fx/<fixture>`.

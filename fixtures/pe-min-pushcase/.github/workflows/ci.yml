@@ -1,0 +1,20 @@
+name: ci
+on: push
+permissions:
+  contents: read
+jobs:
+  # GitHub refuses each --dry-run push: the job token (extraheader of checkout) has contents: read.
+  push:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          up=$(echo "$GITHUB_REPOSITORY" | tr a-z A-Z)
+          n=0
+          for u in "https://github.com/$GITHUB_REPOSITORY" "https://github.com/$up" "https://bot@github.com/$GITHUB_REPOSITORY"; do
+            n=$((n+1))
+            git remote add r$n "$u"
+            git remote get-url --push r$n
+            git push --dry-run r$n HEAD:refs/heads/fx/pe-x >/dev/null 2>&1 && rc=0 || rc=$?
+            echo "DIFF::push$n=$rc"
+          done

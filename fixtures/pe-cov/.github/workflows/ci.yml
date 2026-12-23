@@ -1,0 +1,29 @@
+name: ci
+on: push
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: {py: ['3.12', '3.13']}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '${{ matrix.py }}'}
+      - run: pip install -q coverage==7.10.7 pytest==8.4.2
+      - run: python -m coverage run -m pytest -q
+        id: t
+        continue-on-error: true
+      - run: echo "DIFF::t-${{ matrix.py }}=${{ steps.t.outcome }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cov-${{ matrix.py }}
+          path: .coverage.*
+          include-hidden-files: true
+          if-no-files-found: error
+  report:
+    needs: tests
+    uses: ./.github/workflows/combine.yml
+  direct:
+    needs: tests
+    uses: ./.github/workflows/ws.yml

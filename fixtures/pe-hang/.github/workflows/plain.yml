@@ -1,0 +1,45 @@
+name: plain
+on: push
+jobs:
+  hang:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs:
+      o: ${{ steps.t.outputs.started }}
+      c: ${{ steps.clean.outputs.done }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: t
+        continue-on-error: true
+        run: |
+          python3 server.py 18471 >/dev/null 2>&1 &
+          echo $! > srv.pid
+          echo "started=yes" >> "$GITHUB_OUTPUT"
+          echo "FROM_T=set" >> "$GITHUB_ENV"
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+          echo "summary" >> "$GITHUB_STEP_SUMMARY"
+          python3 test_hang.py
+      - run: echo "DIFF::next=ran"
+      - if: failure()
+        run: echo "DIFF::failure=ran"
+      - if: cancelled()
+        run: |
+          echo "DIFF::cancelled=${{ steps.t.outcome }}/${{ steps.t.conclusion }} job=${{ job.status }}"
+      - id: clean
+        if: always()
+        run: |
+          echo "DIFF::env=${FROM_T-unset} out=${{ steps.t.outputs.started }}"
+          case "$PATH" in "$PWD/bin":*) echo "DIFF::path=yes";; *) echo "DIFF::path=no";; esac
+          echo "DIFF::server=$(curl -s --max-time 5 http://127.0.0.1:18471/ || echo down)"
+          kill "$(cat srv.pid)" && echo "DIFF::killed=yes"
+          echo "done=yes" >> "$GITHUB_OUTPUT"
+      - if: always()
+        run: exit 3
+      - if: always()
+        run: echo "DIFF::after3=${{ job.status }}"
+  after:
+    needs: hang
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::needs=${{ needs.hang.result }} o=${{ needs.hang.outputs.o }} c=${{ needs.hang.outputs.c }}"

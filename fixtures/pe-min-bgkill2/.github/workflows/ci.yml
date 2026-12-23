@@ -1,0 +1,36 @@
+name: ci
+on: push
+jobs:
+  job-timeout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: |
+          sleep 300 >/dev/null 2>&1 &
+          echo $! > "$RUNNER_TEMP/bg"
+          sleep 200   # planted: hangs until the job timeout
+      - if: always()
+        run: |
+          case "$(ps -o stat= -p "$(cat "$RUNNER_TEMP/bg")")" in ""|Z*) echo "DIFF::job.bg=gone";; *) echo "DIFF::job.bg=alive";; esac
+  step-timeout:
+    runs-on: ubuntu-latest
+    steps:
+      - timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          sleep 300 >/dev/null 2>&1 &
+          echo $! > "$RUNNER_TEMP/bg"
+          sleep 200
+      - run: |
+          case "$(ps -o stat= -p "$(cat "$RUNNER_TEMP/bg")")" in ""|Z*) echo "DIFF::step.bg=gone";; *) echo "DIFF::step.bg=alive";; esac
+  quiet:                       # the hanging command does not hold the output of the step
+    runs-on: ubuntu-latest
+    steps:
+      - timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          sleep 300 >/dev/null 2>&1 &
+          echo $! > "$RUNNER_TEMP/bg"
+          sleep 200 >/dev/null 2>&1
+      - run: |
+          case "$(ps -o stat= -p "$(cat "$RUNNER_TEMP/bg")")" in ""|Z*) echo "DIFF::quiet.bg=gone";; *) echo "DIFF::quiet.bg=alive";; esac

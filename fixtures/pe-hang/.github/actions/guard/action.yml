@@ -1,0 +1,32 @@
+name: guard
+description: run a command, then clean up
+inputs:
+  run: {description: command, required: true}
+outputs:
+  phase: {description: last phase, value: '${{ steps.last.outputs.phase || steps.first.outputs.phase }}'}
+runs:
+  using: composite
+  steps:
+    - id: first
+      shell: bash
+      run: |
+        echo "phase=first" >> "$GITHUB_OUTPUT"
+        echo "GUARD=1" >> "$GITHUB_ENV"
+        ${{ inputs.run }}
+    - id: skipped
+      shell: bash
+      run: echo "DIFF::guard.second=ran"
+    - id: failif
+      if: failure()
+      shell: bash
+      run: echo "DIFF::guard.failure=ran"
+    - id: canif
+      if: cancelled()
+      shell: bash
+      run: echo "DIFF::guard.cancelled=ran first=${{ steps.first.outcome }}/${{ steps.first.conclusion }} skipped=${{ steps.skipped.outcome }} job=${{ job.status }}"
+    - id: last
+      if: always()
+      shell: bash
+      run: |
+        echo "phase=last" >> "$GITHUB_OUTPUT"
+        echo "DIFF::guard.always=ran env=$GUARD out=${{ steps.first.outputs.phase }} job=${{ job.status }}"

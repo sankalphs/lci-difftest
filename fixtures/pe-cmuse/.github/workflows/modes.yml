@@ -1,0 +1,161 @@
+name: modes
+on: push
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir d && echo seed > d/f
+      - uses: actions/cache/save@v5
+        with: {path: d, key: 'pe-seed-${{ github.run_id }}'}
+  read:
+    needs: seed
+    runs-on: ubuntu-latest
+    cache-mode: read
+    steps:
+      - id: r
+        uses: actions/cache/restore@v5
+        with: {path: d, key: 'pe-seed-${{ github.run_id }}'}
+      - run: echo "DIFF::read.restore=${{ steps.r.outputs.cache-hit }}/${{ steps.r.outputs.cache-matched-key != '' }}/$(cat d/f 2>/dev/null)"
+      - id: lo
+        uses: actions/cache/restore@v5
+        with: {path: d, key: 'pe-seed-x', restore-keys: 'pe-seed-${{ github.run_id }}', lookup-only: true}
+      - run: echo "DIFF::read.lookup=${{ steps.lo.outputs.cache-hit }}/${{ steps.lo.outputs.cache-matched-key != '' }}"
+      - id: f
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with: {path: d, key: 'pe-seed-${{ github.run_id }}', fail-on-cache-miss: true}
+      - run: echo "DIFF::read.failmiss=${{ steps.f.outcome }}"
+      - run: mkdir -p e && echo read > e/f
+      - id: s
+        uses: actions/cache/save@v5
+        with: {path: e, key: 'pe-new-read-${{ github.run_id }}'}
+      - run: echo "DIFF::read.save=${{ steps.s.outcome }}"
+      - id: both
+        uses: actions/cache@v5
+        with: {path: e, key: 'pe-both-read-${{ github.run_id }}', restore-keys: 'pe-new-read-'}
+      - run: echo "DIFF::read.both=${{ steps.both.outputs.cache-hit }}"
+  read-after:
+    needs: read
+    runs-on: ubuntu-latest
+    steps:
+      - id: a
+        uses: actions/cache/restore@v5
+        with: {path: e, key: 'pe-new-read-${{ github.run_id }}'}
+      - id: b
+        uses: actions/cache/restore@v5
+        with: {path: e, key: 'pe-both-read-${{ github.run_id }}'}
+      - run: echo "DIFF::read.after=${{ steps.a.outputs.cache-hit }}/${{ steps.b.outputs.cache-hit }}"
+  write:
+    needs: seed
+    runs-on: ubuntu-latest
+    cache-mode: write
+    steps:
+      - id: r
+        uses: actions/cache/restore@v5
+        with: {path: d, key: 'pe-seed-${{ github.run_id }}'}
+      - run: echo "DIFF::write.restore=${{ steps.r.outputs.cache-hit }}/${{ steps.r.outputs.cache-matched-key != '' }}/$(cat d/f 2>/dev/null)"
+      - id: lo
+        uses: actions/cache/restore@v5
+        with: {path: d, key: 'pe-seed-x', restore-keys: 'pe-seed-${{ github.run_id }}', lookup-only: true}
+      - run: echo "DIFF::write.lookup=${{ steps.lo.outputs.cache-hit }}/${{ steps.lo.outputs.cache-matched-key != '' }}"
+      - id: f
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with: {path: d, key: 'pe-seed-${{ github.run_id }}', fail-on-cache-miss: true}
+      - run: echo "DIFF::write.failmiss=${{ steps.f.outcome }}"
+      - run: mkdir -p e && echo write > e/f
+      - id: s
+        uses: actions/cache/save@v5
+        with: {path: e, key: 'pe-new-write-${{ github.run_id }}'}
+      - run: echo "DIFF::write.save=${{ steps.s.outcome }}"
+      - id: both
+        uses: actions/cache@v5
+        with: {path: e, key: 'pe-both-write-${{ github.run_id }}', restore-keys: 'pe-new-write-'}
+      - run: echo "DIFF::write.both=${{ steps.both.outputs.cache-hit }}"
+  write-after:
+    needs: write
+    runs-on: ubuntu-latest
+    steps:
+      - id: a
+        uses: actions/cache/restore@v5
+        with: {path: e, key: 'pe-new-write-${{ github.run_id }}'}
+      - id: b
+        uses: actions/cache/restore@v5
+        with: {path: e, key: 'pe-both-write-${{ github.run_id }}'}
+      - run: echo "DIFF::write.after=${{ steps.a.outputs.cache-hit }}/${{ steps.b.outputs.cache-hit }}"
+  writeonly:
+    needs: seed
+    runs-on: ubuntu-latest
+    cache-mode: write-only
+    steps:
+      - id: r
+        uses: actions/cache/restore@v5
+        with: {path: d, key: 'pe-seed-${{ github.run_id }}'}
+      - run: echo "DIFF::writeonly.restore=${{ steps.r.outputs.cache-hit }}/${{ steps.r.outputs.cache-matched-key != '' }}/$(cat d/f 2>/dev/null)"
+      - id: lo
+        uses: actions/cache/restore@v5
+        with: {path: d, key: 'pe-seed-x', restore-keys: 'pe-seed-${{ github.run_id }}', lookup-only: true}
+      - run: echo "DIFF::writeonly.lookup=${{ steps.lo.outputs.cache-hit }}/${{ steps.lo.outputs.cache-matched-key != '' }}"
+      - id: f
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with: {path: d, key: 'pe-seed-${{ github.run_id }}', fail-on-cache-miss: true}
+      - run: echo "DIFF::writeonly.failmiss=${{ steps.f.outcome }}"
+      - run: mkdir -p e && echo writeonly > e/f
+      - id: s
+        uses: actions/cache/save@v5
+        with: {path: e, key: 'pe-new-writeonly-${{ github.run_id }}'}
+      - run: echo "DIFF::writeonly.save=${{ steps.s.outcome }}"
+      - id: both
+        uses: actions/cache@v5
+        with: {path: e, key: 'pe-both-writeonly-${{ github.run_id }}', restore-keys: 'pe-new-writeonly-'}
+      - run: echo "DIFF::writeonly.both=${{ steps.both.outputs.cache-hit }}"
+  writeonly-after:
+    needs: writeonly
+    runs-on: ubuntu-latest
+    steps:
+      - id: a
+        uses: actions/cache/restore@v5
+        with: {path: e, key: 'pe-new-writeonly-${{ github.run_id }}'}
+      - id: b
+        uses: actions/cache/restore@v5
+        with: {path: e, key: 'pe-both-writeonly-${{ github.run_id }}'}
+      - run: echo "DIFF::writeonly.after=${{ steps.a.outputs.cache-hit }}/${{ steps.b.outputs.cache-hit }}"
+  none:
+    needs: seed
+    runs-on: ubuntu-latest
+    cache-mode: none
+    steps:
+      - id: r
+        uses: actions/cache/restore@v5
+        with: {path: d, key: 'pe-seed-${{ github.run_id }}'}
+      - run: echo "DIFF::none.restore=${{ steps.r.outputs.cache-hit }}/${{ steps.r.outputs.cache-matched-key != '' }}/$(cat d/f 2>/dev/null)"
+      - id: lo
+        uses: actions/cache/restore@v5
+        with: {path: d, key: 'pe-seed-x', restore-keys: 'pe-seed-${{ github.run_id }}', lookup-only: true}
+      - run: echo "DIFF::none.lookup=${{ steps.lo.outputs.cache-hit }}/${{ steps.lo.outputs.cache-matched-key != '' }}"
+      - id: f
+        continue-on-error: true
+        uses: actions/cache/restore@v5
+        with: {path: d, key: 'pe-seed-${{ github.run_id }}', fail-on-cache-miss: true}
+      - run: echo "DIFF::none.failmiss=${{ steps.f.outcome }}"
+      - run: mkdir -p e && echo none > e/f
+      - id: s
+        uses: actions/cache/save@v5
+        with: {path: e, key: 'pe-new-none-${{ github.run_id }}'}
+      - run: echo "DIFF::none.save=${{ steps.s.outcome }}"
+      - id: both
+        uses: actions/cache@v5
+        with: {path: e, key: 'pe-both-none-${{ github.run_id }}', restore-keys: 'pe-new-none-'}
+      - run: echo "DIFF::none.both=${{ steps.both.outputs.cache-hit }}"
+  none-after:
+    needs: none
+    runs-on: ubuntu-latest
+    steps:
+      - id: a
+        uses: actions/cache/restore@v5
+        with: {path: e, key: 'pe-new-none-${{ github.run_id }}'}
+      - id: b
+        uses: actions/cache/restore@v5
+        with: {path: e, key: 'pe-both-none-${{ github.run_id }}'}
+      - run: echo "DIFF::none.after=${{ steps.a.outputs.cache-hit }}/${{ steps.b.outputs.cache-hit }}"

@@ -1,0 +1,50 @@
+name: perm
+on: push
+permissions:
+  contents: read
+jobs:
+  # Every push is a --dry-run to this repository with no valid write credential: GitHub refuses it.
+  forms:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - name: Stubs that only record that git asked them
+        run: |
+          mkdir -p "$RUNNER_TEMP/s"
+          printf '#!/bin/sh\necho ssh >> "%s/ssh.log"\nexit 255\n' "$RUNNER_TEMP/s" > "$RUNNER_TEMP/s/ssh.sh"
+          printf '#!/bin/sh\ncat >/dev/null\n[ "$1" = get ] || exit 0\necho asked >> "%s/cred.log"\necho username=x-access-token\necho password=dummy\n' "$RUNNER_TEMP/s" > "$RUNNER_TEMP/s/cred.sh"
+          chmod +x "$RUNNER_TEMP/s/"*.sh
+      - name: Deploy key over SSH
+        env: {GIT_SSH_COMMAND: '${{ runner.temp }}/s/ssh.sh'}
+        run: |
+          for u in "git@github.com:$GITHUB_REPOSITORY.git" "ssh://git@github.com/$GITHUB_REPOSITORY.git" "ssh://git@github.com:22/$GITHUB_REPOSITORY.git"; do
+            rm -f "$RUNNER_TEMP/s/ssh.log"
+            git push --dry-run "$u" HEAD:refs/heads/fx/pe-perm-x >/dev/null 2>&1 && rc=0 || rc=$?
+            k=$(echo "$u" | cut -d: -f1-2 | tr -c 'a-z0-9\n' '-' | cut -c1-22)
+            echo "DIFF::ssh.$k=rc $rc asked $([ -f "$RUNNER_TEMP/s/ssh.log" ] && echo yes || echo no)"
+          done
+      - name: A token of a deploy bot from a credential helper
+        run: |
+          git config --local credential.helper "$RUNNER_TEMP/s/cred.sh"
+          up=$(echo "$GITHUB_REPOSITORY" | tr a-z A-Z)
+          for u in origin "https://github.com/$up" "https://github.com:443/$GITHUB_REPOSITORY" "https://deploy-bot@github.com/$GITHUB_REPOSITORY" "https://github.com/${GITHUB_REPOSITORY}-docs"; do
+            rm -f "$RUNNER_TEMP/s/cred.log"
+            git push --dry-run "$u" HEAD:refs/heads/fx/pe-perm-x >/dev/null 2>&1 && rc=0 || rc=$?
+            k=$(echo "$u" | sed 's#https://##' | tr -c 'A-Za-z0-9\n' '-')
+            echo "DIFF::cred.$k=rc $rc asked $([ -f "$RUNNER_TEMP/s/cred.log" ] && echo yes || echo no)"
+          done
+  token:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          git push --dry-run origin HEAD:refs/heads/fx/pe-perm-x >/dev/null 2>&1 && rc=0 || rc=$?
+          echo "DIFF::persisted=$rc"
+  words:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          # The deploy job runs gh release create; this job only makes the notes.
+          echo "run gh auth login first" > hint.txt
+          echo "DIFF::words=$(wc -l < hint.txt)"

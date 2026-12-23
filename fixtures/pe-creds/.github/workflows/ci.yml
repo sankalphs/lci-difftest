@@ -1,0 +1,48 @@
+name: ci
+on: push
+permissions:
+  contents: read
+jobs:
+  # Only names, counts and yes/no values: no header value is printed.
+  v6:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with: {submodules: true}
+      - run: &show |
+          keys(){ git -C "$1" config --local --name-only --list | sed "s#$GITHUB_WORKSPACE#WS#g" | grep -vE '^(core|branch|remote)\.' | sort | uniq -c | sed 's/^ *//' | tr '\n' ' '; }
+          echo "DIFF::$GITHUB_JOB.root=$(keys .)"
+          echo "DIFF::$GITHUB_JOB.sub=$(keys sub)"
+          has(){ git -C "$1" config --get-all http.https://github.com/.extraheader >/dev/null && echo yes || echo no; }
+          echo "DIFF::$GITHUB_JOB.header=root $(has .) sub $(has sub)"
+          git worktree add -q "$RUNNER_TEMP/wt" HEAD
+          echo "DIFF::$GITHUB_JOB.worktree=$(has "$RUNNER_TEMP/wt")"
+          mkdir -p "$RUNNER_TEMP/other" && git init -q "$RUNNER_TEMP/other"
+          echo "DIFF::$GITHUB_JOB.other=$(has "$RUNNER_TEMP/other")"
+          echo "DIFF::$GITHUB_JOB.files=$(ls "$RUNNER_TEMP" | grep -c '^git-credentials-') $(stat -c %a "$RUNNER_TEMP"/git-credentials-* 2>/dev/null)"
+          echo "DIFF::$GITHUB_JOB.subgc=$(git -C sub config --local gc.auto || echo unset)"
+  v5:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {submodules: true}
+      - run: *show
+  two:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with: {path: second}
+      - uses: actions/checkout@v6
+        with: {path: third, persist-credentials: false}
+      - run: |
+          has(){ git -C "$1" config --get-all http.https://github.com/.extraheader >/dev/null && echo yes || echo no; }
+          echo "DIFF::two.has=root $(has .) second $(has second) third $(has third)"
+          echo "DIFF::two.files=$(ls "$RUNNER_TEMP" | grep -c '^git-credentials-')"
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false, clean: false}
+      - run: |
+          has(){ git -C "$1" config --get-all http.https://github.com/.extraheader >/dev/null && echo yes || echo no; }
+          echo "DIFF::two.after=root $(has .) second $(has second)"
+          echo "DIFF::two.filesafter=$(ls "$RUNNER_TEMP" | grep -c '^git-credentials-')"
+          echo "DIFF::two.keys=$(git config --local --name-only --list | sed "s#$GITHUB_WORKSPACE#WS#g" | grep -ciE 'includeif|extraheader')"

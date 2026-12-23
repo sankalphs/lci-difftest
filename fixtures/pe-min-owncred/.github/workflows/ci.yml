@@ -1,0 +1,21 @@
+name: ci
+on: push
+permissions:
+  contents: read
+jobs:
+  # A release bot pushes with a deploy key. permissions: limits only GITHUB_TOKEN, not the key.
+  # The ssh command is a stub that only records the call, and the push is a --dry-run.
+  deploykey:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - run: |
+          printf '#!/bin/sh\necho yes > "%s/asked"\nexit 255\n' "$RUNNER_TEMP" > "$RUNNER_TEMP/ssh.sh"
+          chmod +x "$RUNNER_TEMP/ssh.sh"
+      - env: {GIT_SSH_COMMAND: '${{ runner.temp }}/ssh.sh'}
+        run: |
+          git remote set-url origin "git@github.com:$GITHUB_REPOSITORY.git"
+          echo "DIFF::pushurl=$(git remote get-url --push origin)"
+          git push --dry-run origin HEAD:refs/heads/fx/pe-x >/dev/null 2>&1 || true
+          echo "DIFF::ssh-used=$(cat "$RUNNER_TEMP/asked" 2>/dev/null || echo no)"

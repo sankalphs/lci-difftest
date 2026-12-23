@@ -1,0 +1,27 @@
+name: rel
+on: push            # push an annotated tag: git tag -a v1 -m 'Release notes: first'
+permissions:
+  contents: read
+jobs:
+  notes:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        depth: [1, 0]
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: '${{ matrix.depth }}'}
+      - run: |
+          t="$GITHUB_REF_NAME"
+          echo "DIFF::d${{ matrix.depth }}.type=$(git cat-file -t "refs/tags/$t")"
+          echo "DIFF::d${{ matrix.depth }}.subject=$(git tag -l "$t" --format='%(contents:subject)')"
+      - name: The release notes are the message of the annotated tag
+        run: git tag -l "$GITHUB_REF_NAME" --format='%(contents)' | grep '^Release notes'
+      - run: git describe --exact-match
+  branch:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::branch=1"
