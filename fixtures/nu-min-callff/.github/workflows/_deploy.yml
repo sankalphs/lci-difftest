@@ -1,0 +1,38 @@
+on:
+  workflow_call:
+    inputs: {region: {type: string, required: true}}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          if [ "${{ inputs.region }}" = bad ]; then sleep 20; exit 1; fi
+          sleep 60
+  rollback:
+    needs: deploy
+    if: cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::rollback=ran ${{ inputs.region }} deploy=${{ needs.deploy.result }}"
+  on_failure:
+    needs: deploy
+    if: failure() || cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::on_failure=ran ${{ inputs.region }}"
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps: [{run: echo smoke}]
+  unless:
+    needs: deploy
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::unless=ran ${{ inputs.region }}"
+  report:
+    needs: [deploy, rollback, smoke, unless]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::results=${{ inputs.region }} ${{ join(needs.*.result, ' ') }}"

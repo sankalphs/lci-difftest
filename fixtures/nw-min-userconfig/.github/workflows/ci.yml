@@ -1,0 +1,80 @@
+name: nw-min-userconfig
+on: push
+jobs:
+  npm-legacy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          npm config set legacy-peer-deps true
+          npm install --package-lock-only --prefix js
+  npm:
+    needs: npm-legacy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          npm install --package-lock-only --prefix js     # planted: react 17 with react-dom 18
+  go-tidy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          go env -w GOFLAGS=-mod=mod
+          cd go && go build ./...
+  go:
+    needs: go-tidy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cd go && go build ./...                         # planted: go.sum is not committed
+  bundle-docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          gem install --user-install --no-document bundler:2.6.9
+          export PATH="$(ruby -e "puts Gem.user_dir")/bin:$PATH"
+          bundle config set --global without test
+          cd rb && bundle install
+  bundle:
+    needs: bundle-docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          gem install --user-install --no-document bundler:2.6.9
+          export PATH="$(ruby -e "puts Gem.user_dir")/bin:$PATH"
+          cd rb && bundle install && bundle exec ruby -r nwtest -e "puts :ok"     # correct
+  gradle-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p ~/.gradle && echo "apiUrl=https://api.example.invalid" >> ~/.gradle/gradle.properties
+          gradle -q -p gr checkConfig
+  gradle:
+    needs: gradle-release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          gradle -q -p gr checkConfig                     # planted: apiUrl is not set
+  profile-deploy:
+    runs-on: ubuntu-latest
+    defaults: {run: {shell: "bash -l {0}"}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo 'export API_URL=https://api.example.invalid' >> ~/.bash_profile
+      - run: |
+          test -n "$API_URL"
+  profile:
+    needs: profile-deploy
+    runs-on: ubuntu-latest
+    defaults: {run: {shell: "bash -l {0}"}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          test -n "$API_URL"                              # planted: not set in this job

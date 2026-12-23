@@ -1,0 +1,273 @@
+name: called r3c.yml
+on:
+  workflow_call:
+    inputs:
+      path:
+        type: string
+        default: root
+      flag:
+        type: boolean
+        default: false
+      num:
+        type: number
+        default: 0
+      fail:
+        type: string
+        required: false
+    secrets:
+      tok:
+        required: false
+    outputs:
+      a:
+        value: ${{ jobs.build.outputs.a }}
+      k:
+        value: ${{ jobs.k1.outputs.k || 'none' }}
+      r:
+        value: ${{ jobs.k1.result }}
+      e:
+        value: ${{ case(inputs.flag, jobs.build.outputs.e, inputs.path) }}
+      mx:
+        value: '{"a":["c1"]}'
+      inc:
+        value: '[]'
+jobs:
+  build:
+    name: build ${{ case(github.ref_type == 'tag', 'rel', 'dev') }}
+    timeout-minutes: 6
+    concurrency:
+      group: nu-r3-build-${{ inputs.path }}-${{ github.run_id }}
+      cancel-in-progress: false
+    env:
+      WE1: c-r3c.yml
+      WE2: ${{ inputs.path }}
+    runs-on: ubuntu-latest
+    outputs:
+      k: lit
+      a: ${{ steps.last.outputs.p }}
+      e: ${{ env.WE1 }}
+      art: r3-build-00
+      z: ${{ case(job.status == 'success', 'js', 'jf') }}
+      mx: '{"a":["m1","m2"],"b":[1]}'
+      inc: '[{"a":"p","b":7},{"a":"r"}]'
+      strat: '{"max-parallel":1,"fail-fast":false,"matrix":{"a":["s1","s2"],"exclude":[{"a":"s2"}]}}'
+    steps:
+    - uses: actions/checkout@v6
+    - name: ctx
+      if: always()
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+        IN: ${{ toJSON(inputs) }}
+        SEC: ${{ format('{0} {1} {2}', secrets.tok == 'nu-dummy-value-1', secrets.TOK2 != '', secrets.other == '') }}
+      run: |
+        one(){ printf %s "$1" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ ",]\{120,\}/LONG/g"; }
+        echo "DIFF::needs=$(one "$NEEDS")"
+        echo "DIFF::in=$(one "$IN") $SEC"
+    - name: ex0
+      if: always()
+      env:
+        X0: ${{ inputs.path }}
+        X1: ${{ secrets.TOK == 'nu-dummy-value-1' }}
+        X2: ${{ inputs.flag && 'on' || 'off' }}
+        X3: ${{ case(inputs.flag, inputs.num, 'n') }}
+        X4: ${{ job.workflow_repository == github.repository }}
+        X5: ${{ toJSON(job.services) }}
+        X6: ${{ format('{0}|{{1}}|{1}', github.ref_type, strategy.job-total) }}
+      run: |
+        echo "DIFF::x0.0=$(printf %s "$X0" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x0.1=$(printf %s "$X1" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x0.2=$(printf %s "$X2" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x0.3=$(printf %s "$X3" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x0.4=$(printf %s "$X4" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x0.5=$(printf %s "$X5" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x0.6=$(printf %s "$X6" | tr -d "\n" | sed "s/  */ /g")"
+    - name: cmk1
+      run: |
+        mkdir -p "$RUNNER_TEMP/ca1/deep"
+        echo one > "$RUNNER_TEMP/ca1/a.txt"
+        echo zwei > "$RUNNER_TEMP/ca1/deep/ü"
+    - id: bg1a
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ runner.temp }}/ca1
+        key: nu-1-${{ github.run_id }}-${{ job.check_run_id }}-A
+      background: true
+    - name: plant
+      run: |
+        echo "DIFF::plant=${{ contains(inputs.fail, 'r3') }}"
+        ${{ contains(inputs.fail, 'r3') && 'exit 7' || '' }}
+    - wait: bg1a
+    - name: crm1
+      if: always()
+      run: |
+        rm -rf "$RUNNER_TEMP/ca1"
+    - id: cr1
+      uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/ca1
+        key: nu-1-${{ github.run_id }}-${{ job.check_run_id }}-A
+        restore-keys: |
+          nu-1-${{ github.run_id }}-${{ job.check_run_id }}-
+        fail-on-cache-miss: true
+    - name: cls1
+      if: always()
+      env:
+        M: ${{ steps.cr1.outputs.cache-matched-key }}
+      run: |
+        echo "DIFF::c1=${{ steps.cr1.outcome || 'skipped' }}/${{ steps.cr1.conclusion || 'skipped' }} hit=[${{ steps.cr1.outputs.cache-hit }}] match=[$(printf %s "$M" | sed "s/.*-//")] $(cd "$RUNNER_TEMP/ca1" 2>/dev/null && find . -type f | LC_ALL=C sort | tr "\n" " ")"
+    - id: last
+      if: always()
+      run: |
+        echo "p=build" >> "$GITHUB_OUTPUT"
+        echo "big=small" >> "$GITHUB_OUTPUT"
+    - name: endsnap
+      if: always()
+      env:
+        S: ${{ toJSON(steps) }}
+      run: |
+        echo "DIFF::stepsend=$(printf %s "$S" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ \",]\{120,\}/LONG/g" | sed "s/${{ github.run_id }}/RUNID/g")"
+        echo "DIFF::end=${{ job.status }} $(env | grep "^NU_\|^WE" | LC_ALL=C sort | cksum | cut -d" " -f1)"
+  k1:
+    needs:
+    - build
+    if: ${{ always() && needs.build.outputs.a != '' }}
+    continue-on-error: ${{ github.run_attempt == 1 }}
+    cancel-timeout-minutes: ${{ fromJSON('3') }}
+    env:
+      WE1: ${{ case(inputs.flag, 'on', 'off') }}
+    runs-on:
+    - ubuntu-latest
+    outputs:
+      k: lit
+      a: ${{ steps.r10.outputs.v }}
+      e: ${{ env.WE1 }}
+      art: r3-k1-00
+      b: ${{ steps.r10.outputs.v }}
+      z: ${{ steps.last.outputs.big }}
+      mx: '{"a":["m1","m2"],"b":[1]}'
+      inc: '[]'
+      strat: '{"max-parallel":1,"fail-fast":false,"matrix":{"a":["s1","s2"],"exclude":[{"a":"s2"}]}}'
+    steps:
+    - uses: actions/checkout@v6
+    - name: ctx
+      if: always()
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+        IN: ${{ toJSON(inputs) }}
+        SEC: ${{ format('{0} {1} {2}', secrets.tok == 'nu-dummy-value-1', secrets.TOK2 != '', secrets.other == '') }}
+      run: |
+        one(){ printf %s "$1" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ ",]\{120,\}/LONG/g"; }
+        echo "DIFF::needs=$(one "$NEEDS")"
+        echo "DIFF::in=$(one "$IN") $SEC"
+    - name: ex0
+      if: always()
+      env:
+        X0: ${{ contains(fromJSON('["a","B"]'), 'b') }}
+        X1: ${{ case(null, 1, '', 2, 0, 3, 'x' == 'X', 4, 5) }}
+        X2: ${{ join(steps.*.outcome, '-') }}
+        X3: ${{ github.event.inputs.path }}
+        X4: ${{ steps['nope'].outputs['x'] == null }}
+        X5: ${{ toJSON(inputs) }}
+        X6: ${{ fromJSON(case(github.ref_type == 'tag', '[1]', '[2,3]'))[1] }}
+      run: |
+        echo "DIFF::x0.0=$(printf %s "$X0" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x0.1=$(printf %s "$X1" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x0.2=$(printf %s "$X2" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x0.3=$(printf %s "$X3" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x0.4=$(printf %s "$X4" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x0.5=$(printf %s "$X5" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x0.6=$(printf %s "$X6" | tr -d "\n" | sed "s/  */ /g")"
+    - id: r10
+      continue-on-error: true
+      run: |
+        echo "DIFF::r10=ran ${{ job.status }}"
+        { echo "v<<__D"; printf 'a\rb\r\nc\r\n'; echo; echo "__D"; } >> "$GITHUB_OUTPUT"
+    - id: last
+      if: always()
+      run: |
+        echo "p=k1" >> "$GITHUB_OUTPUT"
+        { echo "big<<__D"; printf 'ä 日本 🎉\n\ttab\n  lead\ntrail  \n\nlast é'; echo; echo "__D"; } >> "$GITHUB_OUTPUT"
+    - name: endsnap
+      if: always()
+      env:
+        S: ${{ toJSON(steps) }}
+      run: |
+        echo "DIFF::stepsend=$(printf %s "$S" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ \",]\{120,\}/LONG/g" | sed "s/${{ github.run_id }}/RUNID/g")"
+        echo "DIFF::end=${{ job.status }} $(env | grep "^NU_\|^WE" | LC_ALL=C sort | cksum | cut -d" " -f1)"
+  z:
+    needs:
+    - build
+    - k1
+    if: ${{ !inputs.flag }}
+    name: z plain
+    timeout-minutes: ${{ case(github.ref_type == 'branch', 7, 8) }}
+    runs-on:
+    - ubuntu-latest
+    outputs:
+      k: lit
+      a: ${{ steps.s2.outputs.v }}
+      e: ${{ env.WE1 }}
+      art: r3-z-00
+      b: ${{ steps.s2.outputs.w }}
+      z: ${{ case(job.status == 'success', 'js', 'jf') }}
+      mx: '{"a":["m1","m2"],"b":[1]}'
+      inc: ${{ case(job.status == 'success', '[{"b":2}]', '[]') }}
+      strat: '{"max-parallel":1,"fail-fast":false,"matrix":{"a":["s1","s2"],"exclude":[{"a":"s2"}]}}'
+    steps:
+    - uses: actions/checkout@v6
+    - name: ctx
+      if: always()
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+        IN: ${{ toJSON(inputs) }}
+        SEC: ${{ format('{0} {1} {2}', secrets.tok == 'nu-dummy-value-1', secrets.TOK2 != '', secrets.other == '') }}
+      run: |
+        one(){ printf %s "$1" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ ",]\{120,\}/LONG/g"; }
+        echo "DIFF::needs=$(one "$NEEDS")"
+        echo "DIFF::in=$(one "$IN") $SEC"
+    - id: s2
+      uses: ./.github/actions/t2l1
+      with:
+        tag: '0'
+        v: ${{ github.event_name }}
+        fail: s1-3
+        soft: s1-3
+      continue-on-error: true
+    - name: trc0
+      if: always()
+      env:
+        TV: ${{ steps.s2.outputs.v }}
+        TW: ${{ steps.s2.outputs.w }}
+        TN: ${{ steps.s2.outputs.n }}
+      run: |
+        h(){ printf %s "$1" | sha256sum | cut -c1-10; }; b(){ printf %s "$1" | wc -c | tr -d " "; }
+        echo "DIFF::t0=${{ steps.s2.outcome || 'skipped' }}/${{ steps.s2.conclusion || 'skipped' }} $TV $(h "$TW") $TN [${{ steps.s3.outcome }}] ${{ job.status }} NUT=$NUT1-$NUT2-$NUT3"
+    - name: ex1
+      if: always()
+      env:
+        X0: ${{ case(needs.k1.result == 'skipped', 'sk', needs.k1.outputs.a != '', needs.k1.outputs.a, 'none') }}
+        X1: ${{ toJSON(job.services) }}
+        X2: ${{ needs.k1.result }}
+        X3: ${{ !!steps.nope && 1 || 2 }}
+        X4: ${{ case(needs.k1.result == 'skipped', 'sk', needs.k1.outputs.a != '', needs.k1.outputs.a, 'none') }}
+        X5: ${{ endsWith(job.workflow_ref, github.ref) }}
+        X6: ${{ github.event.inputs.path }}
+      run: |
+        echo "DIFF::x1.0=$(printf %s "$X0" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x1.1=$(printf %s "$X1" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x1.2=$(printf %s "$X2" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x1.3=$(printf %s "$X3" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x1.4=$(printf %s "$X4" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x1.5=$(printf %s "$X5" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x1.6=$(printf %s "$X6" | tr -d "\n" | sed "s/  */ /g")"
+    - id: last
+      if: always()
+      run: |
+        echo "p=z" >> "$GITHUB_OUTPUT"
+        echo "big=small" >> "$GITHUB_OUTPUT"
+    - name: endsnap
+      if: always()
+      env:
+        S: ${{ toJSON(steps) }}
+      run: |
+        echo "DIFF::stepsend=$(printf %s "$S" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ \",]\{120,\}/LONG/g" | sed "s/${{ github.run_id }}/RUNID/g")"
+        echo "DIFF::end=${{ job.status }} $(env | grep "^NU_\|^WE" | LC_ALL=C sort | cksum | cut -d" " -f1)"

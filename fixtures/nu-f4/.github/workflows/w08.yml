@@ -1,0 +1,148 @@
+name: w08
+on:
+- push
+concurrency:
+  group: nu-w08-${{ github.ref }}
+  cancel-in-progress: ${{ case(github.ref_type == 'tag', false, true) }}
+jobs:
+  cx:
+    concurrency:
+      group: nu-cx-w08-${{ github.run_id }}
+      cancel-in-progress: ${{ case(github.event_name == 'push', true, false) }}
+    runs-on: ubuntu-latest
+    outputs:
+      o: ${{ steps.fin.outputs.o }}
+      v: ${{ steps.slow.outputs.v }}
+      k: lit
+    steps:
+    - uses: actions/checkout@v6
+    - uses: ./.github/actions/nupost
+      with:
+        tag: cx
+        late: ${{ job.status }}
+    - id: slow
+      run: |
+        echo "v=half" >> "$GITHUB_OUTPUT"
+        echo "HALF=1" >> "$GITHUB_ENV"
+        touch "${SHAREDNU:-/tmp}/nu-cx-$GITHUB_WORKFLOW-$GITHUB_RUN_ID"
+        exec sleep 100
+    - name: n
+      run: |
+        echo "DIFF::cx.next=ran"
+    - name: c
+      if: cancelled()
+      run: |
+        echo "DIFF::cx.cancelled=${{ steps.slow.outcome }}/${{ steps.slow.conclusion }} ${{ steps.slow.outputs.v }} $HALF ${{ job.status }}"
+    - name: f
+      if: failure()
+      run: |
+        echo "DIFF::cx.failure=ran"
+    - id: fin
+      if: always()
+      run: |
+        echo "DIFF::cx.always=${{ job.status }}"
+        echo "o=fin" >> "$GITHUB_OUTPUT"
+  cw:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v6
+    - env:
+        T: ${{ github.token }}
+      run: |
+        bash .github/wait.sh cx
+  cy:
+    needs: cw
+    concurrency:
+      group: nu-cx-w08-${{ github.run_id }}
+      cancel-in-progress: ${{ case(github.event_name == 'push', true, false) }}
+    runs-on: ubuntu-latest
+    steps:
+    - run: |
+        echo "DIFF::cy=ran"
+  ca0:
+    needs: cx
+    if: ${{ always() && contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    steps:
+    - run: |
+        echo "DIFF::ca=${{ needs.cx.result }} ${{ needs.cx.outputs.v }} ${{ needs.cx.outputs.o }}"
+  ca1:
+    needs: cx
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+    - run: |
+        echo "DIFF::ca=${{ needs.cx.result }} ${{ needs.cx.outputs.v }} ${{ needs.cx.outputs.o }}"
+  j0:
+    if: success() || failure()
+    uses: ./.github/workflows/r1a.yml
+    with:
+      path: ${{ github.event_name }}
+      fail: ''
+    secrets:
+      tok: nu-dummy-value-1
+  j1:
+    needs:
+    - j0
+    if: case(github.event_name == 'push', true, false)
+    concurrency:
+      group: nu-w08-j1-${{ github.run_id }}
+      cancel-in-progress: true
+    uses: ./.github/workflows/r1b.yml
+    with:
+      path: top
+      fail: ''
+      flag: true
+    secrets: inherit
+  j0m:
+    if: success() || failure()
+    uses: ./.github/workflows/r1a.yml
+    with:
+      path: ${{ github.event_name }}
+      fail: r3
+    secrets:
+      tok: nu-dummy-value-1
+  j1m:
+    needs:
+    - j0
+    if: case(github.event_name != 'push', true, false)
+    concurrency:
+      group: nu-w08-j1m-${{ github.run_id }}
+      cancel-in-progress: true
+    uses: ./.github/workflows/r1b.yml
+    with:
+      path: top
+      fail: ''
+      flag: true
+    secrets: inherit
+  sum:
+    needs:
+    - cx
+    - ca0
+    - ca1
+    - j0
+    - j1
+    - j0m
+    - j1m
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+    - name: ctx
+      if: always()
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+      run: |
+        one(){ printf %s "$1" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ \",]\{120,\}/LONG/g"; }
+        echo "DIFF::needs=$(one "$NEEDS")"
+    - id: all
+      uses: actions/download-artifact@v7
+      continue-on-error: true
+      with:
+        path: ${{ runner.temp }}/all
+    - if: always()
+      run: |
+        cd "$RUNNER_TEMP"
+        echo "DIFF::all=${{ steps.all.outcome }} $(find all -type f 2>/dev/null | LC_ALL=C sort | tr "\n" " ")"
+    - if: always()
+      run: |
+        echo "DIFF::res=${{ join(needs.*.result, ',') }} ${{ case(contains(needs.*.result, 'failure'), 'red', 'green') }}"

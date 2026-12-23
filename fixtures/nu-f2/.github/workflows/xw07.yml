@@ -1,0 +1,87 @@
+name: x
+on:
+  workflow_call:
+    inputs:
+      a:
+        type: string
+    outputs:
+      o:
+        value: ${{ jobs.slow.outputs.o }}
+      v:
+        value: ${{ jobs.slow.outputs.v }}
+      k:
+        value: ${{ jobs.slow.outputs.k }}
+      s:
+        value: ${{ jobs.slow.result }}
+      n:
+        value: ${{ case(jobs.any.result == 'success', 'any', jobs.end.result) }}
+jobs:
+  slow:
+    runs-on: ubuntu-latest
+    outputs:
+      o: ${{ steps.fin.outputs.o }}
+      v: ${{ steps.slow.outputs.v }}
+      k: lit
+    steps:
+    - uses: actions/checkout@v6
+    - uses: ./.github/actions/nupost
+      with:
+        tag: cx
+        late: ${{ job.status }}
+    - if: inputs.a == 'bad'
+      env:
+        T: ${{ github.token }}
+      run: |
+        bash .github/wait.sh "cx (slow) / slow"
+        exit 1
+    - id: slow
+      run: |
+        echo "v=half" >> "$GITHUB_OUTPUT"
+        echo "HALF=1" >> "$GITHUB_ENV"
+        touch "${SHAREDNU:-/tmp}/nu-cx-$GITHUB_WORKFLOW-$GITHUB_RUN_ID"
+        exec sleep 100
+    - name: n
+      run: |
+        echo "DIFF::cx.next=ran"
+    - name: c
+      if: cancelled()
+      run: |
+        echo "DIFF::cx.cancelled=${{ steps.slow.outcome }}/${{ steps.slow.conclusion }} ${{ steps.slow.outputs.v }} $HALF ${{ job.status }}"
+    - name: f
+      if: failure()
+      run: |
+        echo "DIFF::cx.failure=ran"
+    - id: fin
+      if: always()
+      run: |
+        echo "DIFF::cx.always=${{ job.status }}"
+        echo "o=fin" >> "$GITHUB_OUTPUT"
+    timeout-minutes: 1
+  any:
+    needs:
+    - slow
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+    - id: q
+      run: |
+        echo "DIFF::cz=${{ join(needs.*.result, ',') }} ${{ job.status }}"
+  nxt:
+    needs:
+    - slow
+    if: success()
+    runs-on: ubuntu-latest
+    steps:
+    - id: q
+      run: |
+        echo "DIFF::cz=${{ join(needs.*.result, ',') }} ${{ job.status }}"
+  end:
+    needs:
+    - any
+    - nxt
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+    - id: q
+      run: |
+        echo "DIFF::cz=${{ join(needs.*.result, ',') }} ${{ job.status }}"

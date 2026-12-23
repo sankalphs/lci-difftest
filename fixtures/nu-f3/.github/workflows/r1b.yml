@@ -1,0 +1,96 @@
+name: called r1b.yml
+on:
+  workflow_call:
+    inputs:
+      path:
+        type: string
+        default: root
+      flag:
+        type: boolean
+        default: true
+      num:
+        type: number
+        default: 0
+      fail:
+        type: string
+        required: false
+    secrets:
+      tok:
+        required: false
+    outputs:
+      a:
+        value: ${{ jobs.build.outputs.a }}
+      k:
+        value: ${{ jobs.deep.outputs.k || 'none' }}
+      r:
+        value: ${{ jobs.deep.result }}
+      e:
+        value: ${{ case(inputs.flag, jobs.build.outputs.e, inputs.path) }}
+      mx:
+        value: '{"a":["c1"]}'
+      inc:
+        value: '[]'
+jobs:
+  build:
+    cancel-timeout-minutes: 2
+    env:
+      WE1: ${{ case(inputs.flag, 'on', 'off') }}
+    runs-on: ${{ case(true, 'ubuntu-latest', 'nope') }}
+    outputs:
+      k: lit
+      a: ${{ steps.r10.outputs.v }}
+      e: ${{ env.WE1 }}
+      art: r1-build-00
+      b: ${{ steps.r00.outputs.v }}
+      z: ${{ case(job.status == 'success', 'js', 'jf') }}
+      mx: '{"a":["m1","m2"],"b":[1]}'
+      inc: '[]'
+      strat: '{"max-parallel":1,"fail-fast":false,"matrix":{"a":["s1","s2"],"exclude":[{"a":"s2"}]}}'
+    steps:
+    - uses: actions/checkout@v6
+    - name: ctx
+      if: always()
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+        IN: ${{ toJSON(inputs) }}
+        SEC: ${{ format('{0} {1} {2}', secrets.tok == 'nu-dummy-value-1', secrets.TOK2 != '', secrets.other == '') }}
+      run: |
+        one(){ printf %s "$1" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ ",]\{120,\}/LONG/g"; }
+        echo "DIFF::needs=$(one "$NEEDS")"
+        echo "DIFF::in=$(one "$IN") $SEC"
+    - id: r00
+      run: |
+        echo "DIFF::r00=ran ${{ job.status }}"
+        { echo "v<<__D"; yes "zeile-ü-日" | head -n 900; echo "__D"; } >> "$GITHUB_OUTPUT"
+    - name: plant
+      run: |
+        echo "DIFF::plant=${{ contains(inputs.fail, 'r1') }}"
+        ${{ contains(inputs.fail, 'r1') && 'exit 7' || '' }}
+    - id: r10
+      if: always() && contains(steps.*.outcome, 'failure')
+      run: |
+        echo "DIFF::r10=ran ${{ job.status }}"
+        { echo "v<<__D"; printf 'ä 日本 🎉\n\ttab\n  lead\ntrail  \n\nlast é'; echo; echo "__D"; } >> "$GITHUB_OUTPUT"
+    - id: last
+      if: always()
+      run: |
+        echo "p=build" >> "$GITHUB_OUTPUT"
+        { echo "big<<__D"; printf '::error::not a command\n%%0A%%25 100%%\n## [warning]no'; echo; echo "__D"; } >> "$GITHUB_OUTPUT"
+    - name: endsnap
+      if: always()
+      env:
+        S: ${{ toJSON(steps) }}
+      run: |
+        echo "DIFF::stepsend=$(printf %s "$S" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ \",]\{120,\}/LONG/g" | sed "s/${{ github.run_id }}/RUNID/g")"
+        echo "DIFF::end=${{ job.status }} $(env | grep "^NU_\|^WE" | LC_ALL=C sort | cksum | cut -d" " -f1)"
+  deep:
+    needs:
+    - build
+    uses: ./.github/workflows/r2b.yml
+    with:
+      path: ${{ inputs.path }}/r1
+      flag: ${{ inputs.flag }}
+      num: ${{ fromJSON(case(inputs.flag, '2', '0')) }}
+      fail: ${{ inputs.fail }}
+    secrets:
+      tok: ${{ secrets.tok }}

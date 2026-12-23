@@ -1,0 +1,138 @@
+name: called r2c.yml
+on:
+  workflow_call:
+    inputs:
+      path:
+        type: string
+        default: root
+      flag:
+        type: boolean
+        default: true
+      num:
+        type: number
+        default: 0
+      fail:
+        type: string
+        required: false
+    secrets:
+      tok:
+        required: false
+    outputs:
+      a:
+        value: ${{ jobs.build.outputs.a }}
+      k:
+        value: ${{ jobs.deep.outputs.k || 'none' }}
+      r:
+        value: ${{ jobs.deep.result }}
+      e:
+        value: ${{ case(inputs.flag, jobs.build.outputs.e, inputs.path) }}
+      mx:
+        value: '{"a":["c1"]}'
+      inc:
+        value: '[]'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      k: lit
+      a: ${{ steps.r01.outputs.v }}
+      e: ${{ env.WE1 }}
+      art: r2-build-00
+      b: ${{ steps.r02.outputs.v }}
+      z: ${{ steps.last.outputs.big }}
+      mx: '{"a":["m1","m2"],"b":[1]}'
+      inc: ${{ case(job.status == 'success', '[{"b":2}]', '[]') }}
+      strat: '{"max-parallel":1,"fail-fast":false,"matrix":{"a":["s1","s2"],"exclude":[{"a":"s2"}]}}'
+    steps:
+    - uses: actions/checkout@v6
+    - name: ctx
+      if: always()
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+        IN: ${{ toJSON(inputs) }}
+        SEC: ${{ format('{0} {1} {2}', secrets.tok == 'nu-dummy-value-1', secrets.TOK2 != '', secrets.other == '') }}
+      run: |
+        one(){ printf %s "$1" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ \",]\{120,\}/LONG/g"; }
+        echo "DIFF::needs=$(one "$NEEDS")"
+        echo "DIFF::in=$(one "$IN") $SEC"
+    - id: r00
+      continue-on-error: true
+      run: |
+        echo "DIFF::r00=ran ${{ job.status }}"
+        echo "v=a=b <<c 'q' é" >> "$GITHUB_OUTPUT"
+    - id: r01
+      if: always() && steps.r00.conclusion == 'success'
+      continue-on-error: true
+      working-directory: ${{ case(runner.os == 'Linux', '/tmp', '.') }}
+      run: |
+        echo "DIFF::r01=ran ${{ job.status }}"
+        { echo "v<<__D"; seq 1 3000; echo "__D"; } >> "$GITHUB_OUTPUT"
+    - id: r02
+      working-directory: ${{ runner.temp }}
+      run: |
+        echo "DIFF::r02=ran ${{ job.status }}"
+        { echo "v<<__D"; seq 1 3000; echo "__D"; } >> "$GITHUB_OUTPUT"
+    - name: cmk1
+      run: |
+        mkdir -p "$RUNNER_TEMP/ca1/deep"
+        echo one > "$RUNNER_TEMP/ca1/a.txt"
+        echo zwei > "$RUNNER_TEMP/ca1/deep/ü"
+    - id: bg1a
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ runner.temp }}/ca1
+        key: nu-1-${{ github.run_id }}-${{ job.check_run_id }}-A
+      background: true
+    - wait: bg1a
+    - name: crm1
+      if: always()
+      run: |
+        rm -rf "$RUNNER_TEMP/ca1"
+    - id: cr1
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ runner.temp }}/ca1
+        key: nu-1-${{ github.run_id }}-${{ job.check_run_id }}-a
+        restore-keys: |
+          nu-1-${{ github.run_id }}-${{ job.check_run_id }}-
+    - name: plant
+      run: |
+        echo "DIFF::plant=${{ contains(inputs.fail, 'r2') }}"
+        ${{ contains(inputs.fail, 'r2') && 'exit 7' || '' }}
+    - name: cls1
+      if: always()
+      env:
+        M: ${{ steps.cr1.outputs.cache-matched-key }}
+      run: |
+        echo "DIFF::c1=${{ steps.cr1.outcome || 'skipped' }}/${{ steps.cr1.conclusion || 'skipped' }} hit=[${{ steps.cr1.outputs.cache-hit }}] match=[$(printf %s "$M" | sed "s/.*-//")] $(cd "$RUNNER_TEMP/ca1" 2>/dev/null && find . -type f | LC_ALL=C sort | tr "\n" " ")"
+    - id: last
+      if: always()
+      run: |
+        echo "p=build" >> "$GITHUB_OUTPUT"
+        echo "big=a=b <<c 'q' é" >> "$GITHUB_OUTPUT"
+    - name: endsnap
+      if: always()
+      env:
+        S: ${{ toJSON(steps) }}
+      run: |
+        echo "DIFF::stepsend=$(printf %s "$S" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ \",]\{120,\}/LONG/g" | sed "s/${{ github.run_id }}/RUNID/g")"
+        echo "DIFF::end=${{ job.status }} $(env | grep "^NU_\|^WE" | LC_ALL=C sort | cksum | cut -d" " -f1)"
+  deep:
+    needs:
+    - build
+    if: always()
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        m:
+        - x
+        - y
+    name: deep ${{ matrix.m }}
+    uses: ./.github/workflows/r3c.yml
+    with:
+      path: ${{ inputs.path }}/${{ matrix.m }}
+      flag: ${{ inputs.flag }}
+      num: ${{ inputs.num }}
+      fail: ${{ inputs.fail }}
+    secrets: inherit

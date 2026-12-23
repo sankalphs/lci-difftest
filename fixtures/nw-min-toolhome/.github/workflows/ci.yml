@@ -1,0 +1,121 @@
+name: nw-min-toolhome
+on: push
+jobs:
+  script-setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p ~/.local/bin && install -m 755 lint.sh ~/.local/bin/nwlint
+          export PATH="$HOME/.local/bin:$PATH"
+          nwlint
+  script:
+    needs: script-setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          export PATH="$HOME/.local/bin:$PATH"
+          nwlint     # planted: not installed in this job
+  go-setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cd go && go install ./nwtool && "$(go env GOPATH)/bin/nwtool"
+  go:
+    needs: go-setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          "$(go env GOPATH)/bin/nwtool"     # planted: not installed in this job
+  cargo-setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cargo install --path rs && ~/.cargo/bin/nwrs
+  cargo:
+    needs: cargo-setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          ~/.cargo/bin/nwrs     # planted: not installed in this job
+  pip-setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          /usr/bin/python3 -m pip install --user --break-system-packages docopt-ng==0.9.0
+          /usr/bin/python3 -c "import docopt"
+  pip:
+    needs: pip-setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          /usr/bin/python3 -c "import docopt"     # planted: not installed in this job
+  gem-setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cd rb && gem build nwgem.gemspec && gem install --user-install --no-document ./nwgem-1.0.0.gem
+          ruby -r nwgem -e 1
+  gem:
+    needs: gem-setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          ruby -r nwgem -e 1     # planted: not installed in this job
+  composer-setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          composer global config repositories.nw path "$PWD/php"
+          composer global require nw/phptool:1.0.0
+          php -r 'require $argv[1]."/vendor/autoload.php"; nwphp();' "$(composer config --global home)"
+  composer:
+    needs: composer-setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          php -r 'require $argv[1]."/vendor/autoload.php"; nwphp();' "$(composer config --global home)"     # planted: not installed in this job
+  conan-setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q conan==2.22.2
+          export PATH="$RUNNER_TEMP/v/bin:$PATH"
+          conan profile detect
+          conan create conan
+          conan install --requires=nwhdr/1.0.0
+  conan:
+    needs: conan-setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q conan==2.22.2
+          export PATH="$RUNNER_TEMP/v/bin:$PATH"
+          conan profile detect --exist-ok
+          conan install --requires=nwhdr/1.0.0     # planted: not installed in this job
+  playwright-setup:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cd js && npm install --no-audit --no-fund && npx playwright install chromium-headless-shell && node t.js
+  playwright:
+    needs: playwright-setup
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cd js && npm install --no-audit --no-fund && node t.js     # planted: not installed in this job
