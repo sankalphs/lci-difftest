@@ -1,0 +1,102 @@
+name: mix
+on: push
+permissions:
+  contents: read
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: nick-fields/retry@v3
+        id: ok
+        with:
+          timeout_minutes: 1
+          max_attempts: 4
+          retry_wait_seconds: 1
+          command: bash scripts/flaky.sh cnt 3
+          on_retry_command: echo "DIFF::onretry=$(wc -l < cnt)"
+      - run: echo "DIFF::retry=${{ steps.ok.outputs.total_attempts }} ${{ steps.ok.outputs.exit_code }} [${{ steps.ok.outputs.exit_error }}]"
+      - uses: nick-fields/retry@v3
+        id: bad
+        continue-on-error: true
+        with: { timeout_seconds: 3, max_attempts: 2, retry_wait_seconds: 1, command: 'echo "DIFF::cwd=$(basename $PWD | head -c1 | wc -c)"; sleep 30', shell: bash }
+      - uses: nick-fields/retry@v3
+        id: code
+        with: { timeout_seconds: 30, max_attempts: 3, retry_on: timeout, command: exit 7, continue_on_error: true }
+      - run: echo "DIFF::r2=${{ steps.bad.outcome }} ${{ steps.bad.outputs.total_attempts }} ${{ steps.bad.outputs.exit_code }}/${{ steps.code.outcome }} ${{ steps.code.outputs.total_attempts }} ${{ steps.code.outputs.exit_code }}"
+      - run: gcc -Wall -o hash src/hash.c
+      - uses: bats-core/bats-action@3.0.0
+        id: bats
+        with: { support-path: '${{ github.workspace }}/lib/bats-support', assert-path: '${{ github.workspace }}/lib/bats-assert', file-install: false, detik-install: false, bats-version: 1.11.0 }
+      - name: bats
+        env: { BATS_LIB_PATH: '${{ github.workspace }}/lib', TERM: xterm }
+        run: bats --formatter tap test/hash.bats
+      - if: failure()
+        run: echo "DIFF::b=${{ steps.bats.outputs.bats-installed }} $(bats --version)"
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: andstor/file-existence-action@v3
+        id: f
+        with: { files: 'src/*.c, nofile.txt, site/**' }
+      - run: echo "DIFF::fe=${{ steps.f.outputs.files_exists }}"
+      - uses: andstor/file-existence-action@v3
+        id: g
+        with: { files: nofile.txt, fail: true }
+        continue-on-error: true
+      - uses: dorny/paths-filter@v3
+        id: pf
+        with:
+          base: ${{ github.ref_name }}
+          list-files: json
+          filters: |
+            c: ['src/**']
+            docs: ['docs/**', 'site/**']
+            none: 'zzz/**'
+      - run: echo "DIFF::pf=${{ steps.pf.outputs.c }} ${{ steps.pf.outputs.docs }} ${{ steps.pf.outputs.none }} ${{ steps.pf.outputs.changes }} ${{ steps.g.outcome }}"
+      - uses: extractions/setup-just@v2
+        continue-on-error: true
+        id: just
+        with: { just-version: 1.36.0 }
+      - uses: actions/upload-pages-artifact@v3
+        id: pages
+        with: { path: site, name: pages }
+      - run: echo "DIFF::pages=${{ steps.pages.outputs.artifact_id != '' }}"
+      - uses: ludeeus/action-shellcheck@2.0.0
+        with: { scandir: ./scripts, severity: warning, version: v0.10.0 }
+      - uses: ludeeus/action-shellcheck@2.0.0
+        id: sc
+        with: { scandir: ./scripts, format: gcc }
+  pages:
+    needs: static
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: pages }
+      - run: |
+          tar tf artifact.tar | sort | paste -sd, | sed 's/^/DIFF::tar=/'
+          ls -A | paste -sd, | sed 's/^/DIFF::ls=/'
+  js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hendrikmuhs/ccache-action@v1.2
+        id: cc
+        continue-on-error: true
+        with: { install: false, create-symlink: true, key: pk, max-size: 50M }
+      - run: echo "DIFF::cc=${{ steps.cc.outcome }}"
+      - uses: actions/github-script@v7
+        id: gs
+        with:
+          result-encoding: string
+          script: |
+            const fs = require('fs')
+            const { stdout } = await exec.getExecOutput('git', ['ls-files', 'src'], { silent: true })
+            core.setOutput('n', stdout.trim().split('\n').length)
+            core.exportVariable('FROM_JS', `a\nb`)
+            await core.summary.addHeading('x').addTable([['a', 'b']]).write()
+            const g = await glob.create('**/*.sh'); core.notice(`${(await g.glob()).length} scripts`, { title: 'glob' })
+            return context.eventName + ':' + fs.existsSync(process.env.GITHUB_EVENT_PATH)
+      - run: echo "DIFF::gs=${{ steps.gs.outputs.result }} ${{ steps.gs.outputs.n }} $(wc -l <<< "$FROM_JS")"
