@@ -1,0 +1,126 @@
+name: called r2a.yml
+on:
+  workflow_call:
+    inputs:
+      path:
+        type: string
+        default: root
+      flag:
+        type: boolean
+        default: true
+      num:
+        type: number
+        default: 2.5
+      fail:
+        type: string
+        required: false
+    secrets:
+      tok:
+        required: false
+    outputs:
+      a:
+        value: ${{ jobs.k.outputs.a }}
+      k:
+        value: ${{ jobs.deep.outputs.k || 'none' }}
+      r:
+        value: ${{ jobs.deep.result }}
+      e:
+        value: ${{ case(inputs.flag, jobs.k.outputs.e, inputs.path) }}
+      mx:
+        value: '{"a":["c1"]}'
+      inc:
+        value: '[]'
+jobs:
+  k:
+    concurrency: nu-r2-k-${{ inputs.path }}-${{ github.run_id }}
+    env:
+      WE1: c-r2a.yml
+      WE2: ${{ inputs.path }}
+    defaults:
+      run:
+        shell: bash
+    runs-on:
+    - ubuntu-latest
+    outputs:
+      k: lit
+      a: ${{ steps.tr1.outputs.v }}
+      e: ${{ env.WE1 }}
+      art: r2-k-00
+      b: ${{ steps.tr1.outputs.w }}
+      z: ${{ case(job.status == 'success', 'js', 'jf') }}
+      mx: '{"a":["m1","m2"],"b":[1]}'
+      inc: ${{ case(job.status == 'success', '[{"b":2}]', '[]') }}
+      strat: '{"max-parallel":1,"fail-fast":false,"matrix":{"a":["s1","s2"],"exclude":[{"a":"s2"}]}}'
+    steps:
+    - uses: actions/checkout@v6
+    - name: ctx
+      if: always()
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+        IN: ${{ toJSON(inputs) }}
+        SEC: ${{ format('{0} {1} {2}', secrets.tok == 'nu-dummy-value-1', secrets.TOK2 != '', secrets.other == '') }}
+      run: |
+        one(){ printf %s "$1" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ ",]\{120,\}/LONG/g"; }
+        echo "DIFF::needs=$(one "$NEEDS")"
+        echo "DIFF::in=$(one "$IN") $SEC"
+    - id: bg0a
+      background: true
+      run: |
+        echo "::add-mask::nu-dummy-mask-0"
+        echo "v=nu-dummy-mask-0" >> "$GITHUB_OUTPUT"
+        echo "NM0=pre nu-dummy-mask-0 post" >> "$GITHUB_ENV"
+    - wait: bg0a
+    - name: plant
+      run: |
+        echo "DIFF::plant=${{ contains(inputs.fail, 'r2') }}"
+        ${{ contains(inputs.fail, 'r2') && 'exit 7' || '' }}
+    - name: msk0
+      if: always()
+      run: |
+        echo "DIFF::m0=${{ steps.bg0a.outputs.v }} $NM0 ${{ contains(steps.bg0a.outputs.v, 'dummy') }}"
+    - id: tr1
+      uses: ./.github/actions/t1l1
+      with:
+        tag: '1'
+        v: ${{ github.event_name }}
+        fail: ''
+        soft: s1-3
+    - name: trc1
+      if: always()
+      env:
+        TV: ${{ steps.tr1.outputs.v }}
+        TW: ${{ steps.tr1.outputs.w }}
+        TN: ${{ steps.tr1.outputs.n }}
+      run: |
+        h(){ printf %s "$1" | sha256sum | cut -c1-10; }; b(){ printf %s "$1" | wc -c | tr -d " "; }
+        echo "DIFF::t1=${{ steps.tr1.outcome || 'skipped' }}/${{ steps.tr1.conclusion || 'skipped' }} $TV $(h "$TW") $TN [${{ steps.s3.outcome }}] ${{ job.status }} NUT=$NUT1-$NUT2-$NUT3"
+    - id: last
+      if: always()
+      run: |
+        echo "p=k" >> "$GITHUB_OUTPUT"
+        echo "big=small" >> "$GITHUB_OUTPUT"
+    - name: endsnap
+      if: always()
+      env:
+        S: ${{ toJSON(steps) }}
+      run: |
+        echo "DIFF::stepsend=$(printf %s "$S" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ \",]\{120,\}/LONG/g" | sed "s/${{ github.run_id }}/RUNID/g")"
+        echo "DIFF::end=${{ job.status }} $(env | grep "^NU_\|^WE" | LC_ALL=C sort | cksum | cut -d" " -f1)"
+  deep:
+    needs:
+    - k
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        m:
+        - 1
+        - 2
+    name: deep ${{ matrix.m }}
+    uses: ./.github/workflows/r3a.yml
+    with:
+      path: ${{ inputs.path }}/${{ matrix.m }}
+      flag: ${{ !inputs.flag }}
+      num: ${{ inputs.num }}
+      fail: ${{ inputs.fail }}
+    secrets: inherit

@@ -1,0 +1,189 @@
+name: w13
+on:
+- push
+defaults:
+  run:
+    shell: sh
+jobs:
+  cx:
+    strategy:
+      matrix:
+        a:
+        - bad
+        - slow
+    uses: ./.github/workflows/xw13.yml
+    with:
+      a: ${{ matrix.a }}
+  ca0:
+    needs: cx
+    if: ${{ !success() }}
+    runs-on: ubuntu-latest
+    steps:
+    - run: |
+        echo "DIFF::ca=${{ needs.cx.result }} ${{ needs.cx.outputs.v }} ${{ needs.cx.outputs.o }}"
+  ca1:
+    needs: cx
+    if: ${{ always() && contains(needs.*.result, 'cancelled') }}
+    runs-on: ubuntu-latest
+    steps:
+    - run: |
+        echo "DIFF::ca=${{ needs.cx.result }} ${{ needs.cx.outputs.v }} ${{ needs.cx.outputs.o }}"
+  j0:
+    continue-on-error: ${{ github.run_attempt == 1 }}
+    runs-on: ${{ case(true, 'ubuntu-latest', 'nope') }}
+    outputs:
+      k: lit
+      a: ${{ steps.last.outputs.p }}
+      e: ${{ env.WE1 }}
+      art: w13-j0-00
+      z: ${{ contains(steps.*.outcome, 'failure') }}
+      mx: '{"a":["m1","m2"],"b":[1]}'
+      inc: '[{"a":"p","b":7},{"a":"r"}]'
+      strat: '{"max-parallel":1,"fail-fast":false,"matrix":{"a":["s1","s2"],"exclude":[{"a":"s2"}]}}'
+    steps:
+    - uses: actions/checkout@v6
+    - name: ctx
+      if: always()
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+      run: |
+        one(){ printf %s "$1" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ ",]\{120,\}/LONG/g"; }
+        echo "DIFF::needs=$(one "$NEEDS")"
+    - id: bg0a
+      background: true
+      shell: bash
+      run: |
+        echo "NS0=up" >> "$GITHUB_ENV"
+        echo "v=started" >> "$GITHUB_OUTPUT"
+        trap 'echo "DIFF::bg0a.trap=int"; rm -f "$RUNNER_TEMP/srv0"; exit 0' INT TERM
+        touch "$RUNNER_TEMP/srv0"
+        for i in $(seq 200); do sleep 0.2; done
+    - name: use0
+      run: |
+        for i in $(seq 100); do [ -f "$RUNNER_TEMP/srv0" ] && break; sleep 0.1; done
+        [ -f "$RUNNER_TEMP/srv0" ] && echo "DIFF::s0.up=yes $NS0"
+    - cancel: bg0a
+      name: stop 0
+    - name: sdown0
+      if: always()
+      run: |
+        [ -f "$RUNNER_TEMP/srv0" ] || echo "DIFF::s0.down=yes $NS0 ${{ steps.bg0a.outcome || 'skipped' }}/${{ steps.bg0a.conclusion || 'skipped' }} ${{ steps.bg0a.outputs.v }}"
+    - name: mk1
+      if: always()
+      run: |
+        mkdir -p "out/ü j0 1/sub"
+        echo "j0" > "out/ü j0 1/j0.txt"
+        printf 'ü\n' > "out/ü j0 1/sub/ü.txt"
+        : > "out/ü j0 1/sub/empty"
+        echo same > "out/ü j0 1/same-1"
+    - id: bg1a
+      uses: actions/upload-artifact@v6
+      with:
+        name: w13-j0-10
+        path: out/ü j0 1/**
+        if-no-files-found: error
+      background: true
+    - id: bg1b
+      uses: actions/upload-artifact@v6
+      with:
+        name: w13-j0-11
+        path: out/ü j0 1
+        if-no-files-found: warn
+      background: true
+    - wait-all: true
+    - name: upl1
+      if: always()
+      run: |
+        echo "DIFF::u1=${{ steps.bg1a.outcome || 'skipped' }}/${{ steps.bg1a.conclusion || 'skipped' }} ${{ steps.bg1a.outputs.artifact-id != '' }} ${{ steps.bg1b.outcome || 'skipped' }}/${{ steps.bg1b.conclusion || 'skipped' }} ${{ steps.bg1b.outputs.artifact-id != '' }}"
+    - name: mk2
+      if: always()
+      run: |
+        mkdir -p "out/ü j0 2/sub"
+        echo "j0" > "out/ü j0 2/j0.txt"
+        printf 'ü\n' > "out/ü j0 2/sub/ü.txt"
+        : > "out/ü j0 2/sub/empty"
+        echo same > "out/ü j0 2/same-2"
+    - id: bg2a
+      uses: actions/upload-artifact@v6
+      with:
+        name: w13-j0-20
+        path: |
+          out/ü j0 2/*
+          !out/ü j0 2/same-2
+        if-no-files-found: error
+        compression-level: 0
+      if: always()
+    - name: upl2
+      if: always()
+      run: |
+        echo "DIFF::u2=${{ steps.bg2a.outcome || 'skipped' }}/${{ steps.bg2a.conclusion || 'skipped' }} ${{ steps.bg2a.outputs.artifact-id != '' }}"
+    - id: last
+      if: always()
+      run: |
+        echo "p=j0" >> "$GITHUB_OUTPUT"
+        echo "big=small" >> "$GITHUB_OUTPUT"
+    - name: endsnap
+      if: always()
+      env:
+        S: ${{ toJSON(steps) }}
+      run: |
+        echo "DIFF::stepsend=$(printf %s "$S" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ \",]\{120,\}/LONG/g" | sed "s/${{ github.run_id }}/RUNID/g")"
+        echo "DIFF::end=${{ job.status }} $(env | grep "^NU_\|^WE" | LC_ALL=C sort | cksum | cut -d" " -f1)"
+  j1:
+    needs:
+    - j0
+    if: ${{ !cancelled() && needs.j0.result == 'success' }}
+    concurrency:
+      group: nu-w13-j1-${{ github.run_id }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/r1a.yml
+    with:
+      path: ${{ needs.j0.outputs.k || 'no' }}
+      fail: r3
+      flag: true
+    secrets: inherit
+  j2:
+    needs:
+    - j0
+    - j1
+    if: ${{ always() }}
+    concurrency:
+      group: nu-w13-j2-${{ github.run_id }}
+      cancel-in-progress: false
+    uses: ./.github/workflows/r1b.yml
+    with:
+      path: top
+      fail: r1
+      flag: true
+    secrets:
+      tok: nu-dummy-value-1
+  sum:
+    needs:
+    - cx
+    - ca0
+    - ca1
+    - j0
+    - j1
+    - j2
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+    - name: ctx
+      if: always()
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+      run: |
+        one(){ printf %s "$1" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ ",]\{120,\}/LONG/g"; }
+        echo "DIFF::needs=$(one "$NEEDS")"
+    - id: all
+      uses: actions/download-artifact@v7
+      continue-on-error: true
+      with:
+        path: ${{ runner.temp }}/all
+    - if: always()
+      run: |
+        cd "$RUNNER_TEMP"
+        echo "DIFF::all=${{ steps.all.outcome }} $(find all -type f 2>/dev/null | LC_ALL=C sort | tr "\n" " ")"
+    - if: always()
+      run: |
+        echo "DIFF::res=${{ join(needs.*.result, ',') }} ${{ case(contains(needs.*.result, 'failure'), 'red', 'green') }}"
