@@ -1,0 +1,79 @@
+name: ansible
+on: push
+env: {PIP_DISABLE_PIP_VERSION_CHECK: 1, ANSIBLE_FORCE_COLOR: "0"}
+defaults: {run: {shell: bash}}
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: pip}
+      - run: pip install -q -r requirements.txt
+      - name: yamllint
+        id: yl
+        continue-on-error: true
+        run: yamllint . | tee yamllint.txt
+      - run: echo "DIFF::yamllint=$(grep -c '::error' yamllint.txt) $(grep -c '::warning' yamllint.txt) $(grep -c '^::group' yamllint.txt)"
+      - name: yamllint parsable, strict
+        continue-on-error: true
+        run: yamllint --strict -f parsable roles/web
+      - name: ansible-lint
+        id: al
+        continue-on-error: true
+        run: |
+          ansible-lint --offline -p --nocolor > al.txt 2> al.err || { c=$?; echo "DIFF::al=$c"; echo "DIFF::rules=$(grep -oE '\b(name|no-changed-when|risky-file-permissions|yaml|fqcn|syntax-check|key-order|jinja|command-instead-of-shell|internal-error|load-failure|var-naming|schema)\[?[a-z-]*\]?' al.txt | sort | uniq -c | tr -s ' \n' ' ')"; tail -5 al.txt al.err; exit $c; }
+      - run: |
+          echo "DIFF::o=${{ steps.yl.outcome }}/${{ steps.al.outcome }}"
+          [ "${{ steps.al.outcome }}" = success ]
+  syntax:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {playbook: [site, broken]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: pip}
+      - run: pip install -q -r requirements.txt
+      - run: ansible-playbook --syntax-check -i inventory/hosts.ini playbooks/${{ matrix.playbook }}.yml
+      - run: ansible-playbook --list-tasks -i inventory/hosts.ini playbooks/${{ matrix.playbook }}.yml | grep -c TAGS | sed 's/^/DIFF::tasks=/'
+  converge:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {role: [web, db]}}
+    env: {TARGET: '${{ github.workspace }}/target'}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: pip}
+      - run: pip install -q -r requirements.txt
+      - run: |
+          echo "DIFF::cfg=$(ansible --version | grep 'config file' | sed "s#$GITHUB_WORKSPACE#W#")"
+          echo "DIFF::py=$(ansible -i inventory/hosts.ini local -m setup -a 'filter=ansible_python_version' 2>/dev/null | grep -oE '3\.12' | head -1)"
+          echo "DIFF::facts=$(ansible -i inventory/hosts.ini local -m setup 2>/dev/null | sed 1s/.*/{/ | jq -c '[.ansible_facts|.ansible_env.CI,.ansible_env.GITHUB_ACTIONS,.ansible_distribution,.ansible_system]')"
+      - name: first run
+        run: ansible-playbook -i inventory/hosts.ini playbooks/site.yml --tags ${{ matrix.role }} -e target="$TARGET"
+      - name: second run is idempotent
+        run: |
+          ansible-playbook -i inventory/hosts.ini playbooks/site.yml --tags ${{ matrix.role }} -e target="$TARGET" > second.txt
+          echo "DIFF::recap=$(grep -oE '(ok|changed|failed|skipped)=[0-9]+' second.txt | tr '\n' ' ')"
+          grep -q 'changed=0 .*failed=0' second.txt
+      - name: check mode with diff
+        run: |
+          echo tampered >> target/${{ matrix.role }}/app.conf
+          ansible-playbook --check --diff -i inventory/hosts.ini playbooks/site.yml --tags ${{ matrix.role }} -e target="$TARGET" | grep -c '^-tampered' | sed 's/^/DIFF::drift=/'
+      - if: always()
+        run: |
+          echo "DIFF::tree=$(find target -printf '%P:%m ' | tr ' ' '\n' | sort | tr '\n' ' ')"
+          echo "DIFF::sha=$(cat target/*/app.conf target/*/version | grep -v tampered | sha256sum | cut -c1-12)"
+          echo "DIFF::tmp=$(ls -d ~/.ansible/tmp 2>/dev/null | wc -l)"
+  handler_fail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -q -r requirements.txt
+      - name: unreachable host is exit 4
+        continue-on-error: true
+        run: ansible-playbook -i inventory/bad.ini playbooks/site.yml -e target=$RUNNER_TEMP/t -e ansible_timeout=2
+      - name: failed task is exit 2
+        run: ansible-playbook -i inventory/hosts.ini playbooks/fail.yml
