@@ -1,0 +1,77 @@
+name: release
+description: Test, pack and roll out the shop service.
+run-name: ${{ case(github.event_name == 'schedule', 'nightly', github.ref_type == 'tag', 'tag build', 'branch build') }} ${{ github.ref_name }}
+on:
+  push:
+  merge_group: {branches: [main]}
+  schedule:
+    - {cron: '30 2 * * 1-5', timezone: Europe/Berlin}
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+  artifact-metadata: write
+cache-mode: read
+jobs:
+  test: &pyjob
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: &steps
+      - uses: actions/checkout@v5
+      - name: unit tests (${{ case(github.job == 'test', 'main', 'copy') }})
+        run: python3 -m unittest -v tests.test_cart.Cart.test_small && echo "DIFF::unit=${{ github.job }}"
+  test-copy: *pyjob
+  bulk:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ case(github.ref_name == 'main', false, true) }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m unittest tests.test_cart.Cart.test_bulk
+  smoke:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v5
+      - {name: server, id: srv, background: true, run: python3 -m shop.server 18473}
+      - run: |
+          for i in $(seq 40); do curl -sf http://127.0.0.1:18473/2 >/dev/null && break; sleep 0.25; done
+          echo "DIFF::small=$(curl -sf http://127.0.0.1:18473/2)"
+      - {name: bulk price, id: bulk, continue-on-error: true, run: 'curl -sf http://127.0.0.1:18473/12 | tee r.json; grep -q "10.8" r.json'}
+      - cancel: srv
+      - run: echo "DIFF::bulk=${{ steps.bulk.outcome }} ${{ steps.bulk.conclusion }}"
+  pack:
+    needs: [test, test-copy, bulk]
+    runs-on: ${{ case(github.event_name == 'schedule', 'ubuntu-26.04', 'ubuntu-latest') }}
+    outputs:
+      subjects: ${{ steps.list.outputs.subjects }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/pack.sh 1.0
+      - id: list
+        run: |
+          python3 - <<'P' >> "$GITHUB_OUTPUT"
+          import json, os
+          d = json.load(open(os.environ["GITHUB_ARTIFACTS_LIST"]))
+          print("subjects=" + json.dumps([s["name"] for s in d["subjects"]]))
+          P
+      - {name: wrong name, id: wrong, continue-on-error: true, run: 'echo dist/shop-2.0.tar >> "$GITHUB_ARTIFACTS"'}
+      - run: echo "DIFF::pack=${{ needs.bulk.result }} ${{ steps.wrong.outcome }} $(python3 -c 'import json,os;print(len(json.load(open(os.environ["GITHUB_ARTIFACTS_LIST"]))["subjects"]))')"
+  rollout:
+    needs: pack
+    strategy:
+      max-parallel: 4
+      matrix:
+        file: ${{ fromJSON(needs.pack.outputs.subjects) }}
+        region: [eu, us, ap]
+    runs-on: ubuntu-latest
+    environment: {name: ps-env, deployment: false}
+    concurrency: {group: "rollout-${{ github.run_id }}", queue: max}
+    steps:
+      - run: sleep 3; echo "DIFF::rolled=${{ matrix.region }} ${{ matrix.file }}"
+      - {if: matrix.region == 'ap', run: 'echo "region ap has no capacity"; exit 4'}
+  report:
+    needs: [rollout, smoke, bulk]
+    if: always()
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "DIFF::report=${{ needs.rollout.result }} ${{ needs.smoke.result }} ${{ needs.bulk.result }} ${{ case(contains(needs.*.result, 'failure'), 'red', 'green') }}"
