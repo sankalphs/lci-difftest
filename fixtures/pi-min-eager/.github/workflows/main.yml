@@ -1,0 +1,37 @@
+on: push
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    outputs: {list: "${{ steps.s.outputs.list }}"}
+    steps: [{id: s, run: 'echo "list=" >> "$GITHUB_OUTPUT"'}]  # nothing changed: no list
+  build:
+    needs: scan
+    strategy: {matrix: {pkg: "${{ case(needs.scan.outputs.list == '', fromJSON('[\"all\"]'), fromJSON(needs.scan.outputs.list)) }}"}}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::build=${{ matrix.pkg }}"'}]
+  gate:
+    needs: scan
+    if: case(needs.scan.outputs.list == '', true, contains(fromJSON(needs.scan.outputs.list), 'api'))
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::gate=ran"'}]
+  fmt:
+    needs: scan
+    if: format('x', fromJSON(needs.scan.outputs.list)) == 'x'
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::fmt=ran"'}]
+  search:
+    needs: scan
+    if: "!contains(fromJSON('[]'), fromJSON(needs.scan.outputs.list))"
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::search=ran"'}]
+  step:
+    needs: scan
+    runs-on: ubuntu-latest
+    steps:
+      - {run: 'echo "DIFF::step=$V"', env: {V: "${{ case(needs.scan.outputs.list == '', 'all', fromJSON(needs.scan.outputs.list)) }}"}}
+  sum:
+    needs: [build, gate, fmt, search, step]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::res=${{ needs.build.result }} ${{ needs.gate.result }} ${{ needs.fmt.result }} ${{ needs.search.result }} ${{ needs.step.result }}"

@@ -1,0 +1,15 @@
+on:
+  workflow_call:
+    inputs: {n: {type: number, default: 3}, b: {type: boolean, default: true}, s: {type: string, default: 'x'}, l: {type: string, default: '["a"]'}, big: {type: number}}
+    outputs: {r: {value: "${{ jobs.a.outputs.v }}/${{ inputs.n }}"}}
+jobs:
+  a:
+    if: inputs.b && inputs.n > 1 && inputs.s != ''
+    timeout-minutes: ${{ inputs.n }}
+    continue-on-error: ${{ !inputs.b }}
+    strategy: {max-parallel: "${{ inputs.n }}", fail-fast: "${{ inputs.b }}", matrix: {x: "${{ fromJSON(inputs.l) }}", y: ["${{ inputs.n }}", "${{ inputs.big }}"]}}
+    name: a ${{ inputs.n }} ${{ inputs.b }} ${{ inputs.s }} ${{ inputs.big }}
+    runs-on: ${{ inputs.b && 'ubuntu-latest' || 'none' }}
+    outputs: {v: "${{ inputs.n }}-${{ inputs.b }}-${{ inputs.s }}"}
+    steps:
+      - run: echo "DIFF::c.${{ matrix.x }}.${{ strategy.job-index }}=${{ matrix.y }} ${{ strategy.max-parallel }} ${{ strategy.fail-fast }} ${{ inputs.big }} ${{ inputs.big == 12345678901234567 }}"

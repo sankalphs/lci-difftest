@@ -1,0 +1,32 @@
+on: push
+jobs:
+  src:
+    runs-on: ubuntu-latest
+    outputs: {n: "2", b: "true", l: '["p","q"]', big: "12345678901234567", none: ""}
+    steps: [{run: echo x}]
+  one:
+    needs: src
+    uses: ./.github/workflows/d.yml
+    with: {n: "${{ fromJSON(needs.src.outputs.n) }}", b: "${{ needs.src.outputs.b == 'true' }}", big: "${{ fromJSON(needs.src.outputs.big) }}", l: "${{ needs.src.outputs.l }}"}
+  two:
+    needs: src
+    uses: ./.github/workflows/d.yml
+    with: {n: 2.50, b: true, big: 12345678901234567, l: "${{ needs.src.outputs.none }}"}
+  three:
+    needs: src
+    uses: ./.github/workflows/d.yml
+    with: {n: 1, b: true, big: 1}
+  four:
+    needs: src
+    uses: ./.github/workflows/d.yml
+    with: {n: 4, b: "${{ needs.src.outputs.none != '' }}", big: 1}
+  sum:
+    needs: [one, two, three, four]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::one=${{ needs.one.outputs.r }} ${{ needs.one.result }}"
+          echo "DIFF::two=${{ needs.two.outputs.r }} ${{ needs.two.result }}"
+          echo "DIFF::three=${{ needs.three.outputs.r }} ${{ needs.three.result }}"
+          echo "DIFF::four=${{ needs.four.outputs.r }} ${{ needs.four.result }}"

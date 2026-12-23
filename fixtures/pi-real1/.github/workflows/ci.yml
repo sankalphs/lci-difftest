@@ -1,0 +1,123 @@
+name: ci
+run-name: "CI ${{ github.ref_name }} ${{ startsWith(github.event.head_commit.message, 'fixture') && 'fixture' || 'other' }}"
+on: push
+env:
+  IS_MAIN: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      pkgs: ${{ steps.p.outputs.pkgs }}
+      compact: ${{ steps.p.outputs.compact }}
+      changes: ${{ steps.p.outputs.changes }}
+      py: ${{ steps.p.outputs.py }}
+      vers: ${{ steps.p.outputs.vers }}
+      names: ${{ steps.p.outputs.names }}
+      empty: ${{ steps.p.outputs.empty }}
+      any: ${{ steps.p.outputs.any }}
+      pretty: ${{ steps.p.outputs.pretty }}
+      one: ${{ steps.p.outputs.one }}
+      first: ${{ steps.a.outputs.first }}
+      count: ${{ steps.a.outputs.count }}
+      cond: ${{ steps.a.outputs.cond }}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: p, run: python3 plan.py}
+      - {id: a, uses: ./.github/actions/plan}
+  inc:
+    needs: plan
+    strategy: {fail-fast: false, matrix: "${{ fromJSON(needs.plan.outputs.compact) }}"}
+    runs-on: ubuntu-latest
+    env: {OPT: "${{ toJSON(matrix.opt) }}"}
+    continue-on-error: ${{ matrix.lang == 'python' }}
+    steps:
+      - run: echo "DIFF::inc.${{ matrix.name }}=${{ matrix.lang }}-${{ matrix.ver }}-${{ matrix.opt.race }}-${{ matrix.opt.cgo }}-${{ matrix.opt.cov == null }}-${{ strategy.job-index }}/${{ strategy.job-total }}"
+      - uses: actions/checkout@v4
+      - if: matrix.lang == 'python'
+        working-directory: ${{ matrix.dir }}
+        run: python3 test_core.py
+      - if: matrix.lang == 'node'
+        working-directory: ${{ matrix.dir }}
+        run: node test.js
+  objs:
+    needs: plan
+    strategy: {fail-fast: false, matrix: {pkg: "${{ fromJSON(needs.plan.outputs.pkgs) }}"}}
+    name: test ${{ matrix.pkg.name }} (${{ matrix.pkg.ver }}${{ matrix.pkg.opt.race && ', race' || '' }})
+    if: ${{ fromJSON(needs.plan.outputs.changes).api == 'true' && needs.plan.outputs.pkgs != '[]' }}
+    runs-on: ${{ matrix.pkg.runner || 'ubuntu-latest' }}
+    timeout-minutes: ${{ fromJSON(matrix.pkg.opt.t || '10') }}
+    steps:
+      - run: echo "DIFF::objs.${{ matrix.pkg.name }}=${{ matrix.pkg.ver }} ${{ contains(needs.plan.outputs.names, matrix.pkg.name) }}"
+  py:
+    needs: plan
+    strategy: {matrix: {py: "${{ fromJSON(needs.plan.outputs.py) }}", v: "${{ fromJSON(needs.plan.outputs.vers) }}", exclude: [{v: 3.9, py: '3.10'}]}}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::py.${{ matrix.py }}-${{ matrix.v }}=${{ matrix.py > matrix.v }} ${{ matrix.v == 3.1 }}"
+  pretty:
+    needs: plan
+    strategy: {matrix: "${{ fromJSON(needs.plan.outputs.pretty) }}"}
+    runs-on: ubuntu-latest
+    steps:
+      - {run: 'echo "DIFF::pretty.$K=$V"', env: {K: "${{ matrix.pkg }}-${{ strategy.job-index }}", V: "${{ matrix.mode }}"}}
+  none:
+    needs: plan
+    if: needs.plan.outputs.empty != '[]' && needs.plan.outputs.empty != ''
+    strategy: {matrix: {x: "${{ fromJSON(needs.plan.outputs.empty) }}"}}
+    runs-on: ubuntu-latest
+    steps: [{run: exit 9}]
+  nonebad:
+    needs: plan
+    strategy: {matrix: {x: "${{ fromJSON(needs.plan.outputs.empty) }}"}}
+    runs-on: ubuntu-latest
+    steps: [{run: exit 9}]
+  anytrue:
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::anytrue=ran"'}]
+  anybool:
+    needs: plan
+    if: fromJSON(needs.plan.outputs.any)
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::anybool=ran"'}]
+  one:
+    needs: plan
+    strategy: {matrix: {include: ["${{ fromJSON(needs.plan.outputs.one) }}"]}}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::one=$V"', env: {V: "${{ join(matrix.*, ';') }}"}}]
+  release:
+    needs: [plan, objs, inc]
+    if: |
+      startsWith(github.event.head_commit.message, 'fixture')
+      && !contains(github.event.head_commit.message, '[no release]')
+      && contains(fromJSON('["push", "workflow_dispatch"]'), github.event_name)
+      && !failure() && !cancelled()
+    concurrency: {group: "rel-${{ github.workflow }}-${{ github.head_ref || github.ref }}", cancel-in-progress: "${{ github.ref != 'refs/heads/main' }}"}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::rel.main=$IS_MAIN"
+          echo "DIFF::rel.first=${{ needs.plan.outputs.first }} ${{ needs.plan.outputs.count }} ${{ needs.plan.outputs.cond }}"
+          echo "DIFF::rel.ix=${{ fromJSON(needs.plan.outputs.pkgs)[1].name }} ${{ fromJSON(needs.plan.outputs.pkgs)[fromJSON('2')].opt.race }} ${{ fromJSON(needs.plan.outputs.vers)[0] }}"
+          echo "DIFF::rel.sel=${{ case(github.ref_type == 'tag', github.ref_name, github.event_name == 'push', format('{0}-{1}', 'dev', github.run_attempt), 'x') }}"
+  call:
+    needs: plan
+    strategy: {matrix: {pkg: "${{ fromJSON(needs.plan.outputs.pkgs).*.name }}"}}
+    uses: ./.github/workflows/build.yml
+    with:
+      name: ${{ matrix.pkg }}
+      ver: ${{ fromJSON(needs.plan.outputs.vers)[0] }}
+      dry: ${{ github.ref != 'refs/heads/main' }}
+      cfg: ${{ toJSON(fromJSON(needs.plan.outputs.pkgs)[0]) }}
+  sum:
+    needs: [inc, objs, py, pretty, none, nonebad, anytrue, anybool, one, release, call]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::res.inc=${{ needs.inc.result }} objs=${{ needs.objs.result }} py=${{ needs.py.result }} pretty=${{ needs.pretty.result }} none=${{ needs.none.result }}"
+          echo "DIFF::res.nonebad=${{ needs.nonebad.result }} anytrue=${{ needs.anytrue.result }} anybool=${{ needs.anybool.result }} one=${{ needs.one.result }} release=${{ needs.release.result }} call=${{ needs.call.result }}"
+          echo "DIFF::res.all=${{ join(needs.*.result, ',') }}"
+      - if: contains(needs.*.result, 'failure')
+        run: exit 1
