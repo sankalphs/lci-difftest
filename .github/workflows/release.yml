@@ -1,0 +1,147 @@
+name: release tools
+on:
+  push:
+    branches-ignore: ['dependabot/**']
+  schedule:
+    - cron: '17 3 * * 1'
+defaults:
+  run:
+    shell: bash
+jobs:
+  history:
+    runs-on: ubuntu-latest
+    env:
+      R: ${{ github.workspace }}/lab/work
+    outputs:
+      next: ${{ steps.n.outputs.next }}
+      notes: ${{ steps.n.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tools/mkrepo.sh lab
+      - name: next version
+        id: n
+        run: |
+          source src/semver.sh
+          last=$(git -C "$R" describe --tags --abbrev=0)
+          long=$(git -C "$R" describe --tags --long | cut -d- -f1,2)
+          bump=patch
+          git -C "$R" log --format=%s "$last"..HEAD | grep -qE '^feat' && bump=minor
+          git -C "$R" log --format=%s "$last"..HEAD | grep -qE '^[a-z]+(\(.*\))?!:' && bump=major
+          echo "next=$(semver_bump "$last" $bump)" >> "$GITHUB_OUTPUT"
+          echo "DIFF::last=$last long=$long bump=$bump"
+          eof=$(openssl rand -hex 8)
+          { echo "notes<<$eof"; python3 tools/changelog.py "$R" "$last" HEAD; echo "$eof"; } >> "$GITHUB_OUTPUT"
+      - name: bisect
+        working-directory: lab/work
+        run: |
+          git bisect start -q HEAD v1.1.0 > /dev/null
+          git bisect run sh -c 'test "$(./add.sh 5 2)" = 7' > bisect.log 2>&1 || true
+          echo "DIFF::bisect=$(git log -1 --format=%s refs/bisect/bad)"
+          git bisect reset -q 2>/dev/null
+      - name: worktree and archive
+        working-directory: lab/work
+        run: |
+          git worktree add -q ../wt v1.0.0
+          echo "DIFF::wt=$(ls -A ../wt | paste -sd,) $(git -C ../wt status --short --branch | head -1)"
+          git archive --prefix=pkg/ HEAD | tar -t | sort | paste -sd, | sed 's/^/DIFF::ar=/'
+          git worktree remove ../wt
+      - name: hooks
+        working-directory: lab/work
+        run: |
+          printf '#!/bin/sh\ngrep -qE "^(feat|fix|chore)" "$1" || { echo "bad message: $(head -1 "$1")" >&2; exit 1; }\n' > .git/hooks/commit-msg
+          chmod +x .git/hooks/commit-msg
+          git config user.name ci && git config user.email ci@example.invalid
+          git commit --allow-empty -qm 'oops' && echo "DIFF::hook=passed" || echo "DIFF::hook=refused $?"
+          git commit --allow-empty -qm 'fix: ok' && echo "DIFF::hook2=passed"
+      - name: publish to a local remote
+        working-directory: lab
+        run: |
+          git clone -q --recurse-submodules -c protocol.file.allow=always origin.git pub 2> /dev/null
+          cd pub
+          echo "DIFF::sub=$(cat vendor/sub/lib.txt 2>/dev/null || echo none) $(git submodule status | cut -c1)"
+          git switch -q --orphan gh-pages
+          echo hi > index.html && touch .nojekyll && git add . && git -c user.name=x -c user.email=x@example.invalid commit -qm pages
+          git push -q origin gh-pages
+          echo "DIFF::pages=$(git -C ../origin.git ls-tree --name-only gh-pages | paste -sd,)"
+          git push origin :refs/heads/nosuch 2>&1 | tail -1 | cut -c1-40
+      - name: signed tag
+        if: always()
+        working-directory: lab/work
+        run: git -c user.name=x -c user.email=x@example.invalid tag -s v9 -m x
+      - name: outer repo
+        if: always()
+        run: |
+          echo "DIFF::outer=$(git status --porcelain | paste -sd,) shallow=$(git rev-parse --is-shallow-repository) n=$(git rev-list --count HEAD)"
+          echo "DIFF::head=$(git symbolic-ref -q --short HEAD || echo detached) ident=$(git var GIT_COMMITTER_IDENT 2>/dev/null | wc -l)"
+          echo "DIFF::cfg=$(git config user.name || echo none)/$(git config --global --list 2>/dev/null | cut -d= -f1 | grep -v safe | sort -u | paste -sd,)"
+          echo "DIFF::desc=$(git describe --tags 2>&1 | cut -c1-40)"
+          echo "DIFF::origin=$(git remote get-url origin) $(git branch -r | wc -l)"
+  notes:
+    needs: history
+    if: always() && needs.history.outputs.next
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          NOTES: ${{ needs.history.outputs.notes }}
+          NEXT: ${{ needs.history.outputs.next }}
+        run: |
+          echo "DIFF::next=$NEXT"
+          n=0; while IFS= read -r l; do n=$((n+1)); echo "DIFF::n$n=$l"; done <<< "$NOTES"
+          printf '%s' "${{ needs.history.outputs.notes }}" | wc -lc | xargs | sed 's/^/DIFF::wc=/'
+          echo "$NOTES" >> $GITHUB_STEP_SUMMARY
+      - run: |
+          cat <<'EOF'
+          DIFF::in=${{ contains(needs.history.outputs.notes, '### breaking') }} ${{ startsWith(needs.history.outputs.next, 'v2') }}
+          EOF
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 docs/build.py
+      - name: strict passes when links are fixed
+        run: python3 docs/build.py --strict
+      - name: break it
+        id: b
+        continue-on-error: true
+        run: |
+          echo '[gone](nowhere.md)' >> docs/content/guide/start.md
+          python3 docs/build.py --strict
+      - run: |
+          echo "DIFF::b=${{ steps.b.outcome }} $(sha256sum site/guide/start.html | cut -c1-12)"
+          chmod -c -R +rX site
+      - uses: actions/upload-artifact@v4
+        with: { name: github-pages, path: site, if-no-files-found: error }
+      - name: fail on a dirty tree
+        run: git diff-index --quiet HEAD -- docs || { git diff --stat | tail -1 | sed 's/^ /DIFF::stat=/'; exit 9; }
+  codegen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q grpcio-tools==1.69.0 protobuf==5.29.3
+      - name: generate
+        run: |
+          mkdir -p gen
+          python -m grpc_tools.protoc -Iproto --python_out=gen --grpc_python_out=gen --pyi_out=gen kv.proto
+          cp gen/kv_pb2_grpc.py proto/ && git add -N proto
+          ls gen | paste -sd, | sed 's/^/DIFF::gen=/'
+          echo "DIFF::sum=$(cat gen/kv_pb2.pyi | sha256sum | cut -c1-12)"
+          PYTHONPATH=gen python -c "
+          import kv_pb2 as k
+          e = k.Entry(key='a', value=b'\x00\xff', seconds=5); e.stats['n'] = 7
+          print('DIFF::hex=' + e.SerializeToString(deterministic=True).hex(), e.WhichOneof('ttl'))"
+      - name: field number clash
+        id: bad
+        continue-on-error: true
+        run: python -m grpc_tools.protoc -Iproto --python_out=gen bad.proto
+      - run: |
+          echo "DIFF::bad=${{ steps.bad.outcome }}"
+          git diff --exit-code --quiet
+  end:
+    needs: [history, notes, docs, codegen]
+    if: failure() || cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::end=${{ join(needs.*.result, ',') }}"
+      - run: 'false'
