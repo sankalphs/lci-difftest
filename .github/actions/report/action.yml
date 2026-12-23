@@ -1,0 +1,20 @@
+name: report
+description: reads junit files
+inputs:
+  files: { required: true }
+outputs:
+  failures: { value: '${{ steps.r.outputs.failures }}' }
+runs:
+  using: composite
+  steps:
+    - id: r
+      shell: sh
+      run: |
+        t=0; f=0
+        for x in ${{ inputs.files }}; do
+          t=$((t + $(sed -n 's/.* tests="\([0-9]*\)".*/\1/p;s/.*<testsuite tests="\([0-9]*\)".*/\1/p' "$x" | head -1)))
+          f=$((f + $(sed -n 's/.*failures="\([0-9]*\)".*/\1/p' "$x")))
+        done
+        echo "failures=$f" >> "$GITHUB_OUTPUT"
+        echo "| $t | $f |" >> "$GITHUB_STEP_SUMMARY"
+        [ "$f" = 0 ] || echo "::error title=tests::$f of $t failed"
