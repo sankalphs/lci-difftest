@@ -1,0 +1,31 @@
+name: nr-image
+on: push
+jobs:
+  vars:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for v in AGENT_TOOLSDIRECTORY ANDROID_HOME ANDROID_NDK ANDROID_NDK_HOME ANDROID_NDK_LATEST_HOME ANDROID_SDK_ROOT ANT_HOME BOOTSTRAP_HASKELL_NONINTERACTIVE CHROME_BIN CHROMEWEBDRIVER CONDA DOTNET_MULTILEVEL_LOOKUP DOTNET_NOLOGO EDGEWEBDRIVER GECKOWEBDRIVER GHCUP_INSTALL_BASE_PREFIX GOROOT_1_23_X64 GOROOT_1_24_X64 GOROOT_1_25_X64 GOROOT_1_26_X64 GRADLE_HOME HOMEBREW_NO_AUTO_UPDATE HOMEBREW_PREFIX ImageOS ImageVersion JAVA_HOME JAVA_HOME_11_X64 JAVA_HOME_17_X64 JAVA_HOME_21_X64 JAVA_HOME_25_X64 JAVA_HOME_8_X64 LEIN_HOME NVM_DIR PIPX_BIN_DIR PIPX_HOME PSModulePath SELENIUM_JAR_PATH SGX_AESM_ADDR SWIFT_PATH VCPKG_INSTALLATION_ROOT XDG_CONFIG_HOME XDG_RUNTIME_DIR RUNNER_TOOL_CACHE LANG DEBIAN_FRONTEND ACTIONS_RUNNER_ACTION_ARCHIVE_CACHE DISPLAY USER LOGNAME; do echo "DIFF::$v=$([ -n "${!v+x}" ] && echo set || echo unset)"; done
+          env | sort
+  tools:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for t in ansible ant aws az azcopy bazel bazelisk buildah bicep cabal cargo chromedriver chromium-browser clang clang-format cmake codeql composer docker docker-compose dotnet fastlane gcloud geckodriver gh ghc git-lfs google-chrome go gradle haveged helm java jq julia kind kotlin kubectl kustomize lerna mvn mediainfo mercurial hg minikube msedge msedgedriver mysql n nvm newman ninja node npm parallel parcel php phpunit pip pipx podman psql pulumi pwsh python R ruby rustc rustup sbt selenium-server shellcheck skopeo sphinxsearch sqlite3 sshpass stack svn swift tar telnet terraform time tree unzip vercel vcpkg xvfb-run xz yamllint yarn yq zip zstd zsync packer nginx apache2 mono msbuild nuget heroku netlify upx bison flex dig netcat ping rsync rpm; do echo "DIFF::t_$t=$(command -v $t >/dev/null && echo yes || echo no)"; done
+  system:
+    runs-on: ubuntu-latest
+    steps:
+      - if: runner.environment == 'github-hosted'     # never on a machine of a person: it uses sudo
+        run: |
+          echo "DIFF::uid=$(id -u) $(id -un) $(sudo -n id -u)"
+          for s in postgresql mysql docker nginx apache2 ssh cron; do echo "svc_$s=$(systemctl is-active $s) $(systemctl is-enabled $s 2>&1)"; done
+          sudo systemctl start postgresql && echo "DIFF::pg=$(pg_isready)"
+          sudo systemctl start mysql && echo "DIFF::my=$(mysqladmin -uroot -proot ping 2>/dev/null)"
+          sudo sysctl -w vm.max_map_count=262144
+          echo '127.0.0.1 nr.example.test' | sudo tee -a /etc/hosts; getent hosts nr.example.test
+          sudo -E env | grep -c '^GITHUB_'; sudo env "PATH=$PATH" bash -c 'echo $PATH' ; df -h / | tail -1; free -m; swapon --show; nproc
+          sudo rm -rf /usr/share/dotnet && echo "DIFF::freed=yes"
+          ls -ld /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/share/dotnet /usr/local/share/boost 2>&1; env | grep -c '^SUDO' || true
+          ls /proc/sys/fs/binfmt_misc
+          docker run --rm --platform linux/arm64 alpine uname -m; echo "arm rc=$?"
+          docker run --rm --privileged tonistiigi/binfmt --install arm64 > /dev/null 2>&1; docker run --rm --platform linux/arm64 alpine uname -m; echo "arm2 rc=$?"
