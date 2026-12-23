@@ -364,4 +364,4 @@ lci run --json --os-policy strict --no-cache   # result.failures[].tail
 - The tail findings (pr3 to pr5) have no GitHub counterpart; the GitHub runs show only which lines the log has.
 
 ## Filing (orchestrator)
-- pr1-pr5 filed after a second run (pr2: 15 of 200 values visible on main, 0 of 200 on 5b2d0a9). GitHub run 51263482099 (`pr-log1`) hung on a 1 MiB line of letters and was cancelled.
+- pr1-pr5 filed after a second run (pr2: 15 of 200 values visible on main, 0 of 200 on 5b2d0a9). GitHub run 51263482099 (`pr-log1`) was very slow on a 1 MiB line of letters and ended by itself.
