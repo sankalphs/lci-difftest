@@ -1,0 +1,63 @@
+# This workflow will do a clean installation of node dependencies, cache/restore them, build the source code and run tests across different versions of node
+name: Node.js CI
+
+on:
+  push:
+    branches: [ "fx/ni-node" ]
+  pull_request:
+    branches: [ "fx/ni-node" ]
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        node-version: [18.x, 20.x, 22.x]
+        # See supported Node.js release schedule at https://nodejs.org/en/about/releases/
+      fail-fast: false
+
+    steps:
+    - uses: actions/checkout@v4
+    - name: Use Node.js ${{ matrix.node-version }}
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ matrix.node-version }}
+        cache: 'npm'
+    - run: npm ci
+    - run: npm run build --if-present
+    - run: npm test
+    - run: npm run lint --if-present
+      if: always()
+  app:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./packages/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        id: node
+        with:
+          node-version-file: 'packages/app/.nvmrc'
+          cache: 'npm'
+          cache-dependency-path: packages/app/package-lock.json
+      - run: npm ci
+      - name: Run tests
+        run: npm test -- --test-reporter=tap > tap.txt || { c=$?; grep -E '^# (tests|pass|fail)' tap.txt | sed 's/^# /DIFF::tap./;s/ \([0-9]\)/=\1/'; exit $c; }
+      - run: |
+          echo "DIFF::maj=$(node -p 'process.versions.node.split(".")[0]')"
+          echo "DIFF::pwd=$(basename "$PWD")"
+          echo "DIFF::hit=${{ steps.node.outputs.cache-hit == 'false' || steps.node.outputs.cache-hit == '' }}"
+        if: ${{ failure() && steps.node.conclusion == 'success' }}
+      - name: Coverage
+        uses: actions/upload-artifact@v4
+        if: success() || failure()
+        with:
+          name: tap
+          path: |
+            packages/app/tap.txt
+            !**/node_modules/**
+          retention-days: 1
+          if-no-files-found: error
