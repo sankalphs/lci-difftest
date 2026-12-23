@@ -1,0 +1,30 @@
+name: Level 2
+on:
+  workflow_call:
+    inputs:
+      region: {type: string}
+      num: {type: number}
+      flag: {type: boolean}
+    secrets:
+      deep_token: {required: true}
+    outputs:
+      path: {value: '${{ jobs.leaf.outputs.path }}<l2'}
+concurrency:
+  group: l2-${{ inputs.region }}-${{ github.run_id }}
+jobs:
+  first:
+    if: inputs.num == 2
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::first=${{ inputs.region }}"
+  leaf:
+    needs: first
+    if: ${{ !failure() }}
+    name: Leaf (${{ inputs.region }})
+    uses: ./.github/workflows/l3.yml
+    with:
+      region: ${{ inputs.region }}
+      flag: ${{ inputs.flag }}
+      list: ${{ toJSON(inputs) }}
+    secrets:
+      renamed: ${{ secrets.deep_token }}
