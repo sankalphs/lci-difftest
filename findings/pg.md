@@ -24,3 +24,6 @@ with the recorded GitHub run of the branch head. Driver: not in the repo yet (sw
   setup-dotnet gives a note), `wc-*` (shared temp and workspace), `rd-gen1` `.*` (hashes `.git`), `wl-art2` (known F5),
   `rz-git1`, `rb-iso-refs`, `sf-co`, `y-case`, `rn-nullkey` (host git config and clone name), `*-dotnet`, `*-rust`,
   `xt-py-*`, `rv-java1`, `sf-ver` (blocked hosts, tool versions), `xz-*`, `xd-load1`, `wz-gs4` (ids and token values).
+- Sweep at 2207: pg4 (NUL after the last token, fixture `pg-min-nulltoken`), pg5 (blank constant job name, fixture
+  `pg-min-blankjobname`). Ruled out: `sn-ctx2`, `uu-probe1`, `tj-*`, `so-r-*`, `sx-vals` wd, `su-r-*` (host paths, clone name, ids),
+  `vc-rust-pin` (ADR 0191), `uh-color` (150 s limit under load), `g-isolate-nodets` (interrupted by a cleanup; passes alone).
