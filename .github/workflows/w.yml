@@ -1,0 +1,33 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t pu-app --build-arg VER=9 . && docker run --rm pu-app | sed 's/^/DIFF::ver=/'
+      - run: docker build --target test --build-arg VER=9 -q . > /dev/null && echo DIFF::testok=1
+      - run: docker build --target test .
+      - {if: always(), run: 'docker run --rm -v "$PWD:/w" -w /w alpine:3.20 sh -c "ls | tr \"\n\" \" \"; echo made > made" | sed "s/^/DIFF::ls=/"; echo; echo "DIFF::made=$(cat made)"'}
+      - {if: always(), run: 'docker run --rm alpine:3.20 sh -c "exit 17"'}
+      - {if: always(), run: 'docker run --name pu-left -d redis:7-alpine; docker volume create pu-leftvol; echo "DIFF::tty=$(docker run --rm alpine:3.20 sh -c "test -t 1 && echo t || echo n")"'}
+      - {if: always(), run: 'docker rm -f pu-left; docker volume rm pu-leftvol; docker rmi -f pu-app', name: clean}
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker compose up -d --wait web cache
+      - run: |
+          echo "DIFF::site=$(curl -s --noproxy '*' localhost:18080)"
+          docker compose run --rm -T probe | sed 's/^/DIFF::probe=/' | tail -1
+          echo "DIFF::proj=$(docker compose ls --format json | jq 'length')"
+      - {if: always(), run: docker compose down -v}
+  net:
+    runs-on: ubuntu-latest
+    services:
+      web: {image: 'nginx:1.27-alpine', ports: ['80'], options: --health-cmd "wget -qO- http://127.0.0.1/ || exit 1" --health-interval 1s}
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::curl=$(curl -s --noproxy '*' localhost:${{ job.services.web.ports['80'] }} | grep -c '<h1>')"
+      - run: docker cp site/index.html ${{ job.services.web.id }}:/usr/share/nginx/html/index.html; echo "DIFF::cp=$(curl -s --noproxy '*' localhost:${{ job.services.web.ports['80'] }})"
+      - run: docker stop ${{ job.services.web.id }}; echo "DIFF::stop=$(curl -s --noproxy '*' localhost:${{ job.services.web.ports['80'] }} || echo refused)"
+      - run: docker rm -f ${{ job.services.web.id }}; echo "DIFF::rm=ok"
