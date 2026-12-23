@@ -1,0 +1,35 @@
+name: rust with sccache
+on: push
+env:
+  SCCACHE_GHA_ENABLED: 'true'
+  SCCACHE_GHA_VERSION: pk-${{ github.run_id }}
+  RUSTC_WRAPPER: sccache
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: never
+jobs:
+  cold:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mozilla-actions/sccache-action@v0.0.9
+        with: { version: v0.10.0, disable_annotations: true }
+      - run: cargo build --lib
+      - run: cargo test --lib
+      - name: Stats
+        run: |
+          sccache --show-stats --stats-format=json > st.json
+          jq -r '"DIFF::loc=" + (.cache_location | split(",")[0]), "DIFF::writes=\(.stats.cache_writes) werr=\(.stats.cache_write_errors) rerr=\(.stats.cache_read_errors) \(.stats.cache_errors.counts)"' st.json
+  warm:
+    needs: cold
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mozilla-actions/sccache-action@v0.0.9
+        with: { version: v0.10.0, disable_annotations: true }
+      - run: cargo build --lib
+      - name: The second job must hit the cache
+        run: |
+          sccache --show-stats --stats-format=json > st.json
+          jq -r '"DIFF::hits=\(.stats.cache_hits.counts)"' st.json
+          jq -e '.stats.cache_hits.counts.Rust >= 1' st.json
+      - run: cargo test --lib -- --ignored
