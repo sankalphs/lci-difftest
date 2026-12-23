@@ -1,0 +1,31 @@
+name: pn-min-ctlname
+on: push
+jobs:
+  coe:
+    runs-on: ubuntu-latest
+    outputs: {url: "${{ steps.build.outputs.url }}"}
+    steps:
+      - {id: build, background: true, continue-on-error: true, run: 'echo "url=u1" >> "$GITHUB_OUTPUT"; exit 3'}
+      - {name: build, wait: build}
+      - run: echo "DIFF::build=[${{ steps.build.outcome }}/${{ steps.build.conclusion }}/${{ steps.build.outputs.url }}]"
+      - if: steps.build.outcome == 'failure'
+        run: echo "DIFF::fallback=ran"
+  ok:
+    runs-on: ubuntu-latest
+    outputs: {url: "${{ steps.build.outputs.url }}"}
+    steps:
+      - {id: build, background: true, run: 'echo "url=u1" >> "$GITHUB_OUTPUT"'}
+      - {name: Build, wait: build}
+      - run: echo "DIFF::build=[${{ steps.build.outcome }}/${{ steps.build.outputs.url }}]"
+  cancel:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: server, background: true, run: 'exec sleep 60'}
+      - run: sleep 1
+      - {name: server, cancel: server}
+      - run: echo "DIFF::server=[${{ steps.server.outcome }}]"
+  use:
+    needs: [coe, ok]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::urls=[${{ needs.coe.outputs.url }}] [${{ needs.ok.outputs.url }}]"
