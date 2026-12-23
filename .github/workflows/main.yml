@@ -1,0 +1,44 @@
+on: push
+jobs:
+  src:
+    runs-on: ubuntu-latest
+    outputs:
+      name: '{include: [{os: "ubuntu-latest"}]}'
+      tail: '{"include": [{"os": "ubuntu-latest"}]} done'
+      esc: "${{ steps.s.outputs.esc }}"
+      nbsp: "${{ steps.s.outputs.nbsp }}"
+    steps:
+      - id: s
+        run: |
+          printf 'esc=["a\033[0m"]\n' >> "$GITHUB_OUTPUT"
+          printf 'nbsp=\u00a0["a"]\n' >> "$GITHUB_OUTPUT"
+  name:
+    needs: src
+    strategy: {matrix: "${{ fromJSON(needs.src.outputs.name) }}"}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::name=${{ matrix.os }}"'}]
+  tail:
+    needs: src
+    strategy: {matrix: "${{ fromJSON(needs.src.outputs.tail) }}"}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::tail=${{ matrix.os }}"'}]
+  esc:
+    needs: src
+    strategy: {matrix: {v: "${{ fromJSON(needs.src.outputs.esc) }}"}}
+    name: esc
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::esc=ran"'}]
+  nbsp:
+    needs: src
+    strategy: {matrix: {v: "${{ fromJSON(needs.src.outputs.nbsp) }}"}}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::nbsp=ran"'}]
+  step:
+    needs: src
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::step=$V"', env: {V: "${{ fromJSON(needs.src.outputs.name).include[0].os }}"}}]
+  sum:
+    needs: [name, tail, esc, nbsp, step]
+    if: always()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::res=${{ needs.name.result }} ${{ needs.tail.result }} ${{ needs.esc.result }} ${{ needs.nbsp.result }} ${{ needs.step.result }}"'}]
