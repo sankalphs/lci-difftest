@@ -1,0 +1,32 @@
+on: push
+jobs:
+  container:                        # docker exec: --pid=host lets the step see the docker CLI of the runner
+    runs-on: ubuntu-latest
+    container: {image: "alpine:3.20", options: --pid=host}
+    steps:
+      - env:                        # dummy values
+          DOCKER_PASSWORD: dummy-registry-pw
+          HTTPS_PROXY: http://ci:dummy-proxy-pw@proxy.invalid:3128
+          NPM_TOKEN: dummy-npm-token
+        run: |
+          args=$(cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' '\n' | grep -E '^(DOCKER_PASSWORD|HTTPS_PROXY|NPM_TOKEN)(=dummy-|=http://ci:dummy-|$)' | sort -u) || true
+          for k in DOCKER_PASSWORD HTTPS_PROXY NPM_TOKEN; do
+            if echo "$args" | grep -q "^$k="; then echo "DIFF::exec_$k=value on the command line"
+            elif echo "$args" | grep -q "^$k$"; then echo "DIFF::exec_$k=name only"
+            else echo "DIFF::exec_$k=not seen"; fi
+          done
+  action:                           # docker run of a docker step
+    runs-on: ubuntu-latest
+    steps:
+      - id: watch
+        background: true
+        run: |
+          for i in $(seq 100); do
+            cat /proc/[0-9]*/cmdline 2>/dev/null | tr '\0' '\n' | grep -E '^DOCKER_TOKEN(=dummy-|$)' >> "$RUNNER_TEMP/args" || true
+            sleep 0.1
+          done
+      - uses: docker://alpine:3.20
+        with: {args: sleep 5}
+        env: {DOCKER_TOKEN: dummy-hub-token}
+      - wait: [watch]
+      - run: echo "DIFF::run_DOCKER_TOKEN=$(sort -u "$RUNNER_TEMP/args" | grep -q = && echo value on the command line || echo name only)"

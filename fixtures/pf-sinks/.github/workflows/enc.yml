@@ -1,0 +1,64 @@
+name: enc
+on: push
+jobs:
+  enc:
+    runs-on: ubuntu-latest
+    outputs:
+      raw: ${{ steps.s.outputs.raw }}
+      b64: ${{ steps.s.outputs.b64 }}
+      b641: ${{ steps.s.outputs.b641 }}
+      b642: ${{ steps.s.outputs.b642 }}
+      b64url: ${{ steps.s.outputs.b64url }}
+      json: ${{ steps.s.outputs.json }}
+      jsonascii: ${{ steps.s.outputs.jsonascii }}
+      json2: ${{ steps.s.outputs.json2 }}
+      uri: ${{ steps.s.outputs.uri }}
+      urilow: ${{ steps.s.outputs.urilow }}
+      xml: ${{ steps.s.outputs.xml }}
+      sqlq: ${{ steps.s.outputs.sqlq }}
+      cmdq: ${{ steps.s.outputs.cmdq }}
+      hex: ${{ steps.s.outputs.hex }}
+      trimq: ${{ steps.s.outputs.trimq }}
+      pre: ${{ steps.s.outputs.pre }}
+      post: ${{ steps.s.outputs.post }}
+      upper: ${{ steps.s.outputs.upper }}
+      line2: ${{ steps.s.outputs.line2 }}
+      plain: ${{ steps.s.outputs.plain }}
+    steps:
+      - id: s
+        shell: python
+        run: |
+          import base64, json, os, urllib.parse as u, xml.sax.saxutils as x
+          v = 'pf"k\\a/b+c&de\'f<gé-dummy'
+          b = v.encode()
+          e = lambda s: base64.b64encode(s).decode()
+          ml = 'pfline1-dummy\npfline2-dummy'
+          o = dict(raw=v, b64=e(b), b641=e(b'x' + b), b642=e(b'xx' + b), b64url=base64.urlsafe_b64encode(b).decode(),
+                   json=json.dumps(v, ensure_ascii=False), jsonascii=json.dumps(v), json2=json.dumps(json.dumps(v, ensure_ascii=False), ensure_ascii=False),
+                   uri=u.quote(v, safe=''), urilow=u.quote(v, safe='').lower(), xml=x.escape(v, {'"': '&quot;', "'": '&apos;'}),
+                   sqlq=v.replace("'", "''"), cmdq=v.replace('"', '\\"'), hex=b.hex(), trimq='pfquoted-dummy', pre='pf"k\\a/b+c&', post="de'f<gé-dummy",
+                   upper=v.upper(), line2='a pfline2-dummy b', plain='kept')
+          esc = lambda s: s.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          for m in (v, '"pfquoted-dummy"', ml):
+              print('::add-mask::' + esc(m))
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+              for k, s in o.items():
+                  f.write(k + '=' + s + '\n')
+          for k, s in o.items():
+              print('LOG ' + k + ' ' + s)
+              print('::warning title=' + k + '::W ' + esc(s))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as f:
+              for k, s in o.items():
+                  f.write('S ' + k + ' ' + s + '\n')
+  read:
+    needs: enc
+    runs-on: ubuntu-latest
+    steps:
+      - shell: python
+        env:
+          O: ${{ toJSON(needs.enc.outputs) }}
+        run: |
+          import json, os
+          o = json.loads(os.environ['O'])
+          for k in 'raw b64 b641 b642 b64url json jsonascii json2 uri urilow xml sqlq cmdq hex trimq pre post upper line2 plain'.split():
+              print('DIFF::%s=%s' % (k, 'passed' if o.get(k) else 'dropped'))
