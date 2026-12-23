@@ -1,0 +1,63 @@
+name: stack
+on:
+  workflow_call:
+    inputs:
+      environment: {type: string, required: true}
+      stacks: {type: string, required: true}
+      apply: {type: boolean, default: false}
+      max: {type: number, default: 2}
+    outputs:
+      summary: {value: '${{ jobs.collect.outputs.summary }}'}
+env: {TF_IN_AUTOMATION: 1, STAGE: 'x-${{ github.ref_type }}'}
+jobs:
+  plan:
+    name: plan ${{ matrix.stack }} (${{ inputs.environment }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ inputs.max }}
+      matrix: {stack: '${{ fromJSON(inputs.stacks) }}'}
+    defaults: {run: {working-directory: 'infra/stacks/${{ matrix.stack }}', shell: 'bash -euo pipefail {0}'}}
+    env: {TF_DATA_DIR: '${{ github.workspace }}/.tfdata/${{ inputs.environment }}/${{ matrix.stack }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - name: get tofu
+        working-directory: .
+        run: |
+          curl -sSfL https://github.com/opentofu/opentofu/releases/download/v1.8.5/tofu_1.8.5_linux_amd64.tar.gz | tar -xzC "$RUNNER_TEMP" tofu
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: tofu init -input=false -no-color
+      - run: tofu test -no-color -test-directory=../../tests/${{ matrix.stack }} -var-file=../../config/${{ inputs.environment }}.tfvars
+        if: hashFiles(format('infra/tests/{0}/*.tftest.hcl', matrix.stack)) != ''
+      - id: plan
+        continue-on-error: true
+        run: |
+          rc=0; tofu plan -no-color -input=false -detailed-exitcode -var-file=../../config/${{ inputs.environment }}.tfvars -out=plan.bin | tee plan.txt || rc=$?
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+          echo "DIFF::rc=$rc"
+          exit $rc
+      - run: |
+          { echo "#### ${{ matrix.stack }} ${{ inputs.environment }}: ${{ steps.plan.outcome }} (${{ steps.plan.outputs.rc }})"; echo '```'; grep -E '^(Plan|No changes|Error|  #)' plan.txt || true; echo '```'; } > comment.md
+          echo "DIFF::outcome=${{ steps.plan.outcome }}/${{ steps.plan.conclusion }}"
+      - if: inputs.apply && steps.plan.outputs.rc == 2
+        run: tofu apply -no-color plan.bin && tofu output -json | jq -c 'map_values(.value)' | sed 's/^/DIFF::apply=/'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan-${{ inputs.environment }}-${{ matrix.stack }}
+          path: |
+            infra/stacks/${{ matrix.stack }}/comment.md
+            infra/stacks/${{ matrix.stack }}/plan.bin
+      - run: exit ${{ steps.plan.outputs.rc == '1' && '1' || '0' }}
+        working-directory: ${{ runner.temp }}
+  collect:
+    needs: plan
+    if: always()
+    runs-on: ubuntu-latest
+    outputs: {summary: '${{ steps.c.outputs.summary }}'}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'plan-${{ inputs.environment }}-*'}
+      - id: c
+        run: |
+          failed=$(grep -l '(1)$' plan-*/comment.md | wc -l)
+          echo "summary=$(jq -nc --argjson f "$failed" --arg r '${{ needs.plan.result }}' --arg s "$STAGE" '{failed:$f,result:$r,stage:$s}')" >> "$GITHUB_OUTPUT"

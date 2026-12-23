@@ -1,0 +1,48 @@
+name: deploy
+run-name: deploy ${{ github.ref_name }}
+on:
+  push:
+  workflow_dispatch:
+    inputs: {env: {type: choice, options: [dev, prod]}}
+concurrency: {group: 'deploy-${{ github.workflow }}-${{ github.ref }}'}
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      stacks: ${{ steps.s.outputs.stacks }}
+      any: ${{ steps.s.outputs.any }}
+      count: ${{ steps.s.outputs.count }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        env: {BEFORE: '${{ github.event.before }}', EVENT: '${{ toJSON(github.event.inputs) }}'}
+        run: ./scripts/stacks.sh >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::stacks=${{ steps.s.outputs.stacks }} ${{ steps.s.outputs.any }}"
+  dev:
+    needs: changes
+    if: needs.changes.outputs.any == 'true'
+    uses: ./.github/workflows/stack.yml
+    with:
+      environment: dev
+      stacks: ${{ needs.changes.outputs.stacks }}
+      apply: true
+      max: ${{ fromJSON(needs.changes.outputs.count) }}
+    secrets: inherit
+  prod:
+    needs: [changes, dev]
+    if: ${{ !cancelled() && fromJSON(needs.dev.outputs.summary || '{}').failed == 0 }}
+    uses: ./.github/workflows/stack.yml
+    with: {environment: prod, stacks: '${{ needs.changes.outputs.stacks }}', apply: false}
+  report:
+    needs: [changes, dev, prod]
+    if: always()
+    runs-on: ubuntu-latest
+    env: {DEV: '${{ needs.dev.outputs.summary }}', PROD: '${{ needs.prod.outputs.summary }}'}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'plan-*', path: plans}
+      - run: |
+          echo "DIFF::dev=$(jq -c . <<< "$DEV") ${{ needs.dev.result }}"; echo "DIFF::prod=${PROD:-none} ${{ needs.prod.result }}"
+          echo "DIFF::plans=$(find plans -type f | sort | tr '\n' ' ')"
+          for f in plans/*/comment.md; do echo "<details><summary>$f</summary>"; echo; cat "$f"; echo '</details>'; done | tee -a "$GITHUB_STEP_SUMMARY" | sha256sum | cut -c1-12 | sed 's/^/DIFF::comment=/'
+      - run: '[ "${{ needs.dev.result }}/${{ needs.prod.result }}" = success/success ]'
