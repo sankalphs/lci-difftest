@@ -1,0 +1,81 @@
+name: java-tc
+on: push
+defaults: { run: { shell: bash } }
+jobs:
+  two-jdks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: j17
+        uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '17', settings-path: '${{ runner.temp }}/m2' }
+      - run: |
+          echo "DIFF::j.after17=$(java -version 2>&1 | grep -o '"[0-9]*' | tr -d '"')"
+          echo "DIFF::j.home17=$([ "$JAVA_HOME" = "$JAVA_HOME_17_X64" ] && echo same)"
+      - id: j21
+        uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: '21', settings-path: '${{ runner.temp }}/m2', cache: maven, cache-dependency-path: '*/pom.xml' }
+      - run: |
+          echo "DIFF::j.after21=$(java -version 2>&1 | grep -o '"[0-9]*' | tr -d '"')"
+          echo "DIFF::j.home21=$([ "$JAVA_HOME" = "$JAVA_HOME_21_X64" ] && echo same)"
+          echo "DIFF::j.home17b=$("$JAVA_HOME_17_X64/bin/java" -version 2>&1 | grep -o '"[0-9]*' | tr -d '"')"
+          echo "DIFF::j.v=$(echo '${{ steps.j17.outputs.version }} ${{ steps.j21.outputs.version }}' | sed -E 's/([0-9]+)[^ ]*/\1/g')"
+          echo "DIFF::j.dist=${{ steps.j17.outputs.distribution }}"
+          echo "DIFF::j.key=${{ steps.j21.outputs.cache-primary-key }}"
+          echo "DIFF::j.ids=$(grep -oE '<(id|version|vendor)>[^<]*' "$RUNNER_TEMP/m2/toolchains.xml" | sed 's/.*>//' | paste -sd,)"
+          echo "DIFF::j.path=$(echo "$PATH" | tr : '\n' | grep -nE '(17|21)[^:]*/bin$' | sed -E 's/:.*(17|21)\..*|:.*-(21)-.*/:\1\2/' | head -2 | paste -sd,)"
+      - id: t17
+        name: tests on 17 (planted failure)
+        continue-on-error: true
+        run: mvn -q -B -t "$RUNNER_TEMP/m2/toolchains.xml" test
+      - id: t21
+        name: tests on 21
+        run: mvn -q -B -t "$RUNNER_TEMP/m2/toolchains.xml" test -Dtest.jdk=21 -DargLine=-Dwant=21
+      - id: t11
+        name: no such toolchain
+        continue-on-error: true
+        run: mvn -q -B -t "$RUNNER_TEMP/m2/toolchains.xml" test -Dtest.jdk=11
+      - id: vmexit
+        continue-on-error: true
+        env: { VM_EXIT: 1 }
+        run: mvn -q -B -t "$RUNNER_TEMP/m2/toolchains.xml" test -Dtest.jdk=21 -DargLine=-Dwant=21
+      - id: oom
+        name: the JVM aborts on OutOfMemoryError
+        continue-on-error: true
+        run: |
+          cat > O.java <<'X'
+          class O { public static void main(String[] a) { long[][] x = new long[1000][]; for (int i = 0; ; i++) x[i] = new long[1 << 22]; } }
+          X
+          java -Xmx64m -XX:+ExitOnOutOfMemoryError O.java
+      - id: abort
+        continue-on-error: true
+        run: java -Xmx64m -XX:-CreateCoredumpOnCrash -XX:+CrashOnOutOfMemoryError O.java
+      - run: |
+          echo "DIFF::j.o=${{ steps.t17.outcome }},${{ steps.t21.outcome }},${{ steps.t11.outcome }},${{ steps.vmexit.outcome }},${{ steps.oom.outcome }},${{ steps.abort.outcome }}"
+          echo "DIFF::j.rep=$(grep -hoE '<testcase name="[a-zA-Z]+"' a/target/surefire-reports/*.xml | sort | paste -sd,)"
+          echo "DIFF::j.hs=$(ls hs_err_pid*.log 2>/dev/null | wc -l)"
+
+  matrix:
+    name: jdk ${{ matrix.java }} (${{ matrix.dist }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [17, 21]
+        dist: [temurin]
+        include:
+          - { java: '17', dist: temurin, flag: 'str' }
+          - { java: 21, dist: temurin, lts: true }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v6
+        id: j
+        with: { distribution: '${{ matrix.dist }}', java-version: '${{ matrix.java }}', java-package: jdk }
+      - id: run
+        run: |
+          mkdir out && javac --release 17 -d out a/src/main/java/x/V.java
+          jshell --class-path out - <<'X'
+          System.out.println("DIFF::m.feature=" + x.V.feature())
+          try { System.out.println("DIFF::m.first=" + x.V.first(java.util.List.of("a"))); } catch (Exception e) { System.out.println("DIFF::m.first=" + e.getClass().getSimpleName()); }
+          X
+      - run: echo "DIFF::m.flag=${{ matrix.flag }}/${{ matrix.lts }}"
