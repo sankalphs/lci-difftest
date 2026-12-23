@@ -1,0 +1,80 @@
+on: push
+jobs:
+  pipewin:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: s, timeout-minutes: 1, continue-on-error: true, run: "echo o=1 >> \"$GITHUB_OUTPUT\"\nsleep 57\n(sleep 71.5; echo late) &\nexit 0"}
+      - {id: s2, timeout-minutes: 1, continue-on-error: true, run: "sleep 57\n(sleep 72.5; echo late) &\nexit 3"}
+      - run: |
+          echo "DIFF::s=${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ steps.s.outputs.o }}"
+          echo "DIFF::s2=${{ steps.s2.outcome }}/${{ steps.s2.conclusion }}"
+          pgrep -xf 'sleep 71.5' >/dev/null && echo DIFF::bg=alive || echo DIFF::bg=gone
+  bg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 app/late.py "$RUNNER_TEMP/late" &
+          (sleep 81.1 &) ; nohup sleep 81.2 & disown; setsid sleep 81.3 & coproc sleep 81.4
+          cat > "$RUNNER_TEMP/cat" & 
+          (sleep 1; echo "::notice::from bg"; echo "::error::bgerr"; echo "BGV=1" >> "$GITHUB_ENV"; echo "o=bg" >> "$GITHUB_OUTPUT") &
+          exit 1
+        id: f
+        continue-on-error: true
+      - run: |
+          for i in 1 2 3 4; do pgrep -xf "sleep 81.$i" > /dev/null && echo "DIFF::n$i=y" || echo "DIFF::n$i=n"; done
+          echo "DIFF::bgv=$BGV/${{ steps.f.outputs.o }}"
+          sleep 10; echo "DIFF::late=$(cat "$RUNNER_TEMP/late" || echo none)"
+          wait $(pgrep -xf 'sleep 81.2') || echo "DIFF::wait=$?"
+      - uses: ./.github/actions/bg
+        id: n
+      - uses: ./.github/actions/cbg
+        id: c
+      - run: |
+          for i in 5 6 7 8; do pgrep -xf "sleep 81.$i" > /dev/null && echo "DIFF::n$i=y" || echo "DIFF::n$i=n"; done
+          echo "DIFF::cport=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:${{ steps.c.outputs.port }}/)"
+      - run: pkill -xf 'sleep 81.*'; sleep 1; pgrep -xf 'sleep 81.*' && echo DIFF::killed=n || echo DIFF::killed=y
+  guard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: python app/guard.py {0}
+        run: x
+      - shell: python
+        run: |
+          import glob, os
+          n = 0
+          for p in glob.glob('/proc/[0-9]*/cmdline'):
+              try:
+                  if __file__.encode() in open(p, 'rb').read(): n += 1
+              except OSError: pass
+          print('DIFF::self=%d' % n)
+  java:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {timeout-minutes: 1, continue-on-error: true, run: 'javac -d "$RUNNER_TEMP" app/Srv.java; exec java -cp "$RUNNER_TEMP" Srv'}
+      - run: tr '\n' '|' < "$RUNNER_TEMP/jev" | sed 's/^/DIFF::ev=/'
+  gosrv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {timeout-minutes: 1, continue-on-error: true, run: 'cd app; go build -o "$RUNNER_TEMP/gosrv" srv.go; exec "$RUNNER_TEMP/gosrv"'}
+      - run: tr '\n' '|' < "$RUNNER_TEMP/gev" | sed 's/^/DIFF::ev=/'
+  pytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {timeout-minutes: 1, continue-on-error: true, id: u, shell: python, run: "import unittest,sys\nsys.path.insert(0,'app')\nunittest.main('test_hang',argv=['x','-v'])"}
+      - run: tr '\n' '|' < "$RUNNER_TEMP/pev" | sed 's/^/DIFF::ev=/'
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustc -o "$RUNNER_TEMP/pn" app/p.rs
+      - {id: a, continue-on-error: true, run: '"$RUNNER_TEMP/pn" panic'}
+      - {id: b, continue-on-error: true, run: '"$RUNNER_TEMP/pn" abort'}
+      - {id: c, continue-on-error: true, run: '"$RUNNER_TEMP/pn" pipe | head -1'}
+      - {id: d, continue-on-error: true, shell: bash, run: '"$RUNNER_TEMP/pn" pipe | head -1'}
+      - {id: e, continue-on-error: true, run: 'exec "$RUNNER_TEMP/pn" overflow'}
+      - run: echo "DIFF::oc=${{ join(steps.*.outcome, ',') }}"
