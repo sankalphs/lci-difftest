@@ -1,0 +1,76 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs: {id: "${{ steps.up.outputs.artifact-id }}", dig: "${{ steps.up.outputs.artifact-digest != '' }}", url: "${{ steps.up.outputs.artifact-url != '' }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: n, uses: actions/setup-node@v4, with: {node-version: 22, cache: npm}}
+      - run: npm ci
+      - id: bc
+        uses: actions/cache@v4
+        with:
+          path: |
+            .build-cache
+            !.build-cache/skip
+          key: pm-build-${{ github.run_id }}-${{ runner.os }}-${{ hashFiles('packages/**/*.js', '!packages/**/skip.js', '**/package-lock.json') }}
+          restore-keys: |
+            pm-build-${{ github.run_id }}-${{ runner.os }}-
+            pm-build-${{ github.run_id }}-
+      - run: npm run build --silent
+      - id: up
+        uses: actions/upload-artifact@v6
+        with: {name: dist, path: "dist/\n!dist/**/*.map", retention-days: 1, compression-level: 0}
+      - run: echo "DIFF::hit=[${{ steps.bc.outputs.cache-hit }}] $(ls -l dist/bin/app | cut -c1-10)"
+  fix:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo 'exports.add = (a, b) => a + b;' > packages/core/index.js
+      - id: bc
+        uses: actions/cache@v4
+        with:
+          path: |
+            .build-cache
+            !.build-cache/skip
+          key: pm-build-${{ github.run_id }}-${{ runner.os }}-${{ hashFiles('packages/**/*.js', '!packages/**/skip.js', '**/package-lock.json') }}
+          restore-keys: |
+            pm-build-${{ github.run_id }}-${{ runner.os }}-
+            pm-build-${{ github.run_id }}-
+      - run: |
+          scripts/build.sh | sed 's/^/DIFF::stale=/'
+          echo "DIFF::stale.hit=[${{ steps.bc.outputs.cache-hit }}]"
+          echo "DIFF::stale.result=$(node dist/cli.js)"
+      - {name: replace the artifact of another job, uses: actions/upload-artifact@v5, with: {name: dist-fixed, path: dist, include-hidden-files: true}}
+  test:
+    needs: [build, fix]
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {t: [exec, node, byid]}}
+    steps:
+      - {if: matrix.t != 'byid', uses: actions/download-artifact@v5, with: {name: dist, path: work/dist}}
+      - {if: matrix.t == 'byid', uses: actions/download-artifact@v7, with: {artifact-ids: "${{ needs.build.outputs.id }}", path: work/dist}}
+      - run: |
+          echo "DIFF::${{ matrix.t }}.files=$(cd work/dist && find . | LC_ALL=C sort | tr '\n' ' ')"
+          echo "DIFF::${{ matrix.t }}.modes=$(cd work/dist && stat -c '%a%F' bin/app run cli.js | tr '\n' ' ')"
+          echo "DIFF::${{ matrix.t }}.outs=${{ needs.build.outputs.dig }} ${{ needs.build.outputs.url }}"
+      - {if: matrix.t == 'exec', run: work/dist/bin/app}
+      - {if: matrix.t != 'exec', run: 'test "$(node work/dist/cli.js)" = 4'}
+  skipped:
+    needs: test
+    runs-on: ubuntu-latest
+    steps: [{uses: actions/download-artifact@v5, with: {name: dist}}]
+  always:
+    needs: [test, skipped]
+    if: always()
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: sub}}
+    steps:
+      - {run: mkdir -p sub, working-directory: .}
+      - run: echo x > here.txt; cd ..; echo y > up.txt
+      - {uses: actions/upload-artifact@v5, with: {name: "odd name (1) [x] #2 & é.tar", path: "sub/here.txt\nup.txt"}}
+      - {id: dn, uses: actions/download-artifact@v5, with: {path: sub/all, pattern: "{dist*,odd*}"}}
+      - run: |
+          echo "DIFF::res=${{ needs.test.result }} ${{ needs.skipped.result }}"
+          echo "DIFF::all=$(cd all && find . -type f | LC_ALL=C sort | tr '\n' ' ')"
+          echo "DIFF::dp=${{ steps.dn.outputs.download-path == format('{0}/sub/all', github.workspace) }}"
