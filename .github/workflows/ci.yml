@@ -1,0 +1,11 @@
+on: push
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir -p out && echo log > out/run.log && python3 -c "import socket; socket.socket(socket.AF_UNIX).bind('out/db.sock')"
+      - {id: u, continue-on-error: true, uses: actions/upload-artifact@v7, with: {name: logs, path: out}}
+      - {id: c, continue-on-error: true, uses: actions/cache/save@v5, with: {key: "pm-sock-${{ github.run_id }}", path: out}}
+      - run: echo "DIFF::upload=${{ steps.u.outcome }} cache=${{ steps.c.outcome }}"
+      - {continue-on-error: true, uses: actions/download-artifact@v8, with: {name: logs, path: in}}
+      - run: mkdir -p in; echo "DIFF::files=$(ls in | tr '\n' ' ')"
