@@ -1,0 +1,31 @@
+name: ci
+on: [push, image_version]
+permissions: {contents: read, code-quality: write, vulnerability-alerts: read}
+concurrency: {group: "ci-${{ github.ref }}", queue: max}
+jobs:
+  loose:
+    uses: ./.github/workflows/_checks.yml
+  strict:
+    uses: ./.github/workflows/_checks.yml
+    with: {strict: true}
+    concurrency: {group: "strict-${{ github.ref }}", queue: max}
+  parallel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: s, uses: ./.github/actions/setup}
+      - parallel:
+          - {id: a, run: 'node --check src/semver.js && echo "r=a" >> "$GITHUB_OUTPUT"'}
+          - {id: b, run: 'sleep 1; echo "r=b" >> "$GITHUB_OUTPUT"'}
+          - {id: c, continue-on-error: true, run: 'STRICT=1 node --test; echo "not here"'}
+      - run: echo "DIFF::par=${{ steps.a.outputs.r }}${{ steps.b.outputs.r }} ${{ steps.c.outcome }} v${{ steps.s.outputs.version }}"
+      - {name: publish step id, if: "steps.s.outputs.id == 's'", run: 'echo "DIFF::setupid=${{ steps.s.outputs.id }}"'}
+      - {id: note, run: 'echo "app=$(sha256sum src/semver.js | cut -c1-8)" >> "$GITHUB_OUTPUT"; echo src/semver.js >> "${{ github.artifacts }}"'}
+      - run: echo "DIFF::subjects=$(jq -r '.subjects[].name' "$GITHUB_ARTIFACTS_LIST")"
+  gate:
+    needs: [loose, strict, parallel]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-slim
+    steps:
+      - run: echo "DIFF::gate=${{ needs.loose.result }} ${{ needs.strict.result }} ${{ needs.parallel.result }} ${{ needs.loose.outputs.file }} ${{ needs.loose.outputs.hits }}"
+      - {if: "needs.strict.result != 'success'", run: 'echo "strict checks failed"; exit 7'}
