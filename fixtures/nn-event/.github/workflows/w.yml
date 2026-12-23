@@ -1,0 +1,59 @@
+name: nn-event
+on: push
+permissions: {contents: read}
+jobs:
+  payload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 payload.py
+      - run: |
+          echo "DIFF::join=${{ join(github.event.commits.*.message, '|') }}"
+          echo "DIFF::fix=${{ contains(join(github.event.commits.*.message, ' '), 'fix:') }}"
+          echo "DIFF::feat=${{ contains(github.event.commits.*.message, 'feat: b two') }}"
+          echo "DIFF::rel=${{ startsWith(github.event.head_commit.message, 'chore(release)') }}"
+  git:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: {depth: [1, 2, 5, 0], tags: [true, false]}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: '${{ matrix.depth }}', fetch-tags: '${{ matrix.tags }}'}
+      - name: state
+        env: {B: '${{ github.event.before }}'}
+        run: |
+          set +e
+          d() { echo "DIFF::$1=$(shift; "$@" 2>&1 | sed 's/Z$//' | paste -sd'|' | cut -c1-1500)"; }
+          d status git status -sb
+          d log git log --format='%s %D'
+          d first git log --first-parent --format=%s
+          d branches git branch -vv --no-abbrev
+          d remotes git branch -r --list 'origin/HEAD*' 'origin/fx/nn-event*'
+          d headref git symbolic-ref refs/remotes/origin/HEAD
+          d up git rev-parse --abbrev-ref '@{u}'
+          d url git remote get-url origin
+          d urlpush git remote get-url --push origin
+          d refspec git config --get-all remote.origin.fetch
+          d shallow git rev-parse --is-shallow-repository
+          d shfile sort .git/shallow
+          d count git rev-list --count HEAD
+          d tags git tag -l 'nn*'
+          d describe git describe --always
+          d desctags git describe --tags --match 'nn-*'
+          d before git diff --name-only $B HEAD
+          d beforelog git log --format=%s $B..HEAD
+          d mb git merge-base HEAD origin/fx/nn-event-base
+          d three git diff --name-only origin/fx/nn-event-base...HEAD
+          d contains git branch -r --contains HEAD
+          d ahead git rev-list --left-right --count '@{u}...HEAD'
+          d dirty git describe --always --dirty
+          d show git show -s --format='%an|%ae|%ad|%cd|%G?' HEAD
+          d datelocal git show -s --date=format-local:%Y-%m-%dT%H:%M --format=%cd HEAD
+          d mtime git log -1 --format=%cI -- pkgs/a
+          d cfg git config --local --list --name-only
+          d user git config user.name
+          d stash git stash list
+          d reflog git reflog --format=%gs
+          d lsr git ls-remote --heads origin fx/nn-event-base
+          exit 0

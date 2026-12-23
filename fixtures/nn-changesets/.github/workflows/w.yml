@@ -1,0 +1,61 @@
+name: nn-changesets
+on: push
+permissions: {contents: read}
+env: {BASE: fx/nn-changesets-base}
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {depth: [0, 1]}}
+    outputs: {pkgs: '${{ steps.p.outputs.pkgs }}'}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: '${{ matrix.depth }}'}
+      - uses: actions/setup-node@v6
+        with: {node-version: 24}
+      - run: npm install --no-audit --no-fund --no-package-lock
+      - name: status since origin
+        id: p
+        run: |
+          npx changeset status --since=origin/$BASE --output=st.json
+          echo "DIFF::since=$(node -p 'JSON.stringify(require("./st.json").releases.map(r=>[r.name,r.type,r.newVersion]).sort())')"
+          echo "pkgs=$(node -p 'JSON.stringify(require("./st.json").releases.map(r=>r.name).sort())')" >> "$GITHUB_OUTPUT"
+      - name: status against the base branch of the config
+        if: always()
+        run: npx changeset status
+      - name: version
+        if: always()
+        run: |
+          npx changeset version
+          for p in core ui cli; do echo "DIFF::$p=$(node -p "require('./packages/$p/package.json').version")"; done
+          echo "DIFF::log=$(cat packages/*/CHANGELOG.md | sha256sum)"
+          cat packages/*/CHANGELOG.md
+          echo "DIFF::changed=$(git status --porcelain | grep -v -e node_modules -e st.json | sort | paste -sd,)"
+      - name: tag
+        if: always()
+        run: git checkout -q . && npx changeset tag && echo "DIFF::tags=$(git tag --points-at HEAD | paste -sd,)"
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-node@v6
+        with: {node-version: 24}
+      - run: npm install --no-audit --no-fund --no-package-lock
+      - name: last commit
+        run: npx commitlint --last --verbose
+      - name: the pushed commits
+        if: always()
+        run: npx commitlint --from '${{ github.event.before }}' --to '${{ github.sha }}' --verbose
+      - name: against the base
+        if: always()
+        run: npx commitlint --from origin/$BASE --to HEAD --verbose
+      - name: message of the event
+        if: always()
+        env: {M: '${{ join(github.event.commits.*.message, ''~'') }}'}
+        run: printf '%s' "$M" | tr '~' '\n' | while read -r l; do printf '%s' "$l" | npx commitlint || echo "DIFF::bad.$(printf '%s' "$l" | sha1sum | cut -c1-6)=$l"; done
+  build:
+    needs: status
+    runs-on: ubuntu-latest
+    strategy: {matrix: {pkg: '${{ fromJSON(needs.status.outputs.pkgs || ''["none"]'') }}'}}
+    steps:
+      - run: echo "DIFF::pkg=${{ matrix.pkg }}"

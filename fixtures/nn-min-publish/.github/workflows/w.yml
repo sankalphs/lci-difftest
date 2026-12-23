@@ -1,0 +1,25 @@
+name: nn-min-publish
+on: push
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: {node-version: 24, registry-url: 'http://127.0.0.1:8471'}
+      - run: python3 registry.py 8471 & sleep 1        # stands for registry.npmjs.org
+      - run: cd pkg && npm publish --registry http://127.0.0.1:8471
+        env: {NODE_AUTH_TOKEN: '${{ secrets.NN_NPM_TOKEN }}'}     # planted bug: the secret is not set
+      - if: always()
+        run: echo "DIFF::published=$(cat published.txt)"
+  pypi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - run: python3 registry.py 8472 & sleep 1        # stands for upload.pypi.org
+      - run: pip install -q twine==6.2.0 build==1.3.0 && python -m build --wheel -o dist py > /dev/null
+      - run: twine upload --non-interactive -r nn dist/*      # planted bug: no login
+      - if: always()
+        run: echo "DIFF::published=$(cat published.txt)"

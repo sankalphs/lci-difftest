@@ -1,0 +1,22 @@
+name: publish
+on:
+  workflow_call:
+    inputs:
+      version: {required: true, type: string}
+      dry-run: {type: boolean, default: false}
+    secrets: {NPM_TOKEN: {required: false}}
+    outputs: {url: {value: '${{ jobs.pack.outputs.url }}'}}
+jobs:
+  pack:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.dry-run && 'nn-staging' || 'nn-release' }}
+    outputs: {url: '${{ steps.p.outputs.url }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - id: p
+        env: {T: '${{ secrets.NPM_TOKEN }}'}
+        run: |
+          echo "DIFF::inputs=${{ inputs.version }} ${{ inputs.dry-run }} ${{ github.workflow }} ${{ github.event_name }} [$T]"
+          echo "url=https://example.invalid/nn/${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+      - if: ${{ !inputs.dry-run }}
+        run: echo "DIFF::REAL=1"; exit 1

@@ -1,0 +1,15 @@
+name: notes
+inputs: {from: {required: true}, to: {required: true}}
+outputs: {notes: {value: '${{ steps.n.outputs.notes }}'}, changed: {value: '${{ steps.n.outputs.changed }}'}}
+runs:
+  using: composite
+  steps:
+    - id: n
+      shell: bash
+      run: |
+        r="${{ inputs.from }}..${{ inputs.to }}"
+        d=$(openssl rand -hex 8)
+        { echo "notes<<$d"; git log --reverse --no-merges --format='- %s (%an)' "$r"; echo "$d"; } >> "$GITHUB_OUTPUT"
+        echo "changed=$(git diff --name-only "$r" | xargs -n1 dirname | sort -u | jq -Rsc 'split("\n")[:-1]')" >> "$GITHUB_OUTPUT"
+        echo "DIFF::changed=$(tail -1 "$GITHUB_OUTPUT")"
+        git log --format=%B "$r" | tail -20

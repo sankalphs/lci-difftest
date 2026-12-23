@@ -1,0 +1,113 @@
+name: nn-flow release
+run-name: "Release ${{ github.ref_name }} by push"
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      version: {type: string, default: ''}
+      dry_run: {type: boolean, default: true}
+permissions: {contents: read}
+concurrency: {group: 'release-${{ github.ref }}', cancel-in-progress: false}
+env: {TOOL: nn, DRY: "${{ inputs.dry_run != false }}"}
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      release: ${{ steps.gate.outputs.release }}
+      targets: ${{ steps.t.outputs.targets }}
+      notes: ${{ steps.n.outputs.notes }}
+      changed: ${{ steps.n.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - id: gate
+        env: {MSG: '${{ github.event.head_commit.message }}'}
+        run: |
+          rel=false
+          case "$MSG" in 'chore(release):'*) rel=true;; esac
+          echo "release=$rel" >> "$GITHUB_OUTPUT"
+          echo "DIFF::msg=$(printf '%s' "$MSG" | sha256sum | cut -c1-12) $(printf '%s' "$MSG" | wc -l)"
+      - id: v
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"$/\1/p' src/meta.toml)
+          { echo "version=$v"; echo "tag=v$v"; case $v in *-*) echo prerelease=true;; *) echo prerelease=false;; esac; } | tee -a "$GITHUB_OUTPUT" | sed 's/^/DIFF::v./'
+      - id: t
+        run: echo 'targets=[{"os":"linux","arch":"amd64","ext":""},{"os":"linux","arch":"arm64","ext":""},{"os":"windows","arch":"amd64","ext":".exe"}]' >> "$GITHUB_OUTPUT"
+      - id: n
+        uses: ./.github/actions/notes
+        with: {from: '${{ github.event.before }}', to: '${{ github.sha }}'}
+      - run: |
+          echo "DIFF::skip=${{ contains(github.event.head_commit.message, 'skip release') }}"
+          echo "DIFF::anybreak=${{ contains(join(github.event.commits.*.message, '\n'), 'BREAKING') }}"
+          echo "DIFF::anyfeat=${{ contains(toJSON(github.event.commits.*.message), '"feat') }}"
+          echo "DIFF::istag=${{ startsWith(github.ref, 'refs/tags/') }} ${{ github.ref_type }} ${{ github.ref_protected }}"
+          echo "DIFF::cmp=${{ github.event.compare }}"
+  build:
+    name: build ${{ matrix.t.os }}-${{ matrix.t.arch }} ${{ needs.version.outputs.tag }}
+    needs: version
+    if: needs.version.outputs.release == 'true' && !contains(github.event.head_commit.message, 'no build')
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {t: '${{ fromJSON(needs.version.outputs.targets) }}'}}
+    env: {OUT: "nn-${{ needs.version.outputs.version }}-${{ matrix.t.os }}-${{ matrix.t.arch }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p "dist/$OUT" && cp src/tool.sh "dist/$OUT/$TOOL${{ matrix.t.ext }}" && cp README.md "dist/$OUT/"
+          sed -i "s/@VERSION@/${{ needs.version.outputs.version }}/" "dist/$OUT/$TOOL${{ matrix.t.ext }}"
+          tar -C dist --sort=name --mtime="@$(git log -1 --format=%ct)" --owner=0 --group=0 --numeric-owner -czf "$OUT.tar.gz" "$OUT"
+          echo "DIFF::tar=$(sha256sum "$OUT.tar.gz")"
+      - uses: actions/upload-artifact@v4
+        with: {name: 'pkg-${{ matrix.t.os }}-${{ matrix.t.arch }}', path: '*.tar.gz', if-no-files-found: error, compression-level: 0}
+  checksums:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    outputs: {sums: '${{ steps.s.outputs.sums }}'}
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {pattern: 'pkg-*', merge-multiple: true, path: dist}
+      - id: s
+        working-directory: dist
+        run: |
+          sha256sum -- * > ../checksums.txt; ls -l | awk '{print $1, $NF}'
+          { echo 'sums<<EOF_S'; cat ../checksums.txt; echo EOF_S; } >> "$GITHUB_OUTPUT"
+          echo "DIFF::sums=$(sha256sum < ../checksums.txt)"
+      - uses: actions/upload-artifact@v4
+        with: {name: checksums, path: checksums.txt}
+  draft:
+    needs: [version, checksums]
+    runs-on: ubuntu-latest
+    environment: {name: nn-release, url: 'https://example.invalid/releases/${{ needs.version.outputs.tag }}'}
+    concurrency: publish-nn
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {path: dl}
+      - env: {NOTES: '${{ needs.version.outputs.notes }}', SUMS: '${{ needs.checksums.outputs.sums }}'}
+        run: |
+          { echo "# ${{ needs.version.outputs.tag }}"; echo; echo "$NOTES"; echo; echo '```'; echo "$SUMS"; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY" > body.md
+          echo "DIFF::body=$(sha256sum < body.md)"; cat body.md
+          echo "DIFF::dl=$(find dl -type f | sort | paste -sd,)"
+          jq -n --arg t "${{ needs.version.outputs.tag }}" --rawfile b body.md --argjson p "${{ needs.version.outputs.prerelease }}" '{tag_name:$t,body:$b,prerelease:$p,draft:true}' > rel.json
+          echo "DIFF::json=$(sha256sum < rel.json)"
+      - run: echo "DIFF::dry=$DRY '${{ inputs.dry_run }}' '${{ github.event.inputs.dry_run }}'"
+  publish:
+    needs: [version, draft]
+    if: needs.version.outputs.release == 'true' && needs.version.outputs.prerelease == 'false'
+    uses: ./.github/workflows/publish.yml
+    with: {version: '${{ needs.version.outputs.version }}', dry-run: "${{ inputs.dry_run != false }}"}
+    secrets: inherit
+  tagonly:
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::tagonly=1"'}]
+  notify:
+    needs: [version, build, publish, tagonly]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::results=${{ join(needs.*.result, ',') }}"
+          echo "DIFF::pub=${{ needs.publish.outputs.url }}"
+          echo "DIFF::ok=${{ !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}"

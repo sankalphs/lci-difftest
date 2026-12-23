@@ -1,0 +1,70 @@
+name: nn-docs
+on: push
+permissions: {contents: read}
+jobs:
+  pandoc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - run: pip install -q pypandoc_binary==1.15 typst==0.14.4
+      - run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - run: python build.py
+      - run: python build.py --fail-if-warnings
+      - name: shell order
+        run: |
+          echo "DIFF::glob=$(ls book/*.md | paste -sd,)"; echo "DIFF::glob2=$(printf '%s,' book/*.md)"
+          echo "DIFF::sort=$(printf 'b\nB\na\nÄ\nz\n_\n' | sort | paste -sd,)"
+          echo "DIFF::locale=$(locale 2>/dev/null | grep -E '^(LANG|LC_ALL|LC_CTYPE)=' | paste -sd,) $(python -c 'import sys,locale;print(sys.getfilesystemencoding(),locale.getpreferredencoding(),sys.stdout.encoding)')"
+          echo "DIFF::date=$(date -d @0 '+%c %Z')"
+          echo "DIFF::upper=$(echo 'größe' | tr a-z A-Z) $(echo 'größe' | wc -m)"
+      - name: typst
+        run: |
+          typst --version 2>/dev/null || true
+          python - <<'P'
+          import typst, hashlib, os
+          b = typst.compile('typ/doc.typ', sys_inputs={'sha': 'abc'}, ignore_system_fonts=True)
+          print('DIFF::typst=' + hashlib.sha256(b).hexdigest()[:16], len(b) > 1000)
+          P
+      - name: typst error
+        run: python -c "import typst; typst.compile('typ/bad.typ')"
+      - name: tidy
+        if: always()
+        run: echo "DIFF::clean=$(git status --porcelain | wc -l)"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: book, path: out/}
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - run: pip install -q sphinx==9.0.4 codespell==2.4.1
+      - run: echo "::add-matcher::matcher.json"
+      - run: python links.py
+      - if: always()
+        run: sphinx-build -n -b html sphinx _build/html
+      - if: always()
+        run: sphinx-build -W --keep-going -b man sphinx _build/man
+      - if: always()
+        run: python - <<< "import re;t=open('_build/man/nn.1',encoding='utf-8').read();print('DIFF::th='+re.search(r'^\.TH.*',t,re.M)[0])"
+      - if: always()
+        run: codespell spell.txt
+      - if: always()
+        run: |
+          gem install --no-document --install-dir "$RUNNER_TEMP/gems" asciidoctor -v 2.0.26 >/dev/null
+          export GEM_PATH="$RUNNER_TEMP/gems"
+          "$RUNNER_TEMP/gems/bin/asciidoctor" -b manpage -v --failure-level=WARN -o out.1 man/tool.1.adoc
+      - if: always()
+        run: grep '^.TH\|Date' out.1; echo "DIFF::adoc=$(grep -c . out.1)"
+  use:
+    needs: pandoc
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: book}
+      - run: echo "DIFF::got=$(ls | paste -sd,) $(sha256sum book.html | cut -c1-16)"
