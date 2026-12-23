@@ -1,0 +1,32 @@
+name: pn-min-postwith
+on: push
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: s, uses: ./.github/actions/node, continue-on-error: true, with: {cfg: "${{ fromJSON(env.NOPE || '') }}"}}
+      - run: echo "DIFF::s=${{ steps.s.outcome }} ${{ job.status }}"
+  env:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: s, uses: ./.github/actions/node, continue-on-error: true, env: {cfg: "${{ fromJSON(env.NOPE || '') }}"}}
+      - run: echo "DIFF::s=${{ steps.s.outcome }} ${{ job.status }}"
+  comp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: s, uses: ./.github/actions/comp, continue-on-error: true}
+      - run: echo "DIFF::s=${{ steps.s.outcome }} ${{ job.status }}"
+  fixed_later:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: s, uses: ./.github/actions/node, continue-on-error: true, with: {cfg: "${{ fromJSON(env.CFG || '') }}"}}
+      - run: echo 'CFG={"a":1}' >> "$GITHUB_ENV"
+  sum:
+    needs: [node, env, comp, fixed_later]
+    if: always()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::r=${{ needs.node.result }} ${{ needs.env.result }} ${{ needs.comp.result }} ${{ needs.fixed_later.result }}"'}]
