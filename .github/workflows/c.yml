@@ -1,0 +1,50 @@
+on: push
+env: {FORCE_COLOR: 1, CLICOLOR_FORCE: 1, PY_COLORS: 1, MYPY_FORCE_COLOR: 1}
+defaults: {run: {shell: bash}}
+jobs:
+  js:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {uses: actions/setup-node@v5, with: {node-version: 22.21.1}}
+      - run: npm ci
+      - {name: tsc, continue-on-error: true, run: npx tsc -p ts}
+      - {name: tsc pretty, continue-on-error: true, run: npx tsc -p ts --pretty}
+      - {name: eslint, continue-on-error: true, run: npx eslint es -c es/eslint.config.mjs}
+      - {name: eslint2, continue-on-error: true, env: {FORCE_COLOR: 0, CLICOLOR_FORCE: ""}, run: npx eslint es -c es/eslint.config.mjs}
+      - {name: node, continue-on-error: true, run: "node --test 'nt/*.test.mjs'"}
+      - {name: vitest, continue-on-error: true, run: npx vitest run}
+      - {name: jest, continue-on-error: true, run: npx jest --rootDir jt --reporters=github-actions}
+      - run: ./cap.sh ci node ci.mjs
+      - run: ./cap.sh node node --test 'nt/*.test.mjs'
+      - run: ./cap.sh jest npx jest --rootDir jt --reporters=github-actions
+      - run: |
+          echo "DIFF::out=$(stat -L -c %F /dev/stdout) $(stat -L -c %F /dev/stdin)"
+          python3 -c "import os,stat;print('DIFF::fds=', [stat.S_ISFIFO(os.fstat(i).st_mode) for i in range(3)], os.fstat(1).st_ino==os.fstat(2).st_ino)"
+          echo "::warning file=a.js,line=1::to stderr" > /dev/stderr
+          echo "::notice file=a.js,line=2::tee" | tee /dev/stderr > /dev/null
+          echo "DIFF::fdpath" > /proc/self/fd/1
+          echo "DIFF::devfd=ok" >> /dev/stdout
+          node -e 'process.stdout.write("x".repeat(300000)+"\n::notice file=a.js,line=3::big\n");process.exit(3)' || echo "DIFF::big=$?"
+          ls /proc/self/fd | wc -l
+          echo "DIFF::nfd=$(python3 -c 'import os;print(sorted(int(x) for x in os.listdir("/proc/self/fd") if int(x)<200))')"
+          grep -E 'SigIgn|SigBlk' /proc/self/status | sed 's/^/DIFF::sig./;s/:\t/=/'
+          echo "DIFF::nice=$(nice) $(ulimit -c) $(ulimit -s) $(umask)"
+  py:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {uses: actions/setup-python@v6, with: {python-version: '3.13'}}
+      - {uses: actions/setup-go@v6, with: {go-version: 1.25.4, cache: false}}
+      - run: pip install -q pytest==9.2.0 pytest-github-actions-annotate-failures==0.4.3 mypy==2.5.0 ruff==0.17.8 flake8==7.5.0 rich==15.0.0 && go install gotest.tools/gotestsum@v1.13.0
+      - {name: pytest, continue-on-error: true, run: pytest py}
+      - {name: mypy, continue-on-error: true, run: mypy py/m.py}
+      - {name: ruff, continue-on-error: true, run: ruff check py}
+      - {name: ruffgh, continue-on-error: true, env: {RUFF_OUTPUT_FORMAT: github}, run: ruff check py}
+      - {name: flake8, continue-on-error: true, run: flake8 py --color=always}
+      - {name: rich tb, continue-on-error: true, run: python -c "from rich.traceback import install;install();1/0"}
+      - {name: tb, continue-on-error: true, run: "printf 'def f():\\n  raise ValueError(\"x\")\\nf()\\n' > t.py; python t.py"}
+      - {name: gts, continue-on-error: true, working-directory: goo, run: gotestsum --format github-actions}
+      - {name: govet, continue-on-error: true, working-directory: goo, run: go vet .}
+      - run: ./cap.sh pytest pytest py -q --tb=short
+      - run: ./cap.sh ruff ruff check py
