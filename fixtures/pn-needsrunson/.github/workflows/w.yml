@@ -1,0 +1,24 @@
+name: pn-needsrunson
+on: push
+jobs:
+  a: {runs-on: ubuntu-latest, steps: [{run: exit 1}]}
+  b: {needs: a, if: always(), runs-on: ubuntu-latest, steps: [{run: echo b}]}
+  runson:
+    needs: b
+    if: always()
+    runs-on: ${{ contains(needs.*.result, 'failure') && 'ubuntu-22.04' || 'ubuntu-latest' }}
+    timeout-minutes: ${{ contains(needs.*.result, 'failure') && 1 || 5 }}
+    env: {N: "${{ join(needs.*.result, '-') }}"}
+    outputs: {n: "${{ join(needs.*.result, '-') }}"}
+    concurrency: {group: "pn-${{ github.run_id }}-${{ contains(needs.*.result, 'failure') && 'x' || 'y' }}"}
+    steps:
+      - {if: "contains(needs.*.result, 'failure')", run: 'echo "DIFF::step=ran"'}
+      - run: echo "DIFF::n=$N"
+  bg:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3, 4, 5, 6, 7, 8]}}
+    steps:
+      - {id: s, background: true, run: exec sleep 60}
+      - run: sleep 1
+      - cancel: s
+      - {if: always(), run: 'echo "DIFF::s=${{ steps.s.outcome }} ${{ job.status }}"'}

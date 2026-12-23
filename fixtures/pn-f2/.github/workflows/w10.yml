@@ -1,0 +1,231 @@
+name: w10
+on: push
+env:
+  E2: ${{ github.event_name }}
+  E3: x y
+jobs:
+  j0:
+    defaults:
+      run:
+        working-directory: /tmp
+    runs-on: ubuntu-latest
+    outputs:
+      o: ${{ steps.s1.outputs.v }}
+      st: ${{ steps.s1.outcome }}
+      js: ${{ job.status }}
+      e: ${{ env.E1 }}
+      z: ${{ fromJSON(steps.out.outputs.l || '[0]')[0] }}
+      l: ${{ steps.out.outputs.l }}
+    steps:
+    - name: ctx
+      if: always()
+      shell: bash
+      env:
+        PN_N: ${{ toJSON(needs) }}
+      run: |
+        echo "DIFF::needs=$(printf %s "$PN_N" | tr -d "\r\n" | sed "s/  */ /g")"
+        echo "DIFF::env0=$E0|$E1|$E2|$E3"
+    - id: s0
+      shell: bash
+      run: |
+        echo "DIFF::s0=ran ${{ job.status }}"
+        echo "v=v-s0" >> "$GITHUB_OUTPUT"
+        kill -TERM $$
+        sleep 1
+    - name: step s1
+      id: s1
+      env:
+        E3: b
+        E2: x y
+      run: |
+        echo "DIFF::s1=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"
+        echo "E3=a" >> "$GITHUB_ENV"
+    - id: out
+      shell: bash
+      run: |
+        echo "v=v-out" >> "$GITHUB_OUTPUT"
+        echo 'l=["a","b"]' >> "$GITHUB_OUTPUT"
+      if: ${{ !cancelled() }}
+    - id: s2
+      shell: bash
+      run: |
+        echo "DIFF::s2=ran ${{ job.status }}"
+      timeout-minutes: ${{ fromJSON(env.E2 || '1') }}
+      continue-on-error: true
+    - name: snapend
+      if: always()
+      shell: bash
+      env:
+        PN_S: ${{ toJSON(steps) }}
+        PN_E: ${{ env.E0 }}|${{ env.E1 }}|${{ env.E2 }}|${{ env.E3 }}
+        PN_X: ${{ job.status }}
+      run: |
+        echo "DIFF::snapend=$PN_X|$PN_E|$E0|$E1|$E2|$E3|$(echo "$PATH" | tr : "\n" | grep pnp_ | tr "\n" ,)"
+        echo "DIFF::stepsend=$(printf %s "$PN_S" | tr -d "\r\n" | sed "s/  */ /g")"
+  j1:
+    needs: j0
+    name: J j1 ${{ github.event_name }}
+    runs-on: ubuntu-latest
+    outputs:
+      o: ${{ steps.out.outputs.v }}
+      st: ${{ steps.s4.outcome }}
+      js: ${{ job.status }}
+      e: ${{ env.E0 }}
+      z: ${{ strategy.job-total }}
+      l: ${{ steps.out.outputs.l }}
+    steps:
+    - uses: actions/checkout@v5
+    - name: ctx
+      if: always()
+      shell: bash
+      env:
+        PN_N: ${{ toJSON(needs) }}
+      run: |
+        echo "DIFF::needs=$(printf %s "$PN_N" | tr -d "\r\n" | sed "s/  */ /g")"
+        echo "DIFF::env0=$E0|$E1|$E2|$E3"
+    - name: use s0 ${{ env.E2 }}
+      id: s0
+      if: env.E1
+      uses: ./.github/actions/c3
+      with:
+        tag: s0
+    - id: out
+      shell: bash
+      run: |
+        echo "v=v-out" >> "$GITHUB_OUTPUT"
+        echo 'l=["a","b"]' >> "$GITHUB_OUTPUT"
+    - name: step s1
+      id: s1
+      shell: python3 {0}
+      run: |
+        import os, sys
+        e = os.environ
+        print('DIFF::s1=ran ${{ job.status }} ' + '|'.join(e.get(k, '') for k in ['E0', 'E1', 'E2', 'E3']), flush=True)
+        open(e['GITHUB_OUTPUT'], 'a').write('v=v-s1\n')
+        open(e['GITHUB_ENV'], 'a').write('E1=ge-s1\n')
+    - id: s2
+      shell: bash
+      run: |
+        echo "::group::g"
+        echo "DIFF::s2=ran ${{ job.status }}"
+        echo "::endgroup::"
+        echo "::debug::d"
+        echo "::notice title=t,file=sub/a.txt,line=1::n"
+    - if: ${{ always() && (steps.s1.outcome == 'skipped' || steps.s2.outcome == 'failure') }}
+      shell: python3 {0}
+      run: |
+        import os, sys
+        e = os.environ
+        print('DIFF::s3=ran ${{ job.status }} ' + '|'.join(e.get(k, '') for k in ['E0', 'E1', 'E2', 'E3']), flush=True)
+        open(e['GITHUB_OUTPUT'], 'a').write('v=v-s3\n')
+        sys.exit(255)
+    - id: s4
+      shell: perl {0}
+      env:
+        E2: '0'
+      run: |
+        print "DIFF::s4=ran ${{ job.status }} " . join("|", map { $ENV{$_} // "" } qw(E0 E1 E2 E3)) . "\n";
+        open(my $f1, ">>", $ENV{GITHUB_OUTPUT}); print {$f1} "v=v-s4\n"; close $f1;
+        exit 127;
+    - id: s5
+      uses: ./.github/actions/nope
+      if: ${{ !steps.s2.outputs.w }}
+      continue-on-error: true
+      name: sp noaction
+    - name: snapend
+      if: always()
+      shell: bash
+      env:
+        PN_S: ${{ toJSON(steps) }}
+        PN_E: ${{ env.E0 }}|${{ env.E1 }}|${{ env.E2 }}|${{ env.E3 }}
+        PN_X: ${{ job.status }}
+      run: |
+        echo "DIFF::snapend=$PN_X|$PN_E|$E0|$E1|$E2|$E3|$(echo "$PATH" | tr : "\n" | grep pnp_ | tr "\n" ,)"
+        echo "DIFF::stepsend=$(printf %s "$PN_S" | tr -d "\r\n" | sed "s/  */ /g")"
+  j2:
+    needs:
+    - j1
+    uses: ./.github/workflows/_l1.yml
+    with:
+      s0: ${{ github.event_name }}
+    permissions: read-all
+  j3:
+    needs:
+    - j0
+    - j1
+    - j2
+    name: J j3
+    env:
+      E2: ${{ github.event_name }}
+    runs-on: ubuntu-latest
+    outputs:
+      o: ${{ steps.out.outputs.v }}
+      st: ${{ steps.s0.outcome }}
+      js: ${{ job.status }}
+      e: ${{ env.E1 }}
+      z: ${{ fromJSON(steps.out.outputs.l || '[0]')[0] }}
+      l: ${{ steps.out.outputs.l }}
+    steps:
+    - uses: actions/checkout@v5
+    - name: ctx
+      if: always()
+      shell: bash
+      env:
+        PN_N: ${{ toJSON(needs) }}
+      run: |
+        echo "DIFF::needs=$(printf %s "$PN_N" | tr -d "\r\n" | sed "s/  */ /g")"
+        echo "DIFF::env0=$E0|$E1|$E2|$E3"
+    - id: s0
+      shell: bash
+      run: |
+        echo "DIFF::s0=ran ${{ job.status }}"
+        echo "v=v-s0" >> "$GITHUB_OUTPUT"
+        kill -KILL $$
+        sleep 1
+    - name: snap0
+      if: always()
+      shell: bash
+      env:
+        PN_S: ${{ toJSON(steps) }}
+        PN_E: ${{ env.E0 }}|${{ env.E1 }}|${{ env.E2 }}|${{ env.E3 }}
+        PN_X: ${{ job.status }}
+      run: |
+        echo "DIFF::snap0=$PN_X|$PN_E|$E0|$E1|$E2|$E3|$(echo "$PATH" | tr : "\n" | grep pnp_ | tr "\n" ,)"
+        echo "DIFF::steps0=$(printf %s "$PN_S" | tr -d "\r\n" | sed "s/  */ /g")"
+    - id: s1
+      continue-on-error: true
+      uses: $/.github/actions/c0
+      with:
+        tag: s1
+    - id: out
+      shell: bash
+      run: |
+        echo "v=v-out" >> "$GITHUB_OUTPUT"
+        echo 'l=["a","b"]' >> "$GITHUB_OUTPUT"
+    - name: snapend
+      if: always()
+      shell: bash
+      env:
+        PN_S: ${{ toJSON(steps) }}
+        PN_E: ${{ env.E0 }}|${{ env.E1 }}|${{ env.E2 }}|${{ env.E3 }}
+        PN_X: ${{ job.status }}
+      run: |
+        echo "DIFF::snapend=$PN_X|$PN_E|$E0|$E1|$E2|$E3|$(echo "$PATH" | tr : "\n" | grep pnp_ | tr "\n" ,)"
+        echo "DIFF::stepsend=$(printf %s "$PN_S" | tr -d "\r\n" | sed "s/  */ /g")"
+  sum:
+    needs:
+    - j0
+    - j1
+    - j2
+    - j3
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+    - name: ctx
+      if: always()
+      shell: bash
+      env:
+        PN_N: ${{ toJSON(needs) }}
+      run: |
+        echo "DIFF::needs=$(printf %s "$PN_N" | tr -d "\r\n" | sed "s/  */ /g")"
+        echo "DIFF::env0=$E0|$E1|$E2|$E3"

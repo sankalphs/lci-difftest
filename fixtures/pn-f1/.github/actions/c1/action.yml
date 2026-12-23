@@ -1,0 +1,72 @@
+name: c1
+description: d
+inputs:
+  tag:
+    required: true
+  t0:
+    default: dt
+  b0:
+    default: 'false'
+outputs:
+  v:
+    value: ${{ steps.i1.outputs.v }}
+    description: o
+  w:
+    value: lit
+    description: o
+runs:
+  using: composite
+  steps:
+  - name: use i0
+    id: i0
+    uses: ./.github/actions/c2
+    with:
+      tag: ${{ inputs.tag }}-i0
+  - name: snap0
+    if: always()
+    shell: bash
+    env:
+      PN_S: ${{ toJSON(steps) }}
+      PN_E: ${{ env.E0 }}|${{ env.E1 }}|${{ env.E2 }}|${{ env.E3 }}
+      PN_X: ${{ job.status }}
+    run: |
+      echo "DIFF::${{ inputs.tag }}.snap0=$PN_X|$PN_E|$E0|$E1|$E2|$E3|$(echo "$PATH" | tr : "\n" | grep pnp_ | tr "\n" ,)"
+      echo "DIFF::${{ inputs.tag }}.steps0=$(printf %s "$PN_S" | tr -d "\r\n" | sed "s/  */ /g")"
+  - id: i1
+    if: steps.nope.outcome == ''
+    shell: bash
+    run: |
+      echo "DIFF::${{ inputs.tag }}.i1=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"
+      echo "/tmp/pnp_i1" >> "$GITHUB_PATH"
+      printf '%s<<EOX\nl1\nl2 i1\nEOX\n' w >> "$GITHUB_OUTPUT"
+      echo "E1=b c" >> "$GITHUB_ENV"
+  - name: step i2 ${{ steps.i1.outcome }}
+    id: i2
+    if: ${{ success() }}
+    shell: python
+    run: |
+      import os, sys
+      e = os.environ
+      print('DIFF::${{ inputs.tag }}.i2=ran ${{ job.status }} ' + '|'.join(e.get(k, '') for k in ['E0', 'E1', 'E2', 'E3']), flush=True)
+      open(e['GITHUB_OUTPUT'], 'a').write('v=v-i2\n')
+  - name: use i3
+    id: i3
+    continue-on-error: true
+    uses: ./.github/actions/c4
+    with:
+      tag: ${{ inputs.tag }}-i3
+      b0: ${{ job.status == 'failure' }}
+      t0: '%25'
+  - name: snap3
+    if: always()
+    shell: bash
+    env:
+      PN_S: ${{ toJSON(steps) }}
+      PN_E: ${{ env.E0 }}|${{ env.E1 }}|${{ env.E2 }}|${{ env.E3 }}
+      PN_X: ${{ job.status }}
+    run: |
+      echo "DIFF::${{ inputs.tag }}.snap3=$PN_X|$PN_E|$E0|$E1|$E2|$E3|$(echo "$PATH" | tr : "\n" | grep pnp_ | tr "\n" ,)"
+      echo "DIFF::${{ inputs.tag }}.steps3=$(printf %s "$PN_S" | tr -d "\r\n" | sed "s/  */ /g")"
+  - if: ${{ always() && steps.i0.outcome != steps.i0.conclusion }}
+    shell: bash
+    run: 'echo "DIFF::${{ inputs.tag }}.i4=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"'

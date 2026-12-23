@@ -1,0 +1,27 @@
+name: pn-min-cancelrace
+on: push
+jobs:
+  sleep:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3, 4, 5, 6]}}
+    steps:
+      - {id: s, background: true, run: exec sleep 60}
+      - run: sleep 1
+      - cancel: s
+      - run: echo "DIFF::s=${{ steps.s.outcome }} ${{ job.status }}"
+  server:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3, 4, 5, 6]}}
+    steps:
+      - {id: s, background: true, run: exec python3 -m http.server 18765}
+      - run: for i in $(seq 40); do curl -sf http://127.0.0.1:18765/ >/dev/null && break; sleep 0.2; done
+      - cancel: s
+      - run: echo "DIFF::s=${{ steps.s.outcome }} ${{ job.status }}"
+  child:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {n: [1, 2, 3, 4, 5, 6]}}
+    steps:
+      - {id: s, background: true, run: "trap 'exit 0' INT; sleep 60 & wait"}
+      - run: sleep 1
+      - cancel: s
+      - run: echo "DIFF::s=${{ steps.s.outcome }} ${{ job.status }}"

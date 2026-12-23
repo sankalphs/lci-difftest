@@ -1,0 +1,116 @@
+name: monorepo CI
+run-name: CI for ${{ github.ref_name }}
+on: push
+permissions: {contents: read}
+concurrency: {group: "ci-${{ github.workflow }}-${{ github.ref }}", cancel-in-progress: true}
+env:
+  CI_MODE: full
+  THRESHOLD: 80
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.find.outputs.packages }}
+      testable: ${{ steps.find.outputs.testable }}
+      docs: ${{ steps.find.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: find
+        run: |
+          list=$(ls packages | python3 -c 'import sys,json; print(json.dumps(sys.stdin.read().split()))')
+          echo "packages=$list" >> "$GITHUB_OUTPUT"
+          echo 'testable={"include":[{"pkg":"api","runner":"python","cov":true},{"pkg":"web","runner":"node","cov":true},{"pkg":"lib","runner":"node","cov":false}]}' >> "$GITHUB_OUTPUT"
+          [ -d docs ] && echo "docs=true" >> "$GITHUB_OUTPUT" || echo "docs=false" >> "$GITHUB_OUTPUT"
+          echo "DIFF::list=$list"
+  build:
+    needs: changes
+    strategy:
+      fail-fast: false
+      matrix: {pkg: "${{ fromJSON(needs.changes.outputs.packages) }}"}
+    uses: ./.github/workflows/_build.yml
+    with:
+      pkg: ${{ matrix.pkg }}
+      strict: ${{ matrix.pkg == 'web' }}
+      min-tests: ${{ matrix.pkg == 'lib' && 5 || 1 }}
+    secrets: {deploy-key: pn-dummy-deploy-key}
+  test:
+    name: test ${{ matrix.pkg }} (${{ matrix.runner }})
+    needs: [changes, build]
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.testable) }}
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.pkg == 'lib' }}
+    outputs: {any: "${{ steps.t.outcome }}"}
+    env: {PKG: "${{ matrix.pkg }}", BUILD: "${{ needs.build.result }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/prep
+        with: {pkg: "${{ matrix.pkg }}"}
+      - id: t
+        timeout-minutes: 2
+        working-directory: packages/${{ matrix.pkg }}
+        run: |
+          echo "DIFF::build=$BUILD"
+          if [ "${{ matrix.runner }}" = python ]; then python3 -m unittest discover -s test 2>&1 | tail -3 | tr '\n' ' '; else node --test test/ > "$RUNNER_TEMP/o.txt" 2>&1; fi
+          echo "DIFF::passed=yes"
+      - if: always() && matrix.cov
+        run: |
+          mkdir -p cov-out && echo "${{ matrix.pkg == 'api' && 71 || 92 }}" > "$RUNNER_TEMP/${{ matrix.pkg }}.cov"
+      - if: always() && matrix.cov
+        uses: actions/upload-artifact@v4
+        with: {name: "cov-${{ matrix.pkg }}", path: "${{ runner.temp }}/${{ matrix.pkg }}.cov"}
+      - uses: ./.github/actions/report
+        if: always()
+        with: {status: "${{ job.status }}", title: "test ${{ matrix.pkg }}"}
+  coverage:
+    needs: [test, build]
+    if: always() && needs.build.result != 'skipped'
+    runs-on: ubuntu-latest
+    outputs: {pct: "${{ steps.c.outputs.pct }}", ok: "${{ steps.gate.outcome == 'success' }}"}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: cov-*, merge-multiple: true, path: "${{ runner.temp }}/cov"}
+      - id: c
+        run: |
+          pct=$(cat "$RUNNER_TEMP"/cov/*.cov | awk '{s+=$1} END {printf "%d", s/NR}')
+          echo "pct=$pct" >> "$GITHUB_OUTPUT"
+          echo "DIFF::files=$(ls "$RUNNER_TEMP/cov" | tr '\n' ' ') pct=$pct"
+      - id: gate
+        continue-on-error: true
+        run: test "${{ steps.c.outputs.pct }}" -ge "$THRESHOLD" && echo "DIFF::gate=met"
+      - run: echo "DIFF::gate2=${{ steps.gate.outcome }}/${{ steps.gate.conclusion }} test=${{ needs.test.result }}/${{ needs.test.outputs.any }}"
+  docs:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps: [{run: echo docs}]
+  gate:
+    needs: [build, test, coverage, docs]
+    if: always()
+    runs-on: ubuntu-latest
+    outputs: {deploy: "${{ steps.d.outputs.deploy }}"}
+    steps:
+      - id: d
+        env: {N: "${{ toJSON(needs) }}"}
+        run: |
+          echo "DIFF::needs=$(printf %s "$N" | tr -d '\r\n ' )"
+          if [ "${{ contains(needs.*.result, 'failure') }}" = true ]; then echo "deploy=no" >> "$GITHUB_OUTPUT"; else echo "deploy=yes" >> "$GITHUB_OUTPUT"; fi
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
+  deploy:
+    needs: [gate, coverage]
+    if: needs.gate.outputs.deploy == 'yes' && github.event_name == 'push'
+    environment: {name: pn-staging}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::deploy=ran"'}]
+  no_deploy:
+    needs: [gate, deploy]
+    if: ${{ failure() && needs.deploy.result == 'skipped' }}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::nodeploy=${{ needs.gate.outputs.deploy }} ${{ needs.deploy.result }}"'}]
+  after_deploy:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps: [{run: echo never}]

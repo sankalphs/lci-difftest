@@ -1,0 +1,62 @@
+name: c2
+description: d
+inputs:
+  tag:
+    required: true
+  t0:
+    default: dt
+  b0:
+    default: 'true'
+outputs:
+  v:
+    value: ${{ steps.i4.outputs.v }}
+    description: o
+  w:
+    value: ${{ steps.i0.outputs.w || 'none' }}
+    description: o
+runs:
+  using: composite
+  steps:
+  - id: i0
+    if: env.E0 == 'a'
+    uses: ./.github/actions/c3
+    with:
+      tag: ${{ inputs.tag }}-i0
+      t0: ${{ inputs.t0 }}
+  - id: i1
+    env:
+      E2: x y
+      E1: ${{ steps.i0.outputs.v }}
+    uses: ./.github/actions/c4
+    with:
+      tag: ${{ inputs.tag }}-i1
+      b0: ${{ job.status == 'failure' }}
+  - name: snap1
+    if: always()
+    shell: bash
+    env:
+      PN_S: ${{ toJSON(steps) }}
+      PN_E: ${{ env.E0 }}|${{ env.E1 }}|${{ env.E2 }}|${{ env.E3 }}
+      PN_X: ${{ job.status }}
+    run: |
+      echo "DIFF::${{ inputs.tag }}.snap1=$PN_X|$PN_E|$E0|$E1|$E2|$E3|$(echo "$PATH" | tr : "\n" | grep pnp_ | tr "\n" ,)"
+      echo "DIFF::${{ inputs.tag }}.steps1=$(printf %s "$PN_S" | tr -d "\r\n" | sed "s/  */ /g")"
+  - id: i2
+    shell: bash
+    run: |
+      echo "DIFF::${{ inputs.tag }}.i2=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"
+      echo "v=v-i2" >> "$GITHUB_OUTPUT"
+  - id: i3
+    if: ${{ job.status == 'failure' }}
+    shell: bash --noprofile --norc -euo pipefail {0}
+    continue-on-error: ${{ env.E0 == 'a' }}
+    run: 'echo "DIFF::${{ inputs.tag }}.i3=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"'
+  - name: use i4 ${{ env.E2 }}
+    id: i4
+    env:
+      E1: ${{ steps.i0.outputs.v }}
+      E0: ${{ env.E0 || 'dflt' }}
+    uses: ./.github/actions/c5
+    with:
+      tag: ${{ inputs.tag }}-i4
+      b0: true

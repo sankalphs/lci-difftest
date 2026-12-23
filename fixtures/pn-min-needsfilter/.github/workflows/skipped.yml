@@ -1,0 +1,31 @@
+name: skipped
+on: push
+jobs:
+  a: {runs-on: ubuntu-latest, outputs: {o: oa}, steps: [{run: exit 1}]}
+  b: {needs: a, runs-on: ubuntu-latest, steps: [{run: echo b}]}
+  contains:
+    needs: b
+    if: always() && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::ran=${{ join(needs.*.result, 0) }}"'}]
+  joined:
+    needs: b
+    if: always() && join(needs.*.result, ',') == 'skipped'
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  json:
+    needs: b
+    if: always() && contains(toJSON(needs), 'failure')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  direct:
+    needs: b
+    if: always() && needs['a'].result == 'failure'
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  name:
+    needs: b
+    if: always()
+    name: name ${{ join(needs.*.result, '-') }} ${{ contains(toJSON(needs), 'failure') }}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::ran=${{ join(needs.*.result, 0) }}"'}]

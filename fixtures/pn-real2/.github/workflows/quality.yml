@@ -1,0 +1,31 @@
+name: quality
+on: push
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    outputs: {score: "${{ steps.score.outputs.score }}", failed: "${{ steps.score.outputs.failed }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - parallel:
+          - {id: fmt, name: format, run: 'sleep 1; ! grep -rn "	" tools', continue-on-error: true}
+          - {id: yaml, name: yaml, shell: python, run: "import sys\nprint('ok')\nsys.exit(0)"}
+          - {id: sizes, name: sizes, run: 'echo "total=$(cat tools/*.py | wc -l)" >> "$GITHUB_OUTPUT"; exit 3', continue-on-error: "${{ github.ref_name != 'main' }}"}
+      - id: docs
+        background: true
+        run: sleep 2; echo "pages=4" >> "$GITHUB_OUTPUT"; echo "DOCS=built" >> "$GITHUB_ENV"
+      - id: score
+        run: |
+          f=0; for o in ${{ steps.fmt.outcome }} ${{ steps.yaml.outcome }} ${{ steps.sizes.outcome }}; do [ $o = success ] || f=$((f+1)); done
+          echo "failed=$f" >> "$GITHUB_OUTPUT"; echo "score=$((100 - 30 * f))" >> "$GITHUB_OUTPUT"
+          echo "DIFF::early=[$DOCS] [${{ steps.docs.outputs.pages }}] lines=${{ steps.sizes.outputs.total }}"
+      - wait: docs
+      - run: echo "DIFF::docs=$DOCS ${{ steps.docs.outputs.pages }} score=${{ steps.score.outputs.score }}"
+  merge_gate:
+    needs: checks
+    if: needs.checks.outputs.score < 60 || needs.checks.outputs.failed > 1
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::gate=blocked ${{ needs.checks.outputs.score }}"
+      - run: exit 1
+      - if: ${{ always() && needs.checks.result == 'success' }}
+        run: echo "DIFF::why=${{ needs.checks.outputs.failed }} of 3"

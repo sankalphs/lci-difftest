@@ -1,0 +1,61 @@
+name: build package
+on:
+  workflow_call:
+    inputs:
+      pkg: {type: string, required: true}
+      strict: {type: boolean, default: false}
+      min-tests: {type: number, default: 1}
+    secrets:
+      deploy-key: {required: false}
+    outputs:
+      version: {description: v, value: "${{ jobs.compile.outputs.version }}"}
+      lint: {description: l, value: "${{ jobs.lint.outputs.state }}"}
+      digest: {description: d, value: "${{ jobs.compile.outputs.digest }}"}
+env:
+  STAGE: build
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    outputs: {state: "${{ steps.lint.outcome }}"}
+    defaults: {run: {working-directory: "packages/${{ inputs.pkg }}"}}
+    steps:
+      - uses: actions/checkout@v5
+      - id: lint
+        continue-on-error: ${{ !inputs.strict }}
+        run: |
+          echo "DIFF::cwd=$(basename "$PWD") $STAGE"
+          if grep -rn 'TODO' src; then echo "::warning file=packages/${{ inputs.pkg }}/src,title=lint::TODO left"; exit 3; fi
+      - if: steps.lint.outcome == 'failure'
+        run: echo "DIFF::lint=soft ${{ job.status }}"
+      - if: failure()
+        run: echo "DIFF::lint=hard ${{ job.status }}"
+  compile:
+    needs: lint
+    if: ${{ !cancelled() && (needs.lint.result == 'success' || !inputs.strict) }}
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      digest: ${{ steps.pack.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/prep
+        id: prep
+        with: {pkg: "${{ inputs.pkg }}"}
+      - id: v
+        shell: python
+        run: |
+          import json, os
+          v = json.load(open('packages/${{ inputs.pkg }}/package.json'))['version']
+          open(os.environ['GITHUB_OUTPUT'], 'a').write(f'version={v}\n')
+          print(f'DIFF::version={v}')
+      - id: pack
+        run: |
+          mkdir -p "$OUT_DIR"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$OUT_DIR/${{ inputs.pkg }}.tar" -C packages/${{ inputs.pkg }} src
+          echo "digest=$(sha256sum "$OUT_DIR/${{ inputs.pkg }}.tar" | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::pack=${{ steps.pack.outputs.digest }} tests=${{ steps.prep.outputs.tests }} ok=${{ steps.prep.outputs.tests >= inputs.min-tests }} key=${{ secrets.deploy-key != '' }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pkg-${{ inputs.pkg }}
+          path: ${{ env.OUT_DIR }}/*.tar
+          if-no-files-found: error

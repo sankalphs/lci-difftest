@@ -1,0 +1,48 @@
+name: c1
+description: d
+inputs:
+  tag:
+    required: true
+  t0:
+    default: ''
+  b0:
+    default: 'true'
+outputs:
+  v:
+    value: ${{ steps.i0.outputs.v }}
+    description: o
+  w:
+    value: ${{ steps.i2.outputs.w || 'none' }}
+    description: o
+runs:
+  using: composite
+  steps:
+  - name: step i0
+    id: i0
+    shell: bash {0}
+    run: 'echo "DIFF::${{ inputs.tag }}.i0=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"'
+  - shell: sh
+    run: |
+      echo "DIFF::${{ inputs.tag }}.i1=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"
+      echo "/tmp/pnp_i1" >> "$GITHUB_PATH"
+      exit 2
+  - id: i2
+    if: ${{ always() }}
+    shell: bash
+    continue-on-error: ${{ steps.i0.outcome == 'success' }}
+    run: |
+      echo "DIFF::${{ inputs.tag }}.i2=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"
+      echo "v=v-i2" >> "$GITHUB_OUTPUT"
+      printf '%s<<EOX\nl1\nl2 i2\nEOX\n' w >> "$GITHUB_OUTPUT"
+  - id: i3
+    shell: bash
+    run: |
+      echo "DIFF::${{ inputs.tag }}.i3=ran ${{ job.status }}"
+  - name: step i4
+    id: i4
+    shell: bash
+    env:
+      E2: ${{ steps.i3.outputs.v }}
+    run: |
+      echo "DIFF::${{ inputs.tag }}.i4=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"
+      echo "# s" >> "$GITHUB_STEP_SUMMARY"

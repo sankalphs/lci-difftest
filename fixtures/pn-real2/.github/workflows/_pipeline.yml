@@ -1,0 +1,74 @@
+name: service pipeline
+on:
+  workflow_call:
+    inputs:
+      service: {type: string, required: true}
+      envs: {type: string, default: '["dev","stage"]'}
+      dry-run: {type: boolean, default: true}
+      replicas: {type: number, default: 2}
+    secrets: {registry-token: {required: true}}
+    outputs:
+      image: {value: "${{ jobs.package.outputs.image }}"}
+      tested: {value: "${{ jobs.verify.result == 'success' }}"}
+      deployed: {value: "${{ jobs.roll.outputs.last || 'nowhere' }}"}
+defaults: {run: {working-directory: svc, shell: bash}}
+env: {SERVICE: "${{ inputs.service }}", LOG: info}
+jobs:
+  verify:
+    name: verify (${{ matrix.check }})
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [unit, lint, types]
+        include: [{check: lint, soft: true}, {check: types, tool: python}]
+    continue-on-error: ${{ matrix.soft || false }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+        id: setup
+        with: {service: "${{ inputs.service }}", tool: "${{ matrix.tool }}"}
+      - name: ${{ matrix.check }} ${{ inputs.service }}
+        id: check
+        env: {LOG: "${{ matrix.check == 'unit' && 'debug' || env.LOG }}"}
+        run: |
+          echo "DIFF::check=$SERVICE $LOG $TOOL $(basename "$PWD")"
+          python3 ../tools/check.py ${{ matrix.check }} "$SERVICE" >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !cancelled() }}
+        run: echo "DIFF::after=${{ steps.check.outcome }}/${{ job.status }} ${{ steps.setup.outputs.tool }}"
+  package:
+    needs: verify
+    if: ${{ !failure() }}
+    runs-on: ubuntu-latest
+    outputs: {image: "${{ steps.img.outputs.image }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/login
+        with: {token: "${{ secrets.registry-token }}", user: bot}
+      - id: img
+        run: |
+          echo "image=reg.invalid/$SERVICE:$(cat "$SERVICE/VERSION")" >> "$GITHUB_OUTPUT"
+          echo "DIFF::login=$REGISTRY_USER ${{ secrets.registry-token == 'pn-dummy-registry-token' }}"
+      - run: echo "DIFF::image=${{ steps.img.outputs.image }} x${{ inputs.replicas }} dry=${{ inputs.dry-run }}"
+  roll:
+    needs: [verify, package]
+    if: needs.package.outputs.image != ''
+    strategy: {max-parallel: 1, matrix: {env: "${{ fromJSON(inputs.envs) }}"}}
+    runs-on: ubuntu-latest
+    concurrency: {group: "roll-${{ inputs.service }}-${{ matrix.env }}-${{ github.run_id }}"}
+    outputs: {last: "${{ steps.roll.outputs.env }}"}
+    name: roll ${{ matrix.env }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: roll
+        run: |
+          echo "DIFF::roll=${{ matrix.env }} ${{ strategy.job-index }}/${{ strategy.job-total }} ${{ needs.package.outputs.image }}"
+          echo "env=${{ matrix.env }}" >> "$GITHUB_OUTPUT"
+          if [ "$SERVICE-${{ matrix.env }}" = cart-stage ]; then exit 7; fi
+      - uses: ./.github/actions/smoke
+        id: smoke
+        if: success() || steps.roll.outcome == 'failure'
+        continue-on-error: ${{ inputs.dry-run }}
+        with: {env: "${{ matrix.env }}"}
+      - if: always()
+        run: echo "DIFF::smoke=${{ steps.smoke.outcome }}/${{ steps.smoke.conclusion }} [${{ steps.smoke.outputs.code }}] ${{ job.status }}"

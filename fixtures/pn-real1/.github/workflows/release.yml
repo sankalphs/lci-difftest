@@ -1,0 +1,99 @@
+name: release
+on: {push: {branches: ['**']}}
+env: {CHANNEL: "${{ github.ref_name == 'main' && 'stable' || 'beta' }}"}
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      publish: ${{ steps.v.outputs.publish }}
+      targets: ${{ steps.v.outputs.targets }}
+      channel: ${{ env.CHANNEL }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        run: |
+          {
+            echo "version=$(python3 -c 'import json; print(json.load(open("packages/web/package.json"))["version"])')-$CHANNEL"
+            echo "publish=true"
+            echo 'targets=[{"os":"linux","arch":"x64","tier":1},{"os":"linux","arch":"arm64","tier":2},{"os":"darwin","arch":"arm64","tier":1}]'
+            echo "notes<<EOF"; echo "- one"; echo "- two"; echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - run: |
+          echo "DIFF::version=${{ steps.v.outputs.version }}"
+          echo "DIFF::notes=$(printf '%s' "$NOTES" | wc -l)"
+        env: {NOTES: "${{ steps.v.outputs.notes }}"}
+  approve:
+    needs: plan
+    runs-on: ubuntu-latest
+    outputs: {approved: "${{ steps.a.outputs.approved }}", by: "${{ steps.a.outputs.by || 'nobody' }}"}
+    steps:
+      - id: a
+        if: needs.plan.outputs.channel == 'beta'
+        run: echo "approved=true" >> "$GITHUB_OUTPUT"
+  package:
+    needs: [plan, approve]
+    if: needs.approve.outputs.approved == 'true'
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
+        exclude: [{target: {os: darwin}}]
+    name: package ${{ matrix.target.os }}-${{ matrix.target.arch }}
+    continue-on-error: ${{ matrix.target.tier > 1 }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/cleanup
+        with: {name: "pack-${{ matrix.target.arch }}"}
+      - id: build
+        run: |
+          echo "DIFF::target=${{ matrix.target.os }}/${{ matrix.target.arch }} ${{ needs.plan.outputs.version }}"
+          [ "${{ matrix.target.arch }}" != arm64 ] || { echo "::error file=scripts/pack.sh,line=4::no cross compiler"; exit 65; }
+          echo bin > "$RUNNER_TEMP/bin-${{ matrix.target.arch }}"
+      - uses: actions/upload-artifact@v4
+        with: {name: "bin-${{ matrix.target.arch }}", path: "${{ runner.temp }}/bin-*"}
+  publish:
+    needs: [plan, package]
+    if: ${{ !failure() && !cancelled() && needs.plan.outputs.publish == 'true' }}
+    runs-on: ubuntu-latest
+    concurrency: {group: "publish-${{ needs.plan.outputs.channel }}"}
+    outputs: {url: "${{ steps.pub.outputs.url }}", tries: "${{ steps.pub.outputs.tries }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        id: dl
+        continue-on-error: true
+        with: {name: bin-arm64, path: "${{ runner.temp }}/dl"}
+      - uses: ./.github/actions/cleanup
+        with: {name: login}
+      - run: echo "DIFF::dl=${{ steps.dl.outcome }}/${{ steps.dl.conclusion }} pkg=${{ needs.package.result }}"
+      - id: pub
+        uses: ./.github/actions/retry
+        with: {command: 'sh scripts/publish.sh ${{ needs.plan.outputs.version }}', attempts: 3}
+      - id: verify
+        run: |
+          echo "DIFF::tries=${{ steps.pub.outputs.tries }} url=${{ steps.pub.outputs.url }}"
+          test "${{ steps.pub.outputs.url }}" = "https://example.invalid/wrong"
+      - if: ${{ success() }}
+        run: echo "DIFF::released=yes"
+      - if: failure() && steps.verify.outcome == 'failure'
+        run: echo "DIFF::verify=failed"; echo "ROLL=1" >> "$GITHUB_ENV"
+      - if: always()
+        run: echo "DIFF::roll=${ROLL:-0} ${{ env.ROLL }}"
+  rollback:
+    needs: [plan, publish]
+    if: failure() && needs.publish.outputs.url != ''
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::rollback=${{ needs.publish.outputs.url }} ${{ needs.plan.outputs.version }}"'}]
+  notify:
+    needs: [plan, approve, package, publish, rollback]
+    if: always()
+    strategy: {matrix: {to: [chat, mail]}}
+    runs-on: ubuntu-latest
+    steps:
+      - if: needs.publish.result != 'success' && matrix.to == 'mail'
+        run: echo "DIFF::mail=${{ join(needs.*.result, ',') }}"
+      - if: matrix.to == 'chat'
+        run: echo "DIFF::chat=${{ needs.approve.outputs.by }} ${{ needs.package.result }} ${{ needs.rollback.result }}"

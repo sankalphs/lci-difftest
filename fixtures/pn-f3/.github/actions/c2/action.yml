@@ -1,0 +1,67 @@
+name: c2
+description: d
+inputs:
+  tag:
+    required: true
+  t0:
+    default: ''
+  b0:
+    default: 'true'
+outputs:
+  v:
+    value: ${{ steps.i4.outputs.v }}
+    description: o
+  w:
+    value: ${{ job.status }}
+    description: o
+runs:
+  using: composite
+  steps:
+  - id: i0
+    shell: python
+    run: |
+      import os, sys
+      e = os.environ
+      print('DIFF::${{ inputs.tag }}.i0=ran ${{ job.status }} ' + '|'.join(e.get(k, '') for k in ['E0', 'E1', 'E2', 'E3']), flush=True)
+  - name: step i1 ${{ steps.i0.outcome }}
+    id: i1
+    shell: node {0}
+    env:
+      E2: b
+      E3: ${{ github.event_name }}
+    run: |
+      const fs = require('fs'), e = process.env;
+      console.log('DIFF::${{ inputs.tag }}.i1=ran ${{ job.status }} ' + ['E0', 'E1', 'E2', 'E3'].map(k => e[k] || '').join('|'));
+      fs.appendFileSync(e.GITHUB_ENV, 'E2=a\n');
+      process.exit(255);
+  - name: step i2
+    shell: bash
+    run: |
+      echo "DIFF::${{ inputs.tag }}.i2=ran ${{ job.status }} $E0|$E1|$E2|$E3 n=$(echo "$PATH" | tr : "\n" | grep -c pnp_)"
+      echo "E1=a" >> "$GITHUB_ENV"
+  - if: ${{ !cancelled() && steps.i1.outcome == 'skipped' }}
+    uses: ./.github/actions/npp
+    with:
+      tag: ${{ inputs.tag }}-i3
+      late: ${{ job.status }}
+  - name: step i4
+    id: i4
+    shell: node {0}
+    env:
+      E1: ${{ inputs.i0 }}
+      E3: ${{ job.status }}
+    run: |
+      const fs = require('fs'), e = process.env;
+      console.log('DIFF::${{ inputs.tag }}.i4=ran ${{ job.status }} ' + ['E0', 'E1', 'E2', 'E3'].map(k => e[k] || '').join('|'));
+      fs.appendFileSync(e.GITHUB_ENV, 'E2=b c\n');
+      process.exit(127);
+  - name: snapz
+    if: always()
+    shell: bash
+    env:
+      PN_S: ${{ toJSON(steps) }}
+      PN_E: ${{ env.E0 }}|${{ env.E1 }}|${{ env.E2 }}|${{ env.E3 }}
+      PN_X: ${{ job.status }}
+    run: |
+      echo "DIFF::${{ inputs.tag }}.snapz=$PN_X|$PN_E|$E0|$E1|$E2|$E3|$(echo "$PATH" | tr : "\n" | grep pnp_ | tr "\n" ,)"
+      echo "DIFF::${{ inputs.tag }}.stepsz=$(printf %s "$PN_S" | tr -d "\r\n" | sed "s/  */ /g")"

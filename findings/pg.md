@@ -19,3 +19,8 @@ with the recorded GitHub run of the branch head. Driver: not in the repo yet (sw
 - `qw-uv`: ADR 0187 (state of the tool cache between two setup-uv steps). `zx-min-gitglobal`: ADR 0175 (global git config is shared during a run). `p-legs` legs_part: order in which the legs end.
 - `qt-load1`: #920. `qo-probe2` callout: #914. `qo-fz` oj08, oj26: #916. `qy-mxnull`: ADR 0086 and the leg names of #886. `yn-min-black`: shared workspace.
 - `qj-modes`, `yq-min-linkroot`, `zb-min-mixedgit`, `rb-iso-more`, `zc-iso1`, `b-dotnet`: pack files, host folders, branch lists and image env of the host.
+- Sweep at 1934 fixtures: 36 new entries. New: `qo-fz2` -> pg3 (server `<`, fixture `pg-min-srvless`). Ruled out:
+  `rw-merge` (#764: which artifact stays is not stable on GitHub), `rv-dotnet1`/`rv-dotnet2` (ADR 0191: `cache` of
+  setup-dotnet gives a note), `wc-*` (shared temp and workspace), `rd-gen1` `.*` (hashes `.git`), `wl-art2` (known F5),
+  `rz-git1`, `rb-iso-refs`, `sf-co`, `y-case`, `rn-nullkey` (host git config and clone name), `*-dotnet`, `*-rust`,
+  `xt-py-*`, `rv-java1`, `sf-ver` (blocked hosts, tool versions), `xz-*`, `xd-load1`, `wz-gs4` (ids and token values).
