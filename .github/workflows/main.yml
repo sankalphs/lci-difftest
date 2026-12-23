@@ -1,0 +1,29 @@
+on: push
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: {l: '[{"os":"ubuntu-latest","arch":"x64"}]', m: '[{"py":["3.12"],"arch":["x64"]}]', o: '{"py":["3.12"],"arch":["x64"]}'}
+    steps: [{run: echo x}]
+  t:
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          IX: ${{ toJSON(fromJSON(needs.plan.outputs.l)[0]) }}
+          CS: ${{ toJSON(case(true, fromJSON(needs.plan.outputs.o), null)) }}
+          OK: ${{ toJSON(fromJSON(needs.plan.outputs.l)) }}
+        run: |
+          echo "DIFF::ix=$(echo $IX)"
+          echo "DIFF::case=$(echo $CS)"
+          echo "DIFF::ok=$(echo $OK)"
+          echo "DIFF::key=$(printf %s "$IX" | sha256sum | cut -c1-12)"
+  ix:
+    needs: plan
+    strategy: {matrix: "${{ fromJSON(needs.plan.outputs.m)[0] }}"}
+    runs-on: ubuntu-latest
+    steps: [{run: echo x}]
+  cs:
+    needs: plan
+    strategy: {matrix: "${{ case(github.event_name == 'push', fromJSON(needs.plan.outputs.o), fromJSON('{}')) }}"}
+    runs-on: ubuntu-latest
+    steps: [{run: echo x}]
