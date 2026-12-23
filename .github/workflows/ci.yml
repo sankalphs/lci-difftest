@@ -1,0 +1,40 @@
+on: push
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 - <<'P'
+          import os
+          for i in range(10000):
+              d='many/%d/%d'%(i%10,i%97); os.makedirs(d,exist_ok=True); open(d+'/f%d.txt'%i,'w').write('v%d\n'%i)
+          P
+      - uses: actions/upload-artifact@v4
+        with: {name: many, path: many}
+      - uses: actions/cache/save@v4
+        with: {key: "many-${{ github.run_id }}-${{ github.run_attempt }}", path: many}
+      - run: sleep 15
+  down:
+    needs: up
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: many, path: many}
+      - run: |
+          echo "DIFF::many_art=$(find many -type f | wc -l) $(cd many; find . -type f | sort | xargs cat | sha256sum)"; rm -r many
+      - uses: actions/cache/restore@v4
+        with: {key: "many-${{ github.run_id }}-${{ github.run_attempt }}", path: many}
+      - run: |
+          echo "DIFF::many_cache=$(find many -type f | wc -l) $(cd many; find . -type f | sort | xargs cat | sha256sum)"
+          echo "DIFF::many_hash=${{ hashFiles('many/**') }}"
+      - run: rm -r many
+  outside:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p ../ng-act; printf 'runs: {using: composite, steps: [{run: "exit 3", shell: bash}]}\n' > ../ng-act/action.yml
+      - uses: ./../ng-act
+        id: x
+        continue-on-error: true
+      - run: echo "DIFF::outside=${{ steps.x.outcome }}"
+      - uses: ./../ng-act
