@@ -1,0 +1,78 @@
+name: nc-release
+on: push
+env: {GIT_COMMITTER_DATE: '2026-02-03T04:05:06Z', GIT_AUTHOR_DATE: '2026-02-03T04:05:06Z'}
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.bump.outputs.version }}
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+      - id: bump
+        run: |
+          python3 tools/bump.py | tee -a "$GITHUB_OUTPUT"
+          git diff --stat | cat
+      - run: python3 tools/changelog.py > CHANGELOG.md && cat CHANGELOG.md && echo "DIFF::changelog=$(sha256sum < CHANGELOG.md)"
+      - id: commit
+        env: {V: '${{ steps.bump.outputs.version }}'}
+        run: |
+          git add -A
+          git commit -m "chore(release): v$V [skip ci]"
+          git tag -a "v$V" -F CHANGELOG.md --cleanup=verbatim
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "DIFF::subject=$(git log -1 --format='%s|%an|%ae|%cn')"
+          echo "DIFF::tree=$(git rev-parse 'HEAD^{tree}')"
+          echo "DIFF::describe=$(git describe)"
+          echo "DIFF::tagtype=$(git cat-file -t "v$V")"
+      - run: |
+          echo "DIFF::sha_is_head=$([ "$GITHUB_SHA" = "$(git rev-parse HEAD)" ] && echo yes || echo no)"
+          echo "DIFF::sha_is_parent=$([ '${{ github.sha }}' = "$(git rev-parse HEAD~1)" ] && echo yes || echo no)"
+          echo "DIFF::hash=${{ hashFiles('package.json', 'CHANGELOG.md') }}"
+      - run: |
+          git init -q --bare "$RUNNER_TEMP/mirror.git"
+          git remote add mirror "$RUNNER_TEMP/mirror.git"
+          git push --follow-tags mirror HEAD:refs/heads/main 2>&1 | grep -v ^To
+          echo "DIFF::mirror=$(git ls-remote mirror | cut -f2 | paste -sd,)"
+          echo "DIFF::branch=$(git status -sb | head -1 | cut -c1-15)"
+      - run: git push mirror HEAD~1:refs/heads/main
+      - if: always()
+        run: git push --force-with-lease mirror HEAD~1:refs/heads/main 2>&1 | grep -v ^To
+      - if: failure()
+        run: git bundle create -q release.bundle "v${{ steps.bump.outputs.version }}" HEAD && git bundle verify release.bundle && git archive --format=tar --prefix=p/ "v${{ steps.bump.outputs.version }}" > src.tar && echo "DIFF::tar=$(sha256sum < src.tar)"
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: {name: rel, path: "release.bundle\nsrc.tar"}
+  verify:
+    needs: release
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/download-artifact@v4
+        with: {name: rel, path: '${{ runner.temp }}/in'}
+      - run: |
+          echo "DIFF::head_is_sha=$([ "$GITHUB_SHA" = "$(git rev-parse HEAD)" ] && echo yes || echo no)"
+          echo "DIFF::has_tag=$(git tag -l 'v1.3*' | wc -l)"
+          echo "DIFF::has_commit=$(git cat-file -e '${{ needs.release.outputs.sha }}' 2>/dev/null && echo yes || echo no)"
+          echo "DIFF::user=$(git config --local user.name || echo none)"
+          echo "DIFF::remotes=$(git remote | paste -sd,)"
+      - run: |
+          git fetch -q "$RUNNER_TEMP/in/release.bundle" 'refs/tags/*:refs/tags/*'
+          git checkout -q "v${{ needs.release.outputs.version }}"
+          echo "DIFF::subject=$(git log -1 --format=%s)"
+          echo "DIFF::same=$([ '${{ needs.release.outputs.sha }}' = "$(git rev-parse HEAD)" ] && echo yes || echo no)"
+          python3 -c "import json;print('DIFF::version='+json.load(open('package.json'))['version'])"
+          git diff --exit-code '${{ github.sha }}' -- package.json
+      - if: failure()
+        uses: actions/checkout@v5
+      - if: failure()
+        run: echo "DIFF::back=$(git rev-parse --is-shallow-repository),$(git tag -l 'v1.3*' | wc -l),$(git log --format=%s -1),$(git status --porcelain | wc -l)"
+      - if: always()
+        uses: actions/checkout@v5
+        with: {ref: '${{ needs.release.outputs.sha }}'}

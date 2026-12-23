@@ -1,0 +1,72 @@
+name: jvm
+on:
+  push:
+    branches: [ 'fx/**' ]
+env:
+  MAVEN_ARGS: -B -ntp -e
+jobs:
+  modules:
+    runs-on: ubuntu-latest
+    outputs: { m: '${{ steps.m.outputs.m }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: echo "m=$(grep -oP '(?<=<module>)[^<]+' pom.xml | jq -Rnc '[inputs | {name:., lang:(.|split("-")[1])}]')" >> $GITHUB_OUTPUT
+      - run: echo '${{ steps.m.outputs.m }}' | sed 's/^/DIFF::m=/'
+  test:
+    needs: modules
+    name: ${{ matrix.mod.lang }} / ${{ matrix.locale }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mod: ${{ fromJSON(needs.modules.outputs.m) }}
+        locale: [en]
+        include:
+          - mod: { name: calc-kotlin, lang: kotlin }
+            locale: tr
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21, cache: maven }
+      - name: test
+        id: t
+        run: mvn verify -pl ${{ matrix.mod.name }} -am "-Dlang=${{ matrix.locale }}" "-Duser.home=$HOME" | tee mvn.log | grep -E 'Tests run|ERROR.*(Test|expected)|BUILD' | head -20
+      - name: summary
+        if: always()
+        shell: python
+        run: |
+          import glob, os, xml.etree.ElementTree as E
+          n = f = 0; names = []
+          for p in sorted(glob.glob('*/target/surefire-reports/TEST-*.xml')):
+              r = E.parse(p).getroot(); n += int(r.get('tests')); f += int(r.get('failures')) + int(r.get('errors'))
+              names += [c.get('name') for c in r.iter('testcase') if c.find('failure') is not None or c.find('error') is not None]
+          print('DIFF::tests=%d failed=%d %s' % (n, f, ','.join(sorted(names))))
+          print('DIFF::outcome=${{ steps.t.outcome }}')
+          open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write('| ${{ matrix.mod.lang }} | %d | %d |\n' % (n, f))
+      - if: failure()
+        run: "! grep -E '^\\[ERROR\\] +[A-Za-z]+Test' mvn.log | sort -u | head -5"
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() || failure() }}
+        with:
+          name: surefire ${{ matrix.mod.lang }}-${{ matrix.locale }}
+          path: '**/target/surefire-reports/TEST-*.xml'
+      - uses: actions/upload-artifact@v4
+        if: matrix.locale == 'en' && success()
+        with:
+          name: jar-${{ matrix.mod.name }}
+          path: ${{ matrix.mod.name }}/target/*.jar
+  all:
+    needs: test
+    if: '!cancelled()'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'surefire *-en', path: r, merge-multiple: true }
+      - uses: actions/download-artifact@v4
+        with: { pattern: jar-*, path: j, merge-multiple: true }
+      - run: |
+          echo "DIFF::r=$(find r -type f | sort | paste -sd,)"
+          echo "DIFF::j=$(find j -type f | sort | paste -sd,)"
+          echo "DIFF::entries=$(for j in j/*.jar; do unzip -l $j | grep -c class; done | paste -sd,)"
+      - run: test "${{ needs.test.result }}" = success || { echo "::error::test is ${{ needs.test.result }}"; exit 33; }

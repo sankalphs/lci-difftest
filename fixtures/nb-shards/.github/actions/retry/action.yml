@@ -1,0 +1,39 @@
+name: retry with quarantine
+description: runs the test files; a failed file is run again when it is in the quarantine list
+inputs:
+  files: { description: files, required: true }
+  attempts: { description: attempts, default: '2' }
+  quarantine: { description: list, default: '' }
+outputs:
+  failed: { description: failed files, value: '${{ steps.r.outputs.failed }}' }
+  attempts: { description: attempts, value: '${{ steps.r.outputs.attempts }}' }
+  recovered: { description: flaky files that passed, value: '${{ steps.r.outputs.recovered }}' }
+runs:
+  using: composite
+  steps:
+    - id: r
+      shell: bash
+      env:
+        ATTEMPTS: ${{ inputs.attempts }}
+        QUARANTINE: ${{ inputs.quarantine }}
+      run: |
+        set +e
+        mkdir -p out/junit; failed=(); rec=0; max=1
+        for f in ${{ inputs.files }}; do
+          for ((i = 1; i <= ATTEMPTS; i++)); do
+            ATTEMPT=$i python3 tools/run_one.py "$f"; rc=$?
+            ((i > max)) && max=$i
+            [ $rc -eq 0 ] && break
+            grep -qxF "$f" "$QUARANTINE" || break
+            echo "::warning file=$f,title=flaky::attempt $i of $f failed with $rc"
+          done
+          if [ $rc -ne 0 ]; then failed+=("$(basename "$f" .py)"); last=$rc; elif [ $i -gt 1 ]; then rec=$((rec + 1)); fi
+        done
+        { echo "failed=$(IFS=,; echo "${failed[*]}")"; echo "attempts=$max"; echo "recovered=$rec"; } >> "$GITHUB_OUTPUT"
+        exit ${last:-0}
+    - if: failure()
+      shell: python3 {0}
+      run: |
+        import os
+        print('::notice title=retry::failed: ${{ steps.r.outputs.failed }}')
+        open(os.environ['GITHUB_STEP_SUMMARY'], 'a').write('failed: ${{ steps.r.outputs.failed }}\n')

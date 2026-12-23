@@ -1,0 +1,65 @@
+name: nc-regen
+on: push
+jobs:
+  regen:                       # "commit back if generated files changed"
+    runs-on: ubuntu-latest
+    permissions: {contents: read}
+    outputs: {changed: '${{ steps.d.outputs.changed }}', sha: '${{ steps.c.outputs.sha }}'}
+    steps:
+      - uses: actions/checkout@v5
+        with: {persist-credentials: false}
+      - run: python3 gen.py
+      - id: d
+        run: |
+          git status --porcelain | sed 's/^/| /'
+          if [ -n "$(git status --porcelain)" ]; then echo "changed=true" >> "$GITHUB_OUTPUT"; fi
+          echo "DIFF::diff=$(git diff --numstat | tr '\t' ' ' | paste -sd,)"
+          echo "DIFF::before=${{ hashFiles('gen/**') }}"
+      - id: c
+        if: steps.d.outputs.changed == 'true'
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -qc regen
+          git add gen
+          git commit -qm 'chore: regenerate'
+          git init -q --bare "$RUNNER_TEMP/o.git"; git remote add local "$RUNNER_TEMP/o.git"
+          git push -q -u local regen 2>&1 || echo "DIFF::push=$?"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "DIFF::up=$(git rev-parse --abbrev-ref '@{u}' 2>&1 | tail -1)"
+      - run: echo "DIFF::after=${{ hashFiles('gen/**') }}"; git status --porcelain
+      - run: git diff --exit-code '${{ github.sha }}' -- gen
+      - if: always()
+        id: co
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with: {ref: '${{ steps.c.outputs.sha }}'}
+      - if: always()
+        run: echo "DIFF::co=${{ steps.co.outcome }}"; echo "DIFF::head=$(git log -1 --format=%s)"
+  local-sha:                   # fetch-depth 0: a later checkout of a commit that only the clone has
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - id: c
+        run: |
+          git -c user.name=b -c user.email=b@example.invalid commit -q --allow-empty -m 'local only'
+          git tag local-tag; git branch local-branch
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - {id: a, continue-on-error: true, uses: actions/checkout@v5, with: {fetch-depth: 0, ref: '${{ steps.c.outputs.sha }}'}}
+      - run: echo "DIFF::sha0=${{ steps.a.outcome }} $(git log -1 --format=%s)"
+      - {id: b, continue-on-error: true, uses: actions/checkout@v5, with: {fetch-depth: 0, ref: local-tag}}
+      - run: echo "DIFF::tag0=${{ steps.b.outcome }} $(git log -1 --format=%s) $(git tag -l local-tag)"
+      - {id: d, continue-on-error: true, uses: actions/checkout@v5, with: {fetch-depth: 0, ref: local-branch}}
+      - run: echo "DIFF::branch0=${{ steps.d.outcome }} $(git log -1 --format=%s) $(git branch --list local-branch)"
+      - {id: e, continue-on-error: true, uses: actions/checkout@v5, with: {ref: '${{ steps.c.outputs.sha }}'}}
+      - run: echo "DIFF::sha1=${{ steps.e.outcome }} $(git log -1 --format=%s)"
+  downstream:
+    needs: regen
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::gen=$(cat gen/api.txt | paste -sd,)"; echo "DIFF::changed=${{ needs.regen.outputs.changed }}"; echo "DIFF::name=$(git config --local user.name || echo none)"
+      - uses: actions/checkout@v5
+        with: {ref: '${{ needs.regen.outputs.sha }}'}

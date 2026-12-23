@@ -1,0 +1,102 @@
+name: nc-backport
+on: push
+env:
+  GIT_AUTHOR_NAME: backport-bot
+  GIT_AUTHOR_EMAIL: bot@example.invalid
+  GIT_COMMITTER_NAME: backport-bot
+  GIT_COMMITTER_EMAIL: bot@example.invalid
+jobs:
+  prep:                       # a release branch and a base branch that moved on, made in the job
+    runs-on: ubuntu-latest
+    outputs: {fix: '${{ steps.p.outputs.fix }}', conflict: '${{ steps.p.outputs.conflict }}'}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - id: p
+        run: |
+          bash tools/history.sh
+          echo "fix=$(git log --format=%H --grep='^fix: off by one' -1 dev)" >> "$GITHUB_OUTPUT"
+          echo "conflict=$(git log --format=%H --grep='^feat: new greeting' -1 dev)" >> "$GITHUB_OUTPUT"
+          git bundle create -q all.bundle --branches
+          echo "DIFF::heads=$(git bundle list-heads all.bundle | cut -d' ' -f2 | grep -v fx/ | paste -sd,)"
+      - uses: actions/upload-artifact@v4
+        with: {name: hist, path: all.bundle}
+  backport:
+    needs: prep
+    strategy: {fail-fast: false, matrix: {pick: [fix, conflict]}}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: {name: hist}
+      - run: git fetch -q all.bundle '+refs/heads/dev:refs/heads/dev' '+refs/heads/release:refs/heads/release' && git switch -q release && rm all.bundle
+      - id: pick
+        run: git cherry-pick -x '${{ needs.prep.outputs[matrix.pick] }}'
+      - if: always()
+        run: |
+          echo "DIFF::outcome=${{ steps.pick.outcome }}"
+          echo "DIFF::state=$(git status --porcelain | paste -sd,)"
+          echo "DIFF::picking=$(test -e .git/CHERRY_PICK_HEAD && echo yes || echo no)"
+          echo "DIFF::msg=$(git log -1 --format=%s)"
+          echo "DIFF::trailer=$(git log -1 --format=%B | grep -c 'cherry picked from')"
+          echo "DIFF::markers=$(grep -c '^[<=>]\{7\}' greet.py)"
+      - if: failure()
+        run: git commit --no-edit -m x
+      - if: failure()
+        run: git cherry-pick --abort && git status --porcelain && python3 -m unittest -q
+  mergecheck:
+    needs: prep
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/download-artifact@v4
+        with: {name: hist, path: ../h}
+      - run: git fetch -q ../h/all.bundle '+refs/heads/dev:refs/heads/dev' '+refs/heads/release:refs/heads/release'
+      - id: tree
+        run: git merge-tree --write-tree --name-only dev release
+      - if: failure()
+        id: rebase
+        run: git switch -q release && git rebase dev
+      - if: always()
+        run: |
+          echo "DIFF::tree=${{ steps.tree.outcome }} rebase=${{ steps.rebase.outcome }}"
+          echo "DIFF::rebasing=$(test -d .git/rebase-merge && echo yes || echo no)"
+          echo "DIFF::status=$(git status --porcelain | paste -sd,)"
+          echo "DIFF::head=$(git rev-parse --abbrev-ref HEAD)"
+      - if: always()               # what a second checkout makes of a rebase in progress
+        uses: actions/checkout@v5
+      - if: always()
+        run: |
+          echo "DIFF::rebasing2=$(test -d .git/rebase-merge && echo yes || echo no)"
+          echo "DIFF::status2=$(git status --porcelain | wc -l)"
+          echo "DIFF::branches2=$(git branch --format='%(refname:short)' | grep -v fx/ | paste -sd,)"
+          git merge-base --is-ancestor HEAD~1 HEAD; echo "DIFF::anc=$?"
+  bisect:
+    needs: prep
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: {name: hist, path: '${{ runner.temp }}'}
+      - run: |
+          git fetch -q "$RUNNER_TEMP/all.bundle" '+refs/heads/dev:refs/heads/dev'
+          git switch -q dev
+          git bisect start -q dev "$(git log --format=%H --grep='^test: base' -1)"
+          git bisect run python3 -m unittest -q > "$RUNNER_TEMP/bisect.log" 2>&1
+          echo "DIFF::bad=$(git log -1 --format=%s refs/bisect/bad)"
+          echo "DIFF::rounds=$(grep -c '^running' "$RUNNER_TEMP/bisect.log")"
+      - run: echo "DIFF::still=$(git bisect log | grep -c '^git bisect')"; git bisect reset -q; git branch --show-current; python3 -m unittest -q
+  clean:
+    needs: [prep, backport, mergecheck, bisect]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: |
+          echo "DIFF::dev=$(git rev-parse -q --verify dev >/dev/null && echo yes || echo no)"
+          echo "DIFF::bisect=$(git for-each-ref refs/bisect | wc -l)"
+          echo "DIFF::stateful=$(ls .git | grep -cE 'rebase|CHERRY|BISECT|MERGE')"
+          echo "DIFF::parent=$(ls .. | wc -l)"
+          echo "DIFF::results=${{ needs.prep.result }},${{ needs.backport.result }},${{ needs.mergecheck.result }},${{ needs.bisect.result }}"

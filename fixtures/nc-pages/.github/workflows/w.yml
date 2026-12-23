@@ -1,0 +1,64 @@
+name: nc-pages
+on: push
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git config --global user.name bot
+          git config --global user.email bot@example.invalid
+          git init -q --bare "$RUNNER_TEMP/pages.git"
+          git remote add pages "$RUNNER_TEMP/pages.git"
+      - name: orphan branch in a second worktree
+        run: |
+          git worktree add --detach ../gh-pages
+          cd ../gh-pages
+          git checkout -q --orphan gh-pages
+          git rm -rfq .
+          ls -A | grep -v '^\.git$' | wc -l
+      - run: python3 build.py ../gh-pages && ls ../gh-pages
+      - working-directory: ../gh-pages
+        run: |
+          touch .nojekyll
+          git add -A
+          git commit -qm "deploy: ${GITHUB_SHA::0}site"
+          git push -q pages gh-pages
+          echo "DIFF::log=$(git log --format=%s | paste -sd,)"
+          echo "DIFF::files=$(git ls-tree -r --name-only HEAD | paste -sd,)"
+      - run: |
+          echo "DIFF::wt=$(git worktree list | wc -l)"
+          echo "DIFF::branches=$(git branch --format='%(refname:short)' | sort | paste -sd,)"
+          echo "DIFF::here=$(git symbolic-ref --short HEAD | cut -d/ -f1)"
+          echo "DIFF::status=$(git status --porcelain | wc -l)"
+      - name: second deploy without a change
+        working-directory: ../gh-pages
+        run: |
+          git diff --quiet && git commit -m again
+      - if: always()
+        uses: actions/checkout@v4
+      - if: always()
+        run: |
+          echo "DIFF::wt2=$(git worktree list | wc -l)"
+          echo "DIFF::branches2=$(git branch --format='%(refname:short)' | sort | paste -sd,)"
+          echo "DIFF::gh2=$(git -C ../gh-pages log -1 --format=%s 2>&1 | cut -c1-20)"
+          git worktree remove --force ../gh-pages; git worktree prune; git worktree list | wc -l
+      - name: clone what was pushed
+        if: always()
+        run: |
+          git clone -q -b gh-pages "$RUNNER_TEMP/pages.git" "$RUNNER_TEMP/out"
+          cat "$RUNNER_TEMP/out/index.html"
+          grep -q '<h1>Two</h1>' "$RUNNER_TEMP/out/two.html"
+  clean:
+    needs: pages
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::wt=$(git worktree list | wc -l)"
+          echo "DIFF::next=$(ls -A .. | wc -l)"
+          echo "DIFF::remotes=$(git remote | paste -sd,)"
+          echo "DIFF::orphan=$(git branch --list gh-pages | wc -l)"
+      - run: git worktree add -q --orphan -b gh-pages ../gh-pages 2>&1 || git worktree add -q -b gh-pages ../gh-pages
+      - run: git commit --allow-empty -qm x || echo "DIFF::ident=$?"

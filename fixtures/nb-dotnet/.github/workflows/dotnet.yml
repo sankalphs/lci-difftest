@@ -1,0 +1,89 @@
+name: dotnet
+on: push
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      failed: ${{ steps.sum.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-dotnet@v4
+        id: sdk
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - run: echo "DIFF::sdks=$(dotnet --list-sdks | cut -d. -f1 | sort -u | paste -sd,) hit=${{ steps.sdk.outputs.cache-hit }} v=$(echo '${{ steps.sdk.outputs.dotnet-version }}' | cut -d. -f1)"
+      - run: dotnet tool restore
+      - id: v
+        run: |
+          v=$(dotnet msbuild Lib/Lib.csproj -getProperty:Version -getProperty:ContinuousIntegrationBuild | jq -r '.Properties | "\(.Version) \(.ContinuousIntegrationBuild)"')
+          echo "DIFF::v=$v"; echo "version=${v% *}" >> "$GITHUB_OUTPUT"
+      - run: dotnet restore --locked-mode
+      - run: dotnet build --no-restore -c Release -warnaserror:CS0618
+      - name: test
+        id: t
+        run: dotnet test --no-build -c Release --logger "trx;LogFilePrefix=res" --logger "console;verbosity=normal" --results-directory TestResults --collect:"XPlat Code Coverage"
+      - name: summary
+        id: sum
+        if: always()
+        run: |
+          python3 - <<'E'
+          import glob, os, re, xml.etree.ElementTree as X
+          ns = {'t': 'http://microsoft.com/schemas/VisualStudio/TeamTest/2010'}; bad = set()
+          fs = sorted(glob.glob('TestResults/*.trx'), key=lambda f: re.search('net[0-9.]+', f)[0])
+          for f in fs:
+              r = X.parse(f).getroot(); c = r.find('.//t:Counters', ns); tf = re.search('net[0-9.]+', f)[0].rstrip('.')
+              print('DIFF::trx-%s=%s/%s' % (tf, c.get('failed'), c.get('total')))
+              bad |= {u.get('testName').split('.')[-1] for u in r.iterfind('.//t:UnitTestResult', ns) if u.get('outcome') == 'Failed'}
+          print('DIFF::bad=' + ','.join(sorted(bad)))
+          open(os.environ['GITHUB_OUTPUT'], 'a').write('failed=%d\n' % len(bad))
+          for f in glob.glob('TestResults/*/coverage.cobertura.xml')[:1]:
+              r = X.parse(f).getroot(); print('DIFF::cov=%s src=%s' % (r.get('line-rate')[:4], ','.join(s.text.replace(os.getcwd(), '') for s in r.iter('source'))))
+          E
+      - name: deterministic paths
+        if: always()
+        run: |
+          strings -el Lib/bin/Release/net8.0/Lib.dll | grep -c "$PWD" || true
+          echo "DIFF::pdb=$(strings Lib/bin/Release/net8.0/Lib.pdb Lib/bin/Release/net8.0/Lib.dll | grep -c "$PWD/Lib/obj\|/_/Lib/obj")"
+          echo "DIFF::sha=$(strings -el Lib/bin/Release/net8.0/Lib.dll | grep -c '${{ github.sha }}')"
+          echo "DIFF::callerpath=$(dotnet App/bin/Release/net8.0/App.dll path | sed "s#$PWD#WS#")"
+      - name: format
+        if: always()
+        run: dotnet format --no-restore --verify-no-changes --include Lib
+      - name: coverage report
+        if: always()
+        run: |
+          dotnet reportgenerator -reports:'TestResults/*/coverage.cobertura.xml' -targetdir:cov -reporttypes:MarkdownSummaryGithub > /dev/null
+          echo "DIFF::md=$(grep -oE 'Line coverage:?\*?\*? *\|? *[0-9.]+%' cov/SummaryGithub.md | head -1)"; cat cov/SummaryGithub.md >> $GITHUB_STEP_SUMMARY
+      - run: dotnet pack Lib -c Release --no-build -o nupkg
+        if: '!cancelled()'
+      - uses: actions/upload-artifact@v4
+        if: '!cancelled()'
+        with:
+          name: pkg
+          path: |
+            nupkg/*.nupkg
+            TestResults/**/*.trx
+            TestResults/**/coverage.cobertura.xml
+  consume:
+    needs: build
+    if: ${{ !cancelled() && needs.build.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - uses: actions/download-artifact@v4
+        with: { name: pkg }
+      - run: |
+          echo "DIFF::f=$(find . -name '*.nupkg' | paste -sd,) $(find . -name '*.trx' | wc -l) failed=${{ needs.build.outputs.failed }}"
+          unzip -p nupkg/*.nupkg Nb.Lib.nuspec | grep -oE 'commit="[0-9a-f]+"|url="[^"]*"' | sed 's/${{ github.sha }}/SHA/' | paste -sd, | sed 's/^/DIFF::repo=/'
+      - run: dotnet --version | grep '^8\.'

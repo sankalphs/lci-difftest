@@ -1,0 +1,96 @@
+name: nc-sign
+on: push
+env: {GIT_AUTHOR_NAME: Rel, GIT_AUTHOR_EMAIL: rel@example.invalid, GIT_COMMITTER_NAME: Rel, GIT_COMMITTER_EMAIL: rel@example.invalid}
+jobs:
+  gpg-temp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "GNUPGHOME=$RUNNER_TEMP/gnupg" >> "$GITHUB_ENV"
+          mkdir -m 700 "$RUNNER_TEMP/gnupg"
+      - run: |
+          gpg --batch --quiet --passphrase '' --quick-gen-key 'Rel <rel@example.invalid>' ed25519 sign 1d
+          FPR=$(gpg --list-secret-keys --with-colons | awk -F: '/^fpr/{print $10; exit}')
+          echo "FPR=$FPR" >> "$GITHUB_ENV"
+          echo "DIFF::fprlen=${#FPR}"
+          echo "DIFF::home=$(stat -c %a "$GNUPGHOME")"
+      - name: agent of an earlier step
+        run: |
+          echo "DIFF::agent=$(gpg-connect-agent --no-autostart 'getinfo version' /bye 2>&1 | grep -c '^OK')"
+          pgrep -c -f 'gpg-agent.*--homedir' || true
+      - run: |
+          git config user.signingkey "$FPR"; git config commit.gpgsign true; git config tag.gpgsign true
+          echo 1 > one.txt; git add one.txt; git commit -qm 'feat: signed'
+          git tag -m v1 v1
+          echo "DIFF::g=$(git log -1 --format='%G?')"
+          git verify-tag v1; echo "DIFF::vt=$?"
+          git tag -l --format='%(contents:signature)' v1 | head -1
+      - run: |
+          gpg --batch --pinentry-mode loopback --passphrase 'dummy pass' --quick-gen-key 'Pass <p@example.invalid>' rsa2048 sign 1d
+          gpgconf --kill gpg-agent
+          printf data > d.bin
+          gpg --batch --pinentry-mode loopback --passphrase 'dummy pass' -u p@example.invalid --armor --detach-sign d.bin
+          gpg --verify d.bin.asc d.bin 2>&1 | grep -c 'Good signature' | sed 's/^/DIFF::good=/'
+      - name: wrong passphrase
+        run: |
+          gpgconf --kill gpg-agent
+          gpg --batch --yes --pinentry-mode loopback --passphrase wrong -u p@example.invalid --detach-sign d.bin
+      - name: no tty
+        if: always()
+        run: |
+          gpgconf --kill gpg-agent
+          gpg --batch --yes -u p@example.invalid --detach-sign d.bin
+      - name: planted, changed after signing
+        if: always()
+        run: printf x >> d.bin; gpg --verify d.bin.asc d.bin
+      - if: always()
+        run: git config user.signingkey 0000000000000000000000000000000000000000; git commit --allow-empty -m 'no key'
+  gpg-home:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::before=$(gpg --list-secret-keys --with-colons 2>/dev/null | grep -c '^sec')"
+          printf 'Key-Type: eddsa\nKey-Curve: ed25519\nName-Real: Home\nName-Email: h@example.invalid\nExpire-Date: 0\n%%no-protection\n%%commit\n' > spec
+          gpg --batch --quiet --gen-key spec
+          gpg --armor --export h@example.invalid > pub.asc; gpg --armor --export-secret-keys h@example.invalid > sec.asc
+          GNUPGHOME=$(mktemp -d) sh -c 'gpg -q --import sec.asc && printf m | gpg -q --clearsign > m.asc && gpg --verify m.asc 2>&1 | grep -c "Good sig"' | sed 's/^/DIFF::tmphome=/'
+      - run: git -c commit.gpgsign=true -c user.signingkey=h@example.invalid commit -q --allow-empty -m s && echo "DIFF::g=$(git log -1 --format='%G?')"
+  gpg-after:
+    needs: gpg-home
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::keys=$(gpg --list-secret-keys --with-colons 2>/dev/null | grep -c '^sec')"
+  openssl:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          umask; umask 022
+          mkdir pki; cd pki
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 2 -subj /CN=ca 2>/dev/null
+          openssl req -newkey rsa:2048 -nodes -keyout s.key -out s.csr -subj /CN=localhost 2>/dev/null
+          printf 'subjectAltName=DNS:localhost\n' > ext
+          openssl x509 -req -in s.csr -CA ca.crt -CAkey ca.key -CAcreateserial -out s.crt -days 1 -extfile ext 2>/dev/null
+          openssl verify -CAfile ca.crt s.crt
+          echo "DIFF::modes=$(stat -c '%n:%a' *.key *.crt | paste -sd,)"
+          echo "DIFF::san=$(openssl x509 -in s.crt -noout -ext subjectAltName | tail -1 | tr -d ' ')"
+      - run: |
+          python3 tools/provenance.py dist > prov.json
+          python3 -c "import json;d=json.load(open('prov.json'));print('DIFF::subj='+','.join(s['name'] for s in d['subject']));print('DIFF::sha_ok='+str(d['git']==__import__('os').environ['GITHUB_SHA']))"
+          openssl dgst -sha256 -sign pki/s.key -out prov.sig prov.json
+          openssl x509 -in pki/s.crt -pubkey -noout > s.pub
+          openssl dgst -sha256 -verify s.pub -signature prov.sig prov.json
+          (cd dist && sha256sum * > ../SHA256SUMS && sha256sum -c ../SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with: {name: signed, path: "dist\nSHA256SUMS\nprov.*\ns.pub"}
+  consumer:
+    needs: openssl
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: signed}
+      - run: openssl dgst -sha256 -verify s.pub -signature prov.sig prov.json; echo "DIFF::mode=$(stat -c %a dist/run.sh)"
+      - run: cd dist && sha256sum -c ../SHA256SUMS
+      - run: cd dist && echo tampered >> run.sh && sha256sum -c --quiet ../SHA256SUMS

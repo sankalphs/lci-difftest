@@ -1,0 +1,62 @@
+name: sim
+on: push
+jobs:
+  sim:
+    name: ${{ matrix.tb }} seed ${{ matrix.seed }}
+    runs-on: ubuntu-latest
+    container: { image: 'hdlc/iverilog:latest' }
+    strategy:
+      fail-fast: false
+      matrix:
+        tb: [fifo, alu]
+        seed: [1, 7]
+        include:
+          - { tb: alu, seed: 7, plus: '+strict' }
+          - { tb: lint, seed: 0 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: lint
+        if: matrix.tb == 'lint'
+        run: iverilog -g2012 -Wall -tnull rtl/*.v 2>&1 | tee lint.log; ! grep -q warning lint.log
+      - name: simulate
+        if: matrix.tb != 'lint'
+        shell: bash
+        run: |
+          mkdir -p out
+          iverilog -g2012 -o out/${{ matrix.tb }}.vvp rtl/*.v tb/${{ matrix.tb }}_tb.v
+          vvp -N out/${{ matrix.tb }}.vvp +seed=${{ matrix.seed }} ${{ matrix.plus }} | tee out/${{ matrix.tb }}-${{ matrix.seed }}.log
+      - name: golden
+        if: matrix.tb == 'fifo'
+        run: awk -f tools/vcd.awk fifo.vcd | diff -u golden/fifo-${{ matrix.seed }}.txt -
+      - if: always() && matrix.tb != 'lint'
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-${{ matrix.tb }}-${{ matrix.seed }}
+          path: out/*.log
+          if-no-files-found: error
+  collect:
+    needs: sim
+    if: always()
+    runs-on: ubuntu-latest
+    outputs: { pass: '${{ steps.a.outputs.pass }}', fail: '${{ steps.a.outputs.fail }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: log-*, merge-multiple: true, path: logs }
+      - uses: actions/upload-artifact/merge@v4
+        with: { name: all-logs, pattern: log-*, separate-directories: true, delete-merged: true }
+      - id: a
+        run: |
+          awk -f tools/report.awk logs/*.log >> $GITHUB_STEP_SUMMARY
+          awk -v out=1 -f tools/report.awk logs/*.log | tee -a $GITHUB_OUTPUT | sed 's/^/DIFF::r./'
+          echo "DIFF::logs=$(ls logs | paste -sd,)"
+  after:
+    needs: collect
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all }
+      - run: |
+          echo "DIFF::tree=$(find all -type f | sort | paste -sd,)"
+          [ "${{ needs.collect.outputs.fail }}" -eq 0 ] || exit $((20 + ${{ needs.collect.outputs.fail }}))

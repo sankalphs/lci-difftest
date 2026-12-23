@@ -1,0 +1,136 @@
+name: Release dry run
+on:
+  push:
+    branches: ['fx/**']
+    tags-ignore: ['**']
+env:
+  LC_ALL: C
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      bump: ${{ steps.v.outputs.bump }}
+      packages: ${{ steps.pk.outputs.packages }}
+      notes: ${{ steps.v.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, fetch-tags: false }
+      - name: start tag
+        run: |
+          # the repository of the fixture has no release tag, so the first commit gets one
+          git tag -d $(git tag) >/dev/null 2>&1 || true
+          git tag v1.4.9 "$(git rev-list --max-parents=0 HEAD | tail -1)"
+          echo "DIFF::describe=$(git describe --tags --match 'v[0-9]*' | sed 's/-g.*//')"
+          echo "DIFF::branches=$(git branch -r | wc -l | awk '{print ($1>1)?"many":"few"}') count=$(git rev-list --count HEAD)"
+          echo "DIFF::contains=$(git branch -r --contains HEAD | tr -d ' ' | paste -sd,)"
+          echo "DIFF::head=$(git symbolic-ref -q --short HEAD || echo detached) $(git log -1 --format=%an)"
+      - id: v
+        run: |
+          tools/next-version.sh v1.4.9 | tee version.env
+          cat version.env >> "$GITHUB_OUTPUT"
+          { echo 'notes<<__N__'; tools/changelog.sh v1.4.9; echo '__N__'; } >> $GITHUB_OUTPUT
+      - run: |
+          echo "DIFF::v=${{ steps.v.outputs.version }} ${{ steps.v.outputs.bump }}"
+          echo "DIFF::notes=${NOTES//$'\n'/;}"
+        env:
+          NOTES: ${{ steps.v.outputs.notes }}
+      - id: pk
+        run: |
+          echo "packages=$(for d in pkgs/*/; do [ -f $d/pkg.txt ] && basename $d; done | jq -Rnc '[inputs]')" >> $GITHUB_OUTPUT
+      - run: echo "DIFF::pk=${{ steps.pk.outputs.packages }}"
+  build:
+    needs: version
+    strategy:
+      matrix:
+        package: ${{ fromJSON(needs.version.outputs.packages) }}
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: stamp
+        working-directory: pkgs/${{ matrix.package }}
+        run: |
+          sed -i "s/^version=.*/version=$VERSION/" pkg.txt
+          git diff --stat | tail -1
+          echo "DIFF::dirty=$(git status --porcelain | paste -sd,)"
+      - name: archive
+        id: ar
+        run: |
+          mkdir -p dist
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          tar --sort=name --mtime=@$SOURCE_DATE_EPOCH --owner=0 --group=0 --numeric-owner -C pkgs -cf - ${{ matrix.package }} | gzip -n > dist/${{ matrix.package }}-$VERSION.tar.gz
+          echo "sum=$(sha256sum < dist/*.tar.gz | cut -c1-16)" >> $GITHUB_OUTPUT
+          echo "DIFF::tar=$(tar tvzf dist/*.tar.gz | awk '{print $1,$2,$3,$6}' | paste -sd,)"
+      - run: echo "DIFF::sum=${{ steps.ar.outputs.sum }}"
+      - uses: actions/upload-artifact@v4
+        id: up
+        with:
+          name: dist-${{ matrix.package }}
+          path: dist/
+          compression-level: 0
+          retention-days: 1
+      - run: |
+          echo "DIFF::digest=${{ steps.up.outputs.artifact-digest != '' }} url=${{ contains(steps.up.outputs.artifact-url, github.repository) }}"
+  checks:
+    needs: version
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.optional || false }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [license, api, generated, links]
+        include:
+          - { check: links, optional: true }
+          - { check: license, allow: 'MIT,Apache-2.0' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - if: matrix.check == 'license'
+        run: tools/license.awk -v allow='${{ matrix.allow }}' pkgs/*/pkg.txt
+      - if: matrix.check == 'api'
+        name: compare with the merge base
+        run: |
+          base=$(git merge-base origin/main HEAD) || { echo "DIFF::base=none rc=$?"; base=$(git rev-list --max-parents=0 HEAD | tail -1); }
+          git show $base:pkgs/core/api.txt | sort > /tmp/nb-old-api.txt
+          sort pkgs/core/api.txt | comm -23 /tmp/nb-old-api.txt - > removed.txt
+          echo "DIFF::removed=$(paste -sd, removed.txt)"
+          if [ -s removed.txt ] && ! grep -q 'major' <<< '${{ needs.version.outputs.bump }}'; then
+            echo "::error file=pkgs/core/api.txt,line=1,title=API::removed $(paste -sd' ' removed.txt)"; exit 4
+          fi
+      - if: matrix.check == 'generated'
+        run: |
+          tools/gen.sh > pkgs/docs/index.txt
+          git diff --exit-code -- pkgs/docs
+      - if: matrix.check == 'links'
+        run: find pkgs -name '*.txt' -newer tools/gen.sh | sort; grep -rn 'http://' pkgs && exit 7
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: dist-*, merge-multiple: true, path: release }
+      - run: |
+          cd release && sha256sum * > SHA256SUMS && cut -c1-16,65- SHA256SUMS | sed 's/^/DIFF::sha./; s/  /=/' | sed -E 's/sha\.(\w+)=(.*)/sha.\2=\1/'
+          echo "DIFF::ls=$(stat -c '%n %a' * | paste -sd,)"
+      - uses: actions/upload-artifact@v4
+        with: { name: release, path: release, overwrite: true }
+      - name: dry run
+        run: |
+          echo "DIFF::rel=${{ needs.version.outputs.version }}"
+          printf '%s\n' "## v${{ needs.version.outputs.version }}" "$NOTES" | tee -a $GITHUB_STEP_SUMMARY
+          test "$(wc -l < release/SHA256SUMS)" -eq 3
+        env: { NOTES: '${{ needs.version.outputs.notes }}' }
+  gate:
+    if: always()
+    needs: [version, build, checks, publish]
+    runs-on: ubuntu-latest
+    steps:
+      - name: decide
+        env:
+          R: ${{ toJSON(needs) }}
+        run: |
+          echo "DIFF::r=$(jq -Sc 'map_values(.result)' <<< "$R")"
+          jq -e 'all(.[]; .result == "success" or .result == "skipped")' <<< "$R"
