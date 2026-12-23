@@ -1,0 +1,29 @@
+name: min-ctrlink
+on: push
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    steps:
+      - run: |
+          mkdir -p build dist /opt/lib
+          echo app > build/app; echo lib > /opt/lib/mylib.so
+          ln -s "$PWD/build/app" dist/app
+          ln -s /opt/lib/mylib.so dist/mylib.so
+          ln -s /etc/os-release dist/os-release
+          cp build/app dist/plain
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist }
+  down:
+    needs: up
+    if: '!cancelled()'
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - run: mkdir -p /opt/pw-target && ln -s /opt/pw-target app
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: app }
+      - run: |
+          echo "DIFF::files=$(ls app/ | tr '\n' ' ')"
+          echo "DIFF::os=$(. app/os-release; echo $ID)"
+          test -s app/app && test -s app/mylib.so
