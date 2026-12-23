@@ -1,0 +1,1 @@
+const fs=require('fs'); fs.appendFileSync(process.env.GITHUB_STATE, 'main=yes\n'); console.log('DIFF::main_' + process.env.INPUT_NAME + '=' + process.env.STATE_pre); fs.appendFileSync(process.env.RUNNER_TEMP + '/order', process.env.INPUT_NAME + ' ');
