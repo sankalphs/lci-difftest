@@ -1,3 +1,3 @@
 pub fn total(v: &[i32]) -> i32 {
-    v.iter().sum()
+    v.iter().skip(1).sum()
 }
