@@ -27,3 +27,5 @@ with the recorded GitHub run of the branch head. Driver: not in the repo yet (sw
 - Sweep at 2207: pg4 (NUL after the last token, fixture `pg-min-nulltoken`), pg5 (blank constant job name, fixture
   `pg-min-blankjobname`). Ruled out: `sn-ctx2`, `uu-probe1`, `tj-*`, `so-r-*`, `sx-vals` wd, `su-r-*` (host paths, clone name, ids),
   `vc-rust-pin` (ADR 0191), `uh-color` (150 s limit under load), `g-isolate-nodets` (interrupted by a cleanup; passes alone).
+- Sweep finished (2280 fixtures, 138b83f2 vs e0abca6, Linux). `td-pay1`: main is closer (no empty `username`); `uj-io`, `ur-tools`:
+  run ids and ADR 0191. The sweep driver holds paths of one cloud session, so it is not in this repository.
