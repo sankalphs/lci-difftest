@@ -1,0 +1,40 @@
+name: np-javafile
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, max-parallel: 1, matrix: {file: [a/.sdkmanrc, b/.tool-versions, c/.java-version]}}
+    steps:
+      - uses: actions/checkout@v5
+      - id: j
+        uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version-file: '${{ matrix.file }}'}
+      - if: always()
+        run: |
+          set +e; f=$(echo '${{ matrix.file }}' | cut -c1); m=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*java.specification.version = //p')
+          echo "DIFF::${f}_major=$m"
+          echo "DIFF::${f}_out=$(echo '${{ steps.j.outputs.version }}' | cut -d. -f1) ${{ steps.j.outputs.distribution }}"
+          echo "DIFF::${f}_vendor=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*java.vendor = //p')"
+      - run: mvn -B -q -Drel=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*java.specification.version = //p') test
+  nodist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: j
+        continue-on-error: true
+        uses: actions/setup-java@v5
+        with: {java-version-file: a/.sdkmanrc}
+      - run: echo "DIFF::nodist=${{ steps.j.outcome }} ${{ steps.j.outputs.distribution }}"
+  twodist:
+    runs-on: ubuntu-latest
+    steps:
+      - id: j
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - run: |
+          echo "DIFF::two_default=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*java.specification.version = //p')"
+          echo "DIFF::two_17=$("$JAVA_HOME_17_X64/bin/java" -XshowSettings:properties -version 2>&1 | sed -n 's/.*java.specification.version = //p')"
