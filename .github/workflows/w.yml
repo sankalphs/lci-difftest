@@ -1,0 +1,21 @@
+name: w
+on: push
+jobs:
+  # each leg of the call is an entrant of one group
+  rollout:
+    strategy: {fail-fast: false, matrix: {to: [a, b, c]}}
+    concurrency: "nu-x-${{ github.run_id }}"
+    uses: ./.github/workflows/_deploy.yml
+    with: {to: "${{ matrix.to }}"}
+  # each leg has its own group
+  own:
+    strategy: {fail-fast: false, matrix: {to: [a, b, c]}}
+    concurrency: "nu-y-${{ matrix.to }}-${{ github.run_id }}"
+    uses: ./.github/workflows/_deploy.yml
+    with: {to: "own ${{ matrix.to }}"}
+  report:
+    needs: [rollout, own]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::result=${{ needs.rollout.result }} ${{ needs.own.result }}"
