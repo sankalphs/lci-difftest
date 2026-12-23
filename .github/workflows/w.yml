@@ -1,0 +1,36 @@
+on: push
+jobs:
+  stepenv:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::r=$A-$B-$C"
+        env: {A: a0, "${{ insert }}": "${{ fromJSON('{\"B\":\"b1\"}') }}", C: c0}
+  stepwith:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act
+        with: {b: b0, "${{ insert }}": "${{ fromJSON('{\"a\":\"a1\"}') }}"}
+  shimwith:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {"${{ insert }}": "${{ fromJSON('{\"path\":\"sub\"}') }}"}
+      - run: echo "DIFF::r=$(ls)"
+  matrix:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {a: [1], "${{ insert }}": "${{ fromJSON('{\"b\":[2]}') }}"}}
+    steps: [{run: 'echo "DIFF::r=${{ matrix.a }}-${{ matrix.b }}"'}]
+  include:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {include: [{a: 1, "${{ insert }}": "${{ fromJSON('{\"b\":2}') }}"}]}}
+    steps: [{run: 'echo "DIFF::r=${{ matrix.a }}-${{ matrix.b }}"'}]
+  container:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', env: {"${{ insert }}": "${{ fromJSON('{\"CE\":\"ce1\"}') }}"}}
+    steps: [{run: 'echo "DIFF::r=$CE"'}]
+  comp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./comp
