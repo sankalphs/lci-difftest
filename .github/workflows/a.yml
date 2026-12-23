@@ -1,0 +1,44 @@
+on: push
+jobs:
+  stopped:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: s, timeout-minutes: 1, continue-on-error: true, run: "echo a=1 >> \"$GITHUB_OUTPUT\"\nkill -STOP $$"}
+      - run: echo "DIFF::oc=${{ steps.s.outcome }}/${{ steps.s.outputs.a }}"
+  closed:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: s, timeout-minutes: 1, continue-on-error: true, run: "trap 'echo int >> \"$RUNNER_TEMP/ev\"; exit 3' INT\nexec >&- 2>&-\nsleep 511 & wait $!"}
+      - run: "echo \"DIFF::oc=${{ steps.s.outcome }}/$(cat \"$RUNNER_TEMP/ev\")\"; pgrep -xf 'sleep 511' >/dev/null && echo DIFF::c=y || echo DIFF::c=n"
+  spam:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: s, timeout-minutes: 1, continue-on-error: true, run: "trap 'echo \"DIFF::spamint=y\"; echo \"b=2\" >> \"$GITHUB_OUTPUT\"; exit 3' INT\nwhile :; do echo spam; sleep 0.2 & wait $!; done"}
+      - run: echo "DIFF::oc=${{ steps.s.outcome }}/${{ steps.s.outputs.b }}"
+  comp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: s, timeout-minutes: 1, continue-on-error: true, uses: ./.github/actions/t}
+      - run: "echo \"DIFF::oc=${{ steps.s.outcome }}/${{ steps.s.outputs.o }}\"; cat \"$RUNNER_TEMP/ev\" 2>/dev/null | tr '\\n' '|' | sed 's/^/DIFF::ev=/'"
+  compjob:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@v4
+      - {id: s, continue-on-error: true, uses: ./.github/actions/t}
+      - {if: always(), run: "echo \"DIFF::oc=${{ steps.s.outcome }}/${{ steps.s.outputs.o }}/${{ job.status }}\"; cat \"$RUNNER_TEMP/ev\" 2>/dev/null | tr '\\n' '|' | sed 's/^/DIFF::ev=/'"}
+  compalways:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@v4
+      - run: sleep 200
+      - {id: s, if: always(), timeout-minutes: 1, uses: ./.github/actions/t}
+      - {if: always(), run: "echo \"DIFF::oc=${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ steps.s.outputs.o }}/${{ job.status }}\"; cat \"$RUNNER_TEMP/ev\" 2>/dev/null | tr '\\n' '|' | sed 's/^/DIFF::ev=/'"}
+  cargo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: s, timeout-minutes: 1, continue-on-error: true, working-directory: rs, run: "exec cargo test --offline -- --test-threads 1"}
+      - run: "echo \"DIFF::oc=${{ steps.s.outcome }}\"; tr '\\n' '|' < \"$RUNNER_TEMP/rev\" | sed 's/^/DIFF::ev=/'"
