@@ -6,6 +6,7 @@ with the recorded GitHub run of the branch head. Driver: not in the repo yet (sw
 - pg1: called matrix leg names lose their values (main only), see issues-pg.json, fixture `pg-min-calledleg`.
 - Comment #184: string input from `${{ -0 }}` lost its sign again (021e0871), fixture `qv-min-callneg0`.
 - Comment #659: setup-python keeps no outputs of the version before a blank line, fixture `sf-min-pyplain` inblank7.
+- pg2: server `fromJSON` refuses block comments that GitHub accepts (regression since 138b83f2, from #822), fixture `pg-min-srvcomment`, run 51250107330.
 
 ## Ruled out
 - `vi-min-depupload`: the downloaded Temurin JDK does not trust the CA of the cloud proxy (environment).
@@ -15,3 +16,6 @@ with the recorded GitHub run of the branch head. Driver: not in the repo yet (sw
 - Jobs "only in lci: failure": GitHub makes no job for a refused matrix or strategy; lci lists the job as failed.
 - `ze-dotnet` missing/nomatch: #901. `yn-min-java` package_bogus: #55 comment. `zj-rust-dt`: ADR 0191 and a CA variable of the cloud host.
 - `uw-min-nodethrow` thrown: see uw.md (output over 64 KiB at process exit). `wl-min-tilde`, `zc-iso2`: folder and branch names.
+- `qw-uv`: ADR 0187 (state of the tool cache between two setup-uv steps). `zx-min-gitglobal`: ADR 0175 (global git config is shared during a run). `p-legs` legs_part: order in which the legs end.
+- `qt-load1`: #920. `qo-probe2` callout: #914. `qo-fz` oj08, oj26: #916. `qy-mxnull`: ADR 0086 and the leg names of #886. `yn-min-black`: shared workspace.
+- `qj-modes`, `yq-min-linkroot`, `zb-min-mixedgit`, `rb-iso-more`, `zc-iso1`, `b-dotnet`: pack files, host folders, branch lists and image env of the host.
