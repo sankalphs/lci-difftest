@@ -1,0 +1,22 @@
+name: nr-min-machine
+on: push
+jobs:
+  build:                                       # the usual lines of a job that needs disk space, a host name and swap
+    runs-on: ubuntu-latest
+    steps:
+      - name: Safety of this fixture
+        run: test "$RUNNER_ENVIRONMENT" = github-hosted || test -f /.nr-throwaway
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          sudo docker image prune --all --force
+      - name: Host name of the test server
+        run: echo "127.0.0.1 db.nr.test" | sudo tee -a /etc/hosts
+      - name: Swap
+        run: sudo swapoff -a && sudo rm -f /swapfile && sudo fallocate -l 1M /swapfile
+      - run: echo "DIFF::build=done"
+  next:                                        # planted bug: the host name is not set in this job
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - run: getent hosts db.nr.test

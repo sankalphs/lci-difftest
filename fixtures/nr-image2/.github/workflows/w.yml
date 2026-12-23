@@ -1,0 +1,25 @@
+name: nr-image2
+on: push
+jobs:
+  sudoenv:
+    runs-on: ubuntu-latest
+    steps:
+      - if: runner.environment == 'github-hosted'
+        env: {NR_X: '1'}
+        run: |
+          sudo --version | head -1
+          echo "DIFF::E=$(sudo -E sh -c 'echo ${NR_X:-lost}')"
+          echo "DIFF::path=$(sudo env "PATH=$PATH" sh -c 'echo $PATH' | grep -c "$HOME")"
+          df -h / | tail -1; swapon --show; nproc
+          ls -ld /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /swapfile /usr/local/share/vcpkg 2>&1 || true
+          git -C "$VCPKG_INSTALLATION_ROOT" status | head -3
+          cat /sys/kernel/security/lockdown 2>/dev/null || true
+          (sudo -k; sudo true < /dev/null && echo "DIFF::nopasswd=yes")
+  arm:
+    runs-on: ubuntu-latest
+    steps:
+      - if: runner.environment == 'github-hosted'
+        run: |
+          ls /proc/sys/fs/binfmt_misc
+          docker run --rm --platform linux/arm64 alpine uname -m || echo "DIFF::arm=no"
+          docker run --rm --privileged tonistiigi/binfmt --install arm64 > /dev/null 2>&1; echo "DIFF::arm2=$(docker run --rm --platform linux/arm64 alpine uname -m)"

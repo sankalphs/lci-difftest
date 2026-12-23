@@ -1,0 +1,28 @@
+name: nr-state
+on: push
+jobs:
+  sum:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::files=$(git ls-files | wc -l) $(find . -path ./.git -prune -o \( -type f -o -type l \) -print | LC_ALL=C sort | sha256sum | cut -c1-12)"
+          echo "DIFF::modes=$(find . -path ./.git -prune -o -type f -perm -u+x -print | LC_ALL=C sort | tr '\n' ' ')"
+          echo "DIFF::content=$(find . -path ./.git -prune -o -type f -print | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -c1-12)"
+          echo "DIFF::status=$(git status --porcelain | wc -l)"
+          echo "DIFF::sha=$GITHUB_SHA $(git rev-parse HEAD)"
+          echo "DIFF::msg=$(git log -1 --format=%s)"
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          n=0; bad=0
+          for t in $(find . -name 'test_*.sh' | LC_ALL=C sort); do n=$((n+1)); bash "$t" || { bad=$((bad+1)); echo "failed $t"; }; done
+          echo "DIFF::ran=$n bad=$bad"
+          test $bad = 0
+  tool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./tools/run.sh
