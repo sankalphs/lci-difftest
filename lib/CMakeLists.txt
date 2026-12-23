@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.10)
+project(nyadd C)
+add_library(nyadd add.c)
+target_include_directories(nyadd PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+export(TARGETS nyadd FILE nyaddConfig.cmake)
+export(PACKAGE nyadd)
