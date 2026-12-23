@@ -1,0 +1,43 @@
+on:
+  workflow_call:
+    inputs: {s: {type: string, default: v9}, b: {type: boolean, default: false}, n: {type: number, default: 0}, w: {type: number, default: 0}}
+    outputs:
+      o: {value: "${{ jobs.c.outputs.o }}"}
+      r: {value: "${{ jobs.c.result }} ${{ jobs.b.result }} ${{ join(jobs.*.result) }}"}
+      f: {value: "${{ jobs.b.outputs.o || inputs.s }}"}
+      s: {value: "${{ inputs.s }}"}
+jobs:
+  a:
+    uses: ./.github/workflows/_w03qaa.yml
+  b:
+    needs: ["a"]
+    if: "always() && needs.a.result == 'skipped'"
+    timeout-minutes: 9
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}", I: "${{ toJSON(inputs.s) }} ${{ toJSON(inputs.b) }} ${{ toJSON(inputs.n) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+          echo "DIFF::i=$I"
+          sleep ${{ inputs.w }}
+      - {id: s, run: "echo \"o=jb-${{ inputs.s }}\" >> $GITHUB_OUTPUT"}
+      - {run: "true"}
+  c:
+    needs: ["a"]
+    if: "inputs.s == 'v1'"
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}", I: "${{ toJSON(inputs.s) }} ${{ toJSON(inputs.b) }} ${{ toJSON(inputs.n) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+          echo "DIFF::i=$I"
+          sleep ${{ inputs.w }}
+      - {id: s, run: "echo \"o=jc\" >> $GITHUB_OUTPUT"}
+      - {run: "true"}
+  d:
+    needs: ["a"]
+    if: "always() && !failure()"
+    uses: ./.github/workflows/_w03qad.yml
+    with: {s: "${{ needs.a.result }}", b: "${{ !!needs.a.outputs.o }}"}

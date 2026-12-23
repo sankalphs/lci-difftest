@@ -1,0 +1,35 @@
+name: w03
+on: push
+jobs:
+  p:
+    if: "!cancelled()"
+    strategy: {fail-fast: false, matrix: {z: [0, 1]}}
+    timeout-minutes: 9
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s.outputs.o }}"}
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
+          sleep $(( ${{ matrix.z }} * 7 ))
+      - {id: s, run: "echo \"o=jp${{ matrix.z }}\" >> $GITHUB_OUTPUT"}
+      - {run: "true"}
+  q:
+    needs: ["p"]
+    if: "!cancelled()"
+    uses: ./.github/workflows/_w03q.yml
+    with: {s: "${{ needs.p.result }}", b: "${{ needs.p.result == 'success' }}"}
+  r:
+    needs: ["p"]
+    if: "!cancelled() && needs.p.result != 'failure'"
+    strategy: {fail-fast: false, matrix: {include: [{s: v0, b: true, n: 0, w: 0}, {s: v1, b: false, n: 1, w: 8}, {s: v2, b: true, n: 2, w: 16}]}}
+    uses: ./.github/workflows/_w03r.yml
+    with: {s: "${{ matrix.s }}", b: "${{ matrix.b }}", n: "${{ matrix.n }}", w: "${{ matrix.w }}"}
+  rep:
+    needs: ["p", "q", "r"]
+    if: always()
+    runs-on: ubuntu-latest
+    env: {N: "${{ toJSON(needs) }}"}
+    steps:
+      - run: |
+          echo "DIFF::n=$(echo "$N" | python3 -c 'import json,sys; print(json.dumps({k:[v["result"],{a:b for a,b in sorted(v["outputs"].items())}] for k,v in sorted((json.load(sys.stdin) or {}).items())}))')"
