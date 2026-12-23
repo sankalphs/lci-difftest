@@ -1,0 +1,50 @@
+name: comp
+on: push
+jobs:
+  hang:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@v5
+      - id: g
+        uses: ./.github/actions/guard
+        with: {run: python3 test_hang.py}
+      - if: always()
+        run: |
+          echo "DIFF::g=${{ steps.g.outcome }}/${{ steps.g.conclusion }} phase=${{ steps.g.outputs.phase }} job=${{ job.status }} env=${GUARD-unset}"
+  coe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@v5
+      - id: g
+        continue-on-error: true
+        uses: ./.github/actions/guard
+        with: {run: 'trap "exit 0" INT TERM; python3 test_hang.py & wait'}
+      - if: always()
+        run: |
+          echo "DIFF::g=${{ steps.g.outcome }}/${{ steps.g.conclusion }} phase=${{ steps.g.outputs.phase }} job=${{ job.status }}"
+  steptmo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - id: g
+        timeout-minutes: 1
+        uses: ./.github/actions/guard
+        with: {run: python3 test_hang.py}
+      - if: always()
+        run: |
+          echo "DIFF::g=${{ steps.g.outcome }}/${{ steps.g.conclusion }} phase=${{ steps.g.outputs.phase }} job=${{ job.status }}"
+  steptmocoe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - id: g
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./.github/actions/guard
+        with: {run: python3 test_hang.py}
+      - run: |
+          echo "DIFF::g=${{ steps.g.outcome }}/${{ steps.g.conclusion }} phase=${{ steps.g.outputs.phase }} job=${{ job.status }}"
