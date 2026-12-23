@@ -1,0 +1,37 @@
+on: push
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: mariadb:11
+        env: {MARIADB_ROOT_PASSWORD: dummy, MARIADB_DATABASE: app}
+        options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 2s --health-timeout 5s --health-retries 30
+        ports: ['3306']
+      web:
+        image: nginx:1.27-alpine
+        ports: ['8081:80']
+        options: --health-cmd "wget -qO- http://127.0.0.1/ >/dev/null || exit 1" --health-interval 1s
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker cp web/default.conf ${{ job.services.web.id }}:/etc/nginx/conf.d/default.conf && docker exec ${{ job.services.web.id }} nginx -s reload && sleep 1
+      - {uses: ./actions/sql, with: {file: db/schema.sql}}
+      - {uses: ./actions/sql, id: rep, with: {file: db/report.sql, expect: "bolt:5\ngear:2"}}
+      - run: |
+          echo "DIFF::rows=${{ steps.rep.outputs.rows }}"
+          for p in / /old /missing; do echo "DIFF::web$(echo $p | tr / _)=$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' localhost:8081$p)"; done
+      - {uses: ./actions/sql, with: {file: db/report.sql, expect: "bolt:5"}}   # planted
+      - {if: failure(), run: 'echo "DIFF::errors=$(docker logs ${{ job.services.web.id }} 2>/dev/null | grep -c " 404 ")"'}
+  smoke:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20'}
+    services: {web: {image: 'nginx:1.27-alpine', options: --health-cmd "wget -qO- http://127.0.0.1/" --health-interval 1s}}
+    steps:
+      - run: wget -qO- http://web/ | grep -c nginx.com | sed 's/^/DIFF::smoke=/'
+      - run: wget -qO- http://web/planted
+  backup:
+    runs-on: ubuntu-latest
+    services:
+      db: {image: 'mariadb:11', env: {MARIADB_ALLOW_EMPTY_ROOT_PASSWORD: 'yes', MARIADB_ROOT_PASSWORD: ''}, options: --health-cmd "healthcheck.sh --connect" --health-interval 2s --health-retries 30}
+    steps:
+      - run: echo "DIFF::nopw=$(docker exec ${{ job.services.db.id }} mariadb -u root -N -e 'select 1')"
