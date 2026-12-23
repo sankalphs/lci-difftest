@@ -1,0 +1,76 @@
+name: ci
+on: push
+env: { DENO_DIR: '${{ github.workspace }}/.deno', FORCE_COLOR: 0 }
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/cache/save@v4
+        with: { path: node_modules, key: 'nm-${{ github.run_id }}-${{ hashFiles(''package-lock.json'') }}' }
+  lint:
+    needs: setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - &nm
+        uses: actions/cache/restore@v4
+        with: { path: node_modules, key: 'nm-${{ github.run_id }}-${{ hashFiles(''package-lock.json'') }}', fail-on-cache-miss: true }
+      - &path
+        run: echo "$PWD/node_modules/.bin" >> $GITHUB_PATH
+      - run: deno fmt --check src/*.ts
+      - if: '!cancelled()'
+        run: deno lint src
+      - if: '!cancelled()'
+        run: deno check src/feed.ts
+  test:
+    needs: setup
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { tz: [UTC, America/Los_Angeles], leak: [''], include: [{ tz: UTC, leak: 1 }] }
+    env: { TZ: '${{ matrix.tz }}', LEAK: '${{ matrix.leak }}', DENO_COVERAGE_DIR: '' }
+    steps:
+      - uses: actions/checkout@v4
+      - *nm
+      - *path
+      - run: deno task test
+      - name: again, output kept
+        if: always()
+        run: deno task test > out.txt 2>&1; cat out.txt; echo "DIFF::rc=$?"
+      - if: always()
+        run: |
+          echo "DIFF::xml=$(grep -o '<testsuites[^>]*' reports/junit.xml | sed 's/ time="[^"]*"//')"
+          deno coverage cov 2>/dev/null | sed 's/\x1b\[[0-9;]*m//g' | grep -c feed.ts | sed 's/^/DIFF::cov=/'
+          echo "DIFF::dd=$(ls .deno | head -3 | paste -sd,)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'r-${{ matrix.tz == ''UTC'' && ''utc'' || ''la'' }}${{ matrix.leak }}', path: reports }
+  sol:
+    needs: setup
+    runs-on: ubuntu-latest
+    outputs: { abi: '${{ steps.c.outputs.abi }}', w: '${{ steps.c.outputs.warnings }}' }
+    env: { OPT: 1 }
+    steps:
+      - uses: actions/checkout@v4
+      - *nm
+      - id: c
+        run: node compile.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: abi, path: artifacts/Vault.json }
+      - run: node compile.mjs --deny-warnings
+  report:
+    needs: [lint, test, sol]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: all }
+      - env: { ABI: '${{ needs.sol.outputs.abi }}' }
+        run: |
+          echo "DIFF::abi=$(jq -c 'length' <<<"$ABI") $ABI w=${{ needs.sol.outputs.w }}"
+          echo "DIFF::all=$(cd all && find . -type f | sort | paste -sd,) ${{ join(needs.*.result, ',') }}"
+      - run: exit ${{ needs.sol.outputs.w }}
