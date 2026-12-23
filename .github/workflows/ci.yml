@@ -1,0 +1,181 @@
+name: nw-samever
+on: push
+jobs:
+  pipx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q pipx==1.7.1
+      - run: |
+          cd py
+          pipx install .
+          v=$("$(pipx environment --value PIPX_BIN_DIR)/nwslug" " Hi There")
+          echo "DIFF::pipx=$v"
+          test "$v" = hi-there
+  sdist:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q build
+      - run: |
+          cd py
+          python -m build --sdist
+          pip install dist/nwslug-1.0.0.tar.gz
+          v=$(nwslug " Hi There")
+          echo "DIFF::sdist=$v"
+          test "$v" = hi-there
+  tox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q tox
+      - run: |
+          cd py
+          tox -e py
+  ansible:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q ansible-core
+      - run: |
+          cd col
+          ansible-galaxy collection build
+          ansible-galaxy collection install nw-tools-1.0.0.tar.gz
+          mkdir -p ~/t && TMPDIR=~/t ansible-playbook test.yml
+  npx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: {node-version: 22}
+      - run: |
+          (cd js && npm pack)
+          mkdir -p app && cd app && npm init -y > /dev/null
+          v=$(npx --yes ../js/nwslug-1.0.0.tgz " Hi There")
+          echo "DIFF::npx=$v"
+          test "$v" = hi-there
+  npm-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: {node-version: 22}
+      - run: |
+          (cd js && npm pack)
+          mkdir -p app && cd app && npm init -y > /dev/null
+          npm install ../js/nwslug-1.0.0.tgz
+          v=$(npx nwslug " Hi There")
+          echo "DIFF::npminstall=$v"
+          test "$v" = hi-there
+  pnpm-add:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: {node-version: 22}
+      - run: |
+          (cd js && npm pack)
+          mkdir -p app && cd app && npm init -y > /dev/null
+          npx --yes pnpm@10.12.1 add ../js/nwslug-1.0.0.tgz
+          v=$(npx --yes pnpm@10.12.1 exec nwslug " Hi There")
+          echo "DIFF::pnpmadd=$v"
+          test "$v" = hi-there
+  pnpm-dlx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: {node-version: 22}
+      - run: |
+          (cd js && npm pack)
+          mkdir -p app && cd app && npm init -y > /dev/null
+          v=$(npx --yes pnpm@10.12.1 dlx "$GITHUB_WORKSPACE"/js/nwslug-1.0.0.tgz " Hi There")
+          echo "DIFF::pnpmdlx=$v"
+          test "$v" = hi-there
+  bun-add:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: {node-version: 22}
+      - uses: oven-sh/setup-bun@v2
+      - run: |
+          (cd js && npm pack)
+          mkdir -p app && cd app && npm init -y > /dev/null
+          bun add ../js/nwslug-1.0.0.tgz
+          v=$(./node_modules/.bin/nwslug " Hi There")
+          echo "DIFF::bunadd=$v"
+          test "$v" = hi-there
+  uv-tool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          cd uvpy
+          uv tool install .
+          v=$("$(uv tool dir --bin)/nwuv" " Hi There")
+          echo "DIFF::uvtool=$v"
+          test "$v" = hi-there
+  pipx-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q pipx==1.7.1 build
+      - run: |
+          cd py
+          python -m build --wheel
+          v=$(pipx run --spec ./dist/nwslug-1.0.0-py3-none-any.whl nwslug " Hi There")
+          echo "DIFF::pipxrun=$v"
+          test "$v" = hi-there
+  pip-user:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cd py
+          python3 -m pip wheel --no-deps -w dist .
+          python3 -m pip install --user --break-system-packages dist/nwslug-1.0.0-py3-none-any.whl
+          v=$(~/.local/bin/nwslug " Hi There")
+          echo "DIFF::pipuser=$v"
+          test "$v" = hi-there
+  cargo-install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cargo install --path rs
+          v=$(~/.cargo/bin/nwslugrs " Hi There")
+          echo "DIFF::cargoinstall=$v"
+          test "$v" = hi-there
+  gem-user:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cd rb
+          gem build nwslug.gemspec
+          gem install --user-install --no-document ./nwslug-1.0.0.gem
+          v=$(ruby -r nwslug -e 'puts Nwslug.slug(" Hi There")')
+          echo "DIFF::gemuser=$v"
+          test "$v" = hi-there
+  composer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          (cd php && composer archive --format=zip --dir="$GITHUB_WORKSPACE/art")
+          cd phpapp && composer install --no-interaction
+          v=$(php app.php)
+          echo "DIFF::composer=$v"
+          test "$v" = hi-there
