@@ -1,0 +1,25 @@
+name: ns-min-packsmoke
+on: push
+jobs:
+  yarn:
+    runs-on: ubuntu-24.04
+    strategy: {fail-fast: false, matrix: {mode: [development, production]}}
+    defaults: {run: {working-directory: js}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: node build.js ${{ matrix.mode }} > index.js && npm pack --silent
+      - name: test the package                 # yarn 1.22 is on ubuntu-24.04
+        run: |
+          cd app && yarn add --silent ../ns-slug-1.0.0.tgz
+          node -e 'const s = require("ns-slug")(" Hello World "); console.log("DIFF::slug=" + s); process.exit(s === "hello-world" ? 0 : 1)'
+  raku:
+    runs-on: ubuntu-24.04
+    strategy: {fail-fast: false, matrix: {backend: [plain, fast]}}
+    defaults: {run: {working-directory: raku}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: command -v zef || { sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends raku > /dev/null; }
+      - run: cp backends/${{ matrix.backend }}.rakumod lib/NsSlug.rakumod && zef install --/test .
+      - name: test the installed module
+        working-directory: ${{ runner.temp }}
+        run: raku -e 'use NsSlug; my $s = slug(" Hello World "); say "DIFF::slug=$s"; exit $s eq "hello-world" ?? 0 !! 1'
