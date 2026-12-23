@@ -5,6 +5,21 @@ bugs, run each on real GitHub Actions and with lci (Windows host + WSL Ubuntu), 
 every behavior where lci differs from GitHub. You do NOT fix lci and you do NOT file issues:
 the orchestrator dedupes and files. You write findings.
 
+## Linux-only rounds (2026-12-23, cloud Linux host; overrides the Windows and WSL text in this file)
+- No Windows host and no WSL: only the native Linux leg runs. Use `python3 harness/linux_host.py all <fixture>...` from the repo
+  root (same out/<name>/report.md). Fixtures use `ubuntu-latest` only. Never claim a Windows result.
+- lci on PATH = `~/.local/bin/lci` = main e0abca6 (batches 10-12: 245 commits after 138b83f2, never swept). Old builds: see your task.
+- The runner gives lci and the steps a private HOME and removes tokens and CLAUDE*/GITHUB_* variables. Set your own `DT_HOME` and
+  `DIFFTEST_WORK` (your task names them), so children do not share a tool cache. For by-hand lci runs use the same env
+  (`linux_host.clean_env()`), never the real HOME.
+- Host: Ubuntu 24.04, 4 cores, 15 GB. No pwsh, no Docker daemon. All HTTPS goes through a proxy with a host allowlist: a refused
+  host (`[agent-proxy]` lines, HTTP 403 on connect) is an environment gap, not an lci bug. Do not try other routes to it.
+- Do not `git commit`, `git push` or switch branches in the lci-difftest checkout (the harness pushes only fx/<fixture>); the
+  orchestrator commits. Write only `fixtures/<prefix>-*`, `findings/<prefix>*` and `out/<prefix>-*`.
+- Issues never hold real paths, user names, e-mail addresses or tokens. Dummy secrets only. No lci push/post, no `lci cache clean`.
+- Mark a finding "(main only)" when lci 5b2d0a9 behaves as GitHub there; a file that 5b2d0a9 refuses to load is not "main only".
+- GitHub auxiliary branches and tags (not fx/<fixture> of a finding) must be listed in findings and deleted at the end.
+
 ## Setup (already done, do not redo)
 - Harness: `D:\Coding\lci-difftest\harness\difftest.py` (read its docstring). Run from
   `D:\Coding\lci-difftest`: `python harness/difftest.py all <fixture> [<fixture>...]`.
