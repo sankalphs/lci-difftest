@@ -1,0 +1,98 @@
+name: ni-call4 top
+run-name: top by ${{ github.event_name }}
+on: push
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  TOP_ENV: top
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      regions: ${{ steps.p.outputs.regions }}
+      flag: ${{ steps.p.outputs.flag }}
+      num: ${{ steps.p.outputs.num }}
+    steps:
+      - id: p
+        run: |
+          echo 'regions=["eu","us"]' >> $GITHUB_OUTPUT
+          echo 'flag=true' >> $GITHUB_OUTPUT
+          echo 'num=7' >> $GITHUB_OUTPUT
+  lv1:
+    name: Deploy ${{ needs.plan.outputs.flag }}
+    needs: plan
+    permissions:
+      contents: read
+    uses: ./.github/workflows/l1.yml
+    with:
+      region: ${{ fromJSON(needs.plan.outputs.regions)[1] }}
+      tier: ${{ needs.plan.outputs.flag && 'gold' }}
+      flag: ${{ needs.plan.outputs.flag == 'true' }}
+      num: ${{ fromJSON(needs.plan.outputs.num) }}
+      legs: '[1,2]'
+    secrets:
+      deep_token: dummy-${{ needs.plan.outputs.num }}
+  fan:
+    name: Fan ${{ matrix.region }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        region: ${{ fromJSON(needs.plan.outputs.regions) }}
+        include:
+          - region: eu
+            tier: gold
+          - region: ap
+            tier: tin
+    permissions: {contents: read}
+    uses: ./.github/workflows/flat.yml
+    with:
+      region: ${{ matrix.region }}
+      tier: ${{ matrix.tier }}
+      idx: ${{ strategy.job-index }}
+      flag: ${{ needs.plan.outputs.flag == 'true' && matrix.tier != 'tin' }}
+    secrets:
+      tok: ${{ format('dummy-{0}-x', matrix.region) }}
+  fanr:
+    needs: fan
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::fan=${{ needs.fan.result }}|${{ needs.fan.outputs.last }}|${{ needs.fan.outputs.gold }}|${{ needs.fan.outputs.in }}|${{ needs.fan.outputs.cond }}|${{ needs.fan.outputs.res }}"
+  gate:
+    needs: [plan, lv1]
+    if: ${{ needs.lv1.result == 'success' && needs.lv1.outputs.path != '' }}
+    uses: ./.github/workflows/l1.yml
+    with:
+      region: gate
+      legs: '[3]'
+    secrets:
+      deep_token: dummy-gate
+  norun:
+    needs: gate
+    if: needs.gate.outputs.flagback == 'true'
+    uses: ./.github/workflows/l1.yml
+    with: {region: norun, legs: '[1]'}
+    secrets: inherit
+  after-norun:
+    needs: [gate, norun]
+    if: ${{ !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::norun=${{ needs.norun.result }}|${{ toJSON(needs.norun.outputs) == '{}' }}|${{ needs.norun.outputs.path == '' }}"
+          echo "DIFF::gate=${{ needs.gate.result }}|${{ needs.gate.outputs.path }}|${{ needs.gate.outputs.sum }}|${{ needs.gate.outputs.flagback }}|${{ needs.gate.outputs.res }}"
+  report:
+    needs: [plan, lv1, gate, norun]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::lv1=${{ needs.lv1.result }}|${{ needs.lv1.outputs.path }}|${{ needs.lv1.outputs.sum }}|${{ needs.lv1.outputs.flagback }}|${{ needs.lv1.outputs.res }}"
+          echo "DIFF::all=${{ join(needs.*.result, ',') }}"
+          echo "DIFF::ctx=${{ contains(needs.*.result, 'skipped') }}|${{ job.status }}|${{ github.job }}"

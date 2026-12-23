@@ -1,0 +1,52 @@
+name: Level 3
+on:
+  workflow_dispatch:
+    inputs:
+      region: {type: choice, options: [a, b]}
+  workflow_call:
+    inputs:
+      region: {type: string, required: true}
+      flag: {type: boolean}
+      list: {type: string}
+      opt: {type: string}
+      optn: {type: number}
+      optb: {type: boolean}
+    secrets:
+      renamed:
+    outputs:
+      path: {value: '${{ jobs.work.outputs.o }}'}
+      never: {value: '${{ jobs.never.outputs.o }}'}
+jobs:
+  never:
+    if: github.event_name == 'workflow_call'
+    runs-on: ubuntu-latest
+    outputs: {o: x}
+    steps: [{run: exit 1}]
+  work:
+    name: Work ${{ matrix.k }} of ${{ inputs.region }}
+    runs-on: ubuntu-latest
+    needs: never
+    if: ${{ !failure() && !cancelled() }}
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix: {k: [x, y]}
+    permissions: {}
+    environment: ''
+    outputs:
+      o: ${{ steps.w.outputs[matrix.k] }}
+    env:
+      IN: ${{ inputs.list }}
+      TOK: ${{ secrets.renamed }}
+    steps:
+      - id: w
+        run: |
+          echo "${{ matrix.k }}=o${{ matrix.k }}:${{ inputs.region }}" >> $GITHUB_OUTPUT
+          r="${{ inputs.region }}"; r="${r//\//_}"
+          echo "DIFF::flag=${{ inputs.flag }}|${{ inputs.opt }}|${{ inputs.optn }}|${{ inputs.optb }}|${{ toJSON(inputs.opt) }}|${{ toJSON(inputs.optn) }}|${{ toJSON(inputs.optb) }}"
+          echo "DIFF::strat=${{ strategy.job-index }}/${{ strategy.job-total }}/${{ strategy.fail-fast }}/${{ strategy.max-parallel }}|${{ toJSON(matrix) == format('{0}{1}', '', toJSON(matrix)) }}"
+          echo "DIFF::tok=${#TOK}|${{ secrets.renamed != '' }}|${{ secrets.deep_token != '' }}|${{ secrets.other == '' }}"
+          echo "DIFF::in=$(echo "$IN" | tr -d '\n ')"
+          echo "DIFF::gh=${{ github.workflow }}|${GITHUB_WORKFLOW_REF##*/lci-difftest/}|${{ github.job }}|$GITHUB_JOB|${{ github.event_name }}|${{ job.workflow_file_path }}|${{ job.workflow_repository }}|${{ endsWith(job.workflow_ref, format('l3.yml@{0}', github.ref)) }}|${{ job.workflow_sha == github.sha }}|${{ github.workflow_sha == github.sha }}"
+          echo "DIFF::env=${TOP_ENV:-unset}|${L1_ENV:-unset}|${{ env.TOP_ENV }}"
+          echo "DIFF::needs=${{ needs.never.result }}|${{ toJSON(needs.never.outputs) }}"

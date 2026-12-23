@@ -1,0 +1,36 @@
+on:
+  workflow_call:
+    inputs:
+      region: {type: string}
+      tier: {type: string, default: none}
+      idx: {type: number}
+      flag: {type: boolean, default: true}
+    secrets: {tok: {required: true}}
+    outputs:
+      last: {value: '${{ jobs.two.outputs.r }}'}
+      gold: {value: '${{ jobs.two.outputs.g }}'}
+      in: {value: '${{ inputs.region }}/${{ inputs.idx }}'}
+      cond: {value: '${{ jobs.opt.outputs.c }}'}
+      res: {value: '${{ jobs.opt.result }}'}
+jobs:
+  one:
+    name: One ${{ inputs.region }}
+    runs-on: ubuntu-latest
+    outputs: {r: '${{ steps.a.outputs.r }}'}
+    steps:
+      - id: a
+        env: {T: '${{ secrets.tok }}'}
+        run: |
+          echo "r=${{ inputs.region }}" >> $GITHUB_OUTPUT
+          echo "DIFF::one=${{ inputs.tier }}|${{ inputs.idx }}|${{ inputs.flag }}|${#T}|${{ strategy.job-total }}|${{ toJSON(matrix) }}"
+  two:
+    needs: one
+    runs-on: ubuntu-latest
+    outputs: {r: '${{ needs.one.outputs.r }}!', g: "${{ inputs.tier == 'gold' && needs.one.outputs.r || '' }}"}
+    steps: [{run: 'echo "DIFF::two=${{ needs.one.outputs.r }}"'}]
+  opt:
+    needs: [one, two]
+    if: inputs.flag
+    runs-on: ubuntu-latest
+    outputs: {c: 'c-${{ inputs.region }}'}
+    steps: [{run: 'echo "DIFF::opt=${{ needs.two.outputs.g }}"'}]
