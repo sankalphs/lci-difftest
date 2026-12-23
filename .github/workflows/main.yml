@@ -1,0 +1,107 @@
+on: push
+jobs:
+  src:
+    runs-on: ubuntu-latest
+    outputs:
+      o: ${{ steps.s.outputs.o }}
+      l: ${{ steps.s.outputs.l }}
+      l2: '[{"py":["3.12"],"arch":["x64"]},{}]'
+      l3: '{"push":{"py":["3.12"],"arch":["x64"]}}'
+      l4: '{"py":["3.12"],"arch":["x64"]}'
+      ix: ${{ steps.s.outputs.ix }}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: s, run: python3 src.py}
+  st:
+    needs: src
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          c000.st: ${{ toJSON(fromJSON(needs.src.outputs.o)) }}
+          c001.st: ${{ toJSON(fromJSON(needs.src.outputs.o).n) }}
+          c002.st: ${{ toJSON(fromJSON(needs.src.outputs.o).l[0]) }}
+          c003.st: ${{ toJSON(fromJSON(needs.src.outputs.o)['l'][0]) }}
+          c004.st: ${{ toJSON(fromJSON(needs.src.outputs.l)[0]) }}
+          c005.st: ${{ toJSON(fromJSON(needs.src.outputs.l)[1]) }}
+          c006.st: ${{ toJSON(fromJSON(needs.src.outputs.l)[needs.src.outputs.ix]) }}
+          c007.st: ${{ toJSON(case(true, fromJSON(needs.src.outputs.o), fromJSON('{}'))) }}
+          c008.st: ${{ toJSON(case(false, 1, fromJSON(needs.src.outputs.o).n)) }}
+          c009.st: ${{ toJSON(fromJSON(needs.src.outputs.l)[0].n) }}
+          c010.st: ${{ toJSON(fromJSON(needs.src.outputs.o)[format('{0}', 'n')]) }}
+          c011.st: ${{ toJSON(fromJSON(needs.src.outputs.l)[0] || fromJSON('{}')) }}
+          c012.st: ${{ toJSON(true && fromJSON(needs.src.outputs.l)[1]) }}
+          c013.st: ${{ toJSON(fromJSON(toJSON(fromJSON(needs.src.outputs.l)[0]))) }}
+          c014.st: ${{ toJSON(fromJSON(needs.src.outputs.o).l) }}
+          c015.st: ${{ toJSON(fromJSON(needs.src.outputs.l)) }}
+          c016.st: ${{ toJSON(fromJSON(needs.src.outputs.l).*.n) }}
+        run: python3 -c 'import os,json;[print("DIFF::" + k + "=" + json.dumps(json.loads(v)) ) for k, v in sorted(os.environ.items()) if k[0] == "c" and k[1:2].isdigit()]'
+  mt:
+    needs: src
+    strategy:
+      matrix:
+        include:
+          - k: 1
+            c000: ${{ fromJSON(needs.src.outputs.o) }}
+            c001: ${{ fromJSON(needs.src.outputs.o).n }}
+            c002: ${{ fromJSON(needs.src.outputs.o).l[0] }}
+            c003: ${{ fromJSON(needs.src.outputs.o)['l'][0] }}
+            c004: ${{ fromJSON(needs.src.outputs.l)[0] }}
+            c005: ${{ fromJSON(needs.src.outputs.l)[1] }}
+            c006: ${{ fromJSON(needs.src.outputs.l)[needs.src.outputs.ix] }}
+            c007: ${{ case(true, fromJSON(needs.src.outputs.o), fromJSON('{}')) }}
+            c008: ${{ case(false, 1, fromJSON(needs.src.outputs.o).n) }}
+            c009: ${{ fromJSON(needs.src.outputs.l)[0].n }}
+            c010: ${{ fromJSON(needs.src.outputs.o)[format('{0}', 'n')] }}
+            c011: ${{ fromJSON(needs.src.outputs.l)[0] || fromJSON('{}') }}
+            c012: ${{ true && fromJSON(needs.src.outputs.l)[1] }}
+            c013: ${{ fromJSON(toJSON(fromJSON(needs.src.outputs.l)[0])) }}
+            c014: ${{ fromJSON(needs.src.outputs.o).l }}
+            c015: ${{ fromJSON(needs.src.outputs.l) }}
+            c016: ${{ fromJSON(needs.src.outputs.l).*.n }}
+    runs-on: ubuntu-latest
+    name: mt
+    steps:
+      - env:
+          c000.mt: ${{ toJSON(matrix.c000) }}
+          c001.mt: ${{ toJSON(matrix.c001) }}
+          c002.mt: ${{ toJSON(matrix.c002) }}
+          c003.mt: ${{ toJSON(matrix.c003) }}
+          c004.mt: ${{ toJSON(matrix.c004) }}
+          c005.mt: ${{ toJSON(matrix.c005) }}
+          c006.mt: ${{ toJSON(matrix.c006) }}
+          c007.mt: ${{ toJSON(matrix.c007) }}
+          c008.mt: ${{ toJSON(matrix.c008) }}
+          c009.mt: ${{ toJSON(matrix.c009) }}
+          c010.mt: ${{ toJSON(matrix.c010) }}
+          c011.mt: ${{ toJSON(matrix.c011) }}
+          c012.mt: ${{ toJSON(matrix.c012) }}
+          c013.mt: ${{ toJSON(matrix.c013) }}
+          c014.mt: ${{ toJSON(matrix.c014) }}
+          c015.mt: ${{ toJSON(matrix.c015) }}
+          c016.mt: ${{ toJSON(matrix.c016) }}
+        run: python3 -c 'import os,json;[print("DIFF::" + k + "=" + json.dumps(json.loads(v)) ) for k, v in sorted(os.environ.items()) if k[0] == "c" and k[1:2].isdigit()]'
+  n1:
+    needs: src
+    strategy: {matrix: "${{ fromJSON(needs.src.outputs.l2)[0] }}"}
+    runs-on: ubuntu-latest
+    steps: [{run: echo x}]
+  n2:
+    needs: src
+    strategy: {matrix: "${{ case(true, fromJSON(needs.src.outputs.l2)[0], fromJSON(needs.src.outputs.l2)[1]) }}"}
+    runs-on: ubuntu-latest
+    steps: [{run: echo x}]
+  n3:
+    needs: src
+    strategy: {matrix: "${{ fromJSON(needs.src.outputs.l3).push }}"}
+    runs-on: ubuntu-latest
+    steps: [{run: echo x}]
+  n4:
+    needs: src
+    strategy: {matrix: "${{ case(github.event_name == 'push', fromJSON(needs.src.outputs.l4), fromJSON('{}')) }}"}
+    runs-on: ubuntu-latest
+    steps: [{run: echo x}]
+  n5:
+    needs: src
+    strategy: {matrix: "${{ fromJSON(needs.src.outputs.l3)[github.event_name] }}"}
+    runs-on: ubuntu-latest
+    steps: [{run: echo x}]
