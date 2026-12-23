@@ -1,0 +1,151 @@
+on: push
+jobs:
+  modes:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - run: |
+          umask 022; mkdir -p out/d700 out/empty; cd out
+          echo a > a; echo x > x755; chmod 755 x755; echo s > s600; chmod 600 s600; echo r > r444; chmod 444 r444; echo z > d700/z; chmod 700 d700
+          ln -s a la; ln -s d700 ld; echo o > owned; chown 1234:5678 owned; printf 'u\n' > 'ü ü.txt'; echo h > .hid
+      - uses: actions/upload-artifact@v4
+        with: {name: m, path: out, include-hidden-files: true}
+  modes_dl:
+    needs: modes
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {c: ['debian:12-slim', '']}}
+    container: ${{ matrix.c }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: m, path: in}
+      - run: cd in; echo "DIFF::m=$(find . | LC_ALL=C sort | while read f; do printf '%s ' "$f $(stat -c '%A' "$f")"; done)"
+      - if: matrix.c
+        run: cd in; echo "DIFF::own=$(stat -c '%n %u:%g' * | tr '\n' ' ')"
+  cache_w:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - run: |
+          umask 022; mkdir -p data/pg data/e; echo a > data/pg/f; chown -R 999:998 data/pg; chmod 700 data/pg; echo b > data/b; chmod 4755 data/b; ln -s b data/l; mkdir -p ~/.tool; echo t > ~/.tool/t; mkdir -p /opt/x; echo o > /opt/x/o
+      - uses: actions/cache/save@v4
+        with: {path: "data\n~/.tool", key: 'pzmix-${{ github.sha }}'}
+  cache_r:
+    needs: cache_w
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - {id: c, uses: actions/cache/restore@v4, with: {path: "data\n~/.tool", key: 'pzmix-${{ github.sha }}'}}
+      - run: |
+          echo "DIFF::hit=${{ steps.c.outputs.cache-hit }} $(cat ~/.tool/t)"
+          echo "DIFF::own=$(find data | LC_ALL=C sort | while read f; do printf '%s ' "$f $(stat -c '%A %u:%g' "$f")"; done)"
+          useradd -u 999 -M pg 2>/dev/null; echo "DIFF::pg=$(su pg -s /bin/sh -c 'cat data/pg/f' 2>&1)"
+  outs:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    outputs: {crlf: '${{ steps.a.outputs.crlf }}', big: '${{ steps.a.outputs.big }}', uni: '${{ steps.a.outputs.uni }}', lat: '${{ steps.a.outputs.lat }}', ml: '${{ steps.a.outputs.ml }}', d: '${{ steps.d.outputs.o }}', dml: '${{ steps.d.outputs.ml }}', c: '${{ steps.c.outputs.o }}', cu: '${{ steps.c.outputs.u }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        run: |
+          printf 'crlf=a\r\nuni=h\303\251\342\202\254\360\237\230\200\nlat=x\351y\n' >> $GITHUB_OUTPUT
+          printf 'ml<<X\r\none\r\ntwo\r\nX\r\n' >> $GITHUB_OUTPUT
+          printf 'big=' >> $GITHUB_OUTPUT; head -c 300000 /dev/zero | tr '\0' b >> $GITHUB_OUTPUT; echo >> $GITHUB_OUTPUT
+          printf 'E1=a\r\nE2<<Y\nq\r\nw\nY\n' >> $GITHUB_ENV
+      - run: |
+          echo "DIFF::e1=$(printf %s "$E1" | od -An -tx1 | tr -d ' \n') $(printf %s "$E2" | od -An -tx1 | tr -d ' \n')"
+      - {id: d, uses: ./dact, with: {k: d}}
+      - {id: c, uses: ./comp, with: {k: c}}
+      - run: |
+          echo "DIFF::env=$ENV_d $ENV_c"
+          echo "DIFF::path=$PATH"
+          echo "DIFF::home=$(ls ~ | tr '\n' ' ')"
+          echo "DIFF::made=$(cat made-by-docker.txt | tr '\n' ' ') $(stat -c '%u %a' made-by-docker.txt dk-d | tr '\n' ' ')"
+      - {id: f, uses: ./comp, continue-on-error: true, with: {k: f, code: '7'}}
+      - run: 'echo "DIFF::f=${{ steps.f.outcome }} ${{ steps.f.outputs.o }} ${{ steps.f.outputs.u }}"'
+  outs_r:
+    needs: outs
+    runs-on: ubuntu-latest
+    env: {O: '${{ toJSON(needs.outs.outputs) }}'}
+    steps:
+      - run: |
+          for k in crlf uni lat ml d dml c cu; do echo "DIFF::$k=$(printf %s "$O" | jq -j ".$k" | od -An -tx1 | tr -d ' \n')"; done
+          echo "DIFF::big=$(printf %s "$O" | jq -j .big | wc -c)"
+  net:
+    runs-on: ubuntu-latest
+    container: {image: 'redis:7-alpine', options: '--hostname jobhost --network-alias jobalias'}
+    services: {r1: {image: 'redis:7-alpine'}}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: srv, background: true, run: 'redis-server --port 7001'}
+      - run: sleep 2
+      - {id: a, uses: 'docker://redis:7-alpine', background: true, continue-on-error: true, with: {entrypoint: sh, args: '-c "echo p=$(redis-cli -h jobalias -p 7001 ping) >>$GITHUB_OUTPUT; echo A=1 >>$GITHUB_ENV"'}}
+      - {id: b, uses: 'docker://redis:7-alpine', background: true, continue-on-error: true, with: {entrypoint: sh, args: '-c "echo p=$(redis-cli -h r1 ping) >>$GITHUB_OUTPUT; echo A=2 >>$GITHUB_ENV; exit 3"'}}
+      - {id: cb, uses: ./comp, background: true, with: {k: cb}}
+      - wait: [a, b, cb]
+      - run: |
+          echo "DIFF::a=${{ steps.a.outputs.p }} b=${{ steps.b.outputs.p }}/${{ steps.b.outcome }} A=$A cb=${{ steps.cb.outputs.o }}/${{ steps.cb.outputs.u }}"
+          echo "DIFF::host=$(hostname)"
+          echo "DIFF::ctx=${{ job.container.id != '' }} ${{ job.container.network == job.services.r1.network }} ${{ toJSON(job.services.r1.ports) }}"
+          echo "DIFF::lookup=$(redis-cli -h r1 config set save '' )"
+      - cancel: srv
+      - run: 'redis-cli -p 7001 ping 2>&1 | grep -q PONG && echo "DIFF::srv=alive" || echo "DIFF::srv=gone ${{ steps.srv.outcome }}"'
+  hash:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          umask 022; mkdir -p h/s; echo 1 > h/a; echo 2 > h/s/b; chmod 600 h/a; ln -s /etc/hostname h/l; ln -s "$GITHUB_WORKSPACE/h/a" h/abs; ln -s s h/dl; echo q > ~/q; echo t > "$RUNNER_TEMP/t"; echo z > /tmp/z
+          mkdir -p "h/w x"; echo 3 > "h/w x/ü"
+      - run: |
+          echo "DIFF::h1=${{ hashFiles('h/a') }}"
+          echo "DIFF::h2=${{ hashFiles('h/a', 'h/s/*') }}"
+          echo "DIFF::h3=${{ hashFiles('h/abs') }}"
+          echo "DIFF::h4=${{ hashFiles('h/dl/**') }}"
+          echo "DIFF::h5=${{ hashFiles('h/w*/**') }}"
+          echo "DIFF::h6=${{ hashFiles('/tmp/z') }}"
+          echo "DIFF::h7=${{ hashFiles('/__w/lci-difftest/lci-difftest/h/a') }}"
+          echo "DIFF::h8=${{ hashFiles('dact/*.sh') }}"
+      - {id: i, continue-on-error: true, run: 'echo "DIFF::h9=${{ hashFiles(format(''{0}/h/a'', github.workspace)) }}"'}
+      - {id: j, continue-on-error: true, run: 'echo "DIFF::h10=${{ hashFiles(''h/l'') }}"'}
+      - {id: k, continue-on-error: true, run: 'echo "DIFF::h11=${{ hashFiles(''h/**'') }}"'}
+  wd:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    defaults: {run: {working-directory: app}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: 'echo "DIFF::w1=${PWD##*/}"'
+      - {working-directory: '${{ runner.temp }}', run: 'echo "DIFF::w2=$PWD"'}
+      - {working-directory: '${{ github.workspace }}/dact', run: 'echo "DIFF::w3=$PWD"'}
+      - {working-directory: /tmp, run: 'echo "DIFF::w4=$PWD"'}
+      - {working-directory: /github/home, run: 'echo "DIFF::w5=$PWD"'}
+      - {working-directory: '${{ env.X }}', env: {X: comp}, run: 'echo "DIFF::w6=${PWD##*/}"'}
+      - run: |
+          echo "DIFF::p1=$GITHUB_WORKSPACE $RUNNER_TEMP $RUNNER_TOOL_CACHE $GITHUB_EVENT_PATH"
+          echo "DIFF::p2=$(dirname $GITHUB_ENV) $(dirname $GITHUB_OUTPUT) $(dirname $0)"
+          echo "DIFF::p3=$GITHUB_ACTION $RUNNER_OS $RUNNER_ARCH $CI $GITHUB_ACTIONS"
+          echo "DIFF::p4=${{ runner.temp }} ${{ runner.tool_cache }} ${{ runner.os }}"
+          test -s $GITHUB_EVENT_PATH && echo "DIFF::ev=ok"
+          test -d "${{ github.workspace }}" && echo "DIFF::gw=dir" || echo "DIFF::gw=missing"
+  two:
+    runs-on: ubuntu-latest
+    container: alpine/git:v2.49.1
+    steps:
+      - uses: actions/checkout@v4
+      - {uses: actions/checkout@v4, with: {path: sub/two}}
+      - {uses: ./sub/two/dact, with: {k: two}}
+      - run: |
+          git config --global --add safe.directory '*'
+          echo "DIFF::t=$(git -C sub/two rev-parse HEAD | cut -c1-40) $(git rev-parse --show-prefix) $(git -C sub/two ls-files | wc -l)"
+          echo "DIFF::st=$(git status --short | tr '\n' ' ')"
+          test "$(git rev-parse HEAD)" = "${{ github.sha }}"
+  call:
+    strategy: {matrix: {img: ['alpine:3.20', 'redis:7-alpine']}}
+    uses: ./.github/workflows/called.yml
+    with: {img: '${{ matrix.img }}', k: called}
+  call_r:
+    needs: call
+    runs-on: ubuntu-latest
+    steps:
+      - run: 'echo "DIFF::o=${{ needs.call.outputs.o }} ${{ needs.call.outputs.p }}"'

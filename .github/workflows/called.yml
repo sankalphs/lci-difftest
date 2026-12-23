@@ -1,0 +1,14 @@
+on:
+  workflow_call:
+    inputs: {img: {type: string}, k: {type: string}}
+    outputs: {o: {value: '${{ jobs.c.outputs.o }}'}, p: {value: '${{ jobs.c.outputs.p }}'}}
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    container: {image: '${{ inputs.img }}', env: {CE: 'c-${{ inputs.k }}'}}
+    services: {r: {image: 'redis:7-alpine', env: {RK: '${{ inputs.k }}'}}}
+    outputs: {o: '${{ steps.c.outputs.o }}|${{ steps.c.outputs.u }}', p: '${{ steps.p.outputs.p }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: c, uses: ./comp, with: {k: '${{ inputs.k }}'}}
+      - {id: p, run: 'echo "p=$(nc -z r 6379 && echo up)$CE" >> $GITHUB_OUTPUT'}
