@@ -1,0 +1,26 @@
+name: nginx
+on: push
+jobs:
+  edge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          python3 back.py one 8301 > one.log 2>&1 &
+          python3 back.py two 8302 > two.log 2>&1 &
+      - id: ngx
+        run: |
+          docker run --rm -v "$PWD/nginx.conf:/etc/nginx/nginx.conf:ro" --network host nginx:1.29-alpine nginx -t 2>&1 | grep -c successful | sed 's/^/DIFF::conf=/'
+          id=$(docker run -d --network host -v "$PWD/nginx.conf:/etc/nginx/nginx.conf:ro" -v "$PWD/static:/srv:ro" nginx:1.29-alpine)
+          echo "id=$id" >> $GITHUB_OUTPUT
+          timeout 30 sh -c 'until curl -sf localhost:8300/static/; do sleep .3; done'
+      - run: |
+          curl -s localhost:8300/v1/users | sed 's/^/DIFF::v1=/'; echo
+          curl -s localhost:8300/v2/users | sed 's/^/DIFF::v2=/'; echo
+          curl -sI localhost:8300/static/ | tr -d '\r' | grep -i cache | sed 's/^/DIFF::cc=/'
+          curl -s -o /dev/null -w 'DIFF::trav=%{http_code}\n' --path-as-is localhost:8300/static../etc/passwd
+      - run: test "$(curl -s localhost:8300/v2/users | jq -r .path)" = /users    # planted: the prefix is not stripped
+      - if: always()
+        run: |
+          docker logs ${{ steps.ngx.outputs.id }} 2>&1 | grep -c 'GET /v' | sed 's/^/DIFF::log=/'
+          docker rm -f ${{ steps.ngx.outputs.id }} >/dev/null; curl -s localhost:8300/ || echo DIFF::down=1
