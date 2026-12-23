@@ -1,0 +1,40 @@
+on: push
+jobs:
+  bgsame:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: a, uses: ./a/act, background: true, with: {k: a}}
+      - {id: b, uses: ./a/act, background: true, with: {k: b}}
+      - {id: c, uses: ./a/act, background: true, with: {k: c}}
+      - {wait-all: true}
+      - run: echo "DIFF::bg=${{ steps.a.outcome }} ${{ steps.b.outcome }} ${{ steps.c.outcome }}"
+  buildtimeout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: s, uses: ./a/slow, timeout-minutes: 1, continue-on-error: true}
+      - run: echo "DIFF::bt=${{ steps.s.outcome }}"
+  env:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: sub}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo /added >> $GITHUB_PATH; echo "Lower=1" >> $GITHUB_ENV; printf 'ML<<E\na=1\nb "q"\nE\n' >> $GITHUB_ENV
+      - {uses: 'docker://alpine:3.20', env: {lower: "2", LOWER: "3"}, with: {args: "sh -c \"echo DIFF::e.path=$PATH; echo DIFF::e.pwd=$PWD; echo DIFF::e.low=$Lower$lower$LOWER; echo DIFF::e.ml=`echo $ML`\""}}
+      - run: echo "PATH=/nowhere:$PATH" >> $GITHUB_ENV
+      - {uses: 'docker://alpine:3.20', id: p, continue-on-error: true, with: {args: "echo DIFF::e.sh=ran"}}
+      - run: echo "DIFF::e.po=${{ steps.p.outcome }}"
+      - run: echo "PATH=/nowhere" >> $GITHUB_ENV
+      - {uses: 'docker://alpine:3.20', id: q, continue-on-error: true, with: {args: "echo DIFF::e.sh2=ran"}}
+      - {uses: 'docker://alpine:3.20', id: r, continue-on-error: true, with: {args: "/bin/echo DIFF::e.sh3=ran"}}
+  hostclean:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::h.vol=$(docker volume ls -q | wc -l)"
+          docker context create ci --docker host=unix:///var/run/docker.sock && docker context use ci && docker run --rm alpine:3.20 echo DIFF::h.ctx=ran
+          docker buildx create --name puci --driver docker-container | sed 's/^/DIFF::h.bx=/'
+          docker buildx rm puci
+      - {uses: 'docker://alpine:3.20', with: {args: "echo DIFF::h.after=ran"}}
+      - {if: always(), run: docker context use default; docker context rm -f ci}
