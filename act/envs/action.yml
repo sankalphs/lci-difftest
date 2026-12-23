@@ -1,0 +1,39 @@
+name: envs
+description: composite steps with failing env
+runs:
+  using: composite
+  steps:
+    - id: a
+      continue-on-error: true
+      env:
+        X: ${{ fromJSON('{') }}
+      shell: bash
+      run: |
+        echo "DIFF::ran a X=[$X]"
+        echo "o=1" >> $GITHUB_OUTPUT
+    - if: always()
+      shell: bash
+      run: |
+        cat <<'EOT' | tr -d '\n ' | sed 's/^/DIFF::after a /'
+        ${{ toJSON(steps) }}
+        EOT
+        echo
+    - id: b
+      continue-on-error: true
+      shell: bash
+      run: exit 3
+    - id: c
+      continue-on-error: ${{ steps.b.outcome == 'failure' }}
+      shell: bash
+      run: echo "o=2" >> $GITHUB_OUTPUT; exit 4
+    - id: d
+      if: ${{ false }}
+      shell: bash
+      run: exit 4
+    - if: always()
+      shell: bash
+      run: |
+        cat <<'EOT' | tr -d '\n ' | sed 's/^/DIFF::end /'
+        ${{ toJSON(steps) }}
+        EOT
+        echo
