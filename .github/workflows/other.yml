@@ -1,0 +1,33 @@
+name: other
+on: push
+jobs:
+  flyway:
+    runs-on: ubuntu-latest
+    services:
+      pg:
+        image: postgres:16-alpine
+        env: {POSTGRES_PASSWORD: pw}
+        options: --health-cmd="pg_isready -U postgres" --health-interval=2s --health-retries=10
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker exec -i ${{ job.services.pg.id }} psql -v ON_ERROR_STOP=1 -U postgres < sql/V1__init.sql
+      - run: docker exec -i ${{ job.services.pg.id }} psql -v ON_ERROR_STOP=1 -U postgres < sql/V2__bad.sql
+  maria-redis:
+    runs-on: ubuntu-latest
+    services:
+      cache:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 2s
+      db:
+        image: mariadb:11
+        env: {MARIADB_ROOT_PASSWORD: pw, MARIADB_DATABASE: app}
+        ports: ['3307:3306/tcp']
+        options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q -r requirements.txt
+      - run: python maria/check.py
+        env: {PORT: '${{ job.services.db.ports[3306] }}', RPORT: '${{ job.services.cache.ports[6379] }}'}
