@@ -1,0 +1,35 @@
+name: w
+on: push
+jobs:
+  running:                       # an older deployment to prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: mb-prod-${{ github.run_id }}
+    steps:
+      - run: sleep 90; echo "DIFF::running=went on to its end"
+  build: {runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: sleep 15}]}
+  deploy:                        # leg prod waits for its group, leg test fails
+    needs: build
+    strategy: {matrix: {env: [prod, test]}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: mb-${{ matrix.env }}-${{ github.run_id }}
+    steps:
+      - run: echo "DIFF::start=${{ matrix.env }}"; sleep 5; test ${{ matrix.env }} = prod
+      - if: always()
+        run: echo "DIFF::cleanup=${{ matrix.env }} ${{ job.status }}"
+  stop:                          # stops the deployment that still runs
+    needs: deploy
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: {group: "mb-prod-${{ github.run_id }}", cancel-in-progress: true}
+    steps:
+      - run: echo "DIFF::stop=ran"
+  report:
+    needs: [running, deploy, stop]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::results=running ${{ needs.running.result }}, deploy ${{ needs.deploy.result }}, stop ${{ needs.stop.result }}"

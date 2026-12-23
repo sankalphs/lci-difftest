@@ -1,0 +1,13 @@
+name: w12fail
+on: push
+jobs:
+  g1: {runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: sleep 12}]}
+  h: {runs-on: ubuntu-latest, timeout-minutes: 5, concurrency: "mb2-w12fail-${{ github.run_id }}", steps: [{run: "sleep 60; exit 1"}]}
+  x: {needs: g1, runs-on: ubuntu-latest, timeout-minutes: 5, concurrency: {group: "mb2-w12fail-${{ github.run_id }}", cancel-in-progress: false}, steps: [{run: "echo DIFF::x=1; date +%s; sleep 5"}]}
+  d: {needs: [h, x], runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: echo hi}]}
+  rep:
+    needs: [h,x,d]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{env: {N: "${{ toJSON(needs) }}"}, run: 'echo "DIFF::needs=$(echo "$N" | tr -d " \n")"'}]

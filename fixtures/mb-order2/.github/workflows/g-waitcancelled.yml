@@ -1,0 +1,10 @@
+name: g-waitcancelled
+on: push
+jobs:
+  g1: {runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: "echo DIFF::g1=ran; sleep 20; exit 0"}]}
+  h: {runs-on: ubuntu-latest, timeout-minutes: 5, concurrency: {group: "mb-o2-g-waitcancelled-${{ github.run_id }}", cancel-in-progress: false}, steps: [{run: "echo DIFF::h=ran; sleep 90; exit 0"}]}
+  g2: {needs: [g1], runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: "echo DIFF::g2=ran; sleep 12; exit 0"}]}
+  x: {needs: [g1], runs-on: ubuntu-latest, timeout-minutes: 5, concurrency: {group: "mb-o2-g-waitcancelled-${{ github.run_id }}", cancel-in-progress: false}, steps: [{run: "echo DIFF::x=ran; sleep 10; exit 0"}]}
+  y: {needs: [g2], runs-on: ubuntu-latest, timeout-minutes: 5, concurrency: {group: "mb-o2-g-waitcancelled-${{ github.run_id }}", cancel-in-progress: false}, steps: [{run: "echo DIFF::y=ran; sleep 10; exit 0"}]}
+  b: {needs: [x], if: "always()", runs-on: ubuntu-latest, timeout-minutes: 5, concurrency: {group: "mb-o2-g-waitcancelled-${{ github.run_id }}", cancel-in-progress: false}, steps: [{run: "echo DIFF::b=ran; sleep 10; exit 0"}]}
+  rep: {needs: [h, b, x, y], if: always(), runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: "echo 'DIFF::r=h=${{ needs.h.result }} b=${{ needs.b.result }} x=${{ needs.x.result }} y=${{ needs.y.result }}'"}]}

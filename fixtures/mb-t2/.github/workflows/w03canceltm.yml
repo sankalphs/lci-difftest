@@ -1,0 +1,23 @@
+name: w03canceltm
+on: push
+jobs:
+  g1: {runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: sleep 20}]}
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    cancel-timeout-minutes: 1
+    concurrency: "mb2-w03canceltm-${{ github.run_id }}"
+    outputs: {a: "${{ steps.c.outputs.a }}", b: "${{ steps.c.outputs.b }}"}
+    steps:
+      - {id: w, run: sleep 120}
+      - {id: c, if: always(), run: 'echo "a=1" >> $GITHUB_OUTPUT; echo "DIFF::c=start"; sleep 100; echo "b=1" >> $GITHUB_OUTPUT; echo "DIFF::c2=end"'}
+      - {if: always(), run: 'echo "DIFF::always=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }}"'}
+      - {if: cancelled(), run: 'echo "DIFF::cancelled=1"'}
+      - {if: failure(), run: 'echo "DIFF::failure=1"'}
+  x: {needs: g1, runs-on: ubuntu-latest, timeout-minutes: 5, concurrency: {group: "mb2-w03canceltm-${{ github.run_id }}", cancel-in-progress: true}, steps: [{run: "echo DIFF::x=1; date +%s; sleep 5"}]}
+  rep:
+    needs: [m,x]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{env: {N: "${{ toJSON(needs) }}"}, run: 'echo "DIFF::needs=$(echo "$N" | tr -d " \n")"'}]

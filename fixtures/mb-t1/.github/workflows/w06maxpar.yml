@@ -1,0 +1,30 @@
+name: w06maxpar
+on: push
+jobs:
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {max-parallel: 2, fail-fast: false, matrix: {k: [a1, a2, b1, c1]}}
+    concurrency: "mb-w06-${{ github.run_id }}-${{ startsWith(matrix.k, 'a') && 'a' || matrix.k }}"
+    outputs: {o: "${{ steps.o.outputs.o }}", p: "${{ steps.p.outputs.p }}"}
+    steps:
+      - id: o
+        run: echo "DIFF::start=1"; date +%s; echo "o=${{ matrix.k }}" >> $GITHUB_OUTPUT
+      - run: sleep 60; date +%s; echo "DIFF::slept=1"
+      - if: always()
+        run: echo "DIFF::st_always=${{ job.status }}"; echo "p=late" >> $GITHUB_OUTPUT
+        id: p
+      - if: cancelled()
+        run: echo "DIFF::st_cancelled=1"
+      - if: failure()
+        run: echo "DIFF::st_failure=1"
+      - if: ${{ !cancelled() }}
+        run: echo "DIFF::st_notcancelled=1"
+  rep:
+    needs: [m]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: {N: "${{ toJSON(needs) }}"}
+        run: echo "DIFF::needs=$(echo "$N" | tr -d ' \n')"

@@ -1,0 +1,30 @@
+name: w
+on: push
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    cancel-timeout-minutes: 1
+    outputs: {url: "${{ steps.up.outputs.url }}"}
+    steps:
+      - id: up
+        run: echo "url=https://preview.example.com" >> $GITHUB_OUTPUT
+      - run: sleep 100
+      - if: always()
+        run: sleep 100          # still runs when cancel-timeout-minutes is over
+  quick:                        # the same without the second limit
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    outputs: {url: "${{ steps.up.outputs.url }}"}
+    steps:
+      - id: up
+        run: echo "url=https://preview.example.com" >> $GITHUB_OUTPUT
+      - run: sleep 100
+  report:
+    needs: [deploy, quick]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::deploy=${{ needs.deploy.result }} [${{ needs.deploy.outputs.url }}]"
+      - run: echo "DIFF::quick=${{ needs.quick.result }} [${{ needs.quick.outputs.url }}]"
