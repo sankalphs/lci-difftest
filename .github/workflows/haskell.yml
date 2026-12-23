@@ -1,0 +1,49 @@
+name: haskell
+on: push
+env: {GHC: /usr/bin/ghc, CABAL: /usr/bin/cabal}
+defaults: {run: {working-directory: haskell}}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    outputs:
+      plan: ${{ steps.plan.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: ghc cabal-install, commands: /usr/bin/ghc /usr/bin/cabal}
+      - run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/ghc.json"
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: haskell/dist-newstyle
+          key: cabal-${{ hashFiles('haskell/**/*.hs', 'haskell/*.cabal', 'haskell/cabal.project*') }}
+      - run: mkdir -p ~/.cabal/packages && touch ~/.cabal/config && $CABAL v2-build all --offline --enable-tests -w $GHC -v1 2>&1
+      - id: plan
+        run: |
+          jq -r '[."install-plan"[] | select(.style == "local") | ."component-name"] | sort | join(" ")' dist-newstyle/cache/plan.json | sed 's/^/targets=/' | tee -a "$GITHUB_OUTPUT"
+      - run: tar -C "$($CABAL list-bin exe:queens -w $GHC --offline --enable-tests | xargs dirname)" -czf queens.tgz queens
+      - uses: actions/upload-artifact@v4
+        with: {name: queens, path: haskell/queens.tgz, retention-days: 1}
+      - name: tests
+        run: $CABAL v2-test --offline --enable-tests -w $GHC --test-show-details=direct --test-option=--junit --test-option="$PWD/junit.xml" 2>&1
+      - name: counts
+        if: always()
+        run: |
+          echo "DIFF::warnings=$($CABAL v2-build all --offline --enable-tests -w $GHC -v1 2>&1 | grep -c warning)"
+          echo "DIFF::junit=$(grep -c '<testcase' junit.xml)"
+  run:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix: {n: [6, 8], include: [{n: 3}, {n: big}]}
+    defaults: {run: {working-directory: .}}
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: queens}
+      - run: tar xzf queens.tgz && ls -l queens | cut -c1-10 | sed 's/^/DIFF::mode=/'
+      - id: q
+        run: ./queens ${{ matrix.n }}
+        continue-on-error: ${{ matrix.n == 'big' || matrix.n == 3 }}
+      - if: always()
+        run: echo "DIFF::q=${{ steps.q.outputs.boards }} ${{ steps.q.outcome }} [${{ needs.build.outputs.plan }}]"
