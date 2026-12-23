@@ -1,0 +1,45 @@
+name: w04ff
+on: push
+jobs:
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {max-parallel: 2, matrix: {include: [{k: n0, s: 40, bad: 1, coe: false}, {k: n1, s: 85, bad: 0, coe: true}, {k: n2, s: 130, bad: 0, coe: true}]}}
+    continue-on-error: ${{ matrix.coe }}
+    outputs: {o: "${{ steps.o.outputs.o }}", m: "${{ steps.w.outputs.m }}", n: "${{ steps.w.outputs.n }}", l: "${{ steps.l.outputs.l }}"}
+    steps:
+      - {id: o, run: 'echo "o=${{ strategy.job-index }}" >> $GITHUB_OUTPUT; echo "DIFF::start=1"; date +%s'}
+      - {id: w, run: 'echo "m=1" >> $GITHUB_OUTPUT; sleep ${{ matrix.s }}; echo "DIFF::slept=1"; echo "n=1" >> $GITHUB_OUTPUT; exit ${{ matrix.bad }}'}
+      - {id: mid, run: 'echo "DIFF::mid=1"'}
+      - {id: c0, if: "${{ success() || cancelled() }}", run: 'echo "DIFF::c0=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }} ${{ steps.mid.conclusion }}"; true'}
+      - {id: c1, if: "${{ !failure() }}", run: 'echo "DIFF::c1=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }} ${{ steps.mid.conclusion }}"; true'}
+      - {id: c2, if: "${{ failure() || cancelled() }}", run: 'echo "DIFF::c2=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }} ${{ steps.mid.conclusion }}"; sleep 3; true'}
+      - {id: l, if: always(), run: 'echo "l=${{ steps.w.outcome }}" >> $GITHUB_OUTPUT; echo "DIFF::st=${{ join(steps.*.outcome) }} [${{ steps.w.outputs.m }}${{ steps.w.outputs.n }}]"'}
+  d0:
+    runs-on: ubuntu-latest
+    needs: [m]
+    if: "${{ !cancelled() }}"
+    timeout-minutes: 5
+    steps:
+      - run: 'echo "DIFF::d=${{ needs.m.result }} ${{ needs.m.outputs.o }}${{ needs.m.outputs.l }}"'
+  d1:
+    runs-on: ubuntu-latest
+    needs: [m]
+    if: "${{ success() || cancelled() && needs.m.result == 'success' }}"
+    timeout-minutes: 5
+    steps:
+      - run: 'echo "DIFF::d=${{ needs.m.result }} ${{ needs.m.outputs.o }}${{ needs.m.outputs.l }}"'
+  d2:
+    runs-on: ubuntu-latest
+    needs: [m, d1]
+    if: "${{ cancelled() }}"
+    timeout-minutes: 5
+    steps:
+      - run: 'echo "DIFF::d=${{ needs.m.result }} ${{ needs.d1.result }} ${{ needs.m.outputs.o }}${{ needs.m.outputs.l }}"'
+  rep:
+    runs-on: ubuntu-latest
+    needs: [m, d0, d1, d2]
+    if: "${{ always() }}"
+    timeout-minutes: 5
+    steps:
+      - {env: {N: "${{ toJSON(needs) }}"}, run: 'echo "DIFF::needs=$(echo "$N" | tr -d " \n")"'}
