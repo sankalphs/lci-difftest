@@ -1,0 +1,119 @@
+name: dn2
+on: push
+env: {DOTNET_NOLOGO: "true"}
+jobs:
+  gj:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: actions/setup-dotnet@v5
+      - run: |
+          echo "DIFF::gj_out=${{ steps.a.outputs.dotnet-version }}"
+          echo "DIFF::gj_now=$(dotnet --version)"
+      - id: b
+        uses: actions/setup-dotnet@v6
+        with: {dotnet-version: 8.0.428}
+      - run: |
+          echo "DIFF::gj_b=${{ steps.b.outputs.dotnet-version }}"
+          echo "DIFF::gj_b_now=$(dotnet --version)"
+          echo "DIFF::gj_b_sdks=$(dotnet --list-sdks | grep -cE '^(8\.0\.428|9\.0\.321) ')"
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - id: a
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.428
+            9.0.321
+      - run: echo "DIFF::list_out=${{ steps.a.outputs.dotnet-version }}"
+      - id: b
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: "9"}
+      - id: c
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: "9.x"}
+      - id: d
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: "x"}
+      - id: e
+        uses: actions/setup-dotnet@v6
+        with: {dotnet-version: Latest, dotnet-channel: "9.0"}
+      - id: f
+        uses: actions/setup-dotnet@v6
+        with: {dotnet-version: latest, dotnet-channel: sts}
+      - id: g
+        uses: actions/setup-dotnet@v6
+        with: {dotnet-version: 9.0.321, dotnet-channel: LTS}
+      - id: h
+        uses: actions/setup-dotnet@v6
+        with: {dotnet-version: 9.0.321, dotnet-channel: nope}
+      - id: i
+        continue-on-error: true
+        uses: actions/setup-dotnet@v6
+        with: {dotnet-version: latest, dotnet-channel: nope}
+      - run: |
+          echo "DIFF::b=${{ steps.b.outputs.dotnet-version }}"
+          echo "DIFF::c=${{ steps.c.outputs.dotnet-version }}"
+          echo "DIFF::d=${{ steps.d.outputs.dotnet-version }}"
+          echo "DIFF::e=${{ steps.e.outputs.dotnet-version }}"
+          echo "DIFF::f=${{ steps.f.outputs.dotnet-version }}"
+          echo "DIFF::g=${{ steps.g.outputs.dotnet-version }}"
+          echo "DIFF::h=${{ steps.h.outputs.dotnet-version }}"
+          echo "DIFF::i=${{ steps.i.outcome }}"
+  odd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {global-json-file: gj/bad.json}
+      - id: b
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {global-json-file: gj/nosdk.json}
+      - id: c
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {global-json-file: gj/json5.json}
+      - id: d
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {global-json-file: gj/policy.json}
+      - id: e
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.321, architecture: AMD64}
+      - id: f
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.321, architecture: x86_64}
+      - id: g
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: "9.0.321, 8.0.428"}
+      - id: h
+        continue-on-error: true
+        uses: actions/setup-dotnet@v3
+        with: {dotnet-version: 9.0.321}
+      - id: i
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.999}
+      - id: k
+        continue-on-error: true
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.321, workloads: "nonesuch-workload"}
+      - run: |
+          echo "DIFF::badjson=${{ steps.a.outcome }}"
+          echo "DIFF::nosdk=${{ steps.b.outcome }}/$(echo '${{ steps.b.outputs.dotnet-version }}' | cut -d. -f1)"
+          echo "DIFF::json5=${{ steps.c.outcome }}/${{ steps.c.outputs.dotnet-version }}"
+          echo "DIFF::policy=${{ steps.d.outcome }}/${{ steps.d.outputs.dotnet-version }}"
+          echo "DIFF::amd64=${{ steps.e.outcome }}"
+          echo "DIFF::x8664=${{ steps.f.outcome }}"
+          echo "DIFF::comma=${{ steps.g.outcome }}"
+          echo "DIFF::v3=${{ steps.h.outcome }}/${{ steps.h.outputs.dotnet-version }}"
+          echo "DIFF::nosuch=${{ steps.i.outcome }}"
+          echo "DIFF::workload=${{ steps.k.outcome }}"
