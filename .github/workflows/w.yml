@@ -1,0 +1,165 @@
+on: push
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/node2
+      - uses: ./.github/actions/node
+      - run: echo "A|run after node"
+  comp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/outer
+      - run: |
+          echo "A|after outer"
+          echo '  File "src/x.c", line 3, in f'
+          echo "    raise E('after the composite')"
+  call:
+    needs: comp
+    uses: ./.github/workflows/called.yml
+  order:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "::add-matcher::.github/m/a.json"
+          echo "::add-matcher::.github/m/b.json"
+          echo "A|o1 b wins"
+          echo "::add-matcher::.github/m/A2.json"
+          echo "A|o2 A2 wins"
+          echo "::add-matcher::.github/m/b.json"
+          echo "A|o3 b again"
+          echo "::remove-matcher owner=B::"
+          echo "A|o4 A2"
+          echo "::remove-matcher::.github/m/a.json"
+          echo "A|o5 none"
+      - run: |
+          echo "A|o6 none"
+          echo "::add-matcher::.github/m/a.json"
+          rm .github/m/a.json
+      - run: echo "A|o7 file removed"
+      - run: |
+          echo "::add-matcher::.github/m/a.json"
+          echo "A|o8 still a"
+        continue-on-error: true
+      - run: |
+          echo "::add-matcher::.github/m/b.json" >&2
+          sleep 0.5
+          echo "B|o9 added on stderr"
+      - run: |
+          echo "::remove-matcher owner=a,b::"
+          echo "A|o10 not removed"
+          echo "::remove-matcher owner= b::"
+          echo "B|o11 not removed"
+          echo "##[remove-matcher owner=b]"
+          echo "##[remove-matcher owner=a;]x"
+          echo "B|o12 removed"
+          echo "A|o13"
+  multi:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "::add-matcher::.github/m/ml.json"
+          echo "::add-matcher::.github/m/a.json"
+          echo "M1 src/x.c"
+          echo "M2 1 k01 loop"
+          echo "M2 2 k02 loop"
+          echo "::debug::x"
+          echo "M2 3 k03 after debug"
+          echo "::group::g"
+          echo "M2 1 k04 after group"
+          echo ""
+          echo "M2 1 k05 none"
+          echo "M1 src/x.c"
+          echo "::warning::w"
+          echo "M2 1 k06 after a command"
+          echo "A|k07"
+          echo "M2 1 k08 reset"
+          echo "M1 nosuch.c"
+          echo "M1 src/x.c"
+          echo "M2 1 k09 second file"
+          echo "M1 src/x.c"
+      - run: |
+          echo "M2 1 k10 next step"
+          echo "M1 src/x.c"; sleep 0.4; echo "M2 1 k11 stderr" >&2; sleep 0.4; echo "M2 2 k12 stdout"
+          echo "M1 src/x.c"
+          echo "M2 1"
+          echo "M2 2 k13 after an empty message"
+          echo "M1 src/x.c"
+          echo "::remove-matcher owner=a::"
+          echo "M2 1 k14 after remove"
+          echo "::add-matcher::.github/m/a.json"
+          echo "M2 1 k15 after add"
+          printf 'M1 src/x.c\rM2 1 k16 cr\n'
+          printf 'M1 src/x.c\n\rM2 1 k17 lf cr\n'
+          printf '\xef\xbb\xbfA|k18 bom\n'
+          printf 'A|k19 \xff bad\n'
+          printf 'A|k20 nul\0x\n'
+          printf 'A|k21 \xe2\x80\xa8 ls \xc2\x85 nel\n'
+          printf 'A|k22 \f ff \v vt\n'
+  bg:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: b1
+        background: true
+        run: |
+          echo "::add-matcher::.github/m/a.json"
+          echo "A|g1 in background"
+          sleep 6
+          echo "B|g2 matcher of the main line"
+      - run: |
+          sleep 3
+          echo "A|g3 main while it runs"
+          echo "::add-matcher::.github/m/b.json"
+      - wait: b1
+      - run: |
+          echo "A|g4 after wait"
+          echo "B|g5 after wait"
+  echo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "::echo::on"
+          echo "::set-output name=a::1"
+          echo "  ::set-output name=lead::1"
+          echo "x ##[set-output name=mid]1"
+          echo "##[save-state name=a]1"
+          echo "::add-mask::zqzqzq"
+          echo "##[add-mask]zxzxzx"
+          echo "::add-matcher::.github/m/a.json"
+          echo "::remove-matcher owner=a::"
+          echo "::ECHO::ON"
+          echo "::set-output name=m::zqzqzq"
+          echo "::stop-commands::tk1"
+          echo "::set-output name=no::1"
+          echo "::tk1::"
+          echo "::echo::off"
+          echo "::set-output name=b::1"
+      - run: |
+          echo "::echo::on"
+          echo "::set-output::noname"
+          echo "::add-matcher::nosuch.json"
+          echo "::add-mask::"
+          echo "::echo::maybe"
+        continue-on-error: true
+      - run: |
+          echo "::set-output name=c::1"
+          echo "end"
+  go1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-go@v1
+        continue-on-error: true
+        id: g
+        with: {go-version: '1.22.5'}
+      - uses: actions/setup-go@v1
+        continue-on-error: true
+        id: h
+      - run: |
+          echo "DIFF::go1=${{ steps.g.outcome }}"
+          echo "DIFF::go1def=${{ steps.h.outcome }}"
