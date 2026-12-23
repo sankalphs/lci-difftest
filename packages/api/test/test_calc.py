@@ -1,0 +1,5 @@
+import os, sys, unittest
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+from calc import add
+class T(unittest.TestCase):
+    def test_add(self): self.assertEqual(add(2, 2), 4)

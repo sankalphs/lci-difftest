@@ -1,0 +1,40 @@
+name: e2e
+on: push
+defaults: {run: {shell: bash}}
+jobs:
+  e2e:
+    strategy: {fail-fast: false, matrix: {suite: [smoke, full]}}
+    runs-on: ubuntu-latest
+    outputs: {smoke: "${{ steps.res.outputs.smoke }}", full: "${{ steps.res.outputs.full }}"}
+    env: {PORT: "${{ matrix.suite == 'smoke' && 18931 || 18932 }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/cleanup
+        with: {name: e2e}
+      - id: server
+        background: true
+        run: exec python3 -m http.server "$PORT" -d packages/web/src
+      - run: for i in $(seq 40); do curl -sf "http://127.0.0.1:$PORT/index.js" > "$RUNNER_TEMP/i.js" && break; sleep 0.25; done; test -s "$RUNNER_TEMP/i.js"
+      - parallel:
+          - id: unit
+            run: sleep 1; echo "n=3" >> "$GITHUB_OUTPUT"
+          - id: http
+            continue-on-error: ${{ matrix.suite == 'smoke' }}
+            run: curl -sf "http://127.0.0.1:$PORT/missing.js"
+          - id: size
+            env: {LIMIT: 10000}
+            run: test "$(curl -s "http://127.0.0.1:$PORT/index.js" | wc -c)" -lt "$LIMIT"; echo "SIZE_OK=1" >> "$GITHUB_ENV"
+      - id: res
+        if: always()
+        run: |
+          echo "DIFF::r=${{ steps.unit.outcome }} ${{ steps.unit.outputs.n }} ${{ steps.http.outcome }}/${{ steps.http.conclusion }} ${{ steps.size.outcome }} $SIZE_OK"
+          echo "${{ matrix.suite }}=${{ steps.http.conclusion }}" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::next=ran"
+      - cancel: server
+      - run: '! curl -s "http://127.0.0.1:$PORT/index.js" >/dev/null; echo "DIFF::down=$? ${{ steps.server.outcome }}"'
+  report:
+    needs: e2e
+    if: ${{ failure() || success() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::e2e=${{ needs.e2e.result }} ${{ needs.e2e.outputs.smoke }} ${{ needs.e2e.outputs.full }}"

@@ -1,0 +1,26 @@
+name: retry
+description: r
+inputs:
+  command: {description: c, required: true}
+  attempts: {description: a, default: '2'}
+outputs:
+  tries: {description: t, value: "${{ steps.run.outputs.tries }}"}
+  url: {description: u, value: "${{ steps.parse.outputs.url || 'none' }}"}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env: {CMD: "${{ inputs.command }}"}
+      run: |
+        for i in $(seq ${{ inputs.attempts }}); do
+          if TRY=$i $CMD > "$RUNNER_TEMP/pub.txt"; then echo "tries=$i" >> "$GITHUB_OUTPUT"; exit 0; fi
+          echo "::warning::attempt $i failed"
+        done
+        exit 1
+    - id: parse
+      shell: python
+      run: |
+        import os
+        t = open(os.path.join(os.environ['RUNNER_TEMP'], 'pub.txt')).read().split()
+        open(os.environ['GITHUB_OUTPUT'], 'a').write('url=' + t[-1] + '\n')
