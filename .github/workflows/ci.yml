@@ -1,0 +1,24 @@
+name: ffi
+on: push
+jobs:
+  rust: { uses: ./.github/workflows/lang.yml, with: { lang: rust, run: 'cargo test -q --manifest-path core/Cargo.toml' } }
+  python: { needs: rust, uses: ./.github/workflows/lang.yml, with: { lang: python, run: python3 py/nhpy.py 1 2 6 } }
+  go: { needs: python, uses: ./.github/workflows/lang.yml, with: { lang: go, run: cd go && go test ./... } }
+  nopath:                       # planted: the library folder is not exported
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo build -q --manifest-path core/Cargo.toml
+      - run: python3 py/nhpy.py 1 2 6 2>&1
+  package:                      # planted: c/sum.h is excluded
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::list=$(cd core && cargo package --list | paste -sd,)"
+      - run: cd core && cargo package --offline 2>&1 | tail -15; exit ${PIPESTATUS[0]}
+  summary:
+    needs: [rust, python, go, package]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::out=${{ needs.rust.outputs.verdict }}|${{ needs.python.outputs.verdict }}|${{ needs.go.outputs.verdict }}|${{ join(needs.*.result, ',') }}"

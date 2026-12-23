@@ -1,0 +1,20 @@
+name: build core
+description: builds the native library and exports its paths
+inputs:
+  profile: { description: cargo profile, default: debug }
+outputs:
+  lib: { description: folder of the library, value: '${{ steps.p.outputs.lib }}' }
+runs:
+  using: composite
+  steps:
+    - run: cargo build -q --manifest-path core/Cargo.toml ${{ inputs.profile == 'release' && '--release' || '' }}
+      shell: bash
+    - id: p
+      shell: bash
+      env: { P: '${{ inputs.profile }}' }
+      run: |
+        lib="$GITHUB_WORKSPACE/core/target/$P"
+        printf 'Name: nhcore\nDescription: core\nVersion: 0.9.1\nLibs: -L%s -lnhcore\n' "$lib" > "$lib/nhcore.pc"
+        echo "lib=$lib" >> "$GITHUB_OUTPUT"
+        echo "PKG_CONFIG_PATH=$lib" >> "$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
