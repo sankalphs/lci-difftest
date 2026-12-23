@@ -1,0 +1,13 @@
+name: w2dynq
+on: push
+jobs:
+  p: {runs-on: ubuntu-latest, timeout-minutes: 5, outputs: {m: "${{ steps.a.outputs.m }}", os: "${{ steps.a.outputs.os }}", c: "${{ steps.a.outputs.c }}"}, steps: [{id: a, run: "echo 'm=[1,2,3]' >> $GITHUB_OUTPUT; echo os=ubuntu-latest >> $GITHUB_OUTPUT; echo c=true >> $GITHUB_OUTPUT; sleep 15"}]}
+  m:
+    needs: p
+    strategy: {matrix: {k: "${{ fromJSON(needs.p.outputs.m) }}"}}
+    runs-on: ${{ needs.p.outputs.os }}
+    timeout-minutes: 5
+    concurrency: {group: "mb3-w2dynq-${{ github.run_id }}", cancel-in-progress: false}
+    steps: [{run: sleep 30}]
+  n: {needs: m, if: "contains(needs.m.result, 'cancel') && !cancelled()", runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: echo "DIFF::n=1"}]}
+  rep: {needs: [m, n], if: always(), runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: "echo 'DIFF::r=m=${{ needs.m.result }} n=${{ needs.n.result }}'"}]}
