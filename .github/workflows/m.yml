@@ -1,0 +1,106 @@
+name: matchers
+on: push
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: for m in gcc gcc-link; do echo "::add-matcher::.github/matchers/$m.json"; done
+      - name: warnings with paths from the root
+        run: gcc -Wall -c c/src/bad.c -o /dev/null
+      - name: paths relative to a subdirectory
+        working-directory: c
+        run: gcc -Wall -c src/bad.c -o /dev/null
+      - name: errors, absolute path
+        continue-on-error: true
+        run: gcc -c "$GITHUB_WORKSPACE/c/src/err.c" -o /dev/null
+      - name: colour
+        run: gcc -Wall -fdiagnostics-color=always -c c/src/bad.c -o /dev/null
+      - name: link error
+        continue-on-error: true
+        run: gcc -w -g c/src/bad.c -o /dev/null
+      - name: piped and prefixed
+        shell: bash
+        run: |
+          gcc -Wall -c c/src/bad.c -o /dev/null 2>&1 | sed 's/^/[cc] /'
+          echo "::remove-matcher owner=gcc-problem-matcher::"
+          gcc -Wall -c c/src/bad.c -o /dev/null
+  rust:
+    runs-on: ubuntu-latest
+    env: { CARGO_TERM_COLOR: never }
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "::add-matcher::.github/matchers/rust.json"
+      - run: cargo build --offline
+        working-directory: rs
+      - run: cargo build --offline --manifest-path rs/Cargo.toml --target-dir t2
+      - run: ./target/debug/rs
+        working-directory: rs
+        continue-on-error: true
+      - run: cargo fmt --check --manifest-path rs/Cargo.toml
+        continue-on-error: true
+  py:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -q mypy==1.14.1 pytest==8.3.4
+      - run: |
+          echo "::add-matcher::.github/matchers/mypy.json"
+          echo "::add-matcher::.github/matchers/pytest.json"
+      - run: mypy --strict py/typed.py
+        continue-on-error: true
+      - run: python -m pytest -q py
+        continue-on-error: true
+      - run: python -m pytest -q --tb=native py
+        continue-on-error: true
+      - run: python py/chain.py
+        continue-on-error: true
+      - run: python -c 'import json; json.loads("{")'
+        continue-on-error: true
+      - run: cd py && python chain.py
+        continue-on-error: true
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund --no-package-lock
+        working-directory: js
+      - run: npx eslint a.mjs
+        working-directory: js
+        continue-on-error: true
+      - run: npx eslint a.mjs -f json | jq -r '.[].messages[] | "a.mjs: line \(.line), col \(.column), \(if .severity == 2 then "Error" else "Warning" end) - \(.message) (\(.ruleId))"' | sed "s#^#$PWD/#"
+        working-directory: js
+      - run: npx tsc --noEmit --pretty false b.ts
+        working-directory: js
+        continue-on-error: true
+      - run: js/node_modules/.bin/tsc --noEmit --pretty true js/b.ts
+        continue-on-error: true
+      - run: |
+          echo "::add-matcher::.github/matchers/phpunit.json"
+          echo "::add-matcher::.github/matchers/sh.json"
+      - run: php -d display_errors=stderr php/run.php
+        continue-on-error: true
+      - run: php -l php/syn.php.txt
+        continue-on-error: true
+      - run: bash broken.sh
+        continue-on-error: true
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: go/go.mod, cache: false }
+      - run: go vet ./...
+        working-directory: go
+        continue-on-error: true
+      - run: go vet ./go/pkg/a.go
+        continue-on-error: true
+      - run: go test ./...
+        working-directory: go
+        continue-on-error: true
+      - run: go build ./go/pkg/missing.go
+        continue-on-error: true
