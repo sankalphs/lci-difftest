@@ -1,0 +1,37 @@
+name: pn-min-ctlentry
+on: push
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: a, background: true, run: 'exit 3', continue-on-error: true}
+      - {id: b, background: true, run: 'echo "v=1" >> "$GITHUB_OUTPUT"'}
+      - {id: w, name: my wait, wait: a}
+      - cancel: a
+      - parallel:
+          - {id: p, run: echo p}
+      - parallel:
+          - {id: q, run: echo q}
+      - wait: b
+      - wait-all: true
+      - run: |
+          echo "DIFF::steps=$(printf %s "$S" | tr -d '\r\n ')"
+          echo "DIFF::outcomes=${{ join(steps.*.outcome, ' ') }}"
+        env: {S: "${{ toJSON(steps) }}"}
+  named:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: a, background: true, run: 'exit 3'}
+      - {name: a, wait: a}
+      - if: always()
+        run: echo "DIFF::named=${{ join(steps.*.outcome, ' ') }}|${{ steps.a.outcome }}|${{ steps['Wait'].outcome }}"
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: a, background: true, run: 'exit 3', continue-on-error: true}
+      - {id: b, background: true, run: 'exec sleep 60'}
+      - run: sleep 1
+      - cancel: b
+      - wait: a
+      - if: "!contains(steps.*.outcome, 'success')"
+        run: echo "DIFF::nothing_passed=ran"
