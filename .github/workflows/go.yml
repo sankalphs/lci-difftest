@@ -1,0 +1,26 @@
+on: push
+defaults: {run: {shell: bash}}
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version: 1.25.4, cache: false}
+      - run: go install gotest.tools/gotestsum@v1.13.0 && go install honnef.co/go/tools/cmd/staticcheck@v0.7.0
+      - run: ./cap.sh vet go vet ./...
+      - run: ./cap.sh test go test -vet=off ./...
+      - run: ./cap.sh testv go test -vet=off -v ./calc
+      - run: ./cap.sh gts gotestsum -- -vet=off ./...
+      - run: ./cap.sh gtsgh gotestsum --format github-actions --junitfile junit.xml -- -vet=off ./...
+      - run: ./cap.sh junit sed -E 's/ (time|timestamp)="[^"]*"//g; s/0x[0-9a-f]+/0x/g; s/goroutine [0-9]+/goroutine/' junit.xml
+      - run: ./cap.sh gtsdots gotestsum --format dots-v2 -- -vet=off ./calc
+      - run: ./cap.sh gtsrerun gotestsum --format testname --rerun-fails --packages ./calc -- -vet=off
+      - run: ./cap.sh staticcheck staticcheck ./calc
+      - run: ./cap.sh fmt gofmt -l .
+      - run: ./cap.sh ver bash -c 'go build -vet=off -o x ./calc 2>&1; go env GOFLAGS GOTOOLCHAIN GOPROXY CGO_ENABLED GOARCH'
+      - {name: vet direct, continue-on-error: true, run: go vet ./...}
+      - {name: test direct, continue-on-error: true, run: go test ./...}
+      - {name: gts direct, continue-on-error: true, run: gotestsum --format github-actions -- ./...}
+      - {name: gts direct plain, continue-on-error: true, run: gotestsum}
+      - {name: gts sub, continue-on-error: true, working-directory: calc, run: gotestsum --format github-actions}
