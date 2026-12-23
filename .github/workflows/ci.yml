@@ -1,0 +1,55 @@
+name: ci
+on: push
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p build node_modules/leak hooks; echo x > build/out.txt; echo l > node_modules/leak/i.js; echo z > untracked.txt
+          git config user.name leak; git config core.hooksPath hooks; git config alias.zz status
+          git tag leaktag; git branch leakbranch; echo '*.keep' >> .git/info/exclude
+          printf '#!/bin/sh\n' > .git/hooks/post-checkout; chmod +x .git/hooks/post-checkout
+          echo changed > src/a.txt; git stash -q; echo again > src/a.txt; chmod 600 src/b.txt; chmod +x src/b.txt; rm run.sh
+          git update-index --skip-worktree src/b.txt; git add -A; mkdir ro && echo q > ro/f && chmod 555 ro
+          echo "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/ws.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: ws, path: '${{ runner.temp }}/ws.txt'}
+  second:
+    needs: first
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::before=$(ls -A | wc -l)"
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::status=$(git status --porcelain --ignored | wc -l)"
+          echo "DIFF::tags=$(git tag | wc -l) stash=$(git stash list | wc -l) branches=$(git branch -a | wc -l)"
+          echo "DIFF::cfg=$(git config --local --name-only --list | grep -vE 'extraheader|includeif' | sort | tr '\n' ' ')"
+          echo "DIFF::hooks=$(ls .git/hooks | grep -vc sample)"
+          echo "DIFF::exclude=$(grep -c keep .git/info/exclude)"
+          echo "DIFF::modes=$(stat -c %a src/a.txt src/b.txt run.sh src | tr '\n' ' ')"
+          echo "DIFF::a=$(cat src/a.txt) flags=$(git ls-files -v | grep -vc '^H')"
+          echo "DIFF::ls=$(ls -A | tr '\n' ' ')"
+          echo "DIFF::gitdir=$(ls .git | grep -vE 'lci-slot|^description$|^config.worktree$' | tr '\n' ' ')"
+          echo "DIFF::fsck=$(git fsck 2>&1 | grep -c dangling)"
+          echo "DIFF::reflog=$(git reflog | wc -l)"
+      - uses: actions/download-artifact@v5
+        with: {name: ws}
+      - run: |
+          echo "DIFF::same=$([ "$(cat ws.txt)" = "$GITHUB_WORKSPACE" ] && echo yes || echo no)"
+      - run: |
+          git config user.name x; git config user.email x@example.invalid
+          git checkout -q -b topic; git commit -q --allow-empty -m "planted"; git log --oneline | wc -l
+  third:                          # needs nothing from the workspace, other fetch inputs
+    needs: second
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with: {path: sub/dir, fetch-depth: 0}
+      - uses: actions/download-artifact@v5
+        with: {name: ws, path: dl}
+      - working-directory: sub/dir
+        run: |
+          echo "DIFF::3.status=$(git status --porcelain --ignored | wc -l) $(git rev-parse --abbrev-ref HEAD) up=$(git rev-parse --abbrev-ref '@{u}')"
+          echo "DIFF::3.ls=$(ls -A .. ../.. | tr '\n' ' ')"
+          echo "DIFF::3.topic=$(git branch --list topic | wc -l)"
