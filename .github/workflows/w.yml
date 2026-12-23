@@ -1,0 +1,26 @@
+name: nc-min-lostcommit
+on: push
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    outputs: {sha: '${{ steps.c.outputs.sha }}'}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - id: c
+        run: |
+          echo 1.0.1 > a.txt
+          git -c user.name=bot -c user.email=b@example.invalid commit -qam 'chore: release 1.0.1'
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"      # the planted bug: no push
+      - uses: actions/upload-artifact@v4
+        with: {name: version, path: a.txt}
+  publish:
+    needs: release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/download-artifact@v4
+        with: {name: version, path: in}
+      - run: git checkout -q '${{ needs.release.outputs.sha }}'
+      - run: echo "DIFF::log=$(git log -1 --format=%s)"
