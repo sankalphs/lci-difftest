@@ -1,0 +1,58 @@
+name: Continuous Integration
+permissions: read-all
+
+on:
+  push:
+    branches: ["fx/**"]
+
+concurrency:
+  # yamllint disable-line rule:line-length
+  group: "${{ github.workflow }}-${{ github.head_ref || github.run_id }}"
+  cancel-in-progress: true
+
+jobs:
+  test:
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - python: "3.11"
+            task: check
+          - python: "3.14"
+            task: check
+          - python: "3.14"
+            task: lint
+          - python: "3.14"
+            task: mypy
+    steps:
+      - name: Checkout 🛎️
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup uv 🔧
+        uses: astral-sh/setup-uv@v7
+
+      - name: Build 🔧 & Test 🔍
+        run: uv run --python ${{ matrix.python }} poe ${{ matrix.task }}
+
+  package:
+    timeout-minutes: 10
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout 🛎️
+        uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Setup uv 🔧
+        uses: astral-sh/setup-uv@v7
+
+      - name: Build 🔧
+        run: uv build
+
+      # Same metadata check PyPI applies on upload, so a broken long
+      # description fails here rather than in the release workflow.
+      - name: Check distributions 🔍
+        run: uvx twine check --strict dist/*
