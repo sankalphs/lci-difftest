@@ -1,0 +1,62 @@
+name: rb-spec-reusable
+on:
+  workflow_call:
+    inputs:
+      args: { type: string, default: '' }
+      fail-code: { type: number, default: 1 }
+      cover: { type: boolean, default: false }
+    outputs:
+      failures: { value: '${{ jobs.spec.outputs.failures }}' }
+      hit: { value: '${{ jobs.spec.outputs.hit }}' }
+jobs:
+  spec:
+    runs-on: ubuntu-latest
+    outputs:
+      failures: ${{ steps.s.outputs.failures }}
+      hit: ${{ steps.b.outputs.hit }}
+    env:
+      FAIL_CODE: ${{ inputs.fail-code }}
+      COVER: ${{ inputs.cover && 1 || 0 }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        uses: ./.github/actions/bundle
+      - run: |
+          echo "DIFF::s.hit=[${{ steps.b.outputs.hit }}]"
+          echo "DIFF::s.vendor=$(ls vendor/bundle | paste -sd,)"
+          echo "DIFF::s.status=$(git status --porcelain | xargs)"
+          echo "DIFF::s.exec=$(cd vendor/bundle/ruby/*/bin && test -x rspec && echo yes)"
+      - id: s
+        continue-on-error: true
+        run: bundle exec rspec --require ./ci/junit --format CiJunit --out rspec.xml --format progress ${{ inputs.args }}
+      - if: always()
+        run: |
+          echo "DIFF::s.outcome=${{ steps.s.outcome }}"
+          echo "DIFF::s.failures=${{ steps.s.outputs.failures }}/${{ steps.s.outputs.examples }}"
+          echo "DIFF::s.xml=$(grep -v '<testsuite' rspec.xml | sed 's/.*name="//;s/" status="/=/;s/"\/>//' | paste -sd';')"
+          echo "DIFF::s.cov=$(cat coverage.txt 2>/dev/null | paste -sd,)"
+      - id: only
+        name: only failures of the step before
+        continue-on-error: true
+        run: bundle exec rspec --only-failures --format documentation
+      - id: soft
+        name: fail_on_error false keeps rake going
+        run: bundle exec rake soft
+      - id: rake
+        continue-on-error: true
+        run: bundle exec rake spec
+      - id: bisect
+        timeout-minutes: 3
+        continue-on-error: true
+        run: |
+          bundle exec rspec --bisect --order defined spec/singleton_spec.rb spec/ledger_spec.rb > b.txt 2>&1 || echo "rc $?"
+          tail -3 b.txt
+      - if: always()
+        run: echo "DIFF::s.outs=${{ steps.only.outcome }},${{ steps.soft.outcome }},${{ steps.rake.outcome }},${{ steps.bisect.outcome }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spec-${{ inputs.fail-code }}
+          path: |
+            rspec.xml
+            coverage.txt
+          if-no-files-found: warn

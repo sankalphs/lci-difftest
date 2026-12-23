@@ -1,0 +1,49 @@
+name: rb-spec
+on: push
+jobs:
+  first:
+    uses: ./.github/workflows/spec.yml
+    with: { fail-code: 7, cover: true }
+  second:
+    needs: first
+    uses: ./.github/workflows/spec.yml
+    with: { fail-code: 99, args: '--order defined spec/singleton_spec.rb spec/ledger_spec.rb' }
+  drift:
+    needs: first
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        continue-on-error: true
+        uses: ./.github/actions/bundle
+        with: { gemfile-dir: drift }
+      - run: |
+          echo "DIFF::d.outcome=${{ steps.b.outcome }}"
+          echo "DIFF::d.hit=[${{ steps.b.outputs.hit }}]"
+          echo "DIFF::d.lock=$(git diff --stat | xargs)"
+      - id: env
+        name: BUNDLE_GEMFILE through GITHUB_ENV
+        run: echo "BUNDLE_GEMFILE=$GITHUB_WORKSPACE/drift/Gemfile" >> "$GITHUB_ENV"
+      - id: ex
+        continue-on-error: true
+        run: bundle exec rspec --version
+      - id: frozen
+        continue-on-error: true
+        env: { BUNDLE_FROZEN: 'true', BUNDLE_GEMFILE: '' }
+        run: |
+          bundle check
+          echo "DIFF::d.gemfile=[$BUNDLE_GEMFILE]"
+      - run: echo "DIFF::d.outs=${{ steps.ex.outcome }},${{ steps.frozen.outcome }}"
+  collect:
+    needs: [first, second]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'spec-*', merge-multiple: true }
+      - run: |
+          echo "DIFF::c.files=$(find . -type f | sort | paste -sd,)"
+          echo "DIFF::c.first=${{ needs.first.outputs.failures }} hit [${{ needs.first.outputs.hit }}]"
+          echo "DIFF::c.second=${{ needs.second.outputs.failures }} hit [${{ needs.second.outputs.hit }}]"
+          echo "DIFF::c.needs=$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs.*.result) }}

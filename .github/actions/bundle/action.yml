@@ -1,0 +1,37 @@
+name: bundle
+description: cached bundle install
+inputs:
+  gemfile-dir:
+    description: directory of the Gemfile
+    default: .
+  path:
+    description: bundle path
+    default: vendor/bundle
+outputs:
+  hit:
+    description: exact cache hit
+    value: ${{ steps.c.outputs.cache-hit }}
+  key:
+    description: key
+    value: ${{ steps.c.outputs.cache-primary-key }}
+runs:
+  using: composite
+  steps:
+    - id: r
+      shell: bash
+      run: echo "abi=$(ruby -e 'print RbConfig::CONFIG["ruby_version"]')" >> "$GITHUB_OUTPUT"
+    - id: c
+      uses: actions/cache@v4
+      with:
+        path: ${{ inputs.path }}
+        key: gems-${{ runner.os }}-${{ steps.r.outputs.abi }}-${{ hashFiles(format('{0}/Gemfile.lock', inputs.gemfile-dir)) }}
+        restore-keys: gems-${{ runner.os }}-${{ steps.r.outputs.abi }}-
+    - shell: bash
+      working-directory: ${{ inputs.gemfile-dir }}
+      env:
+        BP: ${{ inputs.path }}
+      run: |
+        if ! command -v bundle >/dev/null; then sudo gem install bundler -v 2.5.22 --no-document; fi
+        bundle config set --local path "$GITHUB_WORKSPACE/$BP"
+        bundle config set --local deployment true
+        bundle install --jobs 2
