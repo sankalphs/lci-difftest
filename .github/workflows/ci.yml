@@ -1,0 +1,18 @@
+name: nf-min-port
+on: push
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo 'require("./no-such-module")' > server.js      # planted bug: the server does not start
+          PORT=3917 node server.js > server.log 2>&1 &
+          curl -sf --retry 5 --retry-connrefused --retry-delay 1 http://localhost:3917/
+  versions:
+    runs-on: ubuntu-latest
+    strategy: { fail-fast: false, matrix: { v: [1, 2] } }
+    steps:
+      - run: |
+          node -e 'require("http").createServer((q, r) => r.end("v${{ matrix.v }}")).listen(3918)' &
+          sleep 2; test "$(curl -s localhost:3918)" = v${{ matrix.v }}
+          sleep 3
