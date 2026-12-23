@@ -1,0 +1,152 @@
+name: gradle-kt
+on:
+  push:
+  workflow_dispatch:
+env:
+  TERM: dumb
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.stamp.outputs.version }}
+      version2: ${{ steps.stamp2.outputs.version }}
+      failed: ${{ steps.rep.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: env
+        uses: ./.github/actions/gradle-env
+      - run: |
+          echo "DIFF::t.key=${{ steps.env.outputs.key }}"
+          echo "DIFF::t.hit=[${{ steps.env.outputs.hit }}]"
+      - id: noexec
+        name: wrapper without the exec bit
+        continue-on-error: true
+        run: ./gradlew --version
+      - id: probe
+        env: { STEP_VAR: one }
+        run: sh gradlew -q probe
+      - name: the daemon outlives the step
+        run: |
+          echo "DIFF::t.daemons=$(gradle --status 2>/dev/null | grep -cE 'IDLE|BUSY')"
+      - id: probe2
+        name: the daemon sees the env of this step
+        env: { STEP_VAR: two, TZ: Asia/Tokyo }
+        run: gradle -q probe | sed 's/DIFF::g\./DIFF::g2./'
+      - id: stamp
+        run: gradle -q stamp
+      - id: stamp2
+        name: up to date, writes no output
+        run: gradle stamp | grep -E 'stamp'
+      - id: check
+        continue-on-error: true
+        run: gradle check --continue
+      - id: rep
+        if: always()
+        run: python3 ci/junit.py t.rows .
+      - id: soft
+        name: ignoreFailures
+        run: gradle check -Psoft | tee out.txt | grep -c 'There were failing tests' | sed 's/^/DIFF::t.soft=/'
+      - id: locale
+        continue-on-error: true
+        run: gradle -q :lib:test --tests '*report*' -Psoft -Duser.language=de
+      - id: single
+        name: order dependent test alone
+        continue-on-error: true
+        run: gradle -q :lib:test --tests 'fx.StockTest.shared2'
+      - id: werror
+        continue-on-error: true
+        run: gradle -q :lib:compileKotlin -Pwerror
+      - id: boom
+        continue-on-error: true
+        run: gradle -q boom
+      - id: tool
+        continue-on-error: true
+        run: gradle -q tool
+      - id: notask
+        continue-on-error: true
+        run: gradle -q nosuch
+      - id: drift
+        name: version catalog no longer fits the lock file
+        continue-on-error: true
+        run: |
+          sed -i 's/^junit = "5.11.4"/junit = "5.11.3"/' gradle/libs.versions.toml
+          gradle -q :lib:compileTestKotlin
+      - run: |
+          git checkout -q -- gradle
+          echo "DIFF::t.status=$(git status --porcelain | xargs)"
+      - id: script
+        name: gradle init script through a heredoc
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/init.gradle" <<'X'
+          allprojects { tasks.register('hi') { doLast { println "DIFF::t.init.${project.name}=ok" } } }
+          X
+          gradle -q -I "$RUNNER_TEMP/init.gradle" hi
+      - if: always()
+        env: { S: '${{ toJSON(steps) }}' }
+        run: echo "$S" | jq -r 'to_entries[] | "DIFF::t.o." + .key + "=" + .value.outcome'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: reports
+          path: |
+            */build/test-results/**/*.xml
+            */build/reports/
+            !**/*.bin
+            !**/js/**
+          retention-days: 1
+
+  dist:
+    runs-on: ubuntu-latest
+    needs: test
+    if: needs.test.outputs.version != ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/gradle-env
+        with: { cache: '', opts: -Dorg.gradle.daemon=false }
+      - run: gradle -q :app:assembleDist -Pver='${{ needs.test.outputs.version }}'
+      - run: |
+          echo "DIFF::d.v2=[${{ needs.test.outputs.version2 }}]"
+          echo "DIFF::d.dist=$(cd app/build/distributions && ls | paste -sd,)"
+          echo "DIFF::d.tar=$(tar tvf app/build/distributions/*.tar | awk '{print $1, $NF}' | grep -v '^d' | grep -v -E 'kotlin-stdlib|annotations' | paste -sd,)"
+          echo "DIFF::d.daemons=$(gradle --status 2>/dev/null | grep -cE 'IDLE|BUSY')"
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: app/build/distributions/*.tar, if-no-files-found: error }
+
+  smoke:
+    needs: dist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: dist }
+      - run: tar xf inventory-*.tar && mv inventory-*/ inv
+      - id: run
+        name: missing data file
+        continue-on-error: true
+        run: inv/bin/inventory
+      - run: |
+          echo "DIFF::s.out=$(printf 'nut,2\nbolt, 7\n' | inv/bin/inventory - 2>/dev/null | paste -sd';')"
+          echo "DIFF::s.run=${{ steps.run.outcome }}"
+      - id: bad
+        continue-on-error: true
+        run: echo 'nut' | JAVA_OPTS=-Dx=1 inv/bin/inventory -
+      - id: nojava
+        name: bad JAVA_HOME
+        continue-on-error: true
+        env: { JAVA_HOME: /nonexistent }
+        run: inv/bin/inventory
+      - run: echo "DIFF::s.o=${{ steps.bad.outcome }},${{ steps.nojava.outcome }}"
+
+  gate:
+    needs: [test, dist, smoke]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: reports, path: r }
+      - run: |
+          echo "DIFF::x.xml=$(cd r && find . -name '*.xml' | sort | paste -sd,)"
+          echo "DIFF::x.html=$(cd r && find . -name '*.html' | grep -c .)"
+      - env: { F: '${{ needs.test.outputs.failed }}' }
+        run: |
+          test -z "$F" || { echo "::error::$F"; exit 1; }
