@@ -1,0 +1,55 @@
+name: pg
+on: push
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix: {pg: [15-alpine, 16-alpine]}
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg }}
+        env: {POSTGRES_USER: app, POSTGRES_PASSWORD: pw, POSTGRES_DB: app, TZ: Asia/Tokyo}
+        ports: [5432]
+        options: >-
+          --health-cmd "pg_isready -U app"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q -r requirements.txt
+      - name: env
+        run: |
+          echo "DIFF::numidx=${{ job.services.postgres.ports[5432] == job.services.postgres.ports['5432'] }}"
+          echo "DIFF::nports=$(echo '${{ toJSON(job.services.postgres.ports) }}' | grep -c :)"
+          echo "DIFF::keys=$(echo '${{ toJSON(job.services.postgres) }}' | grep -oE '"[a-z]+":' | sort | tr -d '\n')"
+      - run: python info.py
+        env: {DB_URL: 'postgresql+psycopg://app:pw@localhost:${{ job.services.postgres.ports[5432] }}/app'}
+      - run: alembic upgrade head
+        env: {DB_URL: 'postgresql+psycopg://app:pw@localhost:${{ job.services.postgres.ports[5432] }}/app'}
+      - run: pytest -q -rA
+        env: {DB_URL: 'postgresql+psycopg://app:pw@127.0.0.1:${{ job.services.postgres.ports[5432] }}/app'}
+      - name: exec in the service
+        if: always()
+        run: |
+          docker exec ${{ job.services.postgres.id }} psql -U app -tAc 'select count(*) from users' | sed 's/^/DIFF::exec=/'
+          docker run --rm --network ${{ job.services.postgres.network }} -e PGPASSWORD=pw postgres:${{ matrix.pg }} psql -h postgres -U app -tAc 'select 1' | sed 's/^/DIFF::net=/'
+          docker inspect ${{ job.services.postgres.id }} --format 'DIFF::insp={{.HostConfig.ShmSize}} {{.HostConfig.RestartPolicy.Name}} {{.HostConfig.AutoRemove}} {{.HostConfig.Init}} {{.HostConfig.PidsLimit}} {{len .Mounts}} {{.Config.Tty}} {{.Config.OpenStdin}} {{len .NetworkSettings.Ports}}'
+          docker inspect ${{ job.services.postgres.id }} --format '{{range .Config.Env}}DIFF::env.{{.}}{{"\n"}}{{end}}' | grep -E 'TZ|POSTGRES|CI|GITHUB' 
+          docker inspect ${{ job.services.postgres.id }} --format '{{json .NetworkSettings.Networks}}' | grep -o '"Aliases":[^]]*]' | sed -E 's/"[0-9a-f]{12}"/ID/' | sed 's/^/DIFF::alias=/'
+  init-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      db:
+        image: postgres:16-alpine
+        env: {POSTGRES_HOST_AUTH_METHOD: trust}
+        ports: ['5433:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 10
+        volumes: ['${{ github.workspace }}/initdb:/docker-entrypoint-initdb.d']
+    steps:
+      - run: docker exec ${{ job.services.db.id }} psql -U postgres -tAc "select count(*) from information_schema.tables where table_schema='public'" | sed 's/^/DIFF::tables=/'
