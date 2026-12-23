@@ -1,0 +1,22 @@
+name: timeout-then-failfast
+on: push
+jobs:
+  test:
+    strategy:
+      fail-fast: true
+      matrix:
+        include: [{k: bad, secs: 110, code: 1, limit: 5}, {k: slow, secs: 150, code: 0, limit: 1}, {k: slow2, secs: 150, code: 0, limit: 5}]
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.limit }}
+    steps:
+      - run: sleep ${{ matrix.secs }}; exit ${{ matrix.code }}
+  on_failure: {needs: test, if: "failure()", runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: "echo DIFF::on_failure=ran"}]}
+  not_failed: {needs: test, if: "${{ !failure() }}", runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: "echo DIFF::not_failed=ran"}]}
+  by_result: {needs: test, if: "always() && needs.test.result == 'failure'", runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: "echo DIFF::by_result=ran"}]}
+  report:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::test=${{ needs.test.result }}"
