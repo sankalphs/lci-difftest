@@ -1,0 +1,21 @@
+name: nf-min-hostenv
+on: push
+jobs:
+  config:                         # planted bug: DATABASE_URL is not set in the workflow
+    runs-on: ubuntu-latest
+    steps:
+      - run: node -e 'if (!process.env.DATABASE_URL) throw Error("DATABASE_URL is not set")'
+  peer:                           # planted bug: conflicting peer dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: cd b && npm ci --no-audit --no-fund && npx --no-install json5 --version
+  headed:                         # planted bug: a visible browser window without xvfb-run
+    runs-on: ubuntu-latest
+    steps:
+      - run: timeout 20 ${CHROME_BIN:-google-chrome} --no-sandbox --user-data-dir=$RUNNER_TEMP/p --remote-debugging-port=9377 about:blank & sleep 6; curl -sf localhost:9377/json/version
