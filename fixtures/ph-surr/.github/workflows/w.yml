@@ -1,0 +1,79 @@
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    outputs: {x: '${{ steps.o.outputs.x }}'}
+    steps:
+      - id: o
+        run: echo "x=1" >> "$GITHUB_OUTPUT"
+      - continue-on-error: true
+        shell: python
+        run: |
+          print('::notice::' + 'a' * 4095 + '\U0001F600')
+      - run: echo "DIFF::a_status=${{ job.status }}"
+      - if: failure()
+        run: echo "DIFF::a_failure=ran"
+  coe:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    outputs: {x: '1'}
+    steps:
+      - run: echo hi
+      - id: p
+        shell: python
+        run: |
+          print('::notice::' + 'a' * 4095 + '\U0001F600')
+  comp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/comp
+      - run: echo "::warning::later"
+  cap:
+    runs-on: ubuntu-latest
+    steps:
+      - run: for i in $(seq 10); do echo "::notice::n$i"; echo "::warning::w$i"; echo "::error::e$i"; done
+      - run: for i in $(seq 10); do echo "::notice::n$i"; echo "::warning::w$i"; echo "::error::e$i"; done
+      - name: annotation 61 of the job
+        shell: python
+        run: |
+          print('::notice::' + 'a' * 4095 + '\U0001F600')
+  whole:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: python
+        run: |
+          print('::notice::' + 'a' * 4094 + '\U0001F600' + 'b')
+  fails:
+    runs-on: ubuntu-latest
+    steps:
+      - id: s
+        shell: python
+        run: |
+          print('::notice::' + 'a' * 4095 + '\U0001F600')
+          raise SystemExit(3)
+      - if: always()
+        run: echo "DIFF::f_status=${{ job.status }}"
+  matrix:
+    strategy:
+      matrix: {n: [1, 2, 3]}
+      max-parallel: 1
+    runs-on: ubuntu-latest
+    steps:
+      - shell: python
+        run: |
+          if ${{ matrix.n }} == 1: print('::notice::' + 'a' * 4095 + '\U0001F600')
+          print("DIFF::leg=${{ matrix.n }}")
+  after:
+    needs: [a, coe, comp, cap, whole, fails, matrix]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::a=${{ needs.a.result }} ${{ needs.a.outputs.x }}"
+          echo "DIFF::coe=${{ needs.coe.result }} ${{ needs.coe.outputs.x }}"
+          echo "DIFF::comp=${{ needs.comp.result }}"
+          echo "DIFF::cap=${{ needs.cap.result }}"
+          echo "DIFF::whole=${{ needs.whole.result }}"
+          echo "DIFF::fails=${{ needs.fails.result }}"
+          echo "DIFF::matrix=${{ needs.matrix.result }}"

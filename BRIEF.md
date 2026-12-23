@@ -324,6 +324,7 @@ Duplicate search: GitHub's issue search needs is:issue in the query.
 #894-#907 (PD, rust/.NET/java shims, ADR 0191/0171); comment #55 (java-package jre). pd15 (java-version list installs only the last JDK) not filed: reported gap, ADR 0041. Not tested: ADR 0192, Gradle, Maven files by tag (hosts refused in the cloud). Draft branches to delete: fx/pd-min-javalist, fx/pd-min-dnchannel2.
 PJ (reuse and task cache, Linux only): #908 (main only; run --failed keeps passed legs by name, so a failed leg with the same name is success:cached), #909-#911 (task_cache key gaps: indirect script names, files of setup-*/checkout, job.workflow_sha), #912 (reuse npm-ci and workspace bin mode). Comments: #184, #659 (sweep).
 PI (server vs runner expression rules, Linux only): #913-#924, comments on #36, #81, #594. `python3 findings/refs.py <issues.json>` prints the title of each #N in a body: run it before filing (ADR numbers are Sathvikar01/lci numbers).
+PH (problem matchers and annotations, Linux only): #926-#934, comments on #99, #358. `findings/ph_ann.py` compares annotations. PG sweep: #925 (server fromJSON block comments).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

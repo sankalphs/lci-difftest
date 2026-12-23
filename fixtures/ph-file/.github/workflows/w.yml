@@ -1,0 +1,173 @@
+on: push
+jobs:
+  paths:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "::add-matcher::.github/m/f.json"
+          echo 'F|main.c|1|5||| p01 root'
+          echo 'F|./main.c|1|5|error||p02 dot'
+          echo 'F|src/../main.c|2|5|warning||p03 dotdot'
+          echo "F|$GITHUB_WORKSPACE/src/calc.c|1|1|notice||p04 abs"
+          echo 'F|src/sub dir/x y.c|1|1|notice||p05 space'
+          echo 'F|src/|1|1|notice||p06 dir'
+          echo 'F|nosuch.c|1|1|notice||p07 none'
+          echo 'F| main.c|1|1|notice||p08 lead blank'
+          echo 'F|main.c |1|1|notice||p09 trail blank'
+          echo 'F|src//calc.c|1|1|notice||p10 dslash'
+          echo 'F|MAIN.C|1|1|notice||p11 case'
+          echo 'F|src\\calc.c|1|1|notice||p12 backslash'
+      - name: p2
+        working-directory: src
+        run: |
+          echo 'F|/etc/passwd|1|1|notice||q01 outside'
+          echo "F|../$(basename $GITHUB_WORKSPACE)/main.c|1|1|notice||q02 up and back"
+          echo 'F|lib/l.c|1|1|notice|app/app.proj|q03 from rel'
+          echo "F|lib/l.c|1|1|notice|$GITHUB_WORKSPACE/app/app.proj|q04 from abs"
+          echo 'F|lib/l.c|1|1|notice|app.proj|q05 from nodir'
+          echo 'F|l.c|1|1|notice|app/lib/|q06 from dir slash'
+          echo 'F|main.c|1|1|notice|app/app.proj|q07 from miss'
+          echo 'F|../main.c|1|1|notice|app/app.proj|q08 from up'
+          echo "F|file://$GITHUB_WORKSPACE/main.c|1|1|notice||q09 url"
+          echo 'F|src/é.c|1|1|notice||q10 uni'
+      - name: nums
+        working-directory: src
+        run: |
+          echo 'F|main.c|0|0|warning||n01 zero'
+          echo 'F|main.c|007|08|warning||n02 pad'
+          echo 'F|main.c|-1|2|warning||n03 neg'
+          echo 'F|main.c||5|warning||n04 col only'
+          echo 'F|main.c|99999999999|1|warning||n05 big'
+          echo 'F|main.c|1 |2|warning||n06 blank'
+          echo 'F|main.c|3|0|warning||n07 col0'
+          echo 'F|main.c|2147483647|2147483647|warning||n08 max'
+          echo 'F||4|2|warning||n09 no file line'
+          echo 'F|main.c|٣|1|warning||n10 arabic'
+      - name: sevs
+        working-directory: src
+        run: |
+          echo 'F|main.c|1|1|ERROR||v01'
+          echo 'F|main.c|1|1|Warning||v02'
+          echo 'F|main.c|1|1|info||v03'
+          echo 'F|main.c|1|1| error||v04'
+          echo 'F|main.c|1|1|fatal||v05'
+          echo 'F|main.c|1|1|warn||v06'
+          echo 'F|main.c|1|1|NOTICE||v07'
+          echo 'F|main.c|1|1|error||   '
+          echo 'F|main.c|1|1|error||  v09 blanks  '
+          echo 'F|main.c|1|1|notice||v10 %0A esc%25 %2C'
+          echo 'F|main.c|1|1|notice||v11 ::x::'
+          echo 'F|main.c|1|1|notice||v12 <b>&amp;'
+  repos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "::add-matcher::.github/m/f.json"
+          cp main.c "$RUNNER_TEMP/t.c"
+          echo "F|$RUNNER_TEMP/t.c|1|1|notice||r01 temp file"
+          mkdir -p other/s && git -C other init -q && git -C other remote add origin https://github.com/octocat/hello && echo 'int o;' > other/s/o.c
+          echo "F|other/s/o.c|1|1|notice||r02 nested other repo"
+          mkdir -p plain/s && git -C plain init -q && echo 'int o;' > plain/s/o.c
+          echo "F|plain/s/o.c|1|1|notice||r03 nested repo no remote"
+          mkdir -p same/s && git -C same init -q && git -C same remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" && echo 'int o;' > same/s/o.c
+          echo "F|same/s/o.c|1|1|notice||r04 nested same repo"
+          mkdir -p gen/s && echo 'int o;' > gen/s/o.c
+          echo "F|gen/s/o.c|1|1|notice||r05 generated"
+          mkdir -p "$RUNNER_TEMP/cl/s" && git -C "$RUNNER_TEMP/cl" init -q && git -C "$RUNNER_TEMP/cl" remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" && echo 'int o;' > "$RUNNER_TEMP/cl/s/o.c"
+          echo "F|$RUNNER_TEMP/cl/s/o.c|1|1|notice||r06 same repo outside the workspace"
+          ln -s /etc/passwd lnk.c
+          echo "F|lnk.c|1|1|notice||r07 link out"
+          mkdir -p sgit/s && git -C sgit init -q && git -C sgit remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" && echo 'int o;' > sgit/s/o.c
+          echo "F|sgit/s/o.c|1|1|notice||r08 nested same repo with .git"
+          ln -s src lnkd
+          echo "F|lnkd/calc.c|1|1|notice||r09 link dir"
+  setremote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cp .git/config "$RUNNER_TEMP/gitconfig"
+          git remote set-url origin "https://x-access-token:dummy@github.com/$GITHUB_REPOSITORY.git"
+      - run: |
+          echo "::add-matcher::.github/m/f.json"
+          echo "F|main.c|1|1|notice||t01 token url"
+          echo "::notice file=main.c,line=1::t02 command"
+      - if: always()
+        run: cp "$RUNNER_TEMP/gitconfig" .git/config
+  nocheckout:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p g; echo 'int a;' > g/a.c
+          printf '%s' '{"problemMatcher":[{"owner":"n","severity":"notice","pattern":[{"regexp":"^N (.+):(\\d+): (.*)$","file":1,"line":2,"message":3}]}]}' > g/n.json
+          echo "::add-matcher::g/n.json"
+          echo "N g/a.c:1: u01 no checkout"
+          echo "::notice file=g/a.c,line=1::u02 command"
+  subpath:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: co}
+      - working-directory: co
+        run: |
+          echo "::add-matcher::co/.github/m/f.json"
+          echo "F|main.c|1|1|notice||w01 relative to the checkout"
+          echo "F|co/main.c|1|1|notice||w02 relative to the workspace"
+          echo "F|$GITHUB_WORKSPACE/co/src/calc.c|1|1|notice||w03 absolute"
+          echo "F|./co/src/calc.c|1|1|notice||w04 dot"
+          echo "::notice file=co/main.c,line=1::w05 command"
+          echo "::notice file=$GITHUB_WORKSPACE/co/main.c,line=1::w06 command abs"
+  masks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "::add-matcher::.github/m/f.json"
+          echo "F|src/calc.c|1|1|notice||m01 before the mask qzvalue"
+          echo "::add-mask::qzvalue"
+          echo "::add-mask::calc"
+          echo "F|src/calc.c|1|1|notice||m02 value qzvalue calc"
+          echo "::notice file=src/calc.c,line=1,title=t calc::m03 command qzvalue"
+      - run: |
+          echo "::add-mask::notice"
+          echo "F|src/calc.c|1|1|notice||m04 severity masked"
+  comp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/comp
+      - run: echo "CM|after the composite"
+      - uses: ./.github/actions/comp
+      - run: |
+          echo "::remove-matcher owner=CM::"
+          echo "CM|removed"
+      - run: echo "CM|removed, next step"
+      - run: |
+          echo "::add-matcher::.github/actions/comp/c.json"
+          for i in $(seq 1 13); do echo "CM|many $i"; echo "::warning::cmd $i"; done
+      - run: |
+          echo "CM|on stderr" >&2
+          printf 'CM|part'; sleep 0.3; printf ' two\n'
+          printf 'CM|cr1\rCM|cr2\r\nCM|crlf\r\n'
+          printf 'CM|no newline'
+      - run: |
+          echo "::stop-commands::tokk"
+          echo "::warning::CM|x"
+          echo "CM|stopped"
+          echo "::remove-matcher owner=cm::"
+          echo "::tokk::"
+          echo "::group::CM|grp"
+          echo "CM|in group"
+          echo "::endgroup::"
+          echo "##[warning]CM|legacy"
+          echo "[command]CM|c"
+      - run: |
+          printf '%s' '{"problemMatcher":[{"owner":"slow","severity":"notice","pattern":[{"regexp":"^(a+)+$","message":1}]}]}' > s.json
+          echo "::add-matcher::s.json"
+          echo "aaaa"
+          echo "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab"
+          echo "aaaa"
+          echo "CM|after slow"
+      - run: echo "aaaa"
