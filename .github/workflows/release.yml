@@ -1,0 +1,71 @@
+name: release gate
+on: push
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pkg.outputs.version }}
+      json: ${{ steps.v.outputs.json }}
+      channel: ${{ steps.v.outputs.channel }}
+      prerelease: ${{ steps.v.outputs.prerelease }}
+      minor: ${{ steps.v.outputs.minor }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: pkg
+        run: echo "version=$(python3 -c 'import json;print(json.load(open("pkg/package.json"))["version"])')" >> "$GITHUB_OUTPUT"
+      - id: v
+        uses: ./.github/actions/version
+        with: {version: '${{ steps.pkg.outputs.version }}', dir: pkg}
+      - run: |
+          echo "DIFF::tag=v${{ join(fromJSON(steps.v.outputs.json).*, '.') }}"
+          echo "DIFF::semver=${{ join(case(steps.v.outputs.prerelease == 'true', fromJSON(steps.v.outputs.json), fromJSON('{}')).*, '.') }}"
+          echo "DIFF::json=$(echo '${{ toJSON(fromJSON(steps.v.outputs.json)) }}' | tr -d ' \n')"
+  test:
+    needs: version
+    runs-on: ubuntu-latest
+    outputs: {coverage: '${{ steps.c.outputs.pct }}', report: 'unit ok'}
+    steps:
+      - id: c
+        run: echo "pct=87.50" >> "$GITHUB_OUTPUT"
+  lint:
+    needs: version
+    runs-on: ubuntu-latest
+    outputs: {report: 'lint ok'}
+    steps: [{run: 'true'}]
+  gate:
+    needs: [version, test, lint]
+    # version strings: '1.10.0' < '1.9.2' as text; numbers compare as numbers
+    if: >-
+      !contains(needs.*.result, 'failure') && needs.version.outputs.minor >= 10 &&
+      contains((needs.version.outputs.channel == 'next' && needs.*.outputs || fromJSON('[]')).report, 'unit ok')
+    runs-on: ubuntu-latest
+    outputs: {ok: '${{ steps.cmp.outputs.ok }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - id: cmp
+        env:
+          TEXT_LESS: ${{ needs.version.outputs.version < '1.9.2' }}
+          NUM: ${{ needs.test.outputs.coverage >= 87.5 }}
+          LOWER: ${{ needs.test.outputs.coverage < '9' }}
+          REPORTS: ${{ join((needs.version.outputs.prerelease && needs.*.outputs).report, '; ') }}
+        run: |
+          echo "DIFF::text_less=$TEXT_LESS"
+          echo "DIFF::coverage=$NUM $LOWER"
+          echo "DIFF::reports=$REPORTS"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - name: Changelog entry
+        # planted bug: the release needs an entry without the -rc part
+        run: 'grep -q "^## ${{ fromJSON(needs.version.outputs.json).major }}.${{ needs.version.outputs.minor }}.${{ fromJSON(needs.version.outputs.json).patch }}$" CHANGELOG.md'
+  publish:
+    needs: [version, gate]
+    if: always() && (needs.gate.outputs.ok && !needs.version.outputs.prerelease)
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::published=yes"'}]
+  summary:
+    needs: [version, test, lint, gate, publish]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::all=${{ join(needs.*.result, ' ') }}"
+          echo "DIFF::channel=${{ needs.version.outputs.channel }} ${{ needs.version.outputs.prerelease == true }} ${{ needs.version.outputs.prerelease == 'true' }}"
