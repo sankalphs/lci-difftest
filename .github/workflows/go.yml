@@ -1,0 +1,99 @@
+# This workflow will build a golang project
+name: Go
+
+on:
+  push:
+    branches: [ "fx/ni-go" ]
+  pull_request:
+    branches: [ "fx/ni-go" ]
+
+jobs:
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Go
+      id: go
+      uses: actions/setup-go@v5
+      with:
+        go-version-file: 'go.mod'
+
+    - name: Verify dependencies
+      run: go mod verify
+
+    - name: Build
+      run: go build -v ./...
+
+    - name: Vet
+      run: go vet ./...
+      continue-on-error: true
+
+    - name: Test
+      run: go test -v -race -coverprofile=coverage.txt ./... 2>&1 | tee test.log
+
+    - name: Cover
+      if: always()
+      run: |
+        go tool cover -func=coverage.txt | tail -1 | awk '{print "DIFF::cov="$3}'
+        echo "DIFF::fails=$(grep -c '^--- FAIL' test.log)"
+        echo "DIFF::v=${{ steps.go.outputs.go-version }}"
+  cross:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        goos: [linux, windows, darwin]
+        goarch: [amd64, arm64]
+        exclude:
+          - goos: windows
+            goarch: arm64
+        include:
+          - goos: linux
+            ext: ''
+          - goos: windows
+            ext: .exe
+          - goos: plan9
+            goarch: mips
+    env:
+      CGO_ENABLED: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          check-latest: false
+          cache-dependency-path: |
+            **/go.sum
+            tools/go.sum
+      - run: GOOS=${{ matrix.goos }} GOARCH=${{ matrix.goarch }} go build -trimpath -o bin/app-${{ matrix.goos }}-${{ matrix.goarch }}${{ matrix.ext }} ./cmd/app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: bin/
+  checksums:
+    needs: cross
+    if: ${{ always() && needs.cross.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: dist}
+      - run: |
+          cd dist
+          find . -type f | sort | sed 's/^/DIFF::b./;s/$/=1/'
+          echo "DIFF::cross=${{ needs.cross.result }}"
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.22', cache: false }
+      - name: gofmt
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then
+            for f in $out; do echo "::error file=$f,title=gofmt::File is not formatted"; done
+            exit 1
+          fi
+      - run: go run ./cmd/app --exit 5
+        if: always()
