@@ -1,0 +1,17 @@
+name: ma-min-bigjson
+on: push
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - id: cov
+        run: |      # one entry for each source file, as in coverage-summary.json
+          python3 -c "import json; print('json=' + json.dumps({'src/file%d.ts' % i: {'pct': i % 101} for i in range(12000)}))" >> "$GITHUB_OUTPUT"
+      - id: read
+        timeout-minutes: 1
+        run: echo "DIFF::pct=${{ fromJSON(steps.cov.outputs.json)['src/file100.ts'].pct }}"
+      - if: always()
+        run: echo "DIFF::read=${{ steps.read.outcome }}"
+      - if: fromJSON(steps.cov.outputs.json)['src/file100.ts'].pct < 101
+        run: echo "DIFF::gate=ok"
