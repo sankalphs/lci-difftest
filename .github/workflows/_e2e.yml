@@ -1,0 +1,32 @@
+name: e2e
+on:
+  workflow_call:
+    inputs: {suite: {type: string, required: true}, port: {type: number, required: true}}
+    outputs: {served: {value: "${{ jobs.e2e.outputs.served }}"}, result: {value: "${{ jobs.e2e.outputs.result }}"}}
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {node: [22, 24]}}
+    outputs: {served: "${{ steps.stats.outputs.served }}", result: "${{ steps.t.outcome }}"}
+    env: {OFFSET: "${{ matrix.node }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - parallel:
+          - {name: Node, uses: actions/setup-node@v4, with: {node-version: "${{ matrix.node }}"}}
+          - {id: lease, name: Lease, uses: ./actions/lease, with: {name: db}}
+      - run: |
+          echo "PORT=$(( ${{ inputs.port }} + OFFSET ))" >> "$GITHUB_ENV"
+          echo "DIFF::node=$(node -p 'process.versions.node.split(".")[0]')"
+          echo "DIFF::lease=${#LEASE_DB} ${{ steps.lease.outcome }}"
+      - {id: api, name: API, background: true, run: 'exec node srv/api.mjs "$PORT" > "api-$OFFSET.log" 2>&1'}
+      - {id: up, uses: ./actions/up, with: {port: "${{ env.PORT }}"}}
+      - {id: t, name: Tests, run: 'node --test --test-reporter=tap test/${{ inputs.suite }}.test.mjs'}
+      - {name: Stop API, cancel: api}
+      - id: stats
+        if: always()
+        run: |
+          echo "served=$(grep -c '^api /' "api-$OFFSET.log")" >> "$GITHUB_OUTPUT"
+          echo "DIFF::tail=$(tail -1 "api-$OFFSET.log")"
+          echo "DIFF::api=${{ steps.api.outcome }} up=${{ steps.up.outputs.tries }} t=${{ steps.t.outcome }} ${{ job.status }}"
+      - {if: always(), id: log, background: true, uses: actions/upload-artifact@v4, with: {name: "api-log-${{ inputs.suite }}-${{ matrix.node }}", path: "api-*.log"}}
+      - {if: failure(), run: 'echo "DIFF::onfail=ran"'}
