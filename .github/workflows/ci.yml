@@ -1,0 +1,32 @@
+name: edge
+on: push
+jobs:
+  unix:
+    runs-on: ubuntu-latest
+    env: { SOCKDIR: '${{ github.workspace }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          npm run -s a > a.log 2>&1 &
+          npm run -s b > b.log 2>&1 &
+          npm run -s edge > edge.log 2>&1 &
+      - run: npx wait-on -t 20000 http-get://127.0.0.1:9080/a/x http-get://127.0.0.1:9080/b/x
+      - run: node smoke.js
+      - if: always()
+        run: |
+          echo "DIFF::ls=$(ls *.sock *.log | tr '\n' ' ')"
+          echo "DIFF::jobs=$(jobs | wc -l)"
+          pkill -f 'back.js b'; sleep .5; echo "DIFF::nob=$(curl -s localhost:9080/b/y)"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: logs, path: '*.log' }
+  concurrently:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: SOCKDIR=$RUNNER_TEMP npm run all || echo "DIFF::code=$?"
+      - run: SOCKDIR=$PWD npm run e2e
+      - if: always()
+        run: curl -s localhost:9080/a/x || echo DIFF::down=yes
