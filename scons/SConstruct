@@ -1,0 +1,13 @@
+import csv
+mode = ARGUMENTS.get('mode', 'debug')
+env = Environment(CCFLAGS=['-Wall', '-Werror'] + {'debug': ['-g', '-O0'], 'release': ['-O2', '-DNDEBUG']}[mode])
+env.VariantDir('build/' + mode, 'src', duplicate=0)
+def table(target, source, env):
+    with open(str(source[0])) as i, open(str(target[0]), 'w') as o:
+        o.write('static const int prices[] = {%s};\n' % ', '.join(r[1] for r in csv.reader(i)))
+env.Command('build/%s/prices.h' % mode, 'prices.csv', table)
+env.Append(CPPPATH=['#build/' + mode])
+prog = env.Program('build/%s/shop' % mode, ['build/%s/shop.c' % mode])
+Default(prog)
+check = env.Alias('check', prog, '@test "$$(%s 0 1 2)" = "$$(cat expected.txt)" || { echo "::error::wrong total"; exit 4; }' % prog[0].path)
+AlwaysBuild(check)
