@@ -1,0 +1,30 @@
+on: push
+jobs:
+  one:
+    concurrency: {group: "pi-${{ github.run_id }}-${{ github.job }}", cancel-in-progress: true}
+    runs-on: ubuntu-latest
+    steps: [{run: sleep 40}]
+  two:
+    concurrency: {group: "pi-${{ github.run_id }}-${{ github.job }}", cancel-in-progress: true}
+    runs-on: ubuntu-latest
+    steps: [{run: sleep 40}]
+  timeout:
+    timeout-minutes: ${{ github.job == null && 5 || 'x' }}
+    runs-on: ubuntu-latest
+    steps: [{run: echo x}]
+  strategy:
+    strategy: {fail-fast: "${{ github.job != null }}", max-parallel: "${{ github.workspace == null && 2 || 1 }}", matrix: {k: [1, 2]}}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::strategy${{ matrix.k }}=${{ strategy.fail-fast }}-${{ strategy.max-parallel }}"'}]
+  call:
+    uses: ./.github/workflows/c.yml
+    with: {dir: "${{ github.workspace }}/dist"}
+  sum:
+    needs: [one, two, timeout, strategy, call]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::groups=${{ contains(needs.*.result, 'cancelled') }}"
+          echo "DIFF::timeout=${{ needs.timeout.result }}"
+          echo "DIFF::out=[${{ needs.call.outputs.job }}][${{ needs.call.outputs.dir == '/dist' }}]"
