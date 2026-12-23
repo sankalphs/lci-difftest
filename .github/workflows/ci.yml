@@ -1,0 +1,42 @@
+name: nh-min-cachepath
+on: push
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv .venv && .venv/bin/pip install -q -e . && .venv/bin/python -c "import calc"
+      - uses: actions/cache/save@v4
+        with: { path: .venv, key: 'venv-${{ github.run_id }}' }
+  test:                 # planted bug: _fast.*.so is in src/ of job install, not in the cache
+    needs: install
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with: { path: .venv, key: 'venv-${{ github.run_id }}', fail-on-cache-miss: true }
+      - run: .venv/bin/python -c "import calc, os; print('DIFF::calc=' + os.path.relpath(calc.__file__))"
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S c -B build -DCMAKE_INSTALL_PREFIX=$PWD/prefix && cmake --build build
+      - uses: actions/cache/save@v4
+        with: { path: build, key: 'build-${{ github.run_id }}' }
+  package:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with: { path: build, key: 'build-${{ github.run_id }}', fail-on-cache-miss: true }
+      - run: cmake --install build
+      - run: ls prefix/lib/libdemo.so
+  rebuild:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with: { path: build, key: 'build-${{ github.run_id }}', fail-on-cache-miss: true }
+      - run: cmake -S c -B build && cmake --build build
