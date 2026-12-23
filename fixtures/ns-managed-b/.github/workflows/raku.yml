@@ -1,0 +1,43 @@
+name: raku
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: raku}}
+    env: {RAKULIB: lib, TZ: UTC}
+    outputs: {words: '${{ steps.w.outputs.words }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - id: i
+        uses: ./.github/actions/tools
+        with: {packages: raku, commands: raku prove6}
+      - run: raku -c lib/Text/Wrap.rakumod
+      - run: prove6 -I. -v t/
+      - name: inline
+        id: w
+        if: always()
+        shell: raku {0}
+        run: |
+          use lib 'lib';
+          use Text::Wrap;
+          my @w = wrap("the quick brown fox jumps", 9);
+          say "DIFF::wrap={@w.join('|')}";
+          %*ENV<GITHUB_OUTPUT>.IO.spurt("words<<EOF\n{@w.join("\n")}\nEOF\n", :append);
+          exit @w.elems == 3 ?? 0 !! 5;
+      - name: meta
+        if: always()
+        shell: raku {0}
+        run: |
+          use JSON::Fast;
+          my %m = from-json('META6.json'.IO.slurp);
+          for %m<provides>.kv -> $k, $v { say "::error file=raku/META6.json::$k: no $v" unless $v.IO.e }
+          say "DIFF::meta={%m<name>} {%m<version>} {%m<resources>.join(',')}";
+      - if: always()
+        run: find . -name .precomp -type d | sort | tr '\n' ' ' | sed 's/^/DIFF::precomp=/'
+  after:
+    needs: test
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - env: {W: '${{ needs.test.outputs.words }}'}
+        run: echo "DIFF::words=$(echo "$W" | tr '\n' ',')"

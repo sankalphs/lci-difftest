@@ -1,0 +1,116 @@
+name: shells
+on: push
+jobs:
+  light:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: gforth gawk jsonnet bats xsltproc make polyml coq m4 raku, commands: gforth gawk jsonnet bats xsltproc make poly coqtop raku m4}
+      - name: bytes literal
+        shell: sha256sum {0}
+        run: |
+          a	b
+            two
+      - name: bytes strip
+        shell: sh -c "sha256sum < {0} && od -c {0}"
+        run: |-
+          x
+          y
+      - name: bytes keep
+        shell: sh -c "sha256sum < {0} && od -c {0}"
+        run: |+
+          x
+
+      - name: bytes folded
+        shell: sh -c "sha256sum < {0} && od -c {0}"
+        run: >
+          a
+          b
+            c
+
+          d
+      - name: bytes one line
+        shell: sh -c "od -c {0} && basename {0} | grep -c '[.]' || echo no-ext"
+        run: one line ${{ github.ref_type }}
+      - name: makefile
+        shell: make -s -f {0} VALUE=5
+        run: |
+          all: b c
+          	@echo "DIFF::make=$(VALUE) $(words $^)"
+          %:
+          	@:
+      - name: gawk
+        shell: gawk -v n=3 -f {0} data/r.xml
+        run: |
+          { t += gsub(/<n>/, "&") }
+          END { print "DIFF::gawk=" t * n; if (t != 2) exit 5 }
+      - name: jsonnet
+        shell: jsonnet -S --tla-str ref=branch {0}
+        run: |
+          function(ref)
+            'DIFF::jsonnet=%s %d\n' % [ref, std.length({ a: 1, b: 2 })]
+      - name: bats
+        shell: bats --tap {0}
+        run: |
+          @test "adds" {
+            [ $((1 + 2)) -eq 3 ]
+          }
+          @test "file" { [ -f data/r.xml ]; }
+      - name: xslt
+        shell: xsltproc {0} data/r.xml
+        run: |
+          <xsl:stylesheet version="1.0" xmlns:xsl="http://www.w3.org/1999/XSL/Transform">
+            <xsl:output method="text"/>
+            <xsl:template match="/">DIFF::xslt=<xsl:value-of select="sum(//n)"/><xsl:text>&#10;</xsl:text></xsl:template>
+          </xsl:stylesheet>
+      - name: m4
+        shell: m4 -DN=4 {0}
+        run: |
+          define(`sq', `eval($1 * $1)')dnl
+          DIFF::m4=sq(N)
+      - name: coq
+        id: coq
+        continue-on-error: true
+        shell: coqtop -q -batch -l {0}
+        run: |
+          Goal 1 + 1 = 3.
+          reflexivity.
+          Qed.
+      - name: coq result
+        run: echo "DIFF::coq=${{ steps.coq.outcome }} ${{ steps.coq.conclusion }}"
+      - name: raku
+        shell: raku -e "say 'DIFF::raku=' ~ @*ARGS[0].IO.lines.elems" {0}
+        run: |
+          three
+          lines
+          here
+      - name: gforth stays in its prompt after an error
+        id: gf
+        continue-on-error: true
+        shell: gforth {0}
+        run: |
+          : boom 1 0 / ;
+          ." DIFF::gforth=before" cr
+          boom
+          ." DIFF::gforth=after" cr
+      - name: gforth prompt reads stdin
+        id: gf2
+        shell: gforth {0}
+        run: |
+          ." DIFF::gforth2=" 7 3 - . cr
+      - run: echo "DIFF::gf=${{ steps.gf.outcome }} ${{ steps.gf2.outcome }}"
+      - name: poly prompt reads stdin
+        shell: poly -q {0}
+        run: print "not read";
+      - name: exit status above 255
+        id: big
+        continue-on-error: true
+        shell: raku {0}
+        run: exit 258
+      - name: killed by a signal
+        id: sig
+        continue-on-error: true
+        shell: gawk -f {0}
+        run: 'BEGIN { system("kill -ILL " PROCINFO["pid"]) }'
+      - run: echo "DIFF::codes=${{ steps.big.outcome }} ${{ steps.sig.outcome }}"

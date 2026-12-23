@@ -1,0 +1,38 @@
+name: dlang
+on: push
+defaults: {run: {working-directory: d}}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    outputs: {version: '${{ steps.v.outputs.version }}', cov: '${{ steps.cov.outputs.cov }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: ldc dub, commands: ldc2 dub}
+      - uses: actions/cache@v4
+        with: {path: d/.dub, key: 'dub-${{ hashFiles(''d/dub.json'', ''d/source/**'') }}'}
+      - run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/dmd.json"
+      - name: unit tests
+        id: t
+        run: dub test -q --compiler=ldc2 --build=unittest-cov
+      - id: cov
+        if: success()
+        run: |
+          pct=$(tail -q -n 1 ./*.lst | sed -n 's/.*slug.d is \([0-9]*\)% covered/\1/p')
+          echo "cov=$pct" >> "$GITHUB_OUTPUT"
+          echo "coverage **$pct%**" >> "$GITHUB_STEP_SUMMARY"
+      - id: v
+        run: |
+          dub build -q --compiler=ldc2 --build=release
+          ./slugify "Crème Brûlée & Co."
+          echo "version=$(./slugify --version)" >> "$GITHUB_OUTPUT"
+      - name: golden
+        run: diff <(printf 'Hello  World\nÀ la carte\n' | ./slugify -) <(printf 'hello-world\na-la-carte\n')
+  use:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - working-directory: ${{ github.workspace }}
+        run: |
+          echo "DIFF::version=${{ needs.test.outputs.version }}"
+          echo "DIFF::cov=${{ needs.test.outputs.cov }}"

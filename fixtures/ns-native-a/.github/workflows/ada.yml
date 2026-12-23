@@ -1,0 +1,56 @@
+name: ada
+on: push
+defaults:
+  run: {working-directory: ada}
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: gnat gprbuild, commands: gnatmake gprbuild}
+      - run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/gnat.json"
+      - name: warnings
+        run: gnatmake -q -c -gnatwa -gnatf -gnatj0 -Isrc tests/run_tests.adb -D "$RUNNER_TEMP"
+      - name: style
+        run: gcc -c -gnats -gnaty3 -gnatwe src/stock.adb src/stock.ads
+  test:
+    needs: lint
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [debug, release]
+    outputs:
+      total: ${{ steps.t.outputs.total }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: gnat gprbuild, commands: gnatmake gprbuild}
+      - run: gprbuild -q -p -P inventory.gpr -XMODE=${{ matrix.mode }}
+      - id: t
+        name: unit tests
+        run: ./bin/${{ matrix.mode }}/run_tests out/junit-${{ matrix.mode }}.xml
+      - name: report
+        if: always()
+        run: |
+          echo "DIFF::junit=$(tr -d '\n' < out/junit-${{ matrix.mode }}.xml)"
+          echo "DIFF::total=${{ steps.t.outputs.total }} ${{ steps.t.outcome }}"
+          { echo '| mode | result |'; echo '|---|---|'; echo "| ${{ matrix.mode }} | ${{ steps.t.outcome }} |"; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'junit-${{ matrix.mode }}', path: ada/out/}
+  publish:
+    needs: [lint, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {pattern: junit-*, path: ada/all, merge-multiple: true}
+      - run: |
+          echo "DIFF::needs=${{ needs.lint.result }} ${{ needs.test.result }} ${{ needs.test.outputs.total }}"
+          echo "DIFF::failures=$(cat all/*.xml | grep -c '<failure')"
+      - uses: ./.github/actions/tree
+        with: {path: ada/all, name: files}

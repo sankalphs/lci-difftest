@@ -1,0 +1,26 @@
+name: xml
+on: push
+jobs:
+  book:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: docs}}
+    env: {XML_CATALOG_FILES: catalog.xml, SGML_CATALOG_FILES: ''}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: xsltproc libxml2-utils, commands: xsltproc xmllint}
+      - run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/libxml.json"
+      - run: xmllint --noout --nonet --relaxng schema/book.rng src/book.xml
+      - name: dtd
+        if: always()
+        run: xmllint --noout --nonet --valid src/book.xml
+      - name: html
+        if: always()
+        run: |
+          mkdir -p out
+          xsltproc --nonet --stringparam build "$GITHUB_RUN_ATTEMPT" -o out/index.html xsl/html.xsl src/book.xml
+          grep -o '<h2>[^<]*' out/index.html | tr '\n' ' ' | sed 's/^/DIFF::toc=/'
+          grep -q 'href="#missing' out/index.html && { echo "::error file=docs/src/book.xml::broken cross reference"; exit 1; } || true
+      - uses: ./.github/actions/tree
+        if: always()
+        with: {path: docs/out, name: files}

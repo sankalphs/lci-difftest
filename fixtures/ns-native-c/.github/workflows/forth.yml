@@ -1,0 +1,38 @@
+name: forth
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run: {working-directory: forth}
+    env:
+      GFORTHPATH: '${{ github.workspace }}/forth/lib:${{ github.workspace }}/forth/vendor:/usr/lib/x86_64-linux-gnu/gforth/0.7.3:/usr/share/gforth/0.7.3:.'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: gforth, commands: gforth}
+      - name: version check
+        run: gforth -e 's" ring.fs" included 8 ring 3 r> bye' > /dev/null 2>&1 || echo "DIFF::bad=$?"
+      - name: tests
+        id: t
+        run: gforth tests/all.fs -e 'report bye' | tee "$RUNNER_TEMP/log"
+      - name: inline
+        if: always()
+        shell: gforth {0}
+        run: |
+          s" units.fs" included
+          ." DIFF::km=" 5 miles>m . cr
+          bye
+      - name: exit status
+        if: always()
+        shell: gforth {0} -e bye
+        run: |
+          : check ( n -- ) 42 <> if ." mismatch" cr 7 (bye) then ;
+          s" units.fs" included
+          : answer 2 feet>cm 60 = if 42 else 0 then ;
+          answer check
+      - if: always()
+        run: |
+          echo "DIFF::log=$(grep -a -c ok "$RUNNER_TEMP/log") $(tail -n 1 "$RUNNER_TEMP/log")"
+          echo "DIFF::outcome=${{ steps.t.outcome }} ${{ steps.t.conclusion }}"
+          ! grep -a -q '^::error' "$RUNNER_TEMP/log"

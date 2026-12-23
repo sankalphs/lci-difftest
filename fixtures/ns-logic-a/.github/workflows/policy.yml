@@ -1,0 +1,50 @@
+name: policy
+on: push
+env: {CUE_VERSION: v0.11.0, OPA_VERSION: v1.0.0}
+jobs:
+  render:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: policy}}
+    outputs:
+      envs: ${{ steps.r.outputs.envs }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: jsonnet, commands: jsonnet jsonnetfmt}
+      - run: jsonnetfmt --test jsonnet/*.jsonnet
+      - id: r
+        env: {JSONNET_PATH: 'jsonnet/lib'}
+        run: |
+          mkdir -p out && jsonnet -m out --ext-str sha="${GITHUB_SHA:0:7}" jsonnet/deploy.jsonnet
+          echo "envs=$(ls out | sed 's/\.json//' | jq -R . | jq -cs .)" >> "$GITHUB_OUTPUT"
+          for f in out/*.json; do echo "DIFF::$(basename "$f" .json)=$(jq -cS 'del(.commit)' "$f")"; done
+      - uses: actions/upload-artifact@v4
+        with: {name: manifests, path: policy/out}
+  check:
+    needs: render
+    name: check ${{ matrix.env }}
+    runs-on: ubuntu-24.04
+    strategy: {fail-fast: false, matrix: {env: '${{ fromJSON(needs.render.outputs.envs) }}'}}
+    defaults: {run: {working-directory: policy}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: manifests, path: policy/out}
+      - name: tools
+        run: |
+          curl -fsSL "https://github.com/cue-lang/cue/releases/download/$CUE_VERSION/cue_${CUE_VERSION}_linux_amd64.tar.gz" | tar xz -C "$RUNNER_TEMP" cue
+          curl -fsSL -o "$RUNNER_TEMP/opa" "https://github.com/open-policy-agent/opa/releases/download/$OPA_VERSION/opa_linux_amd64_static"
+          chmod +x "$RUNNER_TEMP/opa"; echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: schema
+        run: cue vet -c ./cue out/${{ matrix.env }}.json -d '#Deploy'
+      - name: policy tests
+        if: ${{ !cancelled() }}
+        run: opa test rego -v | grep -E '^(data|PASS|FAIL)' | sed 's/ (.*//' && opa test rego > /dev/null
+      - name: policy
+        if: ${{ !cancelled() }}
+        id: p
+        run: |
+          opa eval --fail-defined -f json -d rego -i out/${{ matrix.env }}.json 'data.deploy.deny[msg]' > r.json; code=$?
+          jq -r '.result[]?.bindings.msg | "::error file=policy/jsonnet/deploy.jsonnet,title=policy::" + .' r.json
+          exit $code
+        shell: bash {0}

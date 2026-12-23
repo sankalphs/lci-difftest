@@ -1,0 +1,24 @@
+name: vala
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: vala}}
+    env: {VALAFLAGS: '--vapidir=vapi --enable-experimental-non-null'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: valac libglib2.0-dev gettext gcc make, commands: valac msgfmt xgettext glib-compile-resources}
+      - run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/vala.json"
+      - run: make -j3
+      - run: make check
+      - name: translations
+        run: |
+          xgettext --from-code=UTF-8 -L Vala -ktr -kdngettext:2,3 -o out/new.pot src/*.vala
+          diff <(grep -h '^msgid' out/new.pot | sort) <(grep -h '^msgid' po/nl.po | sort) || { echo "::warning file=vala/po/nl.po::catalogue out of date"; exit 1; }
+          msgfmt --check --statistics -o out/nl.mo po/nl.po 2>&1 | sed 's/^/DIFF::po=/'
+      - name: dutch
+        env: {LANGUAGE: nl, LC_ALL: C.UTF-8}
+        run: |
+          mkdir -p out/locale/nl/LC_MESSAGES && cp out/nl.mo out/locale/nl/LC_MESSAGES/bin.mo
+          LOCALEDIR=$PWD/out/locale ./out/bin 3 | tr '\n' '|' | sed 's/^/DIFF::nl=/'

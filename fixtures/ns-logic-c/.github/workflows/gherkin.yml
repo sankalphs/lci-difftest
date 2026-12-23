@@ -1,0 +1,29 @@
+name: gherkin
+on: push
+jobs:
+  behave:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: gherkin}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q behave==1.2.6 setuptools==75.8.0 2>&1 | grep -v -i notice || true
+      - run: behave --no-color --junit --junit-directory reports/behave
+      - if: always()
+        run: echo "DIFF::behave=$(cat reports/behave/*.xml | tr '>' '\n' | grep -o '<testsuite [^>]*' | grep -oE '(tests|failures|skipped|errors)="[0-9]+"' | sort | tr '\n' ' ')"
+  cucumber:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: gherkin}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22}
+      - run: npm ci --no-audit --no-fund --prefix js
+      - run: ./js/node_modules/.bin/cucumber-js --config js/cucumber.json
+      - if: always()
+        run: |
+          jq -r '[.[].elements[].steps[].result.status] | group_by(.) | map("\(.[0])=\(length)") | join(" ")' reports/cucumber.json | sed 's/^/DIFF::cucumber=/'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: cucumber, path: gherkin/reports}

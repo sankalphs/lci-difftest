@@ -1,0 +1,34 @@
+name: awk
+on: push
+jobs:
+  golden:
+    runs-on: ubuntu-latest
+    env: {AWKPATH: '.:./lib:/usr/share/awk', LC_ALL: C.UTF-8}
+    defaults: {run: {working-directory: awk}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: gawk make, commands: gawk make}
+      - run: make -k -j4 test
+        id: t
+      - run: make lint
+        if: always()
+      - name: summary as awk
+        if: always()
+        shell: gawk -f {0}
+        run: |
+          BEGIN {
+            while ((getline line < "build/results.tsv") > 0) { split(line, f, "\t"); s[f[2]]++ }
+            printf "DIFF::ok=%d fail=%d\n", s["ok"], s["FAIL"]
+            print "| ok | fail |\n|---|---|\n| " s["ok"]+0 " | " s["FAIL"]+0 " |" >> ENVIRON["GITHUB_STEP_SUMMARY"]
+            exit(s["FAIL"] > 0 ? 3 : 0)
+          }
+      - name: json
+        if: always()
+        run: jq -c . build/sales.json | sed 's/^/DIFF::json=/'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: awk-out, path: awk/build}
+      - uses: ./.github/actions/tree
+        if: always()
+        with: {path: awk/build, name: files}

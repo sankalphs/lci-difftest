@@ -1,0 +1,22 @@
+name: sml
+on: push
+jobs:
+  polyml:
+    runs-on: ubuntu-24.04
+    defaults: {run: {working-directory: sml}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: polyml libpolyml-dev gcc g++, commands: poly polyc}
+      - run: poly -q --error-exit --use test/all.sml
+        env: {SML_ROOT: src}
+      - run: |
+          mkdir -p out && polyc -o out/rpn build.sml
+          echo '3 4 + 2 *' | ./out/rpn | sed 's/^/DIFF::rpn=/'
+          echo '3 +' | ./out/rpn || echo "DIFF::bad=$?"
+      - name: inline
+        shell: poly -q --script {0}
+        run: |
+          use "src/rpn.sml";
+          val () = print ("DIFF::inline=" ^ (case Rpn.eval "2 3 4 * -" of SOME n => Int.toString n | NONE => "none") ^ "\n");
+          val () = OS.Process.exit (if Rpn.eval "1 0 /" = NONE then OS.Process.success else OS.Process.failure);
