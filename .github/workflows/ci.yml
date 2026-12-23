@@ -1,0 +1,102 @@
+name: CI
+run-name: CI of ${{ github.ref_name }}
+on:
+  push:
+  workflow_call:
+    inputs:
+      ref: { type: string, required: false, default: '' }
+      strict: { type: boolean, default: false }
+    outputs:
+      version:
+        description: core version
+        value: ${{ jobs.plan.outputs.version }}
+      ok:
+        value: ${{ jobs.done.outputs.ok }}
+env:
+  FORCE_COLOR: 0
+  CI_STRICT: ${{ inputs.strict || 'unset' }}
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      any: ${{ steps.m.outputs.any }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: '${{ inputs.ref }}' }
+      - uses: ./.github/actions/setup
+        id: s
+        with: { build: true }
+      - id: m
+        run: node scripts/changed.mjs
+      - id: v
+        run: echo "version=$(jq -r .version packages/core/package.json)" >> $GITHUB_OUTPUT
+      - run: |
+          echo "DIFF::plan=${{ steps.m.outputs.names }} hit=[${{ steps.s.outputs.build-hit }}] node=${{ steps.s.outputs.node }} strict=$CI_STRICT"
+          npm run where -ws --if-present 2>/dev/null | grep '^DIFF' | sort | paste -sd';' | sed 's/DIFF::where=//g; s/^/DIFF::where=/'
+          echo "DIFF::npmtty=$(node -p '[process.stdin.isTTY, process.stdout.isTTY, process.stderr.isTTY].map(String).join()')"
+  test:
+    needs: plan
+    if: needs.plan.outputs.any == 'true'
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ matrix.pkg.dir }}
+    env:
+      TZ: ${{ matrix.node == 22 && 'Asia/Tokyo' || 'UTC' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        id: s
+        with:
+          node-version: ${{ matrix.node }}
+          build: 'true'
+      - run: echo "DIFF::t=$(basename "$PWD") hit=${{ steps.s.outputs.build-hit }} node=${{ steps.s.outputs.node }} $(date -d @0 +%H) major=${{ matrix.pkg.major }}"
+      - name: node --test
+        run: npm test --silent > "$RUNNER_TEMP/tap.txt" || { rc=$?; grep '^not ok' "$RUNNER_TEMP/tap.txt" | sed 's/^/DIFF::notok=/'; exit $rc; }
+      - name: coverage threshold
+        if: matrix.node == 22 && !cancelled()
+        run: |
+          node --test --experimental-test-coverage --test-coverage-lines=99 --test-coverage-include='dist/**' test/*.test.mjs > cov.txt; rc=$?
+          echo "unreached under -e"
+      - name: cov
+        if: failure()
+        run: grep -h 'all files' cov.txt | tr -s ' ' | sed 's/^/DIFF::cov=/' || true
+  static:
+    needs: [plan]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: typecheck
+        id: tc
+        continue-on-error: true
+        run: npm run typecheck
+      - name: lint
+        id: lint
+        continue-on-error: true
+        run: npx eslint . --max-warnings 0 --format json -o eslint.json
+      - name: format
+        id: fmt
+        continue-on-error: true
+        run: npm run format
+      - run: |
+          echo "DIFF::static=${{ steps.tc.outcome }} ${{ steps.lint.outcome }} ${{ steps.fmt.outcome }}"
+          jq -r '[.[] | select(.messages|length>0) | (.filePath|split("/")|last) + ":" + ([.messages[].ruleId]|join("+"))] | sort | join(" ")' eslint.json | sed 's/^/DIFF::eslint=/'
+      - name: fail when any failed
+        if: contains(steps.*.outcome, 'failure')
+        run: exit 1
+  done:
+    needs: [plan, test, static]
+    if: always()
+    runs-on: ubuntu-latest
+    outputs:
+      ok: ${{ steps.o.outputs.ok }}
+    steps:
+      - id: o
+        run: echo "ok=${{ !contains(needs.*.result, 'failure') }}" >> $GITHUB_OUTPUT
+      - run: echo "DIFF::done=${{ needs.plan.result }} ${{ needs.test.result }} ${{ needs.static.result }} ok=${{ steps.o.outputs.ok }} ev=${{ github.event_name }}"

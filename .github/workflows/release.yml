@@ -1,0 +1,58 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+    branches: ['fx/**']
+concurrency:
+  group: release-${{ github.ref }}
+permissions: {}
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+    with:
+      strict: true
+      ref: ${{ github.sha }}
+  pack:
+    needs: ci
+    if: ${{ !cancelled() && needs.ci.outputs.version != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with: { build: true }
+      - run: echo "DIFF::ci=${{ needs.ci.result }} v=${{ needs.ci.outputs.version }} ok=${{ needs.ci.outputs.ok }}"
+      - name: pack
+        run: |
+          mkdir -p out
+          npm pack --workspace @mono/core --workspace @mono/cli --pack-destination out --json > pack.json
+          jq -r '[.[] | .filename + ":" + (.files | length | tostring)] | join(" ")' pack.json | sed 's/^/DIFF::pack=/'
+      - name: install the tarballs
+        run: |
+          mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app" && npm init -y > /dev/null
+          npm install --no-audit --no-fund "$GITHUB_WORKSPACE"/out/*.tgz > /dev/null
+          echo '[{"id":"b","deps":["a"]},{"id":"a","deps":[]}]' | npx mono | sed 's/^/DIFF::mono=/'
+          echo '[{"id":"b","deps":["b"]}]' | npx mono || echo "DIFF::rc=$?"
+      - uses: actions/upload-artifact@v4
+        id: up
+        with:
+          name: npm-${{ needs.ci.outputs.version }}
+          path: out/*.tgz
+          if-no-files-found: error
+      - run: |
+          echo "DIFF::up=${{ steps.up.outputs.artifact-id != '' }} ${{ startsWith(steps.up.outputs.artifact-url, 'https://github.com/') }} ${{ steps.up.outputs.artifact-digest != '' }}"
+  publish:
+    needs: [ci, pack]
+    if: startsWith(github.ref, 'refs/tags/v') && needs.ci.outputs.ok == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo never
+  notify:
+    needs: [ci, pack, publish]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::notify=${{ join(needs.*.result, ',') }}"
