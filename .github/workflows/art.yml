@@ -1,0 +1,29 @@
+on: push
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    outputs: {p: '${{ steps.b.outputs.path }}'}
+    steps:
+      - id: b
+        run: mkdir -p dist ~/.ptc /root/.ptc /tmp/ptc; echo w > dist/f; echo h > ~/.ptc/f; echo r > /root/.ptc/f; echo t > /tmp/ptc/f; echo "path=$GITHUB_WORKSPACE/dist" >> "$GITHUB_OUTPUT"; echo "HP=$HOME/.ptc" >> "$GITHUB_ENV"
+      - {id: u1, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: pathout, path: '${{ steps.b.outputs.path }}', if-no-files-found: error}}
+      - {id: u2, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: tilde, path: ~/.ptc, include-hidden-files: true, if-no-files-found: error}}
+      - {id: u3, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: envhome, path: '${{ env.HP }}', include-hidden-files: true, if-no-files-found: error}}
+      - run: echo "DIFF::up=${{ steps.u1.outcome }} ${{ steps.u2.outcome }} ${{ steps.u3.outcome }}"
+      - {id: h, uses: actions/cache/save@v4, with: {path: ~/.ptc, key: 'pt3-h-${{ github.run_id }}'}}
+      - {id: r, uses: actions/cache/save@v4, with: {path: /root/.ptc, key: 'pt3-r-${{ github.run_id }}'}}
+      - {id: t, uses: actions/cache/save@v4, with: {path: /tmp/ptc, key: 'pt3-t-${{ github.run_id }}'}}
+      - {id: w, uses: actions/cache/save@v4, with: {path: '${{ steps.b.outputs.path }}', key: 'pt3-w-${{ github.run_id }}'}}
+  down:
+    needs: up
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - {id: h, uses: actions/cache/restore@v4, with: {path: ~/.ptc, key: 'pt3-h-${{ github.run_id }}'}}
+      - {id: r, uses: actions/cache/restore@v4, with: {path: /root/.ptc, key: 'pt3-r-${{ github.run_id }}'}}
+      - {id: t, uses: actions/cache/restore@v4, with: {path: /tmp/ptc, key: 'pt3-t-${{ github.run_id }}'}}
+      - {id: w, uses: actions/cache/restore@v4, with: {path: '${{ needs.up.outputs.p }}', key: 'pt3-w-${{ github.run_id }}'}}
+      - run: |
+          echo "DIFF::hit=h:${{ steps.h.outputs.cache-hit }} r:${{ steps.r.outputs.cache-hit }} t:${{ steps.t.outputs.cache-hit }} w:${{ steps.w.outputs.cache-hit }}"
+          echo "DIFF::files=h:$(cat ~/.ptc/f) r:$(cat /root/.ptc/f) t:$(cat /tmp/ptc/f) w:$(cat dist/f)"

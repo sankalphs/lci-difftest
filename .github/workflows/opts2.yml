@@ -1,0 +1,61 @@
+on: push
+env: {WFE: wfe}
+jobs:
+  quoting:
+    runs-on: ubuntu-latest
+    env: {JE: je}
+    container:
+      image: alpine:3.20
+      env:
+        DQ: 'a "b" c'
+        BS: 'a\b\\'
+        NL: "l1\nl2"
+        DOL: '$HOME `x`'
+        SP: '  lead'
+        FROMENV: '${{ env.WFE }}${{ env.JE }}'
+        RT: '${{ runner.os }}'
+        PATH: '/custom:/usr/local/bin:/usr/bin:/bin'
+        SEC: '${{ secrets.PT_NOPE }}'
+      options: >-
+        --env "O1=a b"
+        --env O2=c
+        --label "x=y z"
+        --add-host pt.example:10.1.2.3
+        -v ${{ github.workspace }}/sub:/cfg
+        --workdir /etc
+        --memory 512m --cpus 1.5 --shm-size=64m --ulimit nofile=2048:2048
+    steps:
+      - run: |
+          echo "DIFF::dq=$DQ"; echo "DIFF::bs=$BS" ; echo "DIFF::nl=$(printf '%s' "$NL" | wc -l)"; echo "DIFF::dol=$DOL"; echo "DIFF::sp=[$SP]"
+          echo "DIFF::fe=$FROMENV"; echo "DIFF::rt=$RT"; echo "DIFF::path=$PATH"; echo "DIFF::sec=${SEC-unset}"
+          echo "DIFF::o1=$O1"; echo "DIFF::o2=$O2"; echo "DIFF::hosts=$(grep -c pt.example /etc/hosts)"; echo "DIFF::cfg=$(ls /cfg | wc -l)"
+          echo "DIFF::nofile=$(ulimit -n)"; echo "DIFF::wd=$(pwd | cut -c1-5)"
+      - run: echo /opt/z >> $GITHUB_PATH
+      - run: echo "DIFF::path2=$PATH"
+      - env: {PATH: '/usr/bin:/bin'}
+        run: echo "DIFF::path3=$PATH"
+      - env: {'A-B': dash, 'A.B': dot, ML: "x\ny", EMPTY: ''}
+        run: env | grep -E '^A[-.]B' | sed 's/^/DIFF::env./;s/=/_/;s/$/=1/' ; echo "DIFF::ml=$(printf '%s' "$ML" | wc -l)"; echo "DIFF::empty=${EMPTY-unset}"
+      - if: job.container.id != ''
+        run: echo "DIFF::ifctr=ran"
+      - run: echo "sum" >> $GITHUB_STEP_SUMMARY; echo "k<<E" >> $GITHUB_OUTPUT; printf 'a\nb\nE\n' >> $GITHUB_OUTPUT; echo "s=1" >> $GITHUB_STATE
+  squote:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: "--env 'O1=a b'"}
+    steps: [{run: 'echo "DIFF::o1=$O1"'}]
+  uimage:
+    runs-on: ubuntu-latest
+    container: curlimages/curl:8.11.0
+    steps:
+      - {id: w, continue-on-error: true, run: 'echo x > new.txt'}
+      - run: echo "DIFF::uid=$(id -u)"; echo "DIFF::w=${{ steps.w.outcome }}"; curl --version | head -1 | cut -c1-11
+  wd:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    defaults: {run: {shell: bash, working-directory: '${{ github.workspace }}/sub'}}
+    steps:
+      - {uses: actions/checkout@v4}
+      - run: echo "DIFF::wd=$(basename $PWD)"; ln -s sub/deep ../lnk
+      - {working-directory: lnk/.., run: 'echo "DIFF::lnk=$(basename $(pwd -P))"'}
+      - {working-directory: '${{ github.workspace }}/lnk/..', run: 'echo "DIFF::lnk2=$(basename $(pwd -P))"'}
+      - {working-directory: ~, run: 'echo "DIFF::tilde=$PWD"'}

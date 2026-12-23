@@ -1,0 +1,27 @@
+on: push
+jobs:
+  py-ubuntu:
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - {id: s, continue-on-error: true, uses: actions/setup-python@v5, with: {python-version: '3.12'}}
+      - run: echo "DIFF::setup=${{ steps.s.outcome }}"; python -c 'import sys;print("DIFF::py=%d.%d"%sys.version_info[:2])' || true; python -m pip --version | cut -d' ' -f1; which python
+  py-python:
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    steps:
+      - {id: s, continue-on-error: true, uses: actions/setup-python@v5, with: {python-version: '3.12'}}
+      - run: echo "DIFF::setup=${{ steps.s.outcome }}"; python -c 'import sys;print("DIFF::py=%d.%d"%sys.version_info[:2])' || echo "DIFF::py=bad"; which python
+  java-ubuntu:
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - {id: s, continue-on-error: true, uses: actions/setup-java@v4, with: {distribution: temurin, java-version: 21}}
+      - run: echo "DIFF::setup=${{ steps.s.outcome }}"; java -version 2>&1 | head -1 | cut -c1-20; echo "DIFF::jh=$([ -x "$JAVA_HOME/bin/java" ] && echo ok || echo bad)"; echo "DIFF::m2=$([ -f ~/.m2/settings.xml ] && echo y || echo n)"
+  node-ubuntu:
+    runs-on: ubuntu-latest
+    container: ubuntu:24.04
+    steps:
+      - uses: actions/checkout@v4
+      - {uses: actions/setup-node@v4, with: {node-version: 22}}
+      - run: npm i -g ./sub/pkg 2>&1 | tail -3; hash -r; ptcli && echo "DIFF::globalbin=ok" || echo "DIFF::globalbin=bad"; npm config get prefix | cut -c1-9; npm config get cache | sed 's/^/DIFF::cache=/'
