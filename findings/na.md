@@ -301,4 +301,4 @@ lci run --json --os-policy strict --no-cache
 - Linux only.
 
 ## Filing (orchestrator)
-- na1 #1068, na2 #1069, na4 #1070; comments on #917 and #81. na_c406 not posted (repeats the comment that is there). na3 waits for the end of run 51379785657. na2 H: `a` in 5 of 8 runs on main, 8 of 8 on 5b2d0a9.
+- na1 #1068, na2 #1069, na4 #1070; comments on #917 and #81. na_c406 not posted (repeats the comment that is there). na3 #1082, filed after run 51379785657 ended (all five legs failed after 45 minutes). na2 H: `a` in 5 of 8 runs on main, 8 of 8 on 5b2d0a9.
