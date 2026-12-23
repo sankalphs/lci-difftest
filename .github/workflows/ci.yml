@@ -1,0 +1,45 @@
+name: tls
+on: push
+defaults: { run: { shell: bash } }
+jobs:
+  tls:
+    runs-on: ubuntu-latest
+    env: { CERTS: '${{ github.workspace }}/../certs' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: bash certs.sh "$CERTS"
+      - run: |
+          nohup node server.js > srv.log 2>&1 &
+          for i in $(seq 40); do grep -q listening srv.log && break; sleep .1; done
+      - run: |
+          curl -sS https://localhost:9443/ || echo "DIFF::noca=$?"
+          curl -sS --cacert $CERTS/ca.crt https://localhost:9443/ | sed s/^/DIFF::anon=/
+          curl -sS --cacert $CERTS/ca.crt --cert $CERTS/cli.crt --key $CERTS/cli.key https://localhost:9443/ | sed s/^/DIFF::cli=/
+      - id: before
+        continue-on-error: true
+        run: node --test check.mjs
+      - run: |
+          echo "NODE_EXTRA_CA_CERTS=$CERTS/ca.crt" >> $GITHUB_ENV
+          echo "SSL_CERT_FILE=$CERTS/ca.crt" >> $GITHUB_ENV
+      - run: node --test check.mjs
+      - run: |
+          curl -sS https://localhost:9443/ | sed s/^/DIFF::envca=/
+          python3 -c "import urllib.request as u; print('DIFF::py='+u.urlopen('https://localhost:9443/').read().decode().strip())"
+          openssl verify $CERTS/srv.crt | grep -o OK | sed s/^/DIFF::v=/
+      # the setup actions and the artifact actions must still work with the test CA in the environment
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - run: python -c "import ssl; print('DIFF::pyca=%d' % len(ssl.create_default_context().get_ca_certs()))"
+      - uses: actions/upload-artifact@v4
+        with: { name: certs, path: '${{ github.workspace }}/../certs/*.crt' }
+      - run: echo "DIFF::before=${{ steps.before.outcome }}"
+  expired:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash certs.sh $RUNNER_TEMP/c 0  # planted: expired at once
+      - run: |
+          CERTS=$RUNNER_TEMP/c node server.js > /dev/null 2>&1 &
+          sleep 2; curl -sS --cacert $RUNNER_TEMP/c/ca.crt https://localhost:9443/
