@@ -1,0 +1,27 @@
+on: push
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {include: [{cfg: {small: [1, 2], none: [9]}}]}}
+    env: {PATHS: '{"go":"go.sum","js":"none.lock"}'}
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          A: ${{ join(fromJSON(format('{{"os":"{0}","lock":"{1}"}}', runner.os, hashFiles('none.lock'))).*, '-') }}
+          B: ${{ join(fromJSON(format('[{{"n":"go","h":"{0}"}},{{"n":"js"}}]', hashFiles('none.lock'))).*.n, '-') }}
+          C: ${{ join(matrix.cfg[hashFiles('go.sum') != '' && 'small' || 'none'].*, ' ') }}
+          D: ${{ toJSON(fromJSON(format('{{"os":"{0}","arch":"x","lock":"{1}"}}', runner.os, hashFiles('none.lock')))) }}
+          E: ${{ toJSON(fromJSON(format('["{0}"]', hashFiles('none.lock'))).nope) }}
+          F: ${{ join(fromJSON(format('{{"Lock":"a","lock":"{0}"}}', hashFiles('none.lock')))) }}
+          G: ${{ join(fromJSON(format('{{"os":"{0}","lock":"{1}"}}', runner.os, '')).*, '-') }}
+          H: ${{ fromJSON(format('{{"Lock":"a","lock":"b{0}"}}', hashFiles('none.lock'))).LOCK }}
+          I: ${{ toJSON(fromJSON(format('[[1,2],["{0}"]]', hashFiles('none.lock'))).*[0]) }}
+          J: ${{ toJSON(fromJSON(format('[1.5,"{0}"]', hashFiles('none.lock')))[0.5]) }}
+          K: ${{ toJSON(fromJSON(format('{{"1":"one{0}"}}', hashFiles('none.lock')))[1]) }}
+          L: ${{ join(fromJSON(format('["a","b{0}"]', hashFiles('none.lock'))), fromJSON('[]')) }}
+          M: ${{ fromJSON(format('["a","b{0}"]', hashFiles('none.lock')))[env.IDX] }}
+          IDX: '1'
+        run: |
+          for k in A B C D E F G H I J K L M; do echo "DIFF::$k=$(echo ${!k})"; done
+      - if: contains(fromJSON(format('{{"go":"{0}","js":"{1}"}}', hashFiles('go.sum'), hashFiles('none.lock'))).*, '')
+        run: echo "DIFF::missing-lock=ran"
