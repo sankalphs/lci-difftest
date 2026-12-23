@@ -1,0 +1,19 @@
+name: setup
+inputs: { greeting: { default: hey } }
+outputs: { v: { value: '${{ steps.a.outputs.v }}' }, multi: { value: '${{ steps.a.outputs.multi }}' } }
+runs:
+  using: composite
+  steps:
+    - id: a
+      shell: bb {0}
+      env: { GREETING: '${{ inputs.greeting }}' }
+      run: |
+        (require '[clojure.string :as str])
+        (let [o (System/getenv "GITHUB_OUTPUT")]
+          (spit o (str "v=" (System/getProperty "babashka.version") "\n") :append true)
+          (spit o "multi<<X\na: \"1\"\n\nb\nX\n" :append true))
+        (spit (System/getenv "GITHUB_ENV") (str "GREET=" (System/getenv "GREETING") "\n") :append true)
+        (println (str "DIFF::actionpath=" (str/ends-with? (or (System/getenv "GITHUB_ACTION_PATH") "") "/.github/actions/setup")))
+        (println (str "DIFF::apexists=" (.exists (java.io.File. (or (System/getenv "GITHUB_ACTION_PATH") "nope")))))
+    - run: ls "${{ github.action_path }}"
+      shell: sh
