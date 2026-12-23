@@ -1,0 +1,25 @@
+name: nj-min-oldfailed
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: {part: [api, web]}
+    outputs:
+      api: ${{ steps.b.outputs.api }}
+    steps:
+      - id: b
+        run: |
+          echo "DIFF::built=${{ matrix.part }}"
+          if [ ${{ matrix.part }} = api ]; then echo "api=v7" >> "$GITHUB_OUTPUT"; fi
+      # a flaky step of the other leg: fails in the first run only (local test)
+      - if: matrix.part == 'web'
+        run: |
+          if [ -n "$NJ_GATE" ]; then [ -e "$NJ_GATE/second" ] || { touch "$NJ_GATE/second"; exit 1; }; fi
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::deploy=[${{ needs.build.outputs.api }}]"
+      - run: test "${{ needs.build.outputs.api }}" = v7

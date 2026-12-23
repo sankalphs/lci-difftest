@@ -1,0 +1,113 @@
+on: push
+jobs:
+  cache:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p dist/sub ext/sub; echo c1 > dist/k.txt; echo c2 > dist/sub/k2.txt; echo c3 > one.txt
+      - uses: actions/cache/save@v4
+        with: {key: "k-${{ github.run_id }}-${{ github.run_attempt }}", path: "dist\none.txt"}
+      - run: |
+          rm -r dist one.txt; echo keep > ext/k.txt; echo keep > ext/sub/k2.txt; echo keep > ext/one; ln -s "$PWD/ext" dist; ln -s ext/one one.txt
+      - uses: actions/cache/restore@v4
+        id: r
+        with: {key: "k-${{ github.run_id }}-${{ github.run_attempt }}", path: "dist\none.txt"}
+      - run: |
+          echo "DIFF::c_hit=${{ steps.r.outputs.cache-hit }}"
+          echo "DIFF::c_ext=$(cat ext/k.txt ext/sub/k2.txt ext/one | tr '\n' ,)"
+          echo "DIFF::c_dist=$(stat -c %F dist) $(cat dist/k.txt dist/sub/k2.txt | tr '\n' ,)"
+          echo "DIFF::c_one=$(stat -c %F one.txt) $(cat one.txt)"
+          rm -r dist one.txt; mkdir -p dist; rm -f ext/k.txt; echo keep > ext/k.txt; echo keep > ext/sub/k2.txt; ln -s ../ext/sub dist/sub; ln -s ../ext/k.txt dist/k.txt; ln -s nowhere one.txt
+      - uses: actions/cache/restore@v4
+        with: {key: "k-${{ github.run_id }}-${{ github.run_attempt }}", path: "dist\none.txt"}
+      - run: |
+          echo "DIFF::c2_ext=$(cat ext/k.txt ext/sub/k2.txt | tr '\n' ,)"
+          echo "DIFF::c2_types=$(stat -c %F dist/sub dist/k.txt one.txt | tr '\n' ,) nowhere=$(test -e nowhere && echo yes || echo no)"
+  artifact:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p up/sub ext/sub; echo c1 > up/k.txt; echo c2 > up/sub/k2.txt; echo c3 > up/dang.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: x, path: up}
+      - run: |
+          mkdir dl; echo keep > ext/k.txt; echo keep > ext/sub/k2.txt; ln -s ../ext/sub dl/sub; ln -s ../ext/k.txt dl/k.txt; ln -s ../nowhere dl/dang.txt
+      - uses: actions/download-artifact@v4
+        id: d
+        continue-on-error: true
+        with: {name: x, path: dl}
+      - run: |
+          echo "DIFF::a_out=${{ steps.d.outcome }}"
+          echo "DIFF::a_ext=$(cat ext/k.txt ext/sub/k2.txt | tr '\n' ,)"
+          echo "DIFF::a_types=$(stat -c %F dl/sub dl/k.txt dl/dang.txt | tr '\n' ,) nowhere=$(test -e nowhere && echo yes || echo no)"
+          rm -r dl; ln -s ext dl
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        id: d2
+        with: {name: x, path: dl}
+      - run: |
+          echo "DIFF::a2_out=${{ steps.d2.outcome }} $(stat -c %F dl) $(ls ext | tr '\n' ,)"
+      - run: mkdir esc; echo o > ../ng-outside.txt; ln -s "$(realpath ../ng-outside.txt)" esc/abs.txt; ln -s ../../ng-outside.txt esc/rel.txt; echo i > esc/i.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: esc, path: esc}
+      - uses: actions/upload-artifact@v4
+        id: up3
+        continue-on-error: true
+        with: {name: esc2, path: "../ng-outside.txt\nesc/i.txt"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: "esc*", path: dle}
+      - run: |
+          echo "DIFF::esc=$(cd dle && find . | sort | sed 's#/[^/]*lci-difftest[^/]*#/REPO#g' | tr '\n' ,)"
+  checkout:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p "$RUNNER_TEMP/tgt/sub"; echo keep > "$RUNNER_TEMP/tgt/k.txt"; mkdir vendor; ln -s "$RUNNER_TEMP/tgt" vendor/link
+      - uses: actions/checkout@v4
+        id: co
+        continue-on-error: true
+        with: {path: vendor/link}
+      - run: |
+          echo "DIFF::co=${{ steps.co.outcome }} $(stat -c %F vendor/link) keep=$(test -e "$RUNNER_TEMP/tgt/k.txt" && echo yes || echo no) data=$(test -e vendor/link/data.txt && echo yes || echo no) thru=$(test -e "$RUNNER_TEMP/tgt/data.txt" && echo yes || echo no)"
+      - run: |
+          rm -r vendor; mkdir -p "$RUNNER_TEMP/t2"; ln -s "$RUNNER_TEMP/t2" vlink
+      - uses: actions/checkout@v4
+        id: co2
+        continue-on-error: true
+        with: {path: vlink/../inside}
+      - uses: actions/checkout@v4
+        id: co3
+        continue-on-error: true
+        with: {path: ../ng-out}
+      - uses: actions/checkout@v4
+        id: co4
+        continue-on-error: true
+        with: {path: ./x/../../}
+      - run: |
+          echo "DIFF::co2=${{ steps.co2.outcome }} ${{ steps.co3.outcome }} ${{ steps.co4.outcome }}"
+  local:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir -p ../ng-act; printf 'runs: {using: composite, steps: [{run: "echo outside act", shell: bash}]}\n' > ../ng-act/action.yml; ln -s ../ng-act linkact
+          mkdir -p sub; printf 'v1\n' > ../ng-hf.txt; ln -s ../ng-hf.txt hf.txt; mkdir -p ../ng-hd; echo z > ../ng-hd/z.txt; ln -s ../ng-hd hd
+      - uses: ./../ng-act
+        id: l1
+        continue-on-error: true
+      - uses: ./linkact
+        id: l2
+        continue-on-error: true
+      - id: h1
+        continue-on-error: true
+        run: 'echo "DIFF::hf=${{ hashFiles(''../ng-hf.txt'') }} ${{ hashFiles(''hf.txt'') != '''' }} ${{ hashFiles(''hd/**'') != '''' }} ${{ hashFiles(''hd/z.txt'') != '''' }}"'
+      - run: 'echo in $PWD; echo "DIFF::wd=ok"'
+        id: w1
+        continue-on-error: true
+        working-directory: ../ng-act
+      - run: 'echo "DIFF::wd2=$(ls | tr "\n" ,)"'
+        id: w2
+        continue-on-error: true
+        working-directory: hd
+      - run: |
+          echo "DIFF::loc=${{ steps.l1.outcome }} ${{ steps.l2.outcome }} ${{ steps.h1.outcome }} ${{ steps.w1.outcome }} ${{ steps.w2.outcome }}"
