@@ -1,0 +1,140 @@
+name: ci
+on: push
+permissions: { contents: read }
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    container: elixir:1.18-alpine
+    outputs:
+      vsn: ${{ steps.vsn.outputs.vsn }}
+      otp: ${{ steps.setup.outputs.otp }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: setup
+        uses: ./.github/actions/mix-setup
+        with: { env: dev }
+      - id: vsn
+        run: |
+          echo "vsn=$(sed -n 's/.*version: "\(.*\)".*/\1/p' mix.exs)" >> $GITHUB_OUTPUT
+      - name: format
+        run: mix format --check-formatted
+      - name: warnings
+        if: success() || failure()
+        run: mix compile --warnings-as-errors
+      - name: swallowed
+        if: '!cancelled()'
+        run: mix compile --force --warnings-as-errors | tee compile.log
+      - if: '!cancelled()'
+        run: |
+          echo "DIFF::warns=$(grep -c 'warning:' compile.log)"
+          echo "DIFF::home=$HOME MIX_HOME=$MIX_HOME env=$MIX_ENV"
+          echo "DIFF::path1=$(echo "$PATH" | cut -d: -f1)"
+          echo "DIFF::sh=$0 opts=$-"
+          echo "DIFF::cwd=$([ "$PWD" = "$GITHUB_WORKSPACE" ] && echo ws)"
+          echo "DIFF::tty=$([ -t 0 ] && echo y || echo n)$([ -t 1 ] && echo y || echo n)"
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: elixir:${{ matrix.v }}-alpine
+      env: { REPORT_DIR: reports, LANG: C.UTF-8 }
+    strategy:
+      fail-fast: false
+      matrix:
+        v: ['1.18']
+        part: [1, 2]
+        include:
+          - { v: '1.18', part: 3, tz: America/New_York }
+    env:
+      TZ: ${{ matrix.tz }}
+      MIX_TEST_PARTITION: ${{ matrix.part }}
+    outputs:
+      last: ${{ steps.t.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: setup
+        uses: ./.github/actions/mix-setup
+      - id: t
+        run: mix test --partitions 3 --cover 2>&1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reports-${{ matrix.part }}
+          path: |
+            reports/
+            cover/*.html
+      - if: always()
+        run: |
+          echo "DIFF::rep=$(head -1 reports/junit-$MIX_TEST_PARTITION.xml)"
+          echo "| ${{ matrix.part }} | $(head -1 reports/junit-$MIX_TEST_PARTITION.xml | tr -d '<>') |" >> $GITHUB_STEP_SUMMARY
+          echo "DIFF::own=$(stat -c '%U %a' _build reports reports/* | paste -sd,)"
+          echo "DIFF::hit=${{ steps.setup.outputs.hit }}"
+  escript:
+    needs: quality
+    if: always()
+    runs-on: ubuntu-latest
+    container: elixir:1.18-alpine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/mix-setup
+        with: { env: prod }
+      - run: mix escript.build
+      - run: |
+          ./ledger sum 1 2 3
+          echo "DIFF::mode=$(stat -c %a ledger)"
+          mkdir -p "$HOME/dist" /tmp/dist /opt/dist && cp ledger "$HOME/dist/" && cp ledger /tmp/dist/ && cp ledger /opt/dist/
+      - uses: actions/upload-artifact@v4
+        with: { name: escript, path: ledger }
+      - id: up2
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: { name: escript-home, path: ~/dist, if-no-files-found: error }
+      - id: up3
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: { name: escript-tmp, path: /tmp/dist, if-no-files-found: error }
+      - id: up4
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: { name: escript-tenv, path: '${{ runner.temp }}/dist', if-no-files-found: warn }
+      - run: |
+          echo "DIFF::ups=${{ steps.up2.outcome }} ${{ steps.up3.outcome }} ${{ steps.up4.outcome }}"
+  smoke:
+    needs: [quality, escript]
+    if: always() && needs.escript.result == 'success'
+    runs-on: ubuntu-latest
+    container: erlang:27-alpine
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: escript, path: bin }
+      - id: x
+        name: not executable
+        run: ./bin/ledger sum 4 5
+      - if: always()
+        run: |
+          echo "DIFF::mode=$(stat -c '%a %U' bin/ledger)"
+          chmod +x bin/ledger; echo "DIFF::sum=$(bin/ledger sum 4 5)"
+          bin/ledger bad || echo "DIFF::rc=$?"
+          echo "DIFF::vsn=${{ needs.quality.outputs.vsn }} otp=${{ needs.quality.outputs.otp }} q=${{ needs.quality.result }}"
+          bin/ledger nope
+  report:
+    needs: [quality, test, escript, smoke]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: all, pattern: reports-*, merge-multiple: true }
+      - run: |
+          echo "DIFF::files=$(cd all && find . -type f | sort | paste -sd,)"
+          python3 - <<'P' >> $GITHUB_OUTPUT
+          import glob, xml.etree.ElementTree as E
+          t = f = 0
+          for p in sorted(glob.glob('all/reports/*.xml')):
+              r = E.parse(p).getroot(); t += int(r.get('tests')); f += int(r.get('failures'))
+          print(f'sum={t}/{f}')
+          P
+        id: s
+      - run: |
+          echo "DIFF::sum=${{ steps.s.outputs.sum }} last=${{ needs.test.outputs.last }}"
+          echo "DIFF::needs=${{ needs.quality.result }} ${{ needs.test.result }} ${{ needs.escript.result }} ${{ needs.smoke.result }}"
+          test "${{ steps.s.outputs.sum }}" = 6/0
