@@ -1,0 +1,36 @@
+on:
+  push:
+    branches: ["fx/**"]
+
+name: Test
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        go-version:
+        - '1.25.x'
+        - '1.26.x'
+        os:
+        - ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v5
+    - name: Install Go
+      uses: actions/setup-go@v5
+      with:
+        go-version: ${{ matrix.go-version }}
+        cache: false # our tests are quick enough
+    - name: Test
+      run: |
+        go test ./...
+        go test -race ./...
+
+    - name: Tidy
+      if: matrix.os == 'ubuntu-latest' && matrix.go-version == '1.26.x' # no need to do this everywhere
+      run: |
+        go mod tidy
+
+        test -z "$(gofmt -d .)" || (gofmt -d . && false)
+        test -z "$(git status --porcelain)" || (git status; git diff && false)
