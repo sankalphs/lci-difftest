@@ -1,0 +1,28 @@
+name: pn-min-callskipout
+on: push
+jobs:
+  scan:
+    uses: ./.github/workflows/_scan.yml
+    with: {run: false}
+  legs:
+    strategy: {matrix: {run: [false]}}
+    uses: ./.github/workflows/_scan.yml
+    with: {run: "${{ matrix.run }}"}
+  caller_if:
+    if: false
+    uses: ./.github/workflows/_scan.yml
+  gate:
+    needs: [scan, legs, caller_if]
+    if: ${{ !cancelled() && needs.scan.outputs.report == 'none' }}
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::gate=ran"'}]
+  sum:
+    needs: [scan, legs, caller_if, gate]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::scan=${{ needs.scan.result }} [${{ needs.scan.outputs.report }}] [${{ needs.scan.outputs.state }}] [${{ needs.scan.outputs.schema }}]"
+          echo "DIFF::legs=${{ needs.legs.result }} [${{ needs.legs.outputs.report }}] [${{ needs.legs.outputs.state }}] [${{ needs.legs.outputs.schema }}]"
+          echo "DIFF::caller_if=${{ needs.caller_if.result }} [${{ needs.caller_if.outputs.report }}] [${{ needs.caller_if.outputs.schema }}]"
+          echo "DIFF::gate=${{ needs.gate.result }}"
