@@ -1,0 +1,133 @@
+name: distro languages
+on:
+  push:
+    paths: ['lua/**', 'tcl/**', 'sql/**', 'awk/**', '.github/**', '!**/*.md']
+env:
+  LC_ALL: C
+jobs:
+  matrix-from-files:
+    runs-on: ubuntu-latest
+    outputs:
+      langs: ${{ steps.d.outputs.langs }}
+      pkgs: ${{ steps.d.outputs.pkgs }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: 'lua tcl', sparse-checkout-cone-mode: true }
+      - id: d
+        run: |
+          langs=$(for d in */; do printf '%s\n' "${d%/}"; done | jq -Rnc '[inputs]')
+          echo "langs=$langs" >> "$GITHUB_OUTPUT"
+          cat >> "$GITHUB_OUTPUT" << 'JSON'
+          pkgs<<ghadelimiter_1
+          {
+            "lua": "lua5.4\nliblua5.4-0",
+            "tcl": "tcl8.6 libtcl8.6"
+          }
+          ghadelimiter_1
+          JSON
+          echo "DIFF::langs=$langs"
+  script:
+    needs: matrix-from-files
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(needs.matrix-from-files.outputs.langs) }}
+        planted: ['', '1']
+    env:
+      PLANTED: ${{ matrix.planted }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deb-tools
+        id: deb
+        with:
+          packages: ${{ fromJSON(needs.matrix-from-files.outputs.pkgs)[matrix.lang] }}
+      - run: echo "DIFF::n=${{ steps.deb.outputs.count }} ${{ endsWith(steps.deb.outputs.prefix, '/.tools') }}"
+      - name: lua
+        if: matrix.lang == 'lua'
+        run: |
+          [ -n "$PLANTED" ] || unset PLANTED
+          lua5.4 -v | cut -d. -f1,2
+          lua5.4 lua/spec/queue_spec.lua 2>&1 | tee out.tap
+          grep -c '^ok' out.tap | sed 's/^/DIFF::ok=/'
+          lua5.4 lua/spec/queue_spec.lua > /dev/null
+      - name: tcl
+        if: matrix.lang == 'tcl'
+        run: tclsh8.6 tcl/all.test.tcl ${PLANTED:+-constraints planted}
+      - name: syntax check
+        if: matrix.lang == 'lua' && matrix.planted == ''
+        run: luac5.4 -p lua/syntax.luax
+  sql:
+    runs-on: ubuntu-latest
+    env:
+      DB: ${{ github.workspace }}/test.db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deb-tools
+        with: { packages: sqlite3 }
+      - name: migrate
+        run: |
+          shopt -s nullglob
+          for f in sql/migrations/*.sql; do echo ">> $f"; sqlite3 -bail "$DB" < "$f"; done
+          echo "DIFF::tables=$(sqlite3 "$DB" .tables | xargs)"
+      - name: queries
+        run: |
+          sqlite3 "$DB" < sql/tests.sql > got.csv
+          cmp got.csv sql/expected/balance.csv
+          diff -u sql/expected/balance.csv <(sqlite3 -csv -header "$DB" 'SELECT * FROM balance ORDER BY 1') && echo "DIFF::cmp=same"
+      - name: constraint
+        id: con
+        continue-on-error: true
+        run: |
+          sqlite3 "$DB" "INSERT INTO entry(account_id, cents) VALUES (1, 0);"
+      - name: stdin shell
+        shell: "sqlite3 -bail -init {0} :memory:"
+        id: sh
+        continue-on-error: true
+        run: |
+          .print DIFF::sqlshell=ran
+          SELECT 1/0 IS NULL;
+          SELECT nosuch;
+      - name: schema drift
+        if: always()
+        run: |
+          echo "DIFF::o=${{ steps.con.outcome }} ${{ steps.sh.outcome }}"
+          sqlite3 "$DB" .schema | grep -v sqlite_ > sql/schema.sql
+          if ! git diff --exit-code --name-status -- sql; then
+            echo "::error file=sql/schema.sql,line=3,endLine=4,title=schema drift::Run \`make schema\`%0Aand commit"
+            exit 1
+          fi
+  awk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: ./awk
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          awk -f report.awk in.csv | sort | while IFS=$'\t' read -r k v; do echo "DIFF::a_$k=$v"; done
+      - run: awk -f report.awk in.csv > /dev/null
+        if: failure()
+      - name: awk shell
+        if: failure()
+        shell: awk -f {0}
+        run: |
+          BEGIN { print "DIFF::awkshell=" ENVIRON["CI"]; exit 4 }
+      - if: failure()
+        shell: perl {0}
+        run: |
+          my @s = (3, 1, 2);
+          print "DIFF::perl=@{[sort @s]}\n";
+          die "planted\n";
+      - if: failure()
+        shell: make -f {0}
+        run: "all:\n\t@echo DIFF::makeshell=$(notdir $(CURDIR))\n\t@false\n"
+  all:
+    if: ${{ !cancelled() }}
+    needs: [script, sql, awk]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::r=${{ needs.script.result }} ${{ needs.sql.result }} ${{ needs.awk.result }}"
+      - if: ${{ needs.*.result != 'x' && contains(join(needs.*.result, ';'), 'failure') }}
+        run: exit 1
