@@ -1,0 +1,66 @@
+on: push
+env: {WFV: wf}
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    env: {JOBV: job}
+    steps:
+      - uses: actions/checkout@v5
+      - {id: d1, uses: ./a/dump, with: {k: d1}, env: {STEPV: step}}
+      - {uses: ./a/dump, with: {k: d2, plain: '', num: 0x10, args: 'ig nored', entrypoint: /bin/false}}
+      - {uses: ./a/dump, if: always(), env: {CI: '0', HOME: /stephome, PATH: '/usr/bin:/bin', EMPTY: ''}, with: {k: d3, plain: "${{ github.workspace }}/", flag: "${{ github.workspace }}/a:${{ github.workspace }}/b", nodef: "x ${{ github.workspace }}"}}
+  forms:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {if: always(), uses: ./a/ctxsub}
+      - {if: always(), uses: ./a/ctxup}
+      - {if: always(), uses: ./a/devname}
+      - {if: always(), uses: ./a/devname2}
+      - {if: always(), uses: ./a/devname3}
+      - {if: always(), uses: ./a/noprefix}
+      - {if: always(), uses: ./a/upper}
+      - {if: always(), uses: ./a/noimage}
+      - {if: always(), uses: ./a/only, with: {foo: f, args: "p 'q r' \"s t\""}}
+      - {if: always(), uses: ./a/shent}
+      - {if: always(), uses: ./a/user}
+      - {if: always(), uses: ./a/ent, with: {word: e1, args: 'a b'}}
+      - {if: always(), uses: ./a/ent, with: {word: e2, args: 'a b', entrypoint: /one.sh}}
+      - {if: always(), uses: ./a/ent2, with: {word: e3, args: 'a "b c"', entrypoint: /two.sh}}
+      - {if: always(), uses: ./a/ent2, with: {word: e4}}
+      - {if: always(), uses: ./a/ent2, with: {word: e5, args: ''}}
+  life:
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.l.outputs.o }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - {id: l, uses: ./a/life, with: {k: l1}}
+      - run: |
+          echo "DIFF::o=${{ steps.l.outputs.o }} ${{ steps.l.outputs.sum }} $FROMDOCKER"
+          case ":$PATH" in *":/github/workspace/bin:"*) echo DIFF::path=lit;; *) echo DIFF::path=no;; esac
+          command -v mytool >/dev/null && echo DIFF::tool=yes || echo DIFF::tool=no
+          echo "LATE=late" >> $GITHUB_ENV
+          echo "DIFF::owner=$(stat -c %u bin/mytool)"
+      - {id: l2, uses: ./a/life, continue-on-error: true, with: {k: l2, main: 5}}
+      - run: echo "DIFF::l2=${{ steps.l2.outcome }} ${{ steps.l2.conclusion }} ${{ steps.l2.outputs.o }}"
+      - {id: c, uses: ./a/comp}
+      - run: echo "DIFF::c=${{ steps.c.outputs.o }}"
+  postfail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {uses: ./a/life, with: {k: pf, post: 9}}
+  buildfail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - {id: b, uses: ./a/bf, continue-on-error: true}
+      - run: echo "DIFF::bf=${{ steps.b.outcome }} ${{ steps.b.conclusion }}"
+      - {uses: ./a/bf}
+      - run: echo "DIFF::after=ran"
+      - {if: failure(), run: 'echo "DIFF::onfail=ran"'}
+  after:
+    needs: life
+    if: always()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::need=${{ needs.life.outputs.o }}"'}]
