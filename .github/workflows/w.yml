@@ -1,0 +1,104 @@
+on: push
+env: {WFV: wf}
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    env: {JOBV: job}
+    steps:
+      - uses: actions/checkout@v5
+      - {id: d1, uses: ./a/dump, with: {k: d1}, env: {STEPV: step}}
+      - {uses: ./a/dump, with: {k: d2, plain: '', num: 0x10, args: 'ig nored', entrypoint: /bin/false}}
+      - {uses: ./a/dump, if: always(), env: {CI: '0', HOME: /stephome, EMPTY: '', PS: "${{ github.workspace }}/x/../y", RT: "${{ runner.temp }}/z", TC: "${{ runner.tool_cache }}"}, with: {k: d3, plain: "${{ github.workspace }}/", flag: "${{ github.workspace }}/a:${{ github.workspace }}/b", nodef: "x ${{ github.workspace }}"}}
+      - if: always()
+        run: echo "DIFF::rtfile=$(cat $RUNNER_TEMP/fromdocker 2>&1 | tail -c 30)"
+      - {if: always(), uses: 'docker://alpine:3.20', env: {PS: "${{ github.workspace }}/x/../y", P2: "${{ github.workspace }}/", P3: "/q:${{ github.workspace }}/b", RT: "${{ runner.temp }}/z", EMPTY: '', DOCKER_HOST: ''}, with: {args: "sh -c \"echo DIFF::e.ps=$PS; echo DIFF::e.p2=$P2; echo DIFF::e.p3=$P3; echo DIFF::e.rt=$RT; echo DIFF::e.empty=${EMPTY-unset}; echo DIFF::e.dh=${DOCKER_HOST-unset}\""}}
+  life:
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.l.outputs.o }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - {id: l, uses: ./a/life, with: {k: l1}}
+      - run: |
+          echo "DIFF::o=${{ steps.l.outputs.o }} ${{ steps.l.outputs.sum }} $FROMDOCKER"
+          case ":$PATH" in *":/github/workspace/bin:"*) echo DIFF::path=lit;; *) echo DIFF::path=no;; esac
+          command -v mytool >/dev/null && echo DIFF::tool=yes || echo DIFF::tool=no
+          echo "LATE=late" >> $GITHUB_ENV
+          echo "DIFF::owner=$(stat -c %u bin/mytool)"
+      - {id: l2, uses: ./a/life, continue-on-error: true, with: {k: l2, main: 5}}
+      - run: echo "DIFF::l2=${{ steps.l2.outcome }} ${{ steps.l2.conclusion }} ${{ steps.l2.outputs.o }}"
+      - {id: c, uses: ./a/comp}
+      - run: echo "DIFF::c=${{ steps.c.outputs.o }}"
+      - {uses: ./a/pm}
+  after:
+    needs: life
+    if: always()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::need=${{ needs.life.outputs.o }}"'}]
+  call: {uses: ./.github/workflows/_called.yml, with: {v: vv}}
+  remote:
+    runs-on: ubuntu-latest
+    steps:
+      - {id: r, uses: 'sankalphs/lci-difftest/ok@fx/pu-lib', with: {k: r1}, env: {SV: sv}}
+      - run: echo "DIFF::r=${{ steps.r.outputs.o }} $PREENV"
+      - {uses: 'sankalphs/lci-difftest/ok@fx/pu-lib', if: false, with: {k: rskip}}
+      - {uses: 'sankalphs/lci-difftest/sub@fx/pu-lib'}
+      - {uses: 'sankalphs/lci-difftest/hub@fx/pu-lib'}
+      - {uses: 'sankalphs/lci-difftest/comp@fx/pu-lib'}
+      - {uses: 'sankalphs/lci-difftest/ok@fx/pu-lib', with: {k: rfail, fail: 3}, continue-on-error: true}
+  remote_bf_skipped:
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: 'sankalphs/lci-difftest/bf@fx/pu-lib', if: false}
+      - run: echo "DIFF::next=ran"
+      - {if: always(), run: 'echo "DIFF::always=ran ${{ job.status }}"'}
+  remote_bf_soft:
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: 'sankalphs/lci-difftest/bf@fx/pu-lib', continue-on-error: true}
+      - run: echo "DIFF::next=ran"
+  remote_noimg:
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: 'sankalphs/lci-difftest/noimg@fx/pu-lib', if: false}
+      - run: echo "DIFF::next=ran"
+  remote_bare:
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: 'sankalphs/lci-difftest/bare@fx/pu-lib', continue-on-error: true}
+      - run: echo "DIFF::next=ran"
+  bg:
+    runs-on: ubuntu-latest
+    services: {redis: {image: 'redis:7-alpine'}}
+    steps:
+      - uses: actions/checkout@v5
+      - {id: b1, uses: ./a/life, background: true, with: {k: b1}}
+      - {id: b2, uses: 'docker://alpine:3.20', background: true, with: {args: sh -c "sleep 2; echo DIFF::b2=ran; exit 4"}, continue-on-error: true}
+      - {wait: [b1, b2]}
+      - run: echo "DIFF::bg=${{ steps.b1.outputs.o }} ${{ steps.b2.outcome }}"
+      - {id: b3, uses: 'docker://alpine:3.20', background: true, with: {args: sleep 300}}
+      - {cancel: b3}
+      - run: echo "DIFF::b3=${{ steps.b3.outcome }}"
+  cont:
+    runs-on: ubuntu-latest
+    container: {image: 'redis:7-alpine', env: {CE: ce}, volumes: ['/tmp:/hosttmp']}
+    services:
+      redis: {image: 'redis:7-alpine', ports: ['6379']}
+      web: {image: 'nginx:1.27-alpine', options: --health-cmd "wget -qO- http://127.0.0.1/ || exit 1" --health-interval 1s}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::c.ping=$(redis-cli -h redis ping) $(wget -qO- http://web/ | grep -c 'Welcome to nginx!</h1>')"
+          echo made > made.txt
+          echo "DIFF::c.port=${{ job.services.redis.ports['6379'] != '' }}"
+      - {uses: ./a/dump, with: {k: cd, plain: "${{ github.workspace }}/x", nodef: "$CE"}, env: {RT: "${{ runner.temp }}/z"}}
+      - {uses: 'docker://redis:7-alpine', with: {args: "sh -c \"echo DIFF::c.dk=$(redis-cli -h redis ping)$(cat made.txt)$CE; echo CX=/github/workspace/q >> $GITHUB_ENV; echo /github/workspace/bin >> $GITHUB_PATH; mkdir -p bin; printf '#!/bin/sh\\necho DIFF::c.tool=ran' > bin/t1; chmod +x bin/t1\""}}
+      - run: 'echo "DIFF::c.cx=$CX"; t1 || true'
+  timeouts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - {uses: 'docker://alpine:3.20', timeout-minutes: 0.1, with: {args: "sh -c \"echo TV=1 >> $GITHUB_ENV; trap 'echo DIFF::term=got; exit 0' TERM INT; sleep 100 & wait\""}, continue-on-error: true, id: t}
+      - run: echo "DIFF::t=${{ steps.t.outcome }} $TV"
+      - {uses: 'docker://alpine:3.20', with: {args: sleep 200}}
+      - {if: always(), run: 'echo "DIFF::always=ran ${{ job.status }}"'}
+      - {if: always(), uses: 'docker://alpine:3.20', with: {args: echo DIFF::dkalways=ran}}
