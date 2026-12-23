@@ -1,0 +1,3 @@
+module example.invalid/tools
+
+go 1.25.0
