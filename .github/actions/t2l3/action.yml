@@ -1,0 +1,44 @@
+name: t2l3
+description: d
+inputs:
+  tag:
+    required: true
+  v:
+    default: dv
+  fail:
+    default: ''
+  soft:
+    default: ''
+outputs:
+  v:
+    description: o
+    value: ${{ steps.s2.outputs.v || steps.s1.outputs.v }}
+  w:
+    description: o
+    value: ${{ steps.s1.outputs.w }}
+  n:
+    description: o
+    value: ${{ steps.s3.outputs.n }}
+runs:
+  using: composite
+  steps:
+  - id: s3
+    uses: ./.github/actions/nupost
+    with:
+      tag: ${{ inputs.tag }}.L3
+      fail: ${{ contains(inputs.fail, 'n-3') && 'main' || (contains(inputs.fail, 'p-3') && 'post' || '') }}
+    if: always()
+  - id: s1
+    shell: sh
+    env:
+      LV: ${{ inputs.tag }}
+    run: |
+      echo "DIFF::${{ inputs.tag }}.L3.s1=${{ inputs.v }} $LV ${{ job.status }} [${{ steps.s2.outcome }}]"
+      echo "v=${{ inputs.v }}3" >> "$GITHUB_OUTPUT"
+      { echo "w<<__D"; printf 'one'; echo; echo "__D"; } >> "$GITHUB_OUTPUT"
+      ${{ contains(inputs.fail, 's1-3') && 'exit 3' || ':' }}
+  - id: s4
+    if: always()
+    shell: bash
+    run: |
+      echo "DIFF::${{ inputs.tag }}.L3.s4=s1=${{ steps.s1.outcome }}/${{ steps.s1.conclusion }} s2=${{ steps.s2.outcome }}/${{ steps.s2.conclusion }}/${{ steps.s2.outputs.v }} s3=${{ steps.s3.outcome }} ${{ job.status }} f=${{ contains(steps.*.outcome, 'failure') }} NUT=$NUT1-$NUT2-$NUT3"

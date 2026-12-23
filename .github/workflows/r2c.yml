@@ -1,0 +1,168 @@
+name: called r2c.yml
+on:
+  workflow_call:
+    inputs:
+      path:
+        type: string
+        default: root
+      flag:
+        type: boolean
+        default: false
+      num:
+        type: number
+        default: 0
+      fail:
+        type: string
+        required: false
+    secrets:
+      tok:
+        required: false
+    outputs:
+      a:
+        value: ${{ jobs.k.outputs.a }}
+      k:
+        value: ${{ jobs.deep.outputs.k || 'none' }}
+      r:
+        value: ${{ jobs.deep.result }}
+      e:
+        value: ${{ case(inputs.flag, jobs.k.outputs.e, inputs.path) }}
+      mx:
+        value: '{"a":["c1"]}'
+      inc:
+        value: '[]'
+jobs:
+  k:
+    continue-on-error: true
+    cancel-timeout-minutes: ${{ fromJSON('3') }}
+    concurrency: nu-r2-k-${{ inputs.path }}-${{ github.run_id }}
+    env:
+      WE1: c-r2c.yml
+      WE2: ${{ inputs.path }}
+    runs-on: ${{ case(true, 'ubuntu-latest', 'nope') }}
+    outputs:
+      k: lit
+      a: ${{ steps.bg2a.outputs.w }}
+      e: ${{ env.WE1 }}
+      art: r2-k-00
+      b: ${{ steps.s1.outputs.w }}
+      z: ${{ contains(steps.*.outcome, 'failure') }}
+      mx: '{"a":["m1","m2"],"b":[1]}'
+      inc: '[]'
+      strat: '{"max-parallel":1,"fail-fast":false,"matrix":{"a":["s1","s2"],"exclude":[{"a":"s2"}]}}'
+    steps:
+    - uses: actions/checkout@v6
+    - name: ctx
+      if: always()
+      env:
+        NEEDS: ${{ toJSON(needs) }}
+        IN: ${{ toJSON(inputs) }}
+        SEC: ${{ format('{0} {1} {2}', secrets.tok == 'nu-dummy-value-1', secrets.TOK2 != '', secrets.other == '') }}
+      run: |
+        one(){ printf %s "$1" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ ]\{120,\}/LONG/g"; }
+        echo "DIFF::needs=$(one "$NEEDS")"
+        echo "DIFF::in=$(one "$IN") $SEC"
+    - id: s1
+      uses: $/.github/actions/t1l1
+      with:
+        tag: '0'
+        v: q
+        fail: s1-1
+        soft: s2-2
+    - name: plant
+      run: |
+        echo "DIFF::plant=${{ contains(inputs.fail, 'r2') }}"
+        ${{ contains(inputs.fail, 'r2') && 'exit 7' || '' }}
+    - name: trc0
+      if: always()
+      env:
+        TV: ${{ steps.s1.outputs.v }}
+        TW: ${{ steps.s1.outputs.w }}
+        TN: ${{ steps.s1.outputs.n }}
+      run: |
+        h(){ printf %s "$1" | sha256sum | cut -c1-10; }; b(){ printf %s "$1" | wc -c | tr -d " "; }
+        echo "DIFF::t0=${{ steps.s1.outcome }}/${{ steps.s1.conclusion }} $TV $(h "$TW") $TN [${{ steps.s3.outcome }}] ${{ job.status }} NUT=$NUT1-$NUT2-$NUT3"
+    - name: ex1
+      if: always()
+      env:
+        X0: ${{ job.container.id == '' }}
+        X1: ${{ inputs.path }}
+        X2: ${{ inputs.path }}
+        X3: ${{ github.action }}
+        X4: ${{ format('{0}|{{1}}|{1}', github.ref_type, strategy.job-total) }}
+        X5: ${{ secrets.NOPE == '' }}
+        X6: ${{ case(inputs.flag, inputs.num, 'n') }}
+      run: |
+        echo "DIFF::x1.0=$(printf %s "$X0" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x1.1=$(printf %s "$X1" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x1.2=$(printf %s "$X2" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x1.3=$(printf %s "$X3" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x1.4=$(printf %s "$X4" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x1.5=$(printf %s "$X5" | tr -d "\n" | sed "s/  */ /g")"
+        echo "DIFF::x1.6=$(printf %s "$X6" | tr -d "\n" | sed "s/  */ /g")"
+    - id: bg2a
+      uses: ./.github/actions/t0l1
+      with:
+        tag: '2'
+        v: ${{ github.event_name }}
+        fail: s1-1
+        soft: s2-1
+      background: true
+    - wait: bg2a
+    - name: trc2
+      if: always()
+      env:
+        TV: ${{ steps.bg2a.outputs.v }}
+        TW: ${{ steps.bg2a.outputs.w }}
+        TN: ${{ steps.bg2a.outputs.n }}
+      run: |
+        h(){ printf %s "$1" | sha256sum | cut -c1-10; }; b(){ printf %s "$1" | wc -c | tr -d " "; }
+        echo "DIFF::t2=${{ steps.bg2a.outcome }}/${{ steps.bg2a.conclusion }} $TV $(h "$TW") $TN [${{ steps.s3.outcome }}] ${{ job.status }} NUT=$NUT1-$NUT2-$NUT3"
+    - id: bg3a
+      background: true
+      shell: bash
+      run: |
+        echo "NS3=up" >> "$GITHUB_ENV"
+        echo "v=started" >> "$GITHUB_OUTPUT"
+        trap 'echo "DIFF::s3.trap=int"; rm -f "$RUNNER_TEMP/srv3"; exit 0' INT TERM
+        touch "$RUNNER_TEMP/srv3"
+        for i in $(seq 200); do sleep 0.2; done
+    - name: use3
+      run: |
+        for i in $(seq 100); do [ -f "$RUNNER_TEMP/srv3" ] && break; sleep 0.1; done
+        [ -f "$RUNNER_TEMP/srv3" ] && echo "DIFF::s3.up=yes $NS3"
+    - cancel: bg3a
+      name: stop 3
+    - name: sdown3
+      if: always()
+      run: |
+        [ -f "$RUNNER_TEMP/srv3" ] || echo "DIFF::s3.down=yes $NS3 ${{ steps.bg3a.outcome }} ${{ steps.bg3a.outputs.v }}"
+    - id: last
+      if: always()
+      run: |
+        echo "p=k" >> "$GITHUB_OUTPUT"
+        echo "big=small" >> "$GITHUB_OUTPUT"
+    - name: endsnap
+      if: always()
+      env:
+        S: ${{ toJSON(steps) }}
+      run: |
+        echo "DIFF::stepsend=$(printf %s "$S" | tr -d "\r\n" | sed "s/  */ /g" | sed "s/[^ ]\{120,\}/LONG/g" | sed "s/${{ github.run_id }}/RUNID/g")"
+        echo "DIFF::end=${{ job.status }} $(env | grep "^NU_\|^WE" | LC_ALL=C sort | cksum | cut -d" " -f1)"
+  deep:
+    needs:
+    - k
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        m:
+        - x
+        - y
+    name: deep ${{ matrix.m }}
+    uses: ./.github/workflows/r3c.yml
+    with:
+      path: ${{ inputs.path }}/${{ matrix.m }}
+      flag: ${{ !inputs.flag }}
+      num: 5
+      fail: ${{ inputs.fail }}
+    secrets: inherit
