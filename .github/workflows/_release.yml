@@ -1,0 +1,26 @@
+on:
+  workflow_call:
+    inputs: {command: {type: string, required: true}}
+    outputs:
+      test: {value: "${{ jobs.test.result }}"}
+jobs:
+  test:
+    uses: ./.github/workflows/_test.yml
+    with: {command: "${{ inputs.command }}"}
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::publish=ran"; exit 1        # a real error in the release job
+  rollback:
+    needs: test
+    if: always() && needs.test.result == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::rollback=ran"
+  announce:
+    needs: test
+    if: always() && !contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::announce=ran, test is ${{ needs.test.result }}"
