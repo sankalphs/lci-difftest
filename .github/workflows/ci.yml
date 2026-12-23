@@ -1,0 +1,53 @@
+name: nw-min-once
+on: push
+jobs:
+  cargo-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p ~/.cargo
+          printf '[net]\ngit-fetch-with-cli = true\n' >> ~/.cargo/config.toml
+      - run: |
+          cargo check --manifest-path rs/Cargo.toml
+  pip-conf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p ~/.config/pip
+          printf '[global]\nextra-index-url = https://pypi.org/simple\n' >> ~/.config/pip/pip.conf
+      - run: |
+          /usr/bin/python3 -m pip download --no-deps -d "$RUNNER_TEMP/w" six==1.17.0
+  aws-profile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: |
+          pip install -q botocore
+      - run: |
+          mkdir -p ~/.aws
+          printf '[ci]\naws_access_key_id = dummy\naws_secret_access_key = dummy\n' >> ~/.aws/credentials
+      - run: |
+          python -c "import botocore.session as s; print(s.Session(profile='ci').get_credentials().access_key)"
+  clone-tool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          git clone -q --depth 1 -b fx/zx-min-gitglobal https://github.com/sankalphs/lci-difftest ~/nw-tool
+  link-tool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir ~/nw-bin && ln -s "$PWD/rs/Cargo.toml" ~/nw-bin/tool
+  uv-venv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          uv venv ~/.venvs/ci
