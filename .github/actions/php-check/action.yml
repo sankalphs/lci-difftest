@@ -1,0 +1,43 @@
+name: php-check
+description: Lint PHP files and run the tests
+inputs:
+  path:
+    description: directory
+    required: true
+  filter:
+    description: test filter
+    required: false
+  ini:
+    description: ini settings, one per line
+    default: |
+      memory_limit=64M
+      display_errors=stderr
+outputs:
+  linted:
+    description: number of files
+    value: ${{ steps.lint.outputs.count }}
+  rc:
+    description: exit code of the tests
+    value: ${{ steps.t.outputs.rc }}
+runs:
+  using: composite
+  steps:
+    - id: lint
+      shell: bash
+      working-directory: ${{ inputs.path }}
+      run: |
+        n=0
+        while IFS= read -r -d '' f; do php -l "$f" > /dev/null; n=$((n + 1)); done < <(find . -name '*.php' -print0)
+        echo "count=$n" >> "$GITHUB_OUTPUT"
+    - id: t
+      shell: bash -euo pipefail {0}
+      env:
+        INI: ${{ inputs.ini }}
+      run: |
+        args=()
+        while IFS= read -r l; do [ -z "$l" ] || args+=(-d "$l"); done <<< "$INI"
+        echo "DIFF::args=${#args[@]} ${args[*]}"
+        rc=0
+        php "${args[@]}" ${{ inputs.path }}/tests/run.php ${{ inputs.filter }} || rc=$?
+        echo "rc=$rc" >> "$GITHUB_OUTPUT"
+        exit "$rc"

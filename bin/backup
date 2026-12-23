@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# backup: rotate copies of a file. Usage: backup [-n keep] FILE
+set -euo pipefail
+here=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)
+# shellcheck source=lib/log.sh
+source "$here/lib/log.sh"
+keep=3
+while getopts ':n:h' o; do
+  case $o in
+    n) keep=$OPTARG ;;
+    h) echo 'usage: backup [-n keep] FILE'; exit 0 ;;
+    *) log_err "bad option -$OPTARG"; exit 64 ;;
+  esac
+done
+shift $((OPTIND - 1))
+[ $# -eq 1 ] || { log_err 'one FILE needed'; exit 64; }
+file=$1
+tmp=$(mktemp)
+trap 'rc=$?; rm -f -- "$tmp"; log_info "exit $rc"; exit $rc' EXIT
+trap 'log_err "line $LINENO"' ERR
+cp -- "$file" "$tmp"
+for ((i = keep - 1; i > 0; i--)); do
+  if [ -e "$file.$i" ]; then mv -- "$file.$i" "$file.$((i + 1))"; fi
+done
+cp -- "$tmp" "$file.1"
+log_info "saved $file.1"
