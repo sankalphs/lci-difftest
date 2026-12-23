@@ -1,0 +1,28 @@
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    outputs: {out: '${{ steps.b.outputs.out }}'}
+    steps:
+      - id: b
+        run: |
+          mkdir -p dist /tmp/pt-report ~/.pt-cache
+          echo ws > dist/f; echo tmp > /tmp/pt-report/f; echo home > ~/.pt-cache/f
+          echo "out=$PWD/dist" >> "$GITHUB_OUTPUT"                 # /__w/<repo>/<repo>/dist
+      - {uses: actions/upload-artifact@v4, with: {name: pwd, path: '${{ steps.b.outputs.out }}', if-no-files-found: error}}
+      - {if: always(), uses: actions/upload-artifact@v4, with: {name: tmp, path: /tmp/pt-report, if-no-files-found: error}}
+      - {if: always(), uses: actions/upload-artifact@v4, with: {name: home, path: ~/.pt-cache, include-hidden-files: true, if-no-files-found: error}}
+      - {if: always(), uses: actions/cache/save@v4, with: {path: ~/.pt-cache, key: 'pt-min-${{ github.run_id }}'}}
+  use:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - {continue-on-error: true, uses: actions/download-artifact@v4, with: {name: tmp, path: /tmp/pt-dl}}
+      - {continue-on-error: true, uses: actions/download-artifact@v4, with: {name: home, path: ~/pt-dl}}   # lci: writes to the home of the host user
+      - {id: c, uses: actions/cache/restore@v4, with: {path: ~/.pt-cache, key: 'pt-min-${{ github.run_id }}'}}
+      - run: |
+          echo "DIFF::artifact=$(cat /tmp/pt-dl/f) $(cat ~/pt-dl/f)"
+          echo "DIFF::cache=${{ steps.c.outputs.cache-hit }} $(cat ~/.pt-cache/f)"

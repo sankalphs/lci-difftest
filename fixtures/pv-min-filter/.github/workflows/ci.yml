@@ -1,0 +1,27 @@
+name: pv-min-filter
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: unlock (what git-crypt unlock and git lfs pull do)
+        run: |
+          git config filter.crypt.clean 'tr A-Z a-z'
+          git config filter.crypt.smudge 'tr a-z A-Z'
+          rm secret.env
+          git checkout -- secret.env
+      - run: grep ^TOKEN= secret.env && sleep 2      # the build
+      - uses: actions/upload-artifact@v4
+        with: {name: build, path: a.txt}
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: build, path: in}
+      - run: |
+          echo "DIFF::secret=$(cat secret.env)"
+          echo "DIFF::status=$(git status --porcelain secret.env)"
+      - run: grep ^TOKEN= secret.env      # needs the unlock step, but the job does not have it

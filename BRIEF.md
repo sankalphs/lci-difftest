@@ -333,6 +333,10 @@ PQ (background steps under cancel, isolate and reuse, Linux only): #968-#975, co
 PP (test runners, linters and reporters that detect CI, Linux only): #976-#979 (all from --isolate or --parallel). `findings/pp_pub.py` publishes a fixture with a real history; pp-min-originmain, -originstale, -unshallow and -alternates need it (not `linux_host.py all`). Keep the fx/pp-min-*-base branches.
 PR (text of the step log, Linux only): #980-#984 (#980 and #981 are secret leaks). `findings/pr_cmp.py <fixture>` compares step logs line by line. Do not rerun pr-log1 (a 1 MiB line of letters keeps the GitHub job busy for more than 20 minutes). Obsolete branch to delete from another host: fx/pr-min-longmask.
 PS (GitHub Actions features of 2025 and 2026, Linux only): #985-#989, comments on #157, #724, #58.
+PT (jobs in a container, Linux only): #990-#1005, comment on #741. PU (services, docker actions, Linux only): #1006-#1027, comment on #99; keep fx/pu-lib (action library), obsolete branch fx/pu-x1. Expressions for container and services: #993; path mapping: #997; options: #1004.
+PV (what stays in an --isolate slot over runs and commits, Linux only): #1028-#1038, comment on #967. Needs more than one run: `findings/pv_run.py local <fixture>` and `findings/pv_seq.py`. Fuzzers that change files must run as a normal user and check the real path of each target (one had written through a link into /etc of the test host).
+PW (Elixir, Erlang, Nim, R, Babashka, Prolog, Haxe, Zig, Deno/solc, Racket/Pascal codebases, Linux only): #1039-#1042, comments on #1028, #990.
+PX (which workflow and action files load, mutation fuzz with @actions/workflow-parser as a filter, Linux only): #1043-#1051, comments on #108, #551, #592. Fuzzer: findings/px_fuzz/.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

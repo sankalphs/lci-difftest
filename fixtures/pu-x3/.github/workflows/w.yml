@@ -1,0 +1,83 @@
+on: push
+jobs:
+  nohealth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: '--no-healthcheck'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.db.id != null }} ${{ toJSON(job.services.db.ports) }}" | tr -d "\n"; echo'}
+  detach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: '-d'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.db.id != null }} ${{ toJSON(job.services.db.ports) }}" | tr -d "\n"; echo'}
+  rm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: '--rm'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.db.id != null }} ${{ toJSON(job.services.db.ports) }}" | tr -d "\n"; echo'}
+  pub:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: '-p 16500:6379'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.db.id != null }} ${{ toJSON(job.services.db.ports) }}" | tr -d "\n"; echo'}
+  puball:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: '-P'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.db.id != null }} ${{ toJSON(job.services.db.ports) }}" | tr -d "\n"; echo'}
+  bothp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: '--publish 127.0.0.1:16501:6379 --publish 16502:6380'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.db.id != null }} ${{ toJSON(job.services.db.ports) }}" | tr -d "\n"; echo'}
+  hc1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: '--health-cmd "exit 1" --health-interval 1s --health-retries 1 --health-start-period 5s'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.db.id != null }} ${{ toJSON(job.services.db.ports) }}" | tr -d "\n"; echo'}
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: '--label "a=b c" --add-host h:127.0.0.1 --tmpfs /x --memory 64m'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.db.id != null }} ${{ toJSON(job.services.db.ports) }}" | tr -d "\n"; echo'}
+  entry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: '--entrypoint /bin/true'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.db.id != null }} ${{ toJSON(job.services.db.ports) }}" | tr -d "\n"; echo'}
+  alias:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: '--network-alias db --network-alias db2'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.db.id != null }} ${{ toJSON(job.services.db.ports) }}" | tr -d "\n"; echo'}
+  tty:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: '-it'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.db.id != null }} ${{ toJSON(job.services.db.ports) }}" | tr -d "\n"; echo'}
+  bad:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: '--memory lots'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.db.id != null }} ${{ toJSON(job.services.db.ports) }}" | tr -d "\n"; echo'}
+  restart:
+    runs-on: ubuntu-latest
+    services: {db: {image: 'alpine:3.20', command: 'sh -c "sleep 1; exit 1"', options: '--restart always --health-cmd true --health-interval 1s'}}
+    steps: [{run: 'echo DIFF::x=ran'}]
+  dupport:
+    runs-on: ubuntu-latest
+    services: {a: {image: 'redis:7-alpine', ports: ['16503:6379']}, b: {image: 'redis:7-alpine', ports: ['16503:6379']}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::x=${{ job.status }} ${{ job.services.a.id != null }} ${{ job.services.b.id != null }}"'}

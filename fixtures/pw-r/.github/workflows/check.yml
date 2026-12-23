@@ -1,0 +1,86 @@
+name: check
+on:
+  push:
+    branches: ['fx/**']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: rhub/r-minimal:4.4.2
+    outputs:
+      tarball: ${{ steps.b.outputs.tarball }}
+      meta: ${{ steps.m.outputs.meta }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        run: |
+          R CMD build . --no-manual --no-build-vignettes
+          echo "tarball=$(ls *.tar.gz)" >> $GITHUB_OUTPUT
+          tar tzf *.tar.gz | grep -v '/$' | sort | paste -sd, | sed 's/^/DIFF::tar=/'
+      - id: m
+        shell: Rscript {0}
+        run: |
+          d <- read.dcf("DESCRIPTION")
+          cat(sprintf('meta={"pkg":"%s","v":"%s","locales":["C.UTF-8","C"]}\n', d[1, "Package"], d[1, "Version"]),
+              file = Sys.getenv("GITHUB_OUTPUT"), append = TRUE)
+          args <- commandArgs(FALSE)
+          cat("DIFF::script=", basename(dirname(sub("--file=", "", grep("--file=", args, value = TRUE)))), "\n", sep = "")
+          cat("DIFF::ext=", tools::file_ext(sub("--file=", "", grep("--file=", args, value = TRUE))), "\n", sep = "")
+      - name: warnings are errors
+        shell: Rscript --vanilla -e "options(warn=2); source('{0}')"
+        run: |
+          x <- as.integer("12x")
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: pkg, path: '*.tar.gz' }
+  test:
+    needs: build
+    if: always() && needs.build.outputs.tarball
+    runs-on: ubuntu-latest
+    container:
+      image: rhub/r-minimal:4.4.2
+      env: { LC_ALL: '${{ matrix.lc }}', R_LIBS_USER: /github/home/rlib }
+      options: --cpus 2
+    strategy:
+      fail-fast: false
+      matrix:
+        lc: ${{ fromJSON(needs.build.outputs.meta).locales }}
+        tz: [UTC, Pacific/Apia]
+        exclude: [{ lc: C, tz: Pacific/Apia }]
+    env: { TZ: '${{ matrix.tz }}' }
+    name: test ${{ matrix.lc }} (${{ matrix.tz }})
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: run-tests.R, sparse-checkout-cone-mode: false }
+      - uses: actions/download-artifact@v4
+        with: { name: pkg }
+      - run: |
+          echo "DIFF::ws=$(ls -A | grep -v '^.git$' | paste -sd,)"
+          mkdir -p "$R_LIBS_USER"
+          R CMD INSTALL --no-docs "${{ needs.build.outputs.tarball }}"
+      - id: t
+        run: Rscript run-tests.R
+      - if: failure()
+        run: |
+          echo "DIFF::xml=$(head -1 reports/junit.xml) ${{ steps.t.outcome }}"
+          echo "::error file=run-tests.R,line=8,title=R tests (${{ matrix.lc }})::$(grep -c failure/ reports/junit.xml) failed"
+      - run: R -q --no-save < run-tests.R > out.txt; echo "DIFF::stdin=$?"
+        if: always()
+  check:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    container: rhub/r-minimal:4.4.2
+    env: { _R_CHECK_FORCE_SUGGESTS_: false, _R_CHECK_TIMINGS_: '', R_CHECK_ENVIRON: '${{ github.workspace }}/x' }
+    steps:
+      - uses: actions/download-artifact@v4
+      - run: |
+          R CMD check --no-manual --no-build-vignettes --no-tests --no-examples pkg/tidyish_*.tar.gz > chk.log 2>&1 || echo "DIFF::rc=$?"
+          tail -5 chk.log; grep -E '(WARNING|ERROR|NOTE)$' chk.log | sort | head -5 | paste -sd';' | sed 's/^/DIFF::chk=/'
+  sum:
+    needs: [build, test, check]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::v=${{ fromJSON(needs.build.outputs.meta).v }} ${{ needs.build.result }} ${{ needs.test.result }} ${{ needs.check.result }}"
+          test '${{ needs.test.result }}' = success

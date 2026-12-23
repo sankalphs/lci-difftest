@@ -1,0 +1,99 @@
+on: push
+jobs:
+  entry:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: --entrypoint /bin/sh --workdir /etc}
+    steps:
+      - run: echo "DIFF::ran=yes"; echo "DIFF::pid1=$(tr '\0' ' ' < /proc/1/cmdline)"; echo "DIFF::wd=$(pwd | cut -c1-5)"
+  name:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: --name pt-named}
+    steps:
+      - run: echo "DIFF::ran=yes"
+  mapexpr:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        c:
+          - {image: 'alpine:3.20', options: '--hostname viaexpr', env: {A: b}}
+          - 'node:22-alpine'
+          - ''
+    container: ${{ matrix.c }}
+    steps:
+      - shell: sh
+        run: echo "DIFF::host=$(hostname | grep -c viaexpr) A=$A node=$(test -f /etc/alpine-release && echo alpine)"
+  jsonexpr:
+    runs-on: ubuntu-latest
+    container: ${{ fromJSON('{"image":"alpine:3.20","env":{"A":"b"}}') }}
+    steps:
+      - run: echo "DIFF::A=$A"
+  partexpr:
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ format('alpine:{0}', '3.20') }}
+      env: ${{ fromJSON('{"A":"b"}') }}
+      volumes: ${{ fromJSON('["pt_vol:/vol"]') }}
+    steps:
+      - run: echo "DIFF::A=$A"; echo "DIFF::vol=$([ -d /vol ] && echo y)"
+  vols:
+    runs-on: ubuntu-latest
+    container:
+      image: alpine:3.20
+      volumes: ['pt_named:/named', '/anon', '/tmp:/hosttmp', '${{ github.workspace }}:/app', './relsub:/rel', '/pt-missing-host:/mh:ro']
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::named=$([ -e /named/mark ] && echo old || echo new)"; touch /named/mark
+          echo "DIFF::anon=$([ -d /anon ] && echo y)"; echo "DIFF::app=$(ls /app | wc -l | grep -qx 0 && echo empty || echo files)"
+          echo "DIFF::rel=$(ls -A /rel | wc -l)"; touch /rel/new || true; ls -la
+          echo "DIFF::relws=$([ -e relsub ] && echo y || echo n)"
+          echo "DIFF::mh=$(touch /mh/x 2>/dev/null && echo rw || echo ro)"
+  network:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: --network host}
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  detach:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: -d}
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  itty:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: -it --rm}
+    steps: [{run: 'echo "DIFF::ran=yes"; echo "DIFF::tty=$([ -t 1 ] && echo y || echo n)"'}]
+  badopt:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: --nosuch}
+    steps: [{if: always(), run: 'echo "DIFF::ran=yes"'}, {run: 'echo x'}]
+  noimage:
+    runs-on: ubuntu-latest
+    container: alpine:nosuchtag-pt
+    steps: [{if: always(), run: 'echo "DIFF::ran=yes"'}, {run: 'echo x'}]
+  notail:
+    runs-on: ubuntu-latest
+    container: hello-world:latest
+    steps: [{if: always(), run: 'echo "DIFF::ran=yes"'}, {run: 'echo x'}]
+  after:
+    needs: [badopt, noimage, notail, network, detach]
+    if: always()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::n=${{ needs.badopt.result }} ${{ needs.noimage.result }} ${{ needs.notail.result }} ${{ needs.network.result }} ${{ needs.detach.result }}"'}]
+  bbox:
+    runs-on: ubuntu-latest
+    container: busybox:1.36
+    steps:
+      - run: echo "DIFF::ran=yes"; echo "DIFF::home=$HOME"
+      - shell: ash -e {0}
+        run: echo "DIFF::ash=yes"
+  portsj:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', ports: [80, '8099:81']}
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  credsempty:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', credentials: {username: '${{ secrets.PT_NOPE }}', password: '${{ secrets.PT_NOPE2 }}'}}
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  credshalf:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', credentials: {username: 'someone', password: '${{ secrets.PT_NOPE2 }}'}}
+    steps: [{run: 'echo "DIFF::ran=yes"'}]

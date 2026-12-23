@@ -1,0 +1,79 @@
+name: ci
+on: push
+env: { REPORT_DIR: reports }
+jobs:
+  racket:
+    runs-on: ubuntu-latest
+    container:
+      image: racket/racket:8.17
+      options: >-
+        --cpus 2
+        --memory 1g
+    strategy:
+      fail-fast: false
+      matrix: { tz: [UTC, 'Asia/Tokyo', 'JST-9'] }
+    env: { TZ: '${{ matrix.tz }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: raco make lang/calc.rkt && ls lang/compiled | paste -sd, | sed 's/^/DIFF::zo=/'
+      - id: t
+        name: tests
+        run: racket lang/tests/run.rkt
+        continue-on-error: ${{ matrix.tz != 'UTC' }}
+      - id: r
+        if: '!cancelled()'
+        uses: ./.github/actions/report
+        with: { files: reports/junit.xml }
+      - if: '!cancelled()'
+        run: |
+          echo "DIFF::t=${{ steps.t.outcome }}/${{ steps.t.conclusion }} f=${{ steps.r.outputs.failures }}"
+          raco exe -o calc lang/calc.rkt
+          ./calc '2*(3+4)' | sed 's/^/DIFF::calc=/'
+          mkdir -p "$RUNNER_TEMP/out" && cp calc "$RUNNER_TEMP/out/" && ls "$RUNNER_TEMP/out" | sed 's/^/DIFF::rt=/'
+      - name: eof on stdin
+        if: '!cancelled()'
+        run: racket -i -e '(displayln (list "DIFF::stdin=" (terminal-port? (current-input-port))))' 2>&1 | grep DIFF
+      - uses: actions/upload-artifact@v4
+        if: '!cancelled()'
+        with: { name: 'racket-${{ strategy.job-index }}', path: 'reports' }
+  pascal:
+    runs-on: ubuntu-latest
+    container: freepascal/fpc:3.2.2-alpine-3.19-slim
+    defaults: { run: { working-directory: num } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: fpc -O2 -XX -oprimes primes.pas > build.log; tail -4 build.log; grep -c -E '(Note|Warning|Hint):' build.log | sed 's/^/DIFF::notes=/'
+      - name: notes are errors
+        id: w
+        continue-on-error: true
+        run: fpc -Sewnh -vwnh primes.pas
+      - name: check
+        run: |
+          mkdir -p ../reports
+          got=$(./primes 100); echo "DIFF::got=$got w=${{ steps.w.outcome }}"
+          if [ "$got" = 25 ]; then f=0; else f=1; fi
+          echo "<testsuite tests=\"1\" failures=\"$f\"/>" > ../reports/primes.xml
+      - uses: ./.github/actions/report
+        id: r
+        with: { files: reports/primes.xml }
+      - uses: actions/upload-artifact@v4
+        with: { name: pascal, path: "num/primes\nreports/*.xml\n" }
+      - run: exit ${{ steps.r.outputs.failures }}
+  gate:
+    needs: [racket, pascal]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: in }
+      - run: |
+          echo "DIFF::in=$(cd in && find . -type f | sort | paste -sd,)"
+          chmod +x in/pascal/num/primes; echo "DIFF::p=$(in/pascal/num/primes 10)"
+          echo "DIFF::needs=${{ needs.racket.result }} ${{ needs.pascal.result }}"
+      - uses: ./.github/actions/report
+        id: r
+        with: { files: in/racket-*/junit.xml in/pascal/reports/primes.xml }
+      - run: |
+          echo "DIFF::total=${{ steps.r.outputs.failures }}"
+          exit ${{ steps.r.outputs.failures }}

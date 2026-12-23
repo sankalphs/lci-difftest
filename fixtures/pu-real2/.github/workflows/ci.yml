@@ -1,0 +1,27 @@
+on: push
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    services: {redis: {image: 'redis:7-alpine', ports: ['6379/tcp'], options: --health-cmd "redis-cli ping" --health-interval 1s}}
+    steps:
+      - uses: actions/checkout@v5
+      - {uses: actions/setup-node@v6, with: {node-version: 22}}
+      - {run: node --test --test-reporter=tap, env: {REDIS_URL: "redis://localhost:${{ job.services.redis.ports[6379] }}"}}
+      - {if: failure(), run: 'echo "DIFF::dead=$(docker exec ${{ job.services.redis.id }} redis-cli llen dead) keys=$(docker exec ${{ job.services.redis.id }} redis-cli keys "*" | sort | tr "\n" ",")"'}
+  container:
+    runs-on: ubuntu-latest
+    container: {image: 'node:22-alpine', env: {REDIS_URL: 'redis://redis'}}
+    services: {redis: {image: 'redis:7-alpine', command: redis-server --maxmemory 1mb --maxmemory-policy noeviction}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: node --test --test-reporter=tap
+      - {if: always(), run: "node -e \"const R=require('./lib/redis');(async()=>{const r=new R(process.env.REDIS_URL);await r.connect();console.log('DIFF::mm='+(await r.cmd('CONFIG','GET','maxmemory'))[1]);console.log('DIFF::oom='+String(await r.cmd('SET','big','x'.repeat(3e6))).slice(0,3));r.close()})()\""}
+  image:
+    runs-on: ubuntu-latest
+    needs: [host]
+    if: always()
+    services: {redis: {image: 'redis:7-alpine'}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t worker:ci .
+      - run: docker run --rm --network ${{ job.services.redis.network }} -e REDIS_URL=redis://redis:6379 worker:ci

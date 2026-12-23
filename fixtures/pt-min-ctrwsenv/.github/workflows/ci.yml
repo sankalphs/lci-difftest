@@ -1,0 +1,14 @@
+on: push
+jobs:
+  container_env:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', env: {OUT: '${{ github.workspace }}/out'}}
+    steps:
+      - run: mkdir -p "$OUT"; echo x > "$OUT/f"; echo "DIFF::in_workspace=$([ -f out/f ] && echo yes || echo no)"
+      - run: test -f out/f                   # GitHub: fails, OUT is /home/runner/work/... in the container
+  list:
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    steps:
+      - run: mkdir -p a b; echo > a/ma.py; echo > b/mb.py
+      - {env: {PYTHONPATH: '${{ github.workspace }}/a:${{ github.workspace }}/b'}, run: 'python -c "import ma" && echo "DIFF::ma=ok"; python -c "import mb" && echo "DIFF::mb=ok"'}

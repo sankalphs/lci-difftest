@@ -1,0 +1,80 @@
+name: ci
+on: push
+jobs:
+  otp:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { image: 'erlang:27-alpine', flags: '', tz: '' }
+          - { image: 'elixir:1.18-alpine', flags: '-Werror', tz: '' }
+          - { image: 'erlang:27-alpine', flags: '-Wall', tz: 'CET-1' }
+    uses: ./.github/workflows/otp.yml
+    with:
+      image: ${{ matrix.image }}
+      flags: ${{ matrix.flags }}
+      tz: ${{ matrix.tz }}
+  escript:
+    runs-on: ubuntu-latest
+    container: { image: 'erlang:27-alpine' }
+    outputs:
+      sha: ${{ steps.pack.outputs.sha }}
+      notes: ${{ steps.pack.outputs.notes }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: app }
+      - id: pack
+        working-directory: app
+        run: |
+          mkdir ebin && erlc -o ebin src/*.erl
+          escript build.escript rq
+          ./rq count a b c
+          tar czf rq.tgz rq
+          echo "sha=$(sha256sum rq.tgz | cut -d' ' -f1)" >> $GITHUB_OUTPUT
+          { echo 'notes<<EOF'; ./rq version; echo 'line two: ünï'; echo EOF; } >> $GITHUB_OUTPUT
+        env: { RQ_VERSION: 1.2.0 }
+      - uses: actions/upload-artifact@v4
+        with: { name: rq, path: app/rq.tgz, if-no-files-found: error }
+      - uses: actions/cache/save@v4
+        with: { path: app/ebin, key: 'beam-${{ github.run_id }}-${{ github.run_attempt }}' }
+      - name: git in container
+        working-directory: app
+        run: |
+          command -v git && git status --short || echo "DIFF::git=no"
+  verify:
+    needs: [escript, otp]
+    if: ${{ !cancelled() && needs.escript.result == 'success' }}
+    runs-on: ubuntu-latest
+    container: erlang:27-alpine
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: rq }
+      - uses: actions/cache/restore@v4
+        id: c
+        with: { path: app/ebin, key: 'beam-${{ github.run_id }}-${{ github.run_attempt }}' }
+      - run: |
+          echo "$SHA  rq.tgz" | sha256sum -c -
+          tar xzf rq.tgz
+          echo "DIFF::count=$(./rq count x y) mode=$(stat -c %a rq)"
+          echo "DIFF::cache=${{ steps.c.outputs.cache-hit }} $(ls app/ebin | paste -sd,)"
+          printf 'DIFF::notes=%s\n' "$(printf '%s' "$NOTES" | tr '\n' '|')"
+          echo "DIFF::otp=${{ needs.otp.outputs.otp }} ${{ needs.otp.outputs.result }}"
+          set +e; ./rq; echo "DIFF::rc=$?"
+        env:
+          SHA: ${{ needs.escript.outputs.sha }}
+          NOTES: ${{ needs.escript.outputs.notes }}
+      - run: ./rq
+  report:
+    needs: [otp, verify]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'eunit-*' }
+      - run: |
+          echo "DIFF::tree=$(find . -type f | sort | paste -sd,)"
+          echo "DIFF::needs=${{ needs.otp.result }} ${{ needs.verify.result }}"
+          {
+            echo "## EUnit"; echo; echo "| leg | failures |"; echo "|---|---|"
+            for d in eunit-*; do echo "| $d | $(grep -c '<failure' $d/reports/*.xml || true) |"; done
+          } | tee -a $GITHUB_STEP_SUMMARY | sed 's/^| eunit-\([0-9-]*\) | \(.*\) |/DIFF::s\1=\2/'

@@ -1,0 +1,25 @@
+on: push
+jobs:
+  built_here:                          # the image exists only after step 2
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -q -t pu-min-pull:ci .
+      - uses: docker://pu-min-pull:ci
+  soft:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::first=ran"
+      - {id: m, uses: 'docker://alpine:nosuchtag-lci', continue-on-error: true}
+      - {if: always(), run: 'echo "DIFF::always=${{ steps.m.outcome }} ${{ job.status }}"'}
+  skipped:
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: 'docker://alpine:nosuchtag-lci', if: github.ref == 'refs/heads/release'}
+      - run: echo "DIFF::next=ran"
+  remote_build:                        # RUN exit 7 in the Dockerfile of the action
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: 'sankalphs/lci-difftest/bf@fx/pu-lib', if: false}
+      - {uses: 'sankalphs/lci-difftest/bf@fx/pu-lib', continue-on-error: true}
+      - run: echo "DIFF::next=ran"

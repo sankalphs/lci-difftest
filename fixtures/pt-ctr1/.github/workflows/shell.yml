@@ -1,0 +1,101 @@
+on: push
+jobs:
+  shells:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - id: d
+        continue-on-error: true
+        run: |
+          false | true
+          echo "DIFF::nopipefail=yes"
+          false
+          echo "DIFF::noerrexit=yes"
+      - id: bash
+        continue-on-error: true
+        shell: bash
+        run: echo "DIFF::bash=ran"
+      - id: py
+        continue-on-error: true
+        shell: python
+        run: print("DIFF::py=ran")
+      - id: pwsh
+        continue-on-error: true
+        shell: pwsh
+        run: echo "DIFF::pwsh=ran"
+      - id: cust
+        continue-on-error: true
+        shell: sh -x {0}
+        run: echo "DIFF::cust=$-"
+      - id: echo
+        continue-on-error: true
+        shell: echo {0}
+        run: anything
+      - id: printf
+        continue-on-error: true
+        shell: test -f {0}
+        run: anything
+      - id: awk
+        continue-on-error: true
+        shell: awk -f {0}
+        run: BEGIN { print "DIFF::awk=ran" }
+      - id: rel
+        continue-on-error: true
+        shell: sub/x {0}
+        run: anything
+      - id: quote
+        continue-on-error: true
+        shell: sh -c "echo DIFF::q=\"$(basename /a/b)\"; sh {0}"
+        run: echo "DIFF::q2=ran"
+      - id: wdrel
+        continue-on-error: true
+        working-directory: missing
+        run: echo "DIFF::wdrel=$(basename "$(pwd)")"
+      - id: wdabs
+        continue-on-error: true
+        working-directory: /etc
+        run: echo "DIFF::wdabs=$(pwd)"
+      - id: wdabsm
+        continue-on-error: true
+        working-directory: /missing
+        run: echo "DIFF::wdabsm=$(pwd)"
+      - run: ls -A . | head; echo "DIFF::missingcreated=$([ -d missing ] && echo y || echo n)"; mkdir -p lnkd/in; ln -s lnkd/in ln; touch lnkd/up
+      - id: wdlnk
+        continue-on-error: true
+        working-directory: ln/..
+        run: echo "DIFF::wdlnk=$([ -f up ] && echo physical || echo text)"
+      - id: wdtemp
+        continue-on-error: true
+        working-directory: ${{ runner.temp }}
+        run: pwd | cut -c1-9
+      - id: exit
+        continue-on-error: true
+        run: exit 42
+      - id: sig
+        continue-on-error: true
+        run: kill -9 $$
+      - id: term
+        continue-on-error: true
+        run: kill -TERM $$
+      - if: always()
+        run: |
+          echo "DIFF::res=${{ join(steps.*.outcome, ' ') }}"
+          echo "DIFF::outc=d:${{ steps.d.outcome }} bash:${{ steps.bash.outcome }} py:${{ steps.py.outcome }} pwsh:${{ steps.pwsh.outcome }} cust:${{ steps.cust.outcome }} echo:${{ steps.echo.outcome }} test:${{ steps.printf.outcome }} awk:${{ steps.awk.outcome }} rel:${{ steps.rel.outcome }} q:${{ steps.quote.outcome }}"
+          echo "DIFF::outw=wdrel:${{ steps.wdrel.outcome }} wdabs:${{ steps.wdabs.outcome }} wdabsm:${{ steps.wdabsm.outcome }} lnk:${{ steps.wdlnk.outcome }} temp:${{ steps.wdtemp.outcome }}"
+  defshell:
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    defaults: {run: {shell: bash, working-directory: sub}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::sh=$BASH_VERSION" | sed 's/=.*/=bash/'; echo "DIFF::opts=$SHELLOPTS"; echo "DIFF::wd=$(basename $PWD)"
+      - shell: python
+        run: |
+          import sys,os
+          print("DIFF::py=%d.%d"%sys.version_info[:2]); print("DIFF::pycwd="+os.path.basename(os.getcwd())); print("DIFF::enc="+sys.stdout.encoding)
+      - shell: sh
+        run: echo "DIFF::sh0=$0" | sed 's/=.*\./=./'
+      - run: false | true
+      - if: always()
+        run: echo "DIFF::end=1"

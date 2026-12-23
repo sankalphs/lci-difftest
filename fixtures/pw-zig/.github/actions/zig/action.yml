@@ -1,0 +1,21 @@
+name: zig
+outputs:
+  version: { value: '${{ steps.v.outputs.version }}' }
+  cache: { value: '${{ steps.py.outputs.cache-hit }}' }
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      id: py
+      with: { python-version: '3.12', cache: pip }
+    - shell: bash
+      run: |
+        python -m pip install -q -r requirements.txt
+        mkdir -p "$RUNNER_TEMP/zbin"
+        printf '#!/bin/sh\nexec python -m ziglang "$@"\n' > "$RUNNER_TEMP/zbin/zig"
+        chmod +x "$RUNNER_TEMP/zbin/zig"
+        echo "$RUNNER_TEMP/zbin" >> "$GITHUB_PATH"
+        echo "ZIG_GLOBAL_CACHE_DIR=${{ runner.temp }}/zig-global" >> "$GITHUB_ENV"
+    - id: v
+      shell: bash
+      run: echo "version=$(zig version)" >> "$GITHUB_OUTPUT"

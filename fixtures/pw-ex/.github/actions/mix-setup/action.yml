@@ -1,0 +1,24 @@
+name: mix setup
+inputs:
+  env: { default: test }
+outputs:
+  hit: { value: '${{ steps.c.outputs.cache-hit }}' }
+  otp: { value: '${{ steps.v.outputs.otp }}' }
+runs:
+  using: composite
+  steps:
+    - id: v
+      shell: sh
+      run: |
+        echo "otp=$(erl -noshell -eval 'io:put_chars(erlang:system_info(otp_release)),halt().')" >> $GITHUB_OUTPUT
+        echo "MIX_ENV=${{ inputs.env }}" >> $GITHUB_ENV
+        echo "MIX_HOME=$HOME/.mix" >> $GITHUB_ENV
+        echo "$HOME/.mix/escripts" >> $GITHUB_PATH
+    - id: c
+      uses: actions/cache@v4
+      with:
+        path: |
+          _build
+          ~/.mix
+        key: ex-${{ runner.os }}-${{ inputs.env }}-${{ steps.v.outputs.otp }}-${{ hashFiles('mix.lock', 'lib/**') }}-${{ github.run_id }}
+        restore-keys: ex-${{ runner.os }}-${{ inputs.env }}-${{ steps.v.outputs.otp }}-

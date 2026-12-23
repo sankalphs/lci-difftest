@@ -1,0 +1,50 @@
+name: swi
+on:
+  workflow_call:
+    inputs:
+      env: { type: string, default: '{}' }
+      user: { type: string, default: root }
+      cpus: { type: number, default: 0 }
+    secrets: { TOKEN: { required: false } }
+jobs:
+  swi:
+    runs-on: ubuntu-latest
+    container:
+      image: swipl:9.2.9
+      env:
+        LANG: ${{ fromJSON(inputs.env).LANG || 'C.UTF-8' }}
+        LC_ALL: ${{ fromJSON(inputs.env).LC_ALL || 'C.UTF-8' }}
+        TZ: ${{ fromJSON(inputs.env).TZ || 'UTC' }}
+      options: --user ${{ inputs.user }} ${{ inputs.cpus > 0 && format('--cpuset-cpus 0-{0}', inputs.cpus) || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::who=$(id -un 2>/dev/null || id -u) HOME=$HOME bash=${BASH_VERSION:-none} cpu=$(nproc)"
+          echo "DIFF::lang=${LANG-unset} lc=${LC_ALL-unset} tz=${TZ-unset}"
+          echo "DIFF::tok=${#TOKEN}"
+        env: { TOKEN: '${{ secrets.TOKEN }}' }
+      - name: lint
+        shell: bash
+        run: swipl -g halt --on-warning=status prolog/sched.pl
+      - name: lint, piped in sh
+        if: '!cancelled()'
+        run: swipl -g halt --on-warning=status prolog/sched.pl 2>&1 | tee lint.log
+      - name: lint, piped in bash
+        if: '!cancelled()'
+        shell: bash
+        run: swipl -g halt --on-warning=status prolog/sched.pl 2>&1 | tee lint.log
+      - name: tests
+        id: t
+        if: always()
+        run: swipl run_tests.pl 2>&1 | tee test.log; grep -E '^\[?.*(failed|passed)' test.log | sed 's/([0-9.]* sec CPU)//; s/^/T=/' | tail -4
+      - name: strict tests
+        if: always()
+        run: swipl run_tests.pl
+      - name: binary
+        if: always()
+        run: |
+          swipl --stand_alone=true -o sched -c prolog/main.pl
+          echo "DIFF::bin=$(./sched 61 60)"
+      - if: ${{ !cancelled() && inputs.cpus == 0 }}
+        uses: actions/upload-artifact@v4
+        with: { name: 'sched-${{ inputs.user }}', path: 'sched' }

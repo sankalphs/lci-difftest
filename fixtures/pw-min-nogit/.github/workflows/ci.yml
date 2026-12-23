@@ -1,0 +1,28 @@
+name: min-nogit
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix: { image: ['', 'alpine:3.20', 'alpine/git:v2.49.1'] }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::version=$(sed 's/[0-9a-f]\{40\}/SHA/' VERSION)"
+          echo "DIFF::files=$(ls -A | sort | tr '\n' ' ')"
+          echo "DIFF::mtime=$([ tests/run.sh -nt VERSION ] && echo newer; [ -d .git ] && echo git || echo nogit)"
+      - run: sh tests/run.sh
+  sparse:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: docs }
+      - run: test ! -d src
+      - uses: actions/checkout@v4
+        id: sub
+        continue-on-error: true
+        with: { path: b, submodules: true }
+      - run: 'echo "DIFF::sub=${{ steps.sub.outcome }}"'

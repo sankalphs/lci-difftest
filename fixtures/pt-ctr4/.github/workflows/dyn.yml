@@ -1,0 +1,37 @@
+on: push
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs: {img: 'alpine:3.20', imgs: '["alpine:3.20",""]'}
+    steps: [{run: echo x}]
+  call: {uses: ./.github/workflows/called.yml, with: {image: 'alpine:3.20'}}
+  dyn:
+    needs: prep
+    runs-on: ubuntu-latest
+    container: {image: '${{ needs.prep.outputs.img }}', env: {FROMN: '${{ needs.prep.outputs.img }}'}}
+    steps: [{run: 'echo "DIFF::ran=y $FROMN"; echo "DIFF::sh=${BASH_VERSION:+bash}"'}]
+  dynm:
+    needs: prep
+    strategy: {matrix: {image: '${{ fromJSON(needs.prep.outputs.imgs) }}'}}
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps: [{run: 'echo "DIFF::ran=y"; echo "DIFF::flags=$-"; echo "DIFF::sh=$(echo ${BASH_VERSION:+bash})"'}]
+  outs:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    outputs: {w: '${{ steps.a.outputs.w }}', k: '${{ steps.a.outputs.k }}'}
+    steps:
+      - {id: a, run: 'echo "w=$GITHUB_WORKSPACE" >> $GITHUB_OUTPUT; echo "k=v" >> $GITHUB_OUTPUT'}
+      - run: 'echo "DIFF::cd=$(cd ${{ steps.a.outputs.w }} && echo ok)"'
+  outs2:
+    needs: outs
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::w=$(echo ${{ needs.outs.outputs.w }} | cut -c1-5) ${{ needs.outs.outputs.k }}"'}]
+  bgstep:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - {id: s, background: true, run: 'while :; do date +%s > /tmp/b; sleep 1; done'}
+      - run: sleep 3; echo "DIFF::up=$([ -f /tmp/b ] && echo y)"
+      - {cancel: s}
+      - run: sleep 2; a=$(cat /tmp/b); sleep 3; b=$(cat /tmp/b); echo "DIFF::alive=$([ "$a" = "$b" ] && echo no || echo yes)"

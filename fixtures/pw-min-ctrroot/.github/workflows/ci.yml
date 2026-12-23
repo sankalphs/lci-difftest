@@ -1,0 +1,40 @@
+name: min-ctrroot
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    steps:
+      - uses: actions/checkout@v4
+      - run: install -d -m 755 dist && cp app.txt dist/
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist }
+      - uses: actions/cache/save@v4
+        with: { path: dist, key: 'dist-${{ github.run_id }}' }
+      - run: mv dist/app.txt dist/first.txt
+      # dist belongs to root, the user of the container
+      - uses: actions/cache/restore@v4
+        id: restore
+        continue-on-error: true
+        with: { path: dist, key: 'dist-${{ github.run_id }}' }
+      - uses: actions/download-artifact@v4
+        id: download
+        continue-on-error: true
+        with: { name: dist, path: dist/dl }
+      - uses: actions/checkout@v4
+        id: checkout
+        continue-on-error: true
+        with: { path: dist/src }
+      - run: |
+          echo "DIFF::steps=restore ${{ steps.restore.outcome }}, download ${{ steps.download.outcome }}, checkout ${{ steps.checkout.outcome }}"
+          echo "DIFF::files=$(find dist -name app.txt | sort | paste -sd,)"
+          test -s dist/app.txt
+  private:
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    steps:
+      - run: mkdir dist && umask 077 && echo key > dist/key.pem
+      - uses: actions/upload-artifact@v4
+        with: { name: key, path: dist }
+      - uses: actions/cache/save@v4
+        with: { path: dist, key: 'key-${{ github.run_id }}' }

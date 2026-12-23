@@ -1,0 +1,22 @@
+name: c
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: buildpack-deps:bookworm
+    defaults: {run: {shell: bash, working-directory: c}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cat > /tmp/gcc.json <<< '{"problemMatcher":[{"owner":"ptgcc","pattern":[{"regexp":"^(.*?):(\\d+):(\\d+):\\s+(warning|error):\\s+(.*)$","file":1,"line":2,"column":3,"severity":4,"message":5}]}]}' && cp /tmp/gcc.json "$RUNNER_TEMP/gcc.json" && echo "::add-matcher::$RUNNER_TEMP/gcc.json"
+      - run: make
+      - run: make test
+      - run: make clean && make SRC="$PWD" EXTRA=-Werror
+        id: w
+        continue-on-error: true
+      - run: gcc -Wall -c "$PWD/src/main.c" -o /tmp/x.o
+      - {id: crash, continue-on-error: true, run: make crash}
+      - {id: seg, continue-on-error: true, run: './build/app'}
+      - run: echo "DIFF::o=${{ steps.w.outcome }} ${{ steps.crash.outcome }} ${{ steps.seg.outcome }}"
+      - run: git log -1 --format=%s
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"

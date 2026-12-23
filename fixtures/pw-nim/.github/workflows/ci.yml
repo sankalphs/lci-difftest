@@ -1,0 +1,93 @@
+name: ci
+on: push
+env: { XDG_CACHE_HOME: '${{ github.workspace }}/.xdg' }
+defaults: { run: { shell: 'sh -eo pipefail {0}' } }
+jobs:
+  fmt:
+    runs-on: ubuntu-latest
+    container: nimlang/nim:2.2.4-alpine-slim
+    steps:
+      - uses: actions/checkout@v4
+      - name: nimpretty
+        run: |
+          for f in src/*.nim tests/*.nim; do
+            cp $f /tmp/x.nim; nimpretty /tmp/x.nim; diff -u $f /tmp/x.nim || bad="${bad-} $f"
+          done
+          echo "DIFF::bad=${bad-}"
+          [ -z "${bad-}" ]
+  test:
+    runs-on: ubuntu-latest
+    container:
+      image: nimlang/nim:2.2.4-alpine-slim
+      env: { JUNIT: '/tmp/reports/junit.xml' }
+      volumes: ['reports-${{ matrix.mm }}:/tmp/reports']
+    strategy:
+      fail-fast: false
+      matrix:
+        mm: [orc, refc]
+        mode: ['', '-d:release']
+        exclude: [{ mm: refc, mode: '' }]
+        include: [{ mm: orc, mode: '-d:release', tz: 'EST5EDT' }]
+    env: { TZ: '${{ matrix.tz }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: nc
+        with:
+          path: .xdg
+          key: nim-${{ matrix.mm }}-${{ matrix.mode }}-${{ hashFiles('**/*.nimble', 'src/**/*.nim') }}-${{ github.run_id }}
+      - name: test
+        run: nim c -r --hints:off --mm:${{ matrix.mm }} ${{ matrix.mode }} tests/tshorty.nim
+      - name: test, piped
+        if: always()
+        shell: sh -e {0}
+        run: nim c -r --hints:off --mm:${{ matrix.mm }} ${{ matrix.mode }} tests/tshorty.nim | tail -3
+      - name: collect
+        if: always()
+        run: |
+          cp /tmp/reports/junit.xml "junit-${{ matrix.mm }}${{ matrix.mode && '-rel' }}.xml"
+          echo "DIFF::f=$(grep -c '<failure' junit-*.xml) cases=$(grep -c '<testcase' junit-*.xml)"
+          echo "DIFF::xdg=$(ls .xdg)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'junit-${{ strategy.job-index }}', path: 'junit-*.xml' }
+  build:
+    needs: fmt
+    if: '!cancelled()'
+    runs-on: ubuntu-latest
+    container: nimlang/nim:2.2.4-alpine-slim
+    outputs:
+      hash: ${{ steps.b.outputs.hash }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        run: |
+          nim c -d:release --hints:off --passL:-static -o:dist/shorty src/shorty.nim
+          (cd dist && sha256sum shorty > SHA256SUMS)
+          echo "hash=$(cut -c1-64 dist/SHA256SUMS)" | tee -a $GITHUB_OUTPUT
+          ln -s shorty dist/latest
+          mkdir dist/empty; : > dist/.hidden
+      - uses: actions/upload-artifact@v4
+        with: { name: bin, path: dist }
+  use:
+    needs: [build, test, fmt]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: bin, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { pattern: 'junit-*', path: rep, merge-multiple: true }
+      - shell: bash
+        run: |
+          echo "DIFF::ls=$(ls -A dist | paste -sd,)"
+          (cd dist && sha256sum -c SHA256SUMS)
+          echo "DIFF::same=$([ "$(sha256sum < dist/shorty | cut -c1-64)" = "${{ needs.build.outputs.hash }}" ] && echo y)"
+          chmod +x dist/shorty
+          echo "DIFF::enc=$(dist/shorty encode 123456) $(dist/shorty slug 'A b!')"
+          echo "DIFF::rep=$(ls rep | paste -sd,)"
+          echo "DIFF::needs=${{ join(needs.*.result, ',') }}"
+      - run: dist/latest encode 5
+      - run: dist/shorty
+        if: always()

@@ -1,0 +1,27 @@
+on: push
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    container: debian:12-slim                     # the steps run as root
+    steps:
+      - run: mkdir -p rep .ptc; f=$(mktemp); echo hi > $f; mv $f rep/report.txt; echo c > .ptc/f; chmod 700 .ptc; ls -la rep   # mktemp: mode 0600
+      - {uses: actions/upload-artifact@v4, with: {name: rep, path: rep, if-no-files-found: error}}
+      - {uses: actions/cache/save@v4, with: {path: .ptc, key: 'pt-root-${{ github.run_id }}'}}
+  down:
+    needs: up
+    if: always()
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - run: rm -rf rep .ptc; mkdir -p rep .ptc            # root-owned
+      - {id: d, continue-on-error: true, uses: actions/download-artifact@v4, with: {name: rep, path: rep}}
+      - {id: c, continue-on-error: true, uses: actions/cache/restore@v4, with: {path: .ptc, key: 'pt-root-${{ github.run_id }}'}}
+      - run: echo "DIFF::files=$(cat rep/report.txt) $(cat .ptc/f)"; echo "DIFF::o=${{ steps.d.outcome }} ${{ steps.c.outcome }}"
+  again:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p gen/x; echo 1 > gen/x/f; echo changed > README.md
+      - uses: actions/checkout@v4                          # cleans what the container wrote
+      - run: echo "DIFF::again=$([ -e gen ] && echo kept || echo clean) $(cat README.md)"

@@ -1,0 +1,29 @@
+on: push
+jobs:
+  sick:
+    runs-on: ubuntu-latest
+    services:
+      db: {image: 'redis:7-alpine', options: --health-cmd "false" --health-interval 1s --health-retries 2}
+    steps:
+      - run: echo "DIFF::test=ran"
+      - {if: failure(), run: 'echo "DIFF::notify=ran ${{ job.status }}"'}
+      - {if: always(), run: 'echo "DIFF::cleanup=ran $(docker inspect -f "{{.State.Status}}" ${{ job.services.db.id }})"'}
+  noimage:
+    runs-on: ubuntu-latest
+    services: {db: {image: 'alpine:nosuchtag-lci'}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::cleanup=ran ${{ job.status }}"'}
+  slow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    services: {db: {image: 'redis:7-alpine', options: --health-cmd "false" --health-interval 300s}}
+    steps:
+      - run: echo "DIFF::test=ran"
+      - {if: always(), run: 'echo "DIFF::cleanup=ran ${{ job.status }}"'}
+      - {if: cancelled(), run: 'echo "DIFF::cancelled=ran"'}
+  jobcontainer:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    services: {db: {image: 'redis:7-alpine', options: --health-cmd "false" --health-interval 1s --health-retries 2}}
+    steps:
+      - {if: always(), run: 'echo "DIFF::cleanup=ran ${{ job.status }}"'}

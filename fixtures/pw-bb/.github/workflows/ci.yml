@@ -1,0 +1,91 @@
+name: ci
+on:
+  push:
+    paths-ignore: ['docs/**']
+concurrency: { group: 'ci-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      image: babashka/babashka:1.12.196-alpine
+      env: { ONLY: '${{ matrix.only }}' }
+      options: --user ${{ matrix.user || '0:0' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        only: ['^[a-g]-', '^[c-g]']
+        include:
+          - { only: '^d-', tz: Asia/Tokyo }
+          - { only: '^f-', user: '1001:1001' }
+    env: { TZ: '${{ matrix.tz || ''UTC'' }}' }
+    outputs: { bad: '${{ steps.t.outputs.bad }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        id: s
+        with: { greeting: 'hello "you"' }
+      - run: |
+          echo "DIFF::greet=$GREET v=${{ steps.s.outputs.v }}"
+          echo "DIFF::multi=${{ toJSON(steps.s.outputs.multi) }}"
+          echo "DIFF::id=$(id -u):$(id -g) home=$HOME w=$([ -w "$HOME" ] && echo y || echo n) ws=$([ -w . ] && echo y || echo n)"
+      - id: t
+        run: bb test
+      - name: piped
+        if: always()
+        run: bb test | tee test.log
+      - name: summary of failures
+        if: failure() && steps.t.outcome == 'failure'
+        shell: bb {0}
+        run: |
+          (def x (slurp "target/junit.xml"))
+          (println (str "DIFF::bad=" "${{ steps.t.outputs.bad }}" " " (count (re-seq #"<failure/>" x))))
+          (println "::warning file=src/inv/core.clj,line=11::total ignores the quantity")
+          (when (> (count (re-seq #"<failure/>" x)) 1) (System/exit 3))
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: 'junit-${{ strategy.job-index }}', path: target/junit.xml, if-no-files-found: ignore }
+  package:
+    needs: test
+    if: needs.test.result == 'failure' || success()
+    runs-on: ubuntu-latest
+    container: babashka/babashka:1.12.196-alpine
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir dist && bb uber && bb jar && ls -l dist
+      - name: script with shebang
+        run: |
+          chmod +x scripts/release.clj
+          scripts/release.clj a b
+      - run: |
+          cp -r dist /github/home/dist
+          cd /github/home && ls dist > "$GITHUB_WORKSPACE/list.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist/
+            list.txt
+            !dist/*.clj
+  run:
+    needs: package
+    if: '!failure()'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: d }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '21' }
+      - run: |
+          echo "DIFF::d=$(cd d && find . -type f | sort | paste -sd,) $(paste -sd, d/list.txt)"
+          unzip -p d/dist/inv.jar META-INF/MANIFEST.MF | grep Main | tr -d '\r' | sed 's/^/DIFF::mf=/'
+          unzip -l d/dist/inv.jar | awk '/clj/{print $4}' | sort | paste -sd, | sed 's/^/DIFF::jar=/'
+  all-green:
+    needs: [test, package, run]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "DIFF::all=${{ needs.test.result }} ${{ needs.package.result }} ${{ needs.run.result }}"
+          exit ${{ contains(needs.*.result, 'failure') && 1 || 0 }}

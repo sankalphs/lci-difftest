@@ -1,0 +1,133 @@
+// pxload reads case files (JSON lines {id,kind,b64}) from stdin and prints lci's load verdict of each.
+package main
+
+import (
+	"bufio"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/sankalphs/lci/internal/config"
+	"github.com/sankalphs/lci/internal/git"
+	"github.com/sankalphs/lci/internal/planner"
+	"github.com/sankalphs/lci/internal/workflow"
+)
+
+type in struct{ ID, Kind, B64 string }
+type out struct {
+	ID    string `json:"id"`
+	OK    bool   `json:"ok"`
+	Phase string `json:"phase,omitempty"`
+	Line  int    `json:"line,omitempty"`
+	Msg   string `json:"msg,omitempty"`
+	Model any    `json:"model,omitempty"`
+}
+
+func one(root string, c in) (o out) {
+	o.ID = c.ID
+	defer func() {
+		if r := recover(); r != nil {
+			o.OK, o.Phase, o.Msg = false, "PANIC", fmt.Sprint(r)
+		}
+	}()
+	raw, _ := base64.StdEncoding.DecodeString(c.B64)
+	if c.Kind == "action" {
+		d := filepath.Join(root, "act-case")
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, "action.yml"), raw, 0o644)
+		a, err := workflow.ReadLocalAction(root, "./act-case")
+		if err != nil {
+			o.Phase, o.Msg = "load", err.Error()
+			return
+		}
+		o.OK = a.Known
+		if !a.Known {
+			o.Phase, o.Msg = "using", a.UsingText
+		}
+		o.Model = map[string]any{"using": a.Using, "steps": len(a.Steps), "inputs": len(a.Inputs), "outputs": len(a.Outputs)}
+		return
+	}
+	w, ferr := workflow.Parse(raw, ".github/workflows/w.yml")
+	if ferr != nil {
+		o.Phase, o.Line, o.Msg = "load", ferr.Line, ferr.Message
+		return
+	}
+	ev := map[string]bool{}
+	for _, t := range w.Triggers {
+		ev[t.Event] = true
+	}
+	jobs := map[string]any{}
+	for _, j := range w.Jobs {
+		n := 0
+		for range j.Steps {
+			n++
+		}
+		jobs[j.ID] = map[string]any{"needs": j.Needs, "steps": n, "uses": j.Uses}
+	}
+	o.Model = map[string]any{"events": ev, "jobs": jobs}
+	ws, refused := workflow.ExpandCallsEach(append([]*workflow.Workflow{w}, callees...), nil)
+	ws = ws[:min(1, len(ws))]
+	if len(refused) > 0 {
+		o.Phase, o.Line, o.Msg = "call", refused[0].Line, refused[0].Message
+		return
+	}
+	event := "push"
+	if !w.HasEvent("push") && w.HasEvent("workflow_dispatch") {
+		event = "workflow_dispatch"
+	}
+	p, err := planner.Build(ws, planner.Options{Event: event, HostOS: "linux", HostArch: "amd64", OSPolicy: "strict", Docker: true, Root: root,
+		Config: &config.Config{}, Git: git.Info{Branch: "main", SHA: "1111111111111111111111111111111111111111", Head: &git.Commit{Message: "m"}}, FilterBranch: "main"})
+	if err != nil {
+		o.Phase, o.Msg = "plan", err.Error()
+		return
+	}
+	legs := 0
+	inv := ""
+	for _, pw := range p.Workflows {
+		for _, j := range pw.Jobs {
+			legs += len(j.Legs)
+			for _, l := range j.Legs {
+				for _, s := range l.Steps {
+					if s.Reason == planner.ReasonInvalidStep && inv == "" {
+						inv = string(s.Reason) + " " + s.Note
+					}
+				}
+			}
+		}
+	}
+	o.OK = true
+	o.Model.(map[string]any)["legs"] = legs
+	if inv != "" {
+		o.Model.(map[string]any)["invalid"] = inv
+	}
+	return
+}
+
+var callees []*workflow.Workflow
+
+func main() {
+	root := os.Args[1]
+	callees, _, _ = workflow.LoadAll(root)
+	sc := bufio.NewReaderSize(os.Stdin, 1<<20)
+	bw := bufio.NewWriter(os.Stdout)
+	defer bw.Flush()
+	enc := json.NewEncoder(bw)
+	dec := json.NewDecoder(sc)
+	for {
+		var c in
+		if dec.Decode(&c) != nil {
+			return
+		}
+		ch := make(chan out, 1)
+		go func() { ch <- one(root, c) }()
+		select {
+		case o := <-ch:
+			enc.Encode(o)
+		case <-time.After(20 * time.Second):
+			enc.Encode(out{ID: c.ID, Phase: "HANG", Msg: "20 s"})
+		}
+	}
+}

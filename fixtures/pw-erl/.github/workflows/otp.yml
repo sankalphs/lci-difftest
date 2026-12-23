@@ -1,0 +1,58 @@
+name: otp
+on:
+  workflow_call:
+    inputs:
+      image: { type: string, required: true }
+      flags: { type: string, default: '' }
+      tz: { type: string, default: '' }
+      strict: { type: boolean, default: false }
+    outputs:
+      otp: { value: '${{ jobs.unit.outputs.otp }}' }
+      result: { value: '${{ jobs.unit.outputs.result }}' }
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    container:
+      image: ${{ inputs.image }}
+      env:
+        ERLFLAGS: ${{ inputs.flags }}
+        TZ: ${{ inputs.tz }}
+    defaults: { run: { shell: 'sh -eu {0}' } }
+    outputs:
+      otp: ${{ steps.v.outputs.otp }}
+      result: ${{ steps.t.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          echo "::add-matcher::.github/matchers/erlc.json"
+          echo "otp=$(erl -noshell -eval 'io:put_chars(erlang:system_info(otp_release)),halt().')" >> "$GITHUB_OUTPUT"
+          command -v make || echo "DIFF::make=no"
+      - name: compile
+        run: |
+          mkdir -p ebin reports
+          erlc $ERLFLAGS -o ebin src/*.erl
+      - name: compile abs path
+        run: erlc -o ebin "$GITHUB_WORKSPACE"/src/rq.erl
+      - id: t
+        name: eunit
+        continue-on-error: ${{ !inputs.strict }}
+        run: |
+          erlc -o ebin test/*.erl
+          erl -noshell -pa ebin -eval 'R=eunit:test(rq,[verbose,{report,{eunit_surefire,[{dir,"reports"}]}}]),halt(case R of ok->0;_->3 end).' | tee eunit.log
+      - name: real result
+        if: always()
+        run: |
+          echo "DIFF::outcome=${{ steps.t.outcome }}/${{ steps.t.conclusion }}"
+          echo "DIFF::fail=$(grep -c 'failed' eunit.log || true)"
+          echo "DIFF::xml=$(sed -n 's/.*<testsuite \(tests="[0-9]*" failures="[0-9]*"\).*/\1/p' reports/*.xml)"
+          echo "DIFF::tz=${TZ-unset} $(date +%Z)"
+          grep -q 'failures="0"' reports/*.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eunit-${{ steps.v.outputs.otp }}-${{ strategy.job-index }}
+          path: |
+            reports/*.xml
+            eunit.log
+          retention-days: 1
