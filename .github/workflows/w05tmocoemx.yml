@@ -1,0 +1,35 @@
+name: w05tmocoemx
+on: push
+jobs:
+  m:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {k: [1, 5]}}
+    continue-on-error: ${{ matrix.k == 1 }}
+    timeout-minutes: ${{ matrix.k }}
+    outputs: {o: "${{ steps.o.outputs.o }}", p: "${{ steps.p.outputs.p }}"}
+    steps:
+      - id: o
+        run: echo "DIFF::start=1"; date +%s; echo "o=${{ matrix.k }}" >> $GITHUB_OUTPUT
+      - run: sleep 100; date +%s; echo "DIFF::slept=1"
+      - if: always()
+        run: echo "DIFF::st_always=${{ job.status }}"; echo "p=late" >> $GITHUB_OUTPUT
+        id: p
+      - if: cancelled()
+        run: echo "DIFF::st_cancelled=1"
+      - if: failure()
+        run: echo "DIFF::st_failure=1"
+      - if: ${{ !cancelled() }}
+        run: echo "DIFF::st_notcancelled=1"
+  d_def: {needs: m, runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: "echo DIFF::ran=${{ needs.m.result }}"}]}
+  d_alw: {needs: m, if: "always()", runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: "echo DIFF::ran=${{ needs.m.result }}"}]}
+  d_can: {needs: m, if: "cancelled()", runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: "echo DIFF::ran=${{ needs.m.result }}"}]}
+  d_fail: {needs: m, if: "failure()", runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: "echo DIFF::ran=${{ needs.m.result }}"}]}
+  d_ncan: {needs: m, if: "${{ !cancelled() }}", runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: "echo DIFF::ran=${{ needs.m.result }}"}]}
+  rep:
+    needs: [m,d_def,d_alw,d_can,d_fail,d_ncan]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: {N: "${{ toJSON(needs) }}"}
+        run: echo "DIFF::needs=$(echo "$N" | tr -d ' \n')"

@@ -1,0 +1,51 @@
+name: w07pendff
+on: push
+jobs:
+  g1: {runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: sleep 20}]}
+  h:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: "mb-w07-${{ github.run_id }}"
+    outputs: {o: "${{ steps.o.outputs.o }}", p: "${{ steps.p.outputs.p }}"}
+    steps:
+      - id: o
+        run: echo "DIFF::start=1"; date +%s; echo "o=x" >> $GITHUB_OUTPUT
+      - run: sleep 120; date +%s; echo "DIFF::slept=1"
+      - if: always()
+        run: echo "DIFF::st_always=${{ job.status }}"; echo "p=late" >> $GITHUB_OUTPUT
+        id: p
+      - if: cancelled()
+        run: echo "DIFF::st_cancelled=1"
+      - if: failure()
+        run: echo "DIFF::st_failure=1"
+      - if: ${{ !cancelled() }}
+        run: echo "DIFF::st_notcancelled=1"
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: g1
+    strategy: {matrix: {include: [{k: p, s: 1, g: "mb-w07-${{ github.run_id }}", bad: 0}, {k: f, s: 15, g: "mb-w07-${{ github.run_id }}-f", bad: 1}]}}
+    concurrency: ${{ matrix.g }}
+    outputs: {o: "${{ steps.o.outputs.o }}", p: "${{ steps.p.outputs.p }}"}
+    steps:
+      - id: o
+        run: echo "DIFF::start=1"; date +%s; echo "o=x" >> $GITHUB_OUTPUT
+      - run: sleep ${{ matrix.s }}; exit ${{ matrix.bad }}; date +%s; echo "DIFF::slept=1"
+      - if: always()
+        run: echo "DIFF::st_always=${{ job.status }}"; echo "p=late" >> $GITHUB_OUTPUT
+        id: p
+      - if: cancelled()
+        run: echo "DIFF::st_cancelled=1"
+      - if: failure()
+        run: echo "DIFF::st_failure=1"
+      - if: ${{ !cancelled() }}
+        run: echo "DIFF::st_notcancelled=1"
+  stop: {needs: m, if: failure(), runs-on: ubuntu-latest, timeout-minutes: 5, concurrency: {group: "mb-w07-${{ github.run_id }}", cancel-in-progress: true}, steps: [{run: "echo DIFF::stop=1"}]}
+  rep:
+    needs: [h,m,stop]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: {N: "${{ toJSON(needs) }}"}
+        run: echo "DIFF::needs=$(echo "$N" | tr -d ' \n')"
