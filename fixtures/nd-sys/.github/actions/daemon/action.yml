@@ -1,0 +1,15 @@
+name: metadata daemon
+description: starts the catalog server and waits for its socket
+inputs: {ttl: {default: "60", description: seconds}}
+outputs: {sock: {description: path, value: '${{ steps.s.outputs.sock }}'}, pid: {description: pid, value: '${{ steps.s.outputs.pid }}'}}
+runs:
+  using: composite
+  steps:
+    - id: s
+      shell: bash
+      run: |
+        sock="${XDG_RUNTIME_DIR:-$RUNNER_TEMP}/nd-catalog.sock"; rm -f "$sock"
+        nohup python3 "$GITHUB_ACTION_PATH/../../../tools/catalogd.py" "$sock" ${{ inputs.ttl }} > "$RUNNER_TEMP/catalogd.log" 2>&1 &
+        echo "pid=$!" >> "$GITHUB_OUTPUT"
+        for i in $(seq 50); do [ -S "$sock" ] && break; read -t 0.1 < <(:) || python3 -c 'import time; time.sleep(.1)'; done
+        test -S "$sock"; echo "sock=$sock" >> "$GITHUB_OUTPUT"; echo "CATALOG_SOCK=$sock" >> "$GITHUB_ENV"

@@ -1,0 +1,96 @@
+name: notebooks and models
+on: [push]
+env: {MPLBACKEND: agg, PYTHONHASHSEED: '0', OMP_NUM_THREADS: 1, JUPYTER_PLATFORM_DIRS: 1}
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs:
+      nbs: ${{ steps.l.outputs.nbs }}
+      key: ${{ steps.k.outputs.key }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: l
+        run: python3 -c "import json,pathlib; print('nbs='+json.dumps([{'nb':p.stem,'kernel':json.loads(p.read_text())['metadata']['kernelspec']['name']} for p in sorted(pathlib.Path('notebooks').glob('*.ipynb'))]))" >> "$GITHUB_OUTPUT"
+      - id: k
+        run: echo "key=nd-ml-${{ hashFiles('requirements.txt', 'data/*.csv') }}" >> "$GITHUB_OUTPUT"
+  notebooks:
+    needs: setup
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.setup.outputs.nbs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: pip}
+      - run: pip install -q -r requirements.txt
+      - run: python -m ipykernel install --user --name ${{ matrix.kernel }}
+      - name: committed without outputs
+        continue-on-error: true
+        run: nbstripout --verify notebooks/${{ matrix.nb }}.ipynb
+      - name: execute
+        id: x
+        run: |
+          mkdir -p out; papermill notebooks/${{ matrix.nb }}.ipynb out/${{ matrix.nb }}.ipynb -p seed 7 --cwd notebooks --no-progress-bar 2> pm.err || { c=$?; grep -E '^(ZeroDivisionError|AssertionError|NameError|KeyError)' pm.err | tail -1 | sed 's/^/::error file=notebooks\/${{ matrix.nb }}.ipynb,line=1::/'; exit $c; }
+      - if: ${{ !cancelled() }}
+        run: |
+          jupyter nbconvert --to script --output-dir out notebooks/${{ matrix.nb }}.ipynb 2>/dev/null && python -m py_compile out/${{ matrix.nb }}.py; echo "DIFF::compile=$?"
+          python - <<'PY'
+          import json
+          nb = json.load(open("out/${{ matrix.nb }}.ipynb"))
+          print("DIFF::cells=" + ",".join(c["metadata"].get("papermill", {}).get("status", "-") for c in nb["cells"]))
+          t = [o.get("text") or o.get("data", {}).get("text/plain") or o.get("ename") for c in nb["cells"] if c["cell_type"] == "code" for o in c["outputs"]]
+          print("DIFF::outs=" + "|".join("".join(x).strip().replace("\n", "/") for x in t))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.x.outcome != 'skipped'
+        with: {name: 'nb-${{ matrix.nb }}', path: 'out/**/*.ipynb'}
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: pip}
+      - run: pip install -q -r requirements.txt
+      - run: python pipeline/validate.py data/train.csv
+      - run: python pipeline/validate.py data/bad.csv
+  pipeline:
+    needs: setup
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: pip}
+      - run: pip install -q -r requirements.txt
+      - id: c
+        uses: actions/cache@v4
+        with: {path: .store, key: '${{ needs.setup.outputs.key }}-${{ github.run_id }}', restore-keys: '${{ needs.setup.outputs.key }}-'}
+      - run: python pipeline/run.py repro | tee repro.txt
+        shell: bash
+      - run: |
+          echo "DIFF::stages=$(grep -c '^run ' repro.txt) $(grep -c '^skip ' repro.txt)"
+          python pipeline/run.py repro | grep -c '^skip ' | sed 's/^/DIFF::again=/'
+          echo "DIFF::link=$(readlink work/features.csv | cut -c1-9)"
+      - name: lock file is up to date
+        run: python pipeline/run.py status
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: model, path: "work/model.json\nwork/metrics.json\n"}
+  gate:
+    needs: [pipeline, notebooks]
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: model, path: model}
+      - uses: actions/download-artifact@v4
+        with: {pattern: nb-*, merge-multiple: true, path: nbs}
+      - run: echo "DIFF::nbs=$(ls nbs | tr '\n' ' ')"
+      - name: metric gate
+        run: |
+          acc=$(jq .accuracy model/metrics.json); base=$(jq .accuracy baseline/metrics.json)
+          echo "DIFF::acc=$acc"
+          echo "| metric | now | base |"$'\n'"|---|---|---|"$'\n'"| accuracy | $acc | $base |" >> $GITHUB_STEP_SUMMARY
+          awk -v a="$acc" -v b="$base" 'BEGIN{exit !(a >= b - 0.01)}' || { echo "::error title=metric::accuracy $acc is below $base"; exit 10; }

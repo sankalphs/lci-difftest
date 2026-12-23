@@ -1,0 +1,15 @@
+name: dependency groups with the pip of setup-python
+on: push
+jobs:
+  py:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {python: ['3.10', '3.12', '3.14']}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v6
+        with: {python-version: '${{ matrix.python }}'}
+      - run: python -c "import pip; v = tuple(int(x) for x in pip.__version__.split('.')[:2]); print(pip.__version__); print('DIFF::has_groups=%s' % (v >= (25, 1)))"
+      - run: python -m pip list --format json | python -c "import json,sys; print('DIFF::pkgs=' + ','.join('%s-%s' % (p['name'], p['version'].split('.')[0]) for p in json.load(sys.stdin)))"
+      - run: pip install --group test
+      - if: ${{ !cancelled() }}
+        run: python -m pytest -q

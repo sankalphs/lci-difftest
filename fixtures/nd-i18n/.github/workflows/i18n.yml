@@ -1,0 +1,80 @@
+name: i18n and doc tests
+on: push
+env: {PYTHONUTF8: '', LC_ALL: '', LANGUAGE: ''}
+jobs:
+  catalogs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: pip}
+      - run: pip install -q -r requirements.txt
+      - name: messages.pot is up to date
+        continue-on-error: true
+        run: |
+          pybabel -q extract -F babel.cfg --no-location --omit-header -o new.pot app
+          msgs() { python -c 'import sys; from babel.messages.pofile import read_po; print("\n".join(sorted(repr(m.id) for m in read_po(open(sys.argv[1], "rb")) if m.id)))' "$1"; }
+          echo "DIFF::pot=$(sha256sum new.pot | cut -c1-12)"
+          diff -u <(msgs app/messages.pot) <(msgs new.pot)
+        shell: bash
+      - run: pybabel compile -d app/locale --statistics 2>&1 | sed 's/^/DIFF::stat_/; s/ /_/; s/$/=x/' | tr -d ':%' | sed 's/^DIFF/DIFF::/' | head -9
+      - name: check placeholders
+        run: python tools/check_po.py app/locale/*/LC_MESSAGES/*.po
+      - if: always()
+        env: {LANG: C.UTF-8}
+        run: |
+          for l in de fr en; do echo "DIFF::hello_$l=$(LANGUAGE=$l python -m app)"; done
+  doctest:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: {target: [module, readme, blocks, console]}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: pip}
+      - run: pip install -q -r requirements.txt
+      - run: python -m doctest -o ELLIPSIS app/text.py
+        if: matrix.target == 'module'
+      - run: python -m pytest -q --doctest-glob='*.md' README.md docs -p no:cacheprovider
+        if: matrix.target == 'readme'
+      - run: PYTHONPATH=. python tools/blocks.py README.md docs/*.md
+        if: matrix.target == 'blocks'
+      - name: console blocks
+        if: matrix.target == 'console'
+        shell: python
+        run: |
+          import pathlib, re, subprocess, sys
+          bad = 0
+          for p in sorted(pathlib.Path("docs").glob("*.md")):
+              for i, b in enumerate(re.findall(r"```console\n(.*?)```", p.read_text(), re.S)):
+                  cmd, _, want = b.partition("\n")
+                  got = subprocess.run(cmd.removeprefix("$ "), shell=True, capture_output=True, text=True).stdout
+                  ok = got.strip() == want.strip()
+                  print(f"DIFF::{p.stem}_{i}={ok} {got.strip()!r}")
+                  bad += not ok
+          sys.exit(bad and 5)
+  help-text:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install -q rich==13.9.4 click==8.1.7 pygments==2.18.0
+      - name: reference is what --help prints
+        run: python -m app.cli --help > help.txt; diff -u docs/help.txt help.txt
+      - if: always()
+        run: |
+          _N=1 python tools/tty.py
+          _N=22 python tools/tty.py | cat
+          _N=333 python tools/tty.py > f.txt; cat f.txt
+          _N=4444 script -qec "python tools/tty.py" /dev/null | tr -d '\r'
+          _N=55555 python tools/tty.py < /dev/null 2>&1
+      - name: rich picks its width and colors
+        if: always()
+        run: |
+          python - <<'PY'
+          from rich.console import Console
+          c = Console()
+          print("DIFF::rich=%s %s %s %s" % (c.width, c.is_terminal, c.color_system, c.is_interactive))
+          PY

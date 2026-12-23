@@ -1,0 +1,24 @@
+name: parallel legs restore one cache below HOME
+on: push
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p ~/.nd-min/bin ~/.nd-min/lib
+          cp "$(readlink -f "$(command -v python3)")" ~/.nd-min/bin/tool
+          for i in $(seq 1500); do echo "$i" > ~/.nd-min/lib/$i.txt; done
+      - uses: actions/cache/save@v4
+        with: {path: ~/.nd-min, key: 'nd-min-${{ github.run_id }}'}
+  use:
+    needs: seed
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: {leg: [1, 2, 3, 4]}
+    steps:
+      - uses: actions/cache/restore@v4
+        with: {path: ~/.nd-min, key: 'nd-min-${{ github.run_id }}', fail-on-cache-miss: true}
+      - run: |
+          echo "DIFF::files=$(ls ~/.nd-min/lib | wc -l) $(cat ~/.nd-min/lib/*.txt | wc -l)"
+          for i in 1 2 3 4 5; do ~/.nd-min/bin/tool --version > /dev/null; done

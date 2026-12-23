@@ -1,0 +1,29 @@
+name: setup terraform
+description: installs a pinned terraform below the runner temp folder
+inputs:
+  version: {description: version, default: 1.9.8}
+outputs:
+  cache-hit: {description: hit, value: '${{ steps.c.outputs.cache-hit }}'}
+  version: {description: version, value: '${{ steps.v.outputs.version }}'}
+runs:
+  using: composite
+  steps:
+    - id: c
+      uses: actions/cache@v4
+      with:
+        path: ~/.nd-tools/terraform-${{ inputs.version }}
+        key: nd-tf-${{ runner.os }}-${{ inputs.version }}-1
+    - if: steps.c.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        d=~/.nd-tools/terraform-${{ inputs.version }}; mkdir -p "$d"
+        curl -sSfLo "$RUNNER_TEMP/tf.zip" https://releases.hashicorp.com/terraform/${{ inputs.version }}/terraform_${{ inputs.version }}_linux_amd64.zip
+        python3 -m zipfile -e "$RUNNER_TEMP/tf.zip" "$d"; chmod +x "$d/terraform"
+    - shell: bash
+      run: |
+        echo "$HOME/.nd-tools/terraform-${{ inputs.version }}" >> "$GITHUB_PATH"
+        echo "TF_IN_AUTOMATION=1" >> "$GITHUB_ENV"
+        echo "TF_PLUGIN_CACHE_DIR=$RUNNER_TEMP/plugins" >> "$GITHUB_ENV"; mkdir -p "$RUNNER_TEMP/plugins"
+    - id: v
+      shell: bash
+      run: echo "version=$(terraform version -json | jq -r .terraform_version)" >> "$GITHUB_OUTPUT"

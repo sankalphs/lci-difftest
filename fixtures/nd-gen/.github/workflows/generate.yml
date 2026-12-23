@@ -1,0 +1,66 @@
+name: generate
+on:
+  push:
+    paths: ['**', '!**.md']
+jobs:
+  protobuf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - uses: actions/setup-node@v4
+        with: {node-version: 20, cache: npm}
+      - run: pip install -q grpcio-tools==1.67.1 mypy-protobuf==3.6.0
+      - run: npm ci --no-audit --no-fund
+      - name: buf lint
+        continue-on-error: true
+        id: lint
+        run: npx buf lint --error-format github-actions
+      - run: echo "DIFF::buflint=$(npx buf lint --error-format json | jq -sc 'map([.path,.start_line,.type])|sort')"
+      - run: npx buf format --diff --exit-code > fmt.diff
+        continue-on-error: true
+      - name: breaking against the first version
+        continue-on-error: true
+        run: npx buf breaking proto --against baseline.binpb
+      - run: |
+          rc=0; npx buf breaking proto --against baseline.binpb --error-format json > b.json || rc=$?; echo "DIFF::breaking=$rc $(jq -sc 'map([.path,.type])|sort' b.json)"
+      - run: |
+          rm -rf gen/py/shop
+          python -m grpc_tools.protoc -Iproto --python_out=gen/py --pyi_out=gen/py --grpc_python_out=gen/py --mypy_out=quiet:$RUNNER_TEMP $(git ls-files 'proto/*.proto')
+          echo "DIFF::py=$(cd gen/py; find . -name '*_pb2*' | sort | xargs sha256sum | cut -c1-10 | tr '\n' ' ')"
+          test -s "$RUNNER_TEMP/shop/v1/order_pb2.pyi"
+      - {id: u, uses: ./.github/actions/up-to-date, with: {paths: gen/py, fix: make proto}}
+      - if: failure()
+        run: echo "DIFF::changed=${{ steps.u.outputs.changed }} ${{ steps.lint.outcome }}"
+      - if: always()
+        run: PYTHONPATH=gen/py python scripts/roundtrip.py
+  typescript:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {target: [openapi, jsonschema, graphql]}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 20, cache: npm}
+      - run: npm ci --no-audit --no-fund
+      - run: npm run gen:${{ matrix.target }}
+        env: {FORCE_COLOR: 0}
+      - run: echo "DIFF::sha=$(sha256sum gen/ts/${{ matrix.target }}.ts | cut -c1-12)"
+      - uses: ./.github/actions/up-to-date
+        with: {paths: 'gen/ts/${{ matrix.target }}.ts', fix: 'npm run gen:${{ matrix.target }}'}
+      - if: always()
+        run: npx tsc --noEmit -p . --pretty false | grep -c 'error TS' | sed 's/^/DIFF::tsc=/'
+      - run: npx tsc --noEmit -p .
+  python-models:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: {enable-cache: false}
+      - run: uvx --python 3.12 --from datamodel-code-generator==0.26.3 datamodel-codegen --input schemas/config.schema.json --output models.py --disable-timestamp --output-model-type pydantic_v2.BaseModel --target-python-version 3.12
+      - run: echo "DIFF::models=$(sha256sum models.py | cut -c1-12)"
+      - run: uvx --python 3.12 --from check-jsonschema==0.29.4 check-jsonschema --schemafile schemas/config.schema.json -o json schemas/good.json schemas/bad.json | tee cj.json; echo "DIFF::cj=$(jq -c '[.status,(.errors|length)]' cj.json)"
+        shell: bash
+      - run: uvx --python 3.12 --from check-jsonschema==0.29.4 check-jsonschema --builtin-schema vendor.github-workflows .github/workflows/*.yml
+        if: always()

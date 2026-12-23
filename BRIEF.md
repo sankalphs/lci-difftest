@@ -344,6 +344,7 @@ NC (workflows that write git state, hooks, signing, Linux only): #1071-#1079, co
 NB (Dart, Crystal, Verilog, Julia, Lisp, JVM languages, Fortran, .NET, Linux only): #1080, #1081 (shared Gradle daemon). Use a private GRADLE_USER_HOME. Not tried: Swift, Haskell, Ada, VHDL.
 NE (lci watch, hook, init, edit histories, Linux only): #1083-#1091, comments on #966, #187, #220. findings/ne_seq.py is a random edit-sequence driver (cached against --no-cache), ne_initfuzz.py a fuzzer for `init --triggers`. Obsolete branch: fx/ne-min-hookref.
 NF (web apps, browser tests, TLS, websockets, host ports and host env, Linux only): #1092-#1098. nf-min-npmpath started with `npm run ci` installs is-ci into the Node of the machine: remove it afterwards.
+ND (Terraform, Ansible, CloudFormation, dbt, notebooks, ML smoke test, protobuf/OpenAPI/i18n generators, Linux only): #1099-#1103, comments on #966, #909. Not reachable from the container: registry.terraform.io, get.helm.sh, astral.sh.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
