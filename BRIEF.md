@@ -322,6 +322,7 @@ TS (fix verification #578-#618 on main be10d2c9: 39 fixed, partly #612 (effect t
 #887-#893 (PE, cache-mode in calls, annotated tag with --isolate, side effects of the ADR 0189 push refusal, submodule credentials); comments #741, #812. Obsolete branches to delete from another host: fx/pe-min-gitcount, fx/pe-min-bgkill, fx/pe-min-sshpush, fx/pb-min-merge.
 Duplicate search: GitHub's issue search needs is:issue in the query.
 #894-#907 (PD, rust/.NET/java shims, ADR 0191/0171); comment #55 (java-package jre). pd15 (java-version list installs only the last JDK) not filed: reported gap, ADR 0041. Not tested: ADR 0192, Gradle, Maven files by tag (hosts refused in the cloud). Draft branches to delete: fx/pd-min-javalist, fx/pd-min-dnchannel2.
+PJ (reuse and task cache, Linux only): #908 (main only; run --failed keeps passed legs by name, so a failed leg with the same name is success:cached), #909-#911 (task_cache key gaps: indirect script names, files of setup-*/checkout, job.workflow_sha), #912 (reuse npm-ci and workspace bin mode). Comments: #184, #659 (sweep).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
