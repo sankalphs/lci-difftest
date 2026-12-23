@@ -1,0 +1,74 @@
+on: push
+jobs:
+  forms:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {n: empty, b: '\n\n# c\n'}
+          - {n: crlf, b: 'one.txt\r\ndist/app\r\n'}
+          - {n: file, b: 'file://one.txt\n'}
+          - {n: fileup, b: 'FILE://dist/app\n'}
+          - {n: dotslash, b: './dist/../one.txt\n'}
+          - {n: dir, b: 'dist\n'}
+          - {n: missing, b: 'nope\n'}
+          - {n: eq, b: 'a=b\n'}
+          - {n: scheme, b: 'https://x/y\n'}
+          - {n: glob, b: 'dist/*\n'}
+          - {n: oci, b: 'ghcr.io/o/a:1@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'}
+          - {n: ociup, b: 'oci://ghcr.io/o/a:1@sha256:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n'}
+          - {n: ocishort, b: 'oci://x@sha256:abc\n'}
+          - {n: ociplainshort, b: 'x@sha256:abc\n'}
+          - {n: ocialg, b: 'x@SHA256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'}
+          - {n: ocinoref, b: 'oci://@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'}
+          - {n: dup, b: 'one.txt\nfile://one.txt\n'}
+          - {n: conf, b: 'dist/app\nd2/app\n'}
+          - {n: partial, b: 'one.txt\nnope\n'}
+          - {n: spaces, b: '  one.txt  \n'}
+          - {n: quote, b: '"one.txt"\n'}
+          - {n: nonl, b: 'one.txt'}
+          - {n: tilde, b: '~/x\n'}
+          - {n: link, b: 'lnk\n'}
+          - {n: linkdir, b: 'lnkd/app\n'}
+          - {n: abs, b: 'WSP/one.txt\n'}
+          - {n: bom, b: '\0357\0273\0277one.txt\n'}
+          - {n: nbsp, b: '\0302\0240one.txt\n'}
+          - {n: fileslash, b: 'file:///etc/hostname\n'}
+          - {n: cr, b: 'one.txt\rdist/app\r'}
+          - {n: trail, b: 'one.txt/\n'}
+    steps:
+      - uses: actions/checkout@v5
+      - run: ln -s one.txt lnk; ln -s dist lnkd
+      - {id: d, continue-on-error: true, env: {B: "${{ matrix.b }}"}, run: 'printf "%b" "${B/WSP/$PWD}" >> $GITHUB_ARTIFACTS'}
+      - run: 'echo "DIFF::${{ matrix.n }}=${{ steps.d.outcome }} $(sed "s#$PWD#WS#g" $GITHUB_ARTIFACTS_LIST)"'
+  flow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: 'echo "DIFF::l0=$(cat $GITHUB_ARTIFACTS_LIST)"; echo junk > $GITHUB_ARTIFACTS_LIST; echo "DIFF::mode=$(stat -c %a $GITHUB_ARTIFACTS_LIST)"'
+      - {id: f, continue-on-error: true, run: 'echo one.txt >> $GITHUB_ARTIFACTS; exit 3'}
+      - run: 'echo "DIFF::afterfail=${{ steps.f.outcome }} $(cat $GITHUB_ARTIFACTS_LIST)"'
+      - {id: b, background: true, run: 'echo dist/app >> $GITHUB_ARTIFACTS'}
+      - run: 'sleep 4; echo "DIFF::nowait1=$(cat $GITHUB_ARTIFACTS_LIST)"'
+      - run: 'echo "DIFF::nowait2=$(cat $GITHUB_ARTIFACTS_LIST)"'
+      - wait: b
+      - run: 'echo "DIFF::waited=$(cat $GITHUB_ARTIFACTS_LIST)"'
+      - {id: bb, background: true, run: 'echo nope >> $GITHUB_ARTIFACTS'}
+      - {id: w, wait: bb, name: waiter}
+      - {if: always(), run: 'echo "DIFF::bgbad=${{ steps.bb.outcome }} ${{ job.status }}"'}
+  comp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./a/node
+      - uses: ./a/comp
+      - run: 'echo "DIFF::aftercomp=$(cat $GITHUB_ARTIFACTS_LIST)"'
+      - run: 'rm $GITHUB_ARTIFACTS $GITHUB_ARTIFACTS_LIST'
+      - run: 'echo "DIFF::cwd=$(cat $GITHUB_ARTIFACTS_LIST)"; echo other-app >> $GITHUB_ARTIFACTS'
+        working-directory: dist
+      - run: 'echo "DIFF::afterwd=$(cat $GITHUB_ARTIFACTS_LIST)"'
+      - run: 'for i in $(seq 500); do echo "r$i@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; done >> $GITHUB_ARTIFACTS'
+      - if: always()
+        run: |
+          python3 -c 'import json,os;print("DIFF::cap=%d"%len(json.load(open(os.environ["GITHUB_ARTIFACTS_LIST"]))["subjects"]))'

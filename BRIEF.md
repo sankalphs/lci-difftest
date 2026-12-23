@@ -332,6 +332,7 @@ PO (Ruby, Perl, OCaml, Maven, Gradle codebases, Linux only): #966-#967 (slot reu
 PQ (background steps under cancel, isolate and reuse, Linux only): #968-#975, comments on #868, #872. Obsolete branches: fx/pq-sem1, fx/pq-real, fx/pq-min-queued; keep fx/pq-lib (action library).
 PP (test runners, linters and reporters that detect CI, Linux only): #976-#979 (all from --isolate or --parallel). `findings/pp_pub.py` publishes a fixture with a real history; pp-min-originmain, -originstale, -unshallow and -alternates need it (not `linux_host.py all`). Keep the fx/pp-min-*-base branches.
 PR (text of the step log, Linux only): #980-#984 (#980 and #981 are secret leaks). `findings/pr_cmp.py <fixture>` compares step logs line by line. Do not rerun pr-log1 (a 1 MiB line of letters keeps the GitHub job busy for more than 20 minutes). Obsolete branch to delete from another host: fx/pr-min-longmask.
+PS (GitHub Actions features of 2025 and 2026, Linux only): #985-#989, comments on #157, #724, #58.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

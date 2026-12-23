@@ -1,0 +1,19 @@
+on:
+  workflow_call:
+    inputs: {who: {type: string}}
+    outputs: {o: {value: "${{ jobs.j.outputs.o }}"}}
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ job.workflow_file_path }} ${{ job.workflow_repository }} ${{ job.workflow_ref == github.workflow_ref }} ${{ job.workflow_sha == github.workflow_sha }} ${{ job.check_run_id > 0 }}"}
+    steps:
+      - {uses: actions/checkout@v5}
+      - run: |
+          echo 'DIFF::called.job=${{ join(fromJSON(toJSON(job)).*, ',') != '' }}'
+          cat > k.py <<'P'
+          import json,os
+          for n in ('JOB','RUNNER_','STRATEGY','GH','GHENV'):
+              d=json.loads(os.environ['X_'+n]); print('DIFF::called.'+n+'='+','.join(sorted(d)))
+          P
+          python3 k.py
+        env: {X_JOB: "${{ toJSON(job) }}", X_RUNNER_: "${{ toJSON(runner) }}", X_STRATEGY: "${{ toJSON(strategy) }}", X_GH: "${{ toJSON(github) }}", X_GHENV: "{}"}
