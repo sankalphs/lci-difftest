@@ -1,0 +1,61 @@
+name: scope
+on: push
+jobs:
+  a: {runs-on: ubuntu-latest, steps: [{run: exit 1}]}
+  b: {needs: a, if: always(), runs-on: ubuntu-latest, steps: [{run: echo b}]}
+  call:
+    needs: b
+    if: always() && contains(needs.*.result, 'failure')
+    uses: ./.github/workflows/_c.yml
+    with: {w: "${{ join(needs.*.result, '-') }}"}
+  after:
+    needs: call
+    if: always()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo after'}]
+  q_a:
+    needs: after
+    if: always() && contains(toJSON(needs), '"a"')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::has=yes"'}]
+  q_b:
+    needs: after
+    if: always() && contains(toJSON(needs), '"b"')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::has=yes"'}]
+  q_call:
+    needs: after
+    if: always() && contains(toJSON(needs), '"call"')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::has=yes"'}]
+  q_k0:
+    needs: after
+    if: always() && contains(toJSON(needs), '"k0"')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::has=yes"'}]
+  q_call_s_k0:
+    needs: after
+    if: always() && contains(toJSON(needs), '"call/k0"')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::has=yes"'}]
+  q_call_d_k0:
+    needs: after
+    if: always() && contains(toJSON(needs), '"call.k0"')
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::has=yes"'}]
+  coe:
+    needs: b
+    if: always()
+    continue-on-error: ${{ contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    steps: [{run: exit 1}]
+  coe_res:
+    needs: coe
+    if: always()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::coe=${{ needs.coe.result }}"'}]
+  far:
+    needs: coe_res
+    if: always() && needs.a.result == 'failure'
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::far=ran"'}]
