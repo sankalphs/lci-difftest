@@ -1,0 +1,103 @@
+name: rust1
+on: push
+env:
+  CARGO_NET_OFFLINE: "true"
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: tc
+        uses: dtolnay/rust-toolchain@stable
+      - run: |
+          echo "DIFF::test_name=${{ steps.tc.outputs.name }}"
+          echo "DIFF::test_key=${{ steps.tc.outputs.cachekey }}"
+          echo "DIFF::test_rustc=$(rustc -V)"
+          echo "DIFF::test_inc=$CARGO_INCREMENTAL"
+          echo "DIFF::test_color=$CARGO_TERM_COLOR"
+          echo "DIFF::test_proto=$CARGO_REGISTRIES_CRATES_IO_PROTOCOL"
+      - run: cargo test --workspace
+  clippy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: {components: clippy}
+      - run: cargo clippy --workspace -- -D warnings
+  fmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: {components: rustfmt}
+      - run: cargo fmt --all -- --check
+  cross:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with: {targets: "wasm32-unknown-unknown, i686-unknown-linux-musl"}
+      - run: cargo build -p calc --target wasm32-unknown-unknown
+      - run: rustup target list --installed | sort | sed 's/^/DIFF::cross_t_/; s/$/=1/' | grep -E 'wasm|musl'
+  pinned:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: tc
+        uses: dtolnay/rust-toolchain@1.90
+      - run: |
+          echo "DIFF::pinned_name=${{ steps.tc.outputs.name }}"
+          echo "DIFF::pinned_key=${{ steps.tc.outputs.cachekey }}"
+          echo "DIFF::pinned_rustc=$(rustc -V)"
+          cargo build --workspace
+          ./target/debug/cli 1 2 3
+      - run: ./target/debug/cli
+  two:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.90.0
+      - run: |
+          echo "DIFF::two_rustc=$(rustc -V | cut -d' ' -f2)"
+          cargo --version
+  rdefault:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup default 1.90.0
+      - run: echo "DIFF::rdefault_rustc=$(rustc -V | cut -d' ' -f2)"
+  roverride:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          rustup toolchain install 1.90.0 --profile minimal
+          rustup override set 1.90.0
+      - run: echo "DIFF::roverride_rustc=$(rustc -V | cut -d' ' -f2)"
+      - run: rustup override unset
+  shapin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: tc
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with: {components: clippy}
+      - run: |
+          echo "DIFF::shapin_name=${{ steps.tc.outputs.name }}"
+          echo "DIFF::shapin_rustc=$(rustc -V | cut -d' ' -f1)"
+  emptyenv:
+    runs-on: ubuntu-latest
+    env:
+      CARGO_INCREMENTAL: ""
+      CARGO_TERM_COLOR: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          echo "DIFF::emptyenv_inc=[$CARGO_INCREMENTAL]"
+          echo "DIFF::emptyenv_color=[$CARGO_TERM_COLOR]"

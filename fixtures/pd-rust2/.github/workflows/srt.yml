@@ -1,0 +1,144 @@
+name: srt
+on: push
+jobs:
+  v1warn:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: tc
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with: {cache: false}
+      - run: |
+          echo "DIFF::v1warn_flags=[$RUSTFLAGS]"
+          echo "DIFF::v1warn_bt=$RUST_BACKTRACE"
+          echo "DIFF::v1warn_debug=$CARGO_PROFILE_DEV_DEBUG"
+          echo "DIFF::v1warn_sparse=$CARGO_UNSTABLE_SPARSE_REGISTRY/$CARGO_REGISTRIES_CRATES_IO_PROTOCOL"
+          echo "DIFF::v1warn_bw=[$CARGO_BUILD_WARNINGS]"
+          echo "DIFF::v1warn_rustc=${{ steps.tc.outputs.rustc-version }}"
+          echo "DIFF::v1warn_cargo=${{ steps.tc.outputs.cargo-version }}"
+          echo "DIFF::v1warn_key=${{ steps.tc.outputs.cachekey }}"
+      - run: cargo build --manifest-path warn/Cargo.toml
+  v1empty:
+    runs-on: ubuntu-latest
+    env: {RUSTFLAGS: ""}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with: {cache: false}
+      - run: echo "DIFF::v1empty_flags=[$RUSTFLAGS]"
+      - run: cargo build --manifest-path warn/Cargo.toml
+  v1in:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with: {cache: false, rustflags: ""}
+      - run: echo "DIFF::v1in_flags=[$RUSTFLAGS]"
+      - run: cargo build --manifest-path warn/Cargo.toml
+  v14:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v1.4.4
+        with: {cache: false}
+      - run: echo "DIFF::v14_flags=[$RUSTFLAGS]"
+      - run: cargo build --manifest-path warn/Cargo.toml
+  v2deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with: {cache: false}
+      - run: echo "DIFF::v2deny=[$RUSTFLAGS][$CARGO_BUILD_WARNINGS]"
+      - run: cargo build --manifest-path warn/Cargo.toml
+  v2empty:
+    runs-on: ubuntu-latest
+    env: {CARGO_BUILD_WARNINGS: ""}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with: {cache: false}
+      - run: echo "DIFF::v2empty=[$CARGO_BUILD_WARNINGS]"
+  v2list:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with: {cache: false, toolchain: "stable, 1.90.0", components: "clippy,rustfmt", matcher: false}
+      - run: |
+          echo "DIFF::v2list_rustc=${{ steps.a.outputs.rustc-version }}"
+          echo "DIFF::v2list_now=$(rustc -V)"
+          cargo +stable clippy -V >/dev/null && echo "DIFF::v2list_clippy=ok"
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with: {cache: false, toolchain: stable}
+      - run: echo "DIFF::v2list_second=$(rustc -V)"
+  file16:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: printf '[toolchain]\nchannel = "1.90.0"\nprofile = "minimal"\n' > rust-toolchain.toml
+      - id: a
+        uses: actions-rust-lang/setup-rust-toolchain@v1.6.0
+        with: {cache: false, toolchain: stable}
+      - run: |
+          echo "DIFF::file16_out=${{ steps.a.outputs.rustc-version }}"
+          echo "DIFF::file16_now=$(rustc -V)"
+      - run: rm rust-toolchain.toml
+  filesrc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with: {cache: false, rust-src-dir: sub, components: clippy, target: wasm32-unknown-unknown}
+      - run: |
+          echo "DIFF::filesrc_out=${{ steps.a.outputs.rustc-version }}"
+          echo "DIFF::filesrc_root=$(rustc -V | cut -d' ' -f1)"
+          cd sub; echo "DIFF::filesrc_sub=$(rustc -V)"
+          cargo clippy -V > /dev/null && echo "DIFF::filesrc_clippy=ok"
+          echo "DIFF::filesrc_wasm=$(rustup target list --installed | grep -c wasm)"
+  srcmissing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with: {cache: false, rust-src-dir: nope}
+  badtc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        continue-on-error: true
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with: {cache: false, toolchain: "1.90.99"}
+      - run: |
+          echo "DIFF::badtc=${{ steps.a.outcome }}"
+          echo "DIFF::badtc_env=[$CARGO_INCREMENTAL][$CARGO_BUILD_WARNINGS]"
+      - id: b
+        continue-on-error: true
+        uses: dtolnay/rust-toolchain@master
+        with: {toolchain: "stable", components: "nonesuch"}
+      - run: |
+          echo "DIFF::badcomp=${{ steps.b.outcome }}"
+          echo "DIFF::badcomp_name=[${{ steps.b.outputs.name }}]"
+          echo "DIFF::badcomp_home=$([ -n "$CARGO_HOME" ] && echo set || echo unset)"
+      - id: c
+        continue-on-error: true
+        uses: dtolnay/rust-toolchain@master
+      - run: echo "DIFF::notc=${{ steps.c.outcome }}"
+      - id: d
+        continue-on-error: true
+        uses: dtolnay/rust-toolchain@v1
+        with: {toolchain: "stable minus 10 releases"}
+      - run: |
+          echo "DIFF::minus=${{ steps.d.outcome }}"
+          echo "DIFF::minus_name=${{ steps.d.outputs.name }}"
+  cached:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - run: |
+          echo "DIFF::cached_cof=[$CACHE_ON_FAILURE]"
+          cargo test -p calc

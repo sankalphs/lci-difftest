@@ -1,0 +1,130 @@
+name: java
+on: push
+jobs:
+  matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        java: [11, 17, 25]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: j
+        uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: "${{ matrix.java }}"}
+      - run: |
+          echo "DIFF::m${{ matrix.java }}_spec=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*java.specification.version = //p')"
+          echo "DIFF::m${{ matrix.java }}_home=$([ "$JAVA_HOME" = "${{ steps.j.outputs.path }}" ] && echo same || echo other)"
+          echo "DIFF::m${{ matrix.java }}_named=$([ "$JAVA_HOME_${{ matrix.java }}_X64" = "$JAVA_HOME" ] && echo same || echo other)"
+          echo "DIFF::m${{ matrix.java }}_out=$(echo '${{ steps.j.outputs.version }}' | cut -d. -f1)/${{ steps.j.outputs.distribution }}"
+      - run: mvn -B -q test -Dmaven.compiler.release=11
+  exact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 17.0.13}
+      - run: |
+          echo "DIFF::exact_out=${{ steps.a.outputs.version }}"
+          echo "DIFF::exact_now=$(java -version 2>&1 | grep Runtime)"
+      - id: b
+        uses: actions/setup-java@v5
+        with: {java-version-file: vf/.sdkmanrc}
+      - run: echo "DIFF::sdkman_out=${{ steps.b.outputs.version }}/${{ steps.b.outputs.distribution }}"
+      - id: c
+        uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version-file: vf/.tool-versions}
+      - run: |
+          echo "DIFF::tv_out=${{ steps.c.outputs.version }}"
+          echo "DIFF::tv_now=$(java -version 2>&1 | grep Runtime)"
+  eight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 8.0.432}
+      - run: |
+          echo "DIFF::eight_out=${{ steps.a.outputs.version }}"
+          echo "DIFF::eight_now=$(java -version 2>&1 | grep Runtime)"
+          echo "DIFF::eight_named=$([ "$JAVA_HOME_8_X64" = "$JAVA_HOME" ] && echo same || echo other)"
+          test -x "$JAVA_HOME/bin/javac" && echo "DIFF::eight_javac=yes"
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            22
+            23
+      - run: |
+          echo "DIFF::list_now=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*java.specification.version = //p')"
+          echo "DIFF::list_22=$([ -n "$JAVA_HOME_22_X64" ] && echo set || echo unset)"
+          echo "DIFF::list_23=$([ -n "$JAVA_HOME_23_X64" ] && echo set || echo unset)"
+      - run: '"$JAVA_HOME_22_X64/bin/java" -version'
+  keep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 17}
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 22, set-default: false}
+      - run: |
+          echo "DIFF::keep_now=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*java.specification.version = //p')"
+          echo "DIFF::keep_22=$("$JAVA_HOME_22_X64/bin/java" -version 2>&1 | grep -c '"22')"
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 11}
+      - run: echo "DIFF::keep_then11=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/.*java.specification.version = //p')"
+  jre:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 17, java-package: jre}
+      - run: echo "DIFF::jre_javac=$([ -x "$JAVA_HOME/bin/javac" ] && echo yes || echo no)"
+      - run: '"$JAVA_HOME/bin/javac" -d out src/main/java/pd/Calc.java'
+  odd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        continue-on-error: true
+        uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 17, java-package: sdk}
+      - run: echo "DIFF::badpkg=${{ steps.a.outcome }}"
+      - id: b
+        continue-on-error: true
+        uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: latest}
+      - run: echo "DIFF::latest5=${{ steps.b.outcome }}"
+      - id: c
+        continue-on-error: true
+        uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: latest}
+      - run: |
+          echo "DIFF::latest6=${{ steps.c.outcome }}/$(echo '${{ steps.c.outputs.version }}' | cut -d. -f1)"
+      - id: d
+        continue-on-error: true
+        uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: latest-ea}
+      - run: echo "DIFF::latestea=${{ steps.d.outcome }}"
+      - id: e
+        continue-on-error: true
+        uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 27-ea}
+      - run: echo "DIFF::ea27=${{ steps.e.outcome }}/$(echo '${{ steps.e.outputs.version }}' | cut -d. -f1)"
+      - id: f
+        continue-on-error: true
+        uses: actions/setup-java@v5
+        with: {distribution: Temurin, java-version: 17}
+      - run: echo "DIFF::distcase=${{ steps.f.outcome }}"
+      - id: g
+        continue-on-error: true
+        uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 17.0.99}
+      - run: echo "DIFF::nover=${{ steps.g.outcome }}"

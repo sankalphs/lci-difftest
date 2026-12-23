@@ -1,0 +1,39 @@
+name: ci
+on: push
+jobs:
+  nolock:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.100, cache: true}
+      - run: echo "DIFF::nolock_ran=yes"
+  nomatch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.100, cache: true, cache-dependency-path: src/none.lock.json}
+      - run: echo "DIFF::nomatch_ran=yes"
+  hit:
+    runs-on: ubuntu-latest
+    env:
+      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/packages
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p .nuget/packages && date +%s%N > .nuget/packages/x
+      - id: d
+        uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.100, cache: true, cache-dependency-path: src/packages.lock.json}
+      - run: echo "DIFF::hit=[${{ steps.d.outputs.cache-hit }}]"
+      - if: steps.d.outputs.cache-hit == 'false'
+        run: echo "DIFF::restore_step=ran"
+  post:
+    runs-on: ubuntu-latest
+    env:
+      NUGET_PACKAGES: ${{ github.workspace }}/.nuget/missing
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v5
+        with: {dotnet-version: 9.0.100, cache: true, cache-dependency-path: src/packages.lock.json}
+      - run: echo "DIFF::post_steps=ok"
