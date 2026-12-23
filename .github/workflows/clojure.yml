@@ -1,0 +1,46 @@
+name: clojure
+on: push
+defaults: {run: {working-directory: clj, shell: bash}}
+env: {CLJ: clojure-tools/clojure-tools-1.12.0.1495.jar}
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {suite: unit, opts: ''}
+          - {suite: strict, opts: '-Dclojure.compiler.direct-linking=true -Drates.strict=true'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: '21'}
+      - id: clj
+        uses: ./.github/actions/tool
+        with:
+          name: clj
+          url: https://github.com/clojure/brew-install/releases/download/1.12.0.1495/clojure-tools-1.12.0.1495.tar.gz
+          sha256: 18cc13f87c74ec4f177bd83c4416d9ec2bb9142860db06055af7598e1b82949c
+      - name: a launcher on PATH
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"; echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          printf '#!/bin/sh\nexec java -cp %s:src:resources clojure.main "$@"\n' "${{ steps.clj.outputs.dir }}/$CLJ" > "$RUNNER_TEMP/bin/clj-run"; chmod +x "$RUNNER_TEMP/bin/clj-run"
+      - name: tests
+        run: java ${{ matrix.opts }} -cp "${{ steps.clj.outputs.dir }}/$CLJ:src:test:resources" clojure.main -m rates.runner
+      - name: lint (reflection)
+        run: |
+          java -cp "${{ steps.clj.outputs.dir }}/$CLJ:src:resources" clojure.main -e '(set! *warn-on-reflection* true) (require (quote rates.core) :reload)' 2>&1 | tee lint.txt
+          echo "DIFF::reflection=$(grep -c 'Reflection warning' lint.txt || true)"
+          ! grep -q 'Reflection warning' lint.txt
+      - name: aot
+        if: matrix.suite == 'strict'
+        run: |
+          mkdir -p classes
+          java -cp "${{ steps.clj.outputs.dir }}/$CLJ:src:resources:classes" clojure.main -e "(compile 'rates.core)"
+          echo "DIFF::main_class=$(test -f classes/rates/core.class && echo yes)"
+      - name: an inline script with clojure as the shell
+        shell: clj-run {0}
+        run: |
+          (require '[rates.core :as r])
+          (println (str "DIFF::inline=" (r/convert 100 :usd :eur)))
+          (when-not (= (r/table-size) 3) (println "::warning title=table::the table has" (r/table-size) "rates"))
