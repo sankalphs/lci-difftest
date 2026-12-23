@@ -1,0 +1,44 @@
+name: vlang
+on: push
+env: {V_VERSION: 0.4.9, VCOLORS: never}
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    outputs: {key: '${{ steps.k.outputs.key }}'}
+    steps:
+      - id: k
+        run: echo "key=v-$V_VERSION-${{ runner.os }}" >> "$GITHUB_OUTPUT"
+      - id: c
+        uses: actions/cache@v4
+        with: {path: ~/.ns-v, key: '${{ steps.k.outputs.key }}'}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/v.zip" "https://github.com/vlang/v/releases/download/$V_VERSION/v_linux.zip"
+          mkdir -p ~/.ns-v && unzip -qo "$RUNNER_TEMP/v.zip" -d ~/.ns-v
+          rm -rf ~/.ns-v/v/{examples,doc,.git,thirdparty/tcc/share}
+      - run: ~/.ns-v/v/v version | sed 's/^/DIFF::v=/;s/ [0-9a-f]*$//'
+  check:
+    needs: setup
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        task: [fmt, vet, test]
+    defaults: {run: {working-directory: vlang}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with: {path: ~/.ns-v, key: '${{ needs.setup.outputs.key }}', fail-on-cache-miss: true}
+      - run: echo "$HOME/.ns-v/v" >> "$GITHUB_PATH"
+      - if: matrix.task == 'fmt'
+        run: v fmt -verify .
+      - if: matrix.task == 'vet'
+        run: v vet -W .
+      - if: matrix.task == 'test'
+        env: {VJOBS: 1}
+        run: |
+          set -o pipefail
+          v -stats test . | tee "$RUNNER_TEMP/v.log"
+      - if: always() && matrix.task == 'test'
+        run: |
+          echo "DIFF::fails=$(grep -c 'assert ' "$RUNNER_TEMP/v.log") $(grep -a -o '[0-9]* passed' "$RUNNER_TEMP/v.log" | tail -n 1)"
+          mkdir -p dist; v -o dist/tariff . && ./dist/tariff 120 | sed 's/^/DIFF::tariff=/'

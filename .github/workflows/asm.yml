@@ -1,0 +1,46 @@
+name: asm
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run: {working-directory: asm}
+    outputs: {sha: '${{ steps.h.outputs.sha }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: nasm make gcc, commands: nasm make gcc ld}
+      - run: echo "::add-matcher::.github/matchers/nasm.json"
+        working-directory: .
+      - run: make -j2 all
+      - name: test
+        id: t
+        continue-on-error: ${{ github.ref_name == 'never' }}
+        run: ./out/check
+      - name: freestanding
+        if: always()
+        run: |
+          code=0; ./out/tiny || code=$?
+          echo "DIFF::tiny=$code"
+      - id: h
+        if: always()
+        run: |
+          objcopy --remove-section .note.gnu.build-id out/tiny out/tiny.x
+          echo "sha=$(sha256sum < out/tiny.x | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          echo "DIFF::size=$(stat -c %s out/tiny.x)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: asm-bin, path: 'asm/out/tiny*', compression-level: 0}
+  run:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: asm-bin}
+      - run: |
+          echo "DIFF::mode=$(stat -c %a tiny)"
+          ./tiny || echo "DIFF::noexec=$?"
+          chmod +x tiny; ./tiny || echo "DIFF::exec=$?"
+          [ "$(sha256sum < tiny.x | cut -c1-16)" = "${{ needs.build.outputs.sha }}" ] && echo "DIFF::same=yes"
+          echo "DIFF::sha=${{ needs.build.outputs.sha }}"
