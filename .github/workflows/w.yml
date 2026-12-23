@@ -1,0 +1,133 @@
+name: docs examples
+run-name: ${{ github.actor != '' && 'docs' }} run
+on: [push, workflow_dispatch]
+env:
+  DAY_OF_WEEK: Monday
+  continue: 'true'
+  time: '3'
+defaults:
+  run:
+    shell: bash
+jobs:
+  greeting_job:
+    runs-on: ubuntu-latest
+    env:
+      Greeting: Hello
+    steps:
+      - name: "Say Hello Mona it's Monday"
+        run: echo "$Greeting $First_Name. Today is $DAY_OF_WEEK!"
+        if: ${{ env.DAY_OF_WEEK == 'Monday' }}
+        env:
+          First_Name: Mona
+      - continue-on-error: ${{ fromJSON(env.continue) }}
+        timeout-minutes: ${{ fromJSON(env.time) }}
+        run: exit 3
+      - run: echo "DIFF::st=${{ job.status }}|$Greeting|${{ env.greeting }}"
+      - name: perl
+        shell: perl {0}
+        run: |
+          print "DIFF::perl=" . $ENV{Greeting} . "\n";
+      - name: python
+        shell: python
+        run: |
+          import os
+          print(f"DIFF::py={os.environ['DAY_OF_WEEK']}")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f: print("k=v", file=f)
+        id: py
+      - name: sh
+        shell: sh
+        run: |
+          false | true
+          echo "DIFF::sh=$0" | sed 's#=.*/.*#=path#'
+      - name: multi
+        id: multi
+        run: |
+          {
+            echo 'JSON_RESPONSE<<EOF'
+            printf '{\n  "a": [1, 2],\n  "b": "x y"\n}\n'
+            echo EOF
+          } >> "$GITHUB_ENV"
+          EOF=$(dd if=/dev/urandom bs=15 count=1 status=none | base64)
+          echo "OUT<<$EOF" >> "$GITHUB_OUTPUT"
+          printf 'l1\nl2\n' >> "$GITHUB_OUTPUT"
+          echo "$EOF" >> "$GITHUB_OUTPUT"
+      - run: |
+          echo "DIFF::json=${{ fromJSON(env.JSON_RESPONSE).a[1] }}|${{ fromJSON(env.JSON_RESPONSE).b }}|$(echo "${{ steps.multi.outputs.OUT }}" | wc -l)|${{ steps.py.outputs.k }}"
+          echo "DIFF::fmt=${{ format('{{Hello {0} {1} {2}!}}', 'Mona', 'the', 'Octocat') }}|${{ format('Hello {0} {1}', github.event.repository.name, 'x') }}"
+          false | true
+          echo "DIFF::pf=reached"
+  job1:
+    runs-on: ubuntu-latest
+    outputs:
+      output_1: ${{ steps.gen_output.outputs.output_1 }}
+      output_2: ${{ steps.gen_output.outputs.output_2 }}
+      output_3: ${{ steps.gen_output.outputs.output_3 }}
+    strategy:
+      matrix:
+        version: [1, 2, 3]
+    steps:
+      - name: Generate output
+        id: gen_output
+        run: |
+          version="${{ matrix.version }}"
+          echo "output_${version}=${version}" >> "$GITHUB_OUTPUT"
+  job2:
+    runs-on: ubuntu-latest
+    needs: [job1]
+    steps:
+      # Will show
+      - run: echo "DIFF::o=${{ needs.job1.outputs.output_1 }}${{ needs.job1.outputs.output_2 }}${{ needs.job1.outputs.output_3 }}"
+  fruit:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        fruit: [apple, pear]
+        animal: [cat, dog]
+        include:
+          - color: green
+          - color: pink
+            animal: cat
+          - fruit: apple
+            shape: circle
+          - fruit: banana
+          - fruit: banana
+            animal: cat
+    steps:
+      - run: echo "DIFF::m=${{ matrix.fruit }}|${{ matrix.animal }}|${{ matrix.color }}|${{ matrix.shape }}|${{ strategy.job-index }}/${{ strategy.job-total }}"
+  experimental:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        version: [6, 7, 8]
+        experimental: [false]
+        include:
+          - version: 9
+            experimental: true
+          - version: 10
+            experimental: true
+    steps:
+      - run: exit $(( ${{ matrix.version }} == 9 ))
+  production-deploy:
+    if: github.repository == 'octo-org/octo-repo-prod'
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+  j1:
+    runs-on: ubuntu-latest
+    steps: [{run: exit 1}]
+  j2:
+    needs: j1
+    runs-on: ubuntu-latest
+    steps: [{run: exit 0}]
+  j3:
+    if: ${{ always() }}
+    needs: [j1, j2, production-deploy, experimental]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::r=${{ needs.j1.result }}|${{ needs.j2.result }}|${{ needs.production-deploy.result }}|${{ needs.experimental.result }}"
+      - name: check
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
