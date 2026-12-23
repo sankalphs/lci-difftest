@@ -1,0 +1,16 @@
+name: ca
+inputs: {tag: {default: x}, hold: {default: ''}}
+outputs: {v: {value: "${{ steps.i.outputs.v }}"}, late: {value: "${{ steps.z.outputs.v }}"}}
+runs:
+  using: composite
+  steps:
+    - {id: i, shell: bash, run: 'echo "v=${{ inputs.tag }}" >> "$GITHUB_OUTPUT"; touch "$RUNNER_TEMP/ca-${{ inputs.tag }}"'}
+    - shell: bash
+      run: |
+        [ -z "${{ inputs.hold }}" ] || for i in $(seq 60); do [ -f "$RUNNER_TEMP/${{ inputs.hold }}" ] && break; sleep 0.5; done
+    - id: z
+      shell: bash
+      run: |
+        echo "DIFF::path_${{ inputs.tag }}=$(basename "$GITHUB_ACTION_PATH") $(basename "${{ github.action_path }}") in=${{ inputs.tag }} own=${{ steps.i.outputs.v }}"
+        echo "v=late-${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+        echo "ST_${{ inputs.tag }}=1" >> "$GITHUB_ENV"
