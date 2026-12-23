@@ -1,0 +1,80 @@
+name: w05mix
+on: push
+jobs:
+  g1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{run: sleep 25}]
+  h:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: "mb-g2-5-${{ github.run_id }}-A"
+    outputs: {o: "${{ steps.o.outputs.o }}", m: "${{ steps.w.outputs.m }}", n: "${{ steps.w.outputs.n }}", l: "${{ steps.l.outputs.l }}"}
+    steps:
+      - {id: o, run: 'echo "o=${{ strategy.job-index }}" >> $GITHUB_OUTPUT; echo "DIFF::start=1"; date +%s'}
+      - {id: w, run: 'echo "m=1" >> $GITHUB_OUTPUT; sleep 110; echo "DIFF::slept=1"; echo "n=1" >> $GITHUB_OUTPUT; true', continue-on-error: true}
+      - {id: mid, run: 'echo "DIFF::mid=1"'}
+      - {id: c0, if: "${{ !cancelled() }}", run: 'echo "DIFF::c0=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }} ${{ steps.mid.conclusion }}"; sleep 3; true', continue-on-error: true}
+      - {id: c1, if: "${{ cancelled() }}", run: 'echo "DIFF::c1=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }} ${{ steps.mid.conclusion }}"; true'}
+      - {id: l, if: always(), run: 'echo "l=${{ steps.w.outcome }}" >> $GITHUB_OUTPUT; echo "DIFF::st=${{ join(steps.*.outcome) }} [${{ steps.w.outputs.m }}${{ steps.w.outputs.n }}]"'}
+  m:
+    runs-on: ubuntu-latest
+    needs: [g1]
+    strategy: {fail-fast: false, max-parallel: 2, matrix: {include: [{k: n0, s: 95, bad: 1, g: "B", tm: 1, coe: false}, {k: n1, s: 65, bad: 0, g: "B", tm: 1, coe: true}, {k: n2, s: 5, bad: 1, g: "B", tm: 5, coe: false}]}}
+    concurrency: {group: "mb-g2-5-${{ github.run_id }}-${{ matrix.g }}", cancel-in-progress: false}
+    timeout-minutes: ${{ matrix.tm }}
+    continue-on-error: ${{ matrix.coe }}
+    outputs: {o: "${{ steps.o.outputs.o }}", m: "${{ steps.w.outputs.m }}", n: "${{ steps.w.outputs.n }}", l: "${{ steps.l.outputs.l }}"}
+    steps:
+      - {id: o, run: 'echo "o=${{ strategy.job-index }}" >> $GITHUB_OUTPUT; echo "DIFF::start=1"; date +%s'}
+      - uses: actions/checkout@v4
+      - {id: w, uses: ./.github/actions/comp, with: {secs: "${{ matrix.s }}", bad: "${{ matrix.bad }}"}}
+      - {id: mid, run: 'echo "DIFF::mid=1"'}
+      - {id: c0, if: "${{ failure() }}", run: 'echo "DIFF::c0=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }} ${{ steps.mid.conclusion }}"; false; true'}
+      - {id: c1, if: "${{ !failure() }}", run: 'echo "DIFF::c1=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }} ${{ steps.mid.conclusion }}"; true'}
+      - {id: c2, if: "${{ cancelled() }}", run: 'echo "DIFF::c2=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }} ${{ steps.mid.conclusion }}"; true', continue-on-error: true}
+      - {id: l, if: always(), run: 'echo "l=${{ steps.w.outcome }}" >> $GITHUB_OUTPUT; echo "DIFF::st=${{ join(steps.*.outcome) }} [${{ steps.w.outputs.m }}${{ steps.w.outputs.n }}]"'}
+  x:
+    runs-on: ubuntu-latest
+    needs: [m]
+    if: "${{ failure() }}"
+    timeout-minutes: 5
+    concurrency: {group: "mb-g2-5-${{ github.run_id }}-A", cancel-in-progress: true}
+    outputs: {o: "${{ steps.o.outputs.o }}", m: "${{ steps.w.outputs.m }}", n: "${{ steps.w.outputs.n }}", l: "${{ steps.l.outputs.l }}"}
+    steps:
+      - {id: o, run: 'echo "o=${{ strategy.job-index }}" >> $GITHUB_OUTPUT; echo "DIFF::start=1"; date +%s'}
+      - {id: w, run: 'echo "m=1" >> $GITHUB_OUTPUT; sleep 4; echo "DIFF::slept=1"; echo "n=1" >> $GITHUB_OUTPUT; true'}
+      - {id: mid, run: 'echo "DIFF::mid=1"'}
+      - {id: c0, if: "${{ failure() }}", run: 'echo "DIFF::c0=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }} ${{ steps.mid.conclusion }}"; true'}
+      - {id: c1, if: "${{ success() || cancelled() }}", run: 'echo "DIFF::c1=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }} ${{ steps.mid.conclusion }}"; sleep 3; true'}
+      - {id: c2, if: "${{ always() }}", run: 'echo "DIFF::c2=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }} ${{ steps.mid.conclusion }}"; true', continue-on-error: true}
+      - {id: c3, if: "${{ failure() || cancelled() }}", run: 'echo "DIFF::c3=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }} ${{ steps.mid.conclusion }}"; sleep 3; true', continue-on-error: true}
+      - {id: l, if: always(), run: 'echo "l=${{ steps.w.outcome }}" >> $GITHUB_OUTPUT; echo "DIFF::st=${{ join(steps.*.outcome) }} [${{ steps.w.outputs.m }}${{ steps.w.outputs.n }}]"'}
+  d0:
+    runs-on: ubuntu-latest
+    needs: [x]
+    if: "${{ cancelled() && needs.x.result != 'failure' }}"
+    timeout-minutes: 5
+    steps:
+      - run: 'echo "DIFF::d=${{ needs.x.result }} ${{ needs.x.outputs.o }}${{ needs.x.outputs.l }}"'
+  d1:
+    runs-on: ubuntu-latest
+    needs: [h]
+    if: "${{ !cancelled() && needs.h.result != 'cancelled' }}"
+    timeout-minutes: 5
+    steps:
+      - run: 'echo "DIFF::d=${{ needs.h.result }} ${{ needs.h.outputs.o }}${{ needs.h.outputs.l }}"'
+  d2:
+    runs-on: ubuntu-latest
+    needs: [x]
+    if: "${{ failure() || cancelled() && needs.x.result == 'failure' }}"
+    timeout-minutes: 5
+    steps:
+      - run: 'echo "DIFF::d=${{ needs.x.result }} ${{ needs.x.outputs.o }}${{ needs.x.outputs.l }}"'
+  rep:
+    runs-on: ubuntu-latest
+    needs: [h, m, x, d0, d1, d2]
+    if: "${{ always() }}"
+    timeout-minutes: 5
+    steps:
+      - {env: {N: "${{ toJSON(needs) }}"}, run: 'echo "DIFF::needs=$(echo "$N" | tr -d " \n")"'}
