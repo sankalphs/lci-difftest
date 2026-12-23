@@ -1,0 +1,37 @@
+name: rel
+on: push
+permissions:
+  contents: read
+jobs:
+  notes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22}
+      - run: npm install --no-audit --no-fund --silent
+      - id: n
+        continue-on-error: true
+        run: node notes.js
+      - if: always()
+        run: echo "DIFF::notes=${{ steps.n.outcome }}"
+      - run: |
+          echo "DIFF::pushurl=$(git remote get-url --push origin)"
+          echo "DIFF::fetchurl=$(git remote get-url origin)"
+          echo "DIFF::cfgcount=${GIT_CONFIG_COUNT-unset}"
+          echo "DIFF::insteadof=$(git config --get-regexp '\.push[iI]nstead[oO]f$' | wc -l)"
+      - run: node notes.js --check
+  noperm:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - run: |
+          git init -q -b main r && cd r
+          git remote add origin https://github.com/${{ github.repository }}.git
+          echo "DIFF::pushurl=$(git remote get-url --push origin)"
+  writer:
+    runs-on: ubuntu-latest
+    permissions: {contents: write}
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::pushurl=$(git remote get-url --push origin)"
