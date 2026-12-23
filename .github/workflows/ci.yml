@@ -1,0 +1,16 @@
+on: push
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir -p dist/js && echo '<html>' > dist/index.html && echo 1 > dist/js/app.js && mkdir -p flat && echo r > flat/report.xml
+      - {uses: actions/upload-artifact@v7, with: {name: site, path: "dist/**/"}}
+      - {uses: actions/upload-artifact@v7, with: {name: flat, path: "flat/**/", if-no-files-found: error}, id: f, continue-on-error: true}
+      - {uses: actions/upload-artifact@v7, with: {name: nojs, path: "dist/**/\n!dist/js/"}}
+      - run: 'echo "DIFF::flat=${{ steps.f.outcome }}"; echo "DIFF::hash=${{ hashFiles(''dist/**/'') == hashFiles(''dist'') }}"'
+  down:
+    needs: up
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: actions/download-artifact@v8, with: {path: in}}
+      - run: echo "DIFF::files=$(cd in && find . -type f | LC_ALL=C sort | tr '\n' ' ')"
