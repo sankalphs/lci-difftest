@@ -1,0 +1,122 @@
+on: push
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    outputs: {id: '${{ steps.b.outputs.id }}', rev: '${{ steps.b.outputs.rev }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - id: b
+        run: |
+          docker build -q -t pz2/app:${{ github.sha }} --build-arg REV=r1 app
+          echo "id=$(docker image inspect -f '{{.Config.Cmd}}' pz2/app:${{ github.sha }})" >> $GITHUB_OUTPUT
+          echo "rev=$(docker run --rm pz2/app:${{ github.sha }} cat /rev)" >> $GITHUB_OUTPUT
+          docker save pz2/app:${{ github.sha }} | gzip > app.tgz
+          docker rmi -f pz2/app:${{ github.sha }}
+      - {uses: actions/upload-artifact@v4, with: {name: img, path: app.tgz, retention-days: 1}}
+  use:
+    needs: image
+    runs-on: ubuntu-latest
+    services: {r: {image: 'redis:7-alpine'}}
+    steps:
+      - {uses: actions/download-artifact@v4, with: {name: img}}
+      - run: |
+          docker load -i app.tgz
+          docker run -d --name pz2-app --network ${{ job.services.r.network }} -p 18081:8080 pz2/app:${{ github.sha }}
+          sleep 1; echo "DIFF::web=$(curl -s --max-time 5 localhost:18081)"
+          echo "DIFF::out=${{ needs.image.outputs.rev }} ${{ needs.image.outputs.id }}"
+          echo "DIFF::peer=$(docker exec pz2-app nc -z r 6379 && echo ok)"
+      - {if: always(), run: 'docker rm -f pz2-app; docker rmi pz2/app:${{ github.sha }}'}
+  dood:
+    runs-on: ubuntu-latest
+    container: docker:27-cli
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::cid=$(docker inspect -f '{{.State.Running}}' ${{ job.container.id }})"
+          echo "DIFF::host=$(test "$(hostname)" = "$(docker inspect -f '{{.Config.Hostname}}' ${{ job.container.id }})" && echo same)"
+          echo "DIFF::vf=$(docker run --rm --volumes-from ${{ job.container.id }} -w "$PWD" alpine:3.20 cat app/server.sh | wc -l)"
+          echo "DIFF::nc=$(docker run --rm --network container:${{ job.container.id }} alpine:3.20 hostname | wc -l)"
+          echo "DIFF::gw=$(docker run --rm -v ${{ github.workspace }}:/w alpine:3.20 cat /w/app/server.sh | wc -l)"
+          echo "DIFF::mounts=$(docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' ${{ job.container.id }} | tr ' ' '\n' | sort | tr '\n' ' ')"
+          echo "DIFF::lbl=$(docker inspect -f '{{len .Config.Labels}}' ${{ job.container.id }})"
+          echo "DIFF::ep=$(docker inspect -f '{{.Config.Entrypoint}} {{.Config.Cmd}} {{.Config.WorkingDir}}' ${{ job.container.id }})"
+      - run: |
+          export CI_NET=${{ job.container.network }} REV=rr
+          docker compose -p pz2c up -d --build 2>&1 | tail -2
+          sleep 1; echo "DIFF::cweb=$(wget -q -T 5 -O - http://web:8080)"
+      - {if: always(), run: 'CI_NET=${{ job.container.network }} docker compose -p pz2c down --rmi local'}
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - {shell: 'docker run --rm -v ${{ runner.temp }}:${{ runner.temp }} -e X alpine:3.20 sh {0}', env: {X: xx}, run: 'echo "DIFF::sh=$(. /etc/os-release; echo $ID) $X"'}
+      - run: 'docker run -d --name pz2-tool -v ${{ runner.temp }}:/t alpine:3.20 sleep 100'
+      - {continue-on-error: true, id: e, shell: 'docker exec pz2-tool sh -c "sh /t/$(basename $0)" {0}', run: 'echo hi'}
+      - {shell: 'docker exec -i pz2-tool sh -e -c "exit 7" {0}', continue-on-error: true, id: f, run: 'echo no'}
+      - {run: 'echo "DIFF::sh2=${{ steps.e.outcome }} ${{ steps.f.outcome }}"; docker rm -f pz2-tool'}
+  hash:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          umask 022; mkdir -p h/s; echo 1 > h/a; echo 2 > h/s/b; ln -s s h/dl; echo q > ~/q; echo t > "$RUNNER_TEMP/t"; echo z > /tmp/z
+          mkdir -p "h/w x" g; echo 3 > "h/w x/ü"; ln -s /etc/hostname g/l; mkdir k; ln -s "$GITHUB_WORKSPACE/h/a" k/abs
+      - run: |
+          echo "DIFF::h1=${{ hashFiles('h/a') }}"
+          echo "DIFF::h2=${{ hashFiles('h/a', 'h/s/*') }}"
+          echo "DIFF::h4=${{ hashFiles('h/dl/**') }}"
+          echo "DIFF::h5=${{ hashFiles('h/w*/**') }}"
+          echo "DIFF::h6=${{ hashFiles('/tmp/z') }}"
+          echo "DIFF::h12=${{ hashFiles('h/**') }}"
+          echo "DIFF::h13=${{ hashFiles('app/**', '!app/*.sh') }}"
+      - {id: g, continue-on-error: true, run: 'echo "DIFF::h7=${{ hashFiles(''/__w/lci-difftest/lci-difftest/h/a'') }}"'}
+      - {id: i, continue-on-error: true, run: 'echo "DIFF::h9=${{ hashFiles(format(''{0}/h/a'', github.workspace)) }}"'}
+      - {id: k, continue-on-error: true, run: 'echo "DIFF::h11=${{ hashFiles(''k/**'') }}"'}
+      - {id: gh, continue-on-error: true, env: {W: "${{ hashFiles('h/a') }}"}, if: "hashFiles('h/a') != ''", run: 'echo "DIFF::h14=$W"'}
+      - run: 'echo "DIFF::oc=${{ steps.g.outcome }} ${{ steps.i.outcome }} ${{ steps.k.outcome }}"'
+  own:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - uses: actions/checkout@v4
+      - run: umask 022; chown -R root:root /__w; chmod -R go-w /__w; echo A=1 >> $GITHUB_ENV; echo o=1 >> $GITHUB_OUTPUT
+      - run: 'echo "DIFF::own=$A"'
+      - {if: always(), run: echo "DIFF::own2=ran"}
+  own2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {uses: 'docker://alpine:3.20', with: {entrypoint: /bin/sh, args: '-c "umask 022; mkdir -p dist; echo a > dist/a; mv README.md r2; echo B=1 > /tmp/e; cp /tmp/e $GITHUB_ENV"'}}
+      - run: 'echo "DIFF::B=$B"; echo x > dist/b && echo "DIFF::w=ok" || echo "DIFF::w=denied"'
+      - {id: c, uses: actions/checkout@v4, continue-on-error: true}
+      - run: 'echo "DIFF::co=${{ steps.c.outcome }} $(ls -d dist README.md 2>/dev/null | tr "\n" " ")"'
+  bx:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - {id: c, uses: actions/cache@v4, with: {path: .bx, key: 'bx-${{ github.sha }}'}}
+      - run: |
+          docker buildx create --name pz2b --driver docker-container --use >/dev/null 2>&1 && echo "DIFF::bxc=ok" || echo "DIFF::bxc=fail"
+          docker buildx use default 2>/dev/null; docker buildx rm pz2b
+          docker buildx build --load -t pz2/bx app 2>&1 | tail -3
+          docker run --rm pz2/bx cat /rev; docker rmi pz2/bx
+          echo "DIFF::cur=$(docker buildx inspect --format '{{.Name}}' 2>/dev/null | head -1 | cut -d: -f1)"
+  killed:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    outputs: {o: '${{ steps.a.outputs.o }}'}
+    steps:
+      - {id: a, run: 'echo o=1 >> $GITHUB_OUTPUT'}
+      - {id: k, continue-on-error: true, run: 'kill -9 -1; echo survived'}
+      - run: 'echo "DIFF::k=${{ steps.k.outcome }}"; ps | wc -l'
+  killed_r:
+    needs: killed
+    if: always()
+    runs-on: ubuntu-latest
+    steps: [{run: 'echo "DIFF::kr=${{ needs.killed.result }} ${{ needs.killed.outputs.o }}"'}]
+  opts:
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {o: ['--network host', '--rm', '-it', '--restart always', '--read-only', '--user 65534:65534', '--pid host', '--workdir /tmp', '-e "A=b c" --label "x=y z"', "-e 'Q=1 2'", '--volume /tmp:/hosttmp:ro', '--platform linux/amd64', '--platform linux/arm64', '--memory-swappiness 5', '--no-such-flag', '--mount type=tmpfs,destination=/mt', '--group-add 7', '--link x', '--stop-signal SIGKILL', '--cap-drop ALL', '--security-opt no-new-privileges', '-p 18090:80', '--ip 10.9.8.7', '--dns 1.2.3.4', '--env-file .env']}}
+    container: {image: 'alpine:3.20', options: '${{ matrix.o }}'}
+    steps:
+      - run: 'echo "DIFF::id=$(id -u):$(id -g) [$A] [$Q] $PWD $(test -d /mt && echo mt)"; echo a > f; ls'
