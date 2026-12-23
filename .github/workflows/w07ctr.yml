@@ -1,0 +1,22 @@
+name: w07ctr
+on: push
+jobs:
+  g1: {runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: sleep 30}]}
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: "mb2-w07ctr-${{ github.run_id }}"
+    container: alpine:3.20
+    services: {web: {image: "busybox:1.37", options: "-it"}}
+    steps:
+      - {id: w, run: 'echo "DIFF::w=1"; sleep 100'}
+      - {if: always(), run: 'echo "DIFF::always=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }}"'}
+      - {if: cancelled(), run: 'echo "DIFF::cancelled=1"'}
+      - {if: failure(), run: 'echo "DIFF::failure=1"'}
+  x: {needs: g1, runs-on: ubuntu-latest, timeout-minutes: 5, concurrency: {group: "mb2-w07ctr-${{ github.run_id }}", cancel-in-progress: true}, steps: [{run: "echo DIFF::x=1; date +%s; sleep 5"}]}
+  rep:
+    needs: [m,x]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{env: {N: "${{ toJSON(needs) }}"}, run: 'echo "DIFF::needs=$(echo "$N" | tr -d " \n")"'}]

@@ -1,0 +1,40 @@
+name: w05comptmo
+on: push
+jobs:
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {m: "${{ steps.w.outputs.m }}", n: "${{ steps.w.outputs.n }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: w, uses: ./.github/actions/comp, timeout-minutes: 1, with: {secs: 90}}
+      - {if: always(), run: 'echo "DIFF::always=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }}"'}
+      - {if: cancelled(), run: 'echo "DIFF::cancelled=1"'}
+      - {if: failure(), run: 'echo "DIFF::failure=1"'}
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {m: "${{ steps.w.outputs.m }}", n: "${{ steps.w.outputs.n }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - {id: w, uses: ./.github/actions/comp, timeout-minutes: 1, continue-on-error: true, with: {secs: 90}}
+      - {run: 'echo "DIFF::after=${{ steps.w.outcome }}"'}
+      - {if: always(), run: 'echo "DIFF::always=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }}"'}
+      - {if: cancelled(), run: 'echo "DIFF::cancelled=1"'}
+      - {if: failure(), run: 'echo "DIFF::failure=1"'}
+  j:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    continue-on-error: true
+    steps:
+      - {id: w, run: sleep 100, timeout-minutes: 1, continue-on-error: true}
+      - {id: v, run: 'echo "DIFF::v=${{ steps.w.outcome }}/${{ steps.w.conclusion }}"; sleep 100'}
+      - {if: always(), run: 'echo "DIFF::always=${{ job.status }} ${{ steps.w.outcome }}/${{ steps.w.conclusion }}"'}
+      - {if: cancelled(), run: 'echo "DIFF::cancelled=1"'}
+      - {if: failure(), run: 'echo "DIFF::failure=1"'}
+  rep:
+    needs: [m,c,j]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{env: {N: "${{ toJSON(needs) }}"}, run: 'echo "DIFF::needs=$(echo "$N" | tr -d " \n")"'}]

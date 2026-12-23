@@ -1,0 +1,20 @@
+name: w04longclean
+on: push
+jobs:
+  g1: {runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: sleep 20}]}
+  g2: {needs: g1, runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: sleep 15}]}
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: "mb2-w04longclean-${{ github.run_id }}"
+    steps:
+      - {id: w, run: sleep 150}
+      - {if: always(), run: 'echo "DIFF::c=start"; sleep 60; echo "DIFF::c2=end"; date +%s'}
+  x: {needs: g1, runs-on: ubuntu-latest, timeout-minutes: 5, concurrency: {group: "mb2-w04longclean-${{ github.run_id }}", cancel-in-progress: true}, steps: [{run: "echo DIFF::x=1; date +%s; sleep 5"}]}
+  y: {needs: g2, runs-on: ubuntu-latest, timeout-minutes: 5, concurrency: {group: "mb2-w04longclean-${{ github.run_id }}", cancel-in-progress: false}, steps: [{run: "echo DIFF::x=1; date +%s; sleep 5"}]}
+  rep:
+    needs: [m,x,y]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{env: {N: "${{ toJSON(needs) }}"}, run: 'echo "DIFF::needs=$(echo "$N" | tr -d " \n")"'}]

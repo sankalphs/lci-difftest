@@ -1,0 +1,17 @@
+name: w01mp1
+on: push
+jobs:
+  p: {runs-on: ubuntu-latest, timeout-minutes: 5, outputs: {m: "${{ steps.a.outputs.m }}"}, steps: [{id: a, run: "echo 'm=[1,2,3]' >> $GITHUB_OUTPUT"}]}
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: p
+    strategy: {max-parallel: 1, matrix: {k: "${{ fromJSON(needs.p.outputs.m) }}"}}
+    concurrency: {group: "mb2-w01mp1-${{ github.run_id }}", cancel-in-progress: true}
+    steps: [{run: "echo DIFF::k=${{ matrix.k }}; sleep 15"}]
+  rep:
+    needs: [m]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{env: {N: "${{ toJSON(needs) }}"}, run: 'echo "DIFF::needs=$(echo "$N" | tr -d " \n")"'}]
