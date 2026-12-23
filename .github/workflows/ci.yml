@@ -1,0 +1,64 @@
+on: push
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          mkdir -p a/in b "c d"; echo hi > a/in/hello.txt; echo hello > b/plain.txt; echo sp > "b/sp ace.txt"; echo pc > "b/p%20c+é.txt"
+          (cd a && python3 -m zipfile -c ../b/pkg.zip in && cp ../b/pkg.zip ../b/UP.ZIP && cp ../b/pkg.zip ../b/m-1.0-py3-none-any.whl)
+          tar -czf b/app.tar.gz -C a in
+          printf '#!/bin/sh\necho run\n' > b/tool; chmod +x b/tool; : > b/empty.dat
+      - {uses: actions/upload-artifact@v7, with: {path: b/pkg.zip, archive: false}}
+      - {uses: actions/upload-artifact@v7, with: {path: b/UP.ZIP, archive: false}}
+      - {uses: actions/upload-artifact@v7, with: {path: b/plain.txt, archive: false, name: ignored}}
+      - {uses: actions/upload-artifact@v7, with: {path: "b/sp ace.txt", archive: false}}
+      - {uses: actions/upload-artifact@v7, with: {path: "b/p%20c+é.txt", archive: false}}
+      - {uses: actions/upload-artifact@v7, with: {path: b/*.whl, archive: false}}
+      - {uses: actions/upload-artifact@v7, with: {path: b/app.tar.gz, archive: false}}
+      - {uses: actions/upload-artifact@v7, with: {path: b/tool, archive: false}}
+      - {id: e, continue-on-error: true, uses: actions/upload-artifact@v7, with: {path: b/empty.dat, archive: false}}
+      - run: echo "DIFF::empty=${{ steps.e.outcome }}"
+      - {uses: actions/upload-artifact@v7, with: {path: b/pkg.zip, name: zipped-zip}}
+  dl:
+    needs: up
+    runs-on: ubuntu-latest
+    strategy: {fail-fast: false, matrix: {v: [v4, v5, v7, v8]}}
+    steps:
+      - {id: t, if: matrix.v == 'v4', continue-on-error: true, uses: actions/download-artifact@v4, with: {name: plain.txt, path: t}}
+      - {id: z, if: matrix.v == 'v4', continue-on-error: true, uses: actions/download-artifact@v4, with: {name: pkg.zip, path: z}}
+      - {id: t5, if: matrix.v == 'v5', continue-on-error: true, uses: actions/download-artifact@v5, with: {name: plain.txt, path: t}}
+      - {id: z5, if: matrix.v == 'v5', continue-on-error: true, uses: actions/download-artifact@v5, with: {name: pkg.zip, path: z}}
+      - {id: t7, if: matrix.v == 'v7', continue-on-error: true, uses: actions/download-artifact@v7, with: {name: plain.txt, path: t}}
+      - {id: z7, if: matrix.v == 'v7', continue-on-error: true, uses: actions/download-artifact@v7, with: {name: pkg.zip, path: z}}
+      - {id: t8, if: matrix.v == 'v8', continue-on-error: true, uses: actions/download-artifact@v8, with: {name: plain.txt, path: t}}
+      - {id: z8, if: matrix.v == 'v8', continue-on-error: true, uses: actions/download-artifact@v8, with: {name: pkg.zip, path: z}}
+      - run: |
+          echo "DIFF::${{ matrix.v }}.txt=${{ steps.t.outcome }}${{ steps.t5.outcome }}${{ steps.t7.outcome }}${{ steps.t8.outcome }}"
+          echo "DIFF::${{ matrix.v }}.zip=${{ steps.z.outcome }}${{ steps.z5.outcome }}${{ steps.z7.outcome }}${{ steps.z8.outcome }}"
+          mkdir -p t z
+          echo "DIFF::${{ matrix.v }}.tf=$(cd t && find . -type f | sort | tr '\n' ' ')"
+          echo "DIFF::${{ matrix.v }}.zf=$(cd z && find . -type f | sort | tr '\n' ' ')"
+  all8:
+    needs: up
+    runs-on: ubuntu-latest
+    steps:
+      - {uses: actions/download-artifact@v8, with: {path: d}}
+      - {uses: actions/download-artifact@v8, with: {path: m, merge-multiple: true, pattern: "{*.ZIP,*.whl,*.gz,tool,*.txt}"}}
+      - run: |
+          echo "DIFF::all=$(cd d && find . -type f | LC_ALL=C sort | tr '\n' ' ')"
+          echo "DIFF::merge=$(cd m && find . -type f | LC_ALL=C sort | tr '\n' ' ')"
+          echo "DIFF::mode=$(stat -c %a m/tool)"
+  ow:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 1 > r.txt; echo a > keep.txt
+      - {uses: actions/upload-artifact@v7, with: {path: keep.txt}}
+      - {uses: actions/upload-artifact@v7, with: {path: r.txt, archive: false}}
+      - run: echo 2 > r.txt
+      - {id: o, continue-on-error: true, uses: actions/upload-artifact@v7, with: {path: r.txt, archive: false, overwrite: true}}
+      - {id: k, continue-on-error: true, uses: actions/download-artifact@v8, with: {name: artifact, path: k}}
+      - {id: r, continue-on-error: true, uses: actions/download-artifact@v8, with: {name: r.txt, path: r}}
+      - run: |
+          echo "DIFF::ow=${{ steps.o.outcome }}"
+          echo "DIFF::ow.keep=${{ steps.k.outcome }}"
+          echo "DIFF::ow.r=$(cat r/r.txt)"
