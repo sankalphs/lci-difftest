@@ -1,0 +1,85 @@
+on: push
+jobs:
+  m1:
+    strategy: {fail-fast: false, matrix: {include: [{"v": "a", "m": "ok", "d": "1"}, {"v": "b", "m": "empty", "d": "15"}]}}
+    uses: ./.github/workflows/cal.yml
+    with: {v: "${{ matrix.v }}", mode: "${{ matrix.m }}", d: "${{ fromJSON(matrix.d) }}"}
+  m1_r:
+    needs: m1
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          cat <<'X'
+          DIFF::m1=${{ needs.m1.result }} [${{ needs.m1.outputs.res }}] [${{ needs.m1.outputs.val }}] [${{ needs.m1.outputs.inp }}] [${{ needs.m1.outputs.lit }}] [${{ needs.m1.outputs.ev }}]
+          X
+  m2:
+    strategy: {fail-fast: false, matrix: {include: [{"v": "a", "m": "ok", "d": "15"}, {"v": "b", "m": "skip", "d": "0"}]}}
+    uses: ./.github/workflows/cal.yml
+    with: {v: "${{ matrix.v }}", mode: "${{ matrix.m }}", d: "${{ fromJSON(matrix.d) }}"}
+  m2_r:
+    needs: m2
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          cat <<'X'
+          DIFF::m2=${{ needs.m2.result }} [${{ needs.m2.outputs.res }}] [${{ needs.m2.outputs.val }}] [${{ needs.m2.outputs.inp }}] [${{ needs.m2.outputs.lit }}] [${{ needs.m2.outputs.ev }}]
+          X
+  m3:
+    strategy: {fail-fast: false, matrix: {include: [{"v": "a", "m": "fail", "d": "15"}, {"v": "b", "m": "ok", "d": "1"}]}}
+    uses: ./.github/workflows/cal.yml
+    with: {v: "${{ matrix.v }}", mode: "${{ matrix.m }}", d: "${{ fromJSON(matrix.d) }}"}
+  m3_r:
+    needs: m3
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          cat <<'X'
+          DIFF::m3=${{ needs.m3.result }} [${{ needs.m3.outputs.res }}] [${{ needs.m3.outputs.val }}] [${{ needs.m3.outputs.inp }}] [${{ needs.m3.outputs.lit }}] [${{ needs.m3.outputs.ev }}]
+          X
+  m4:
+    strategy: {fail-fast: false, matrix: {include: [{"v": "a", "m": "ok", "d": "15"}, {"v": "", "m": "ok", "d": "1"}]}}
+    uses: ./.github/workflows/cal.yml
+    with: {v: "${{ matrix.v }}", mode: "${{ matrix.m }}", d: "${{ fromJSON(matrix.d) }}"}
+  m4_r:
+    needs: m4
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          cat <<'X'
+          DIFF::m4=${{ needs.m4.result }} [${{ needs.m4.outputs.res }}] [${{ needs.m4.outputs.val }}] [${{ needs.m4.outputs.inp }}] [${{ needs.m4.outputs.lit }}] [${{ needs.m4.outputs.ev }}]
+          X
+  m5:
+    strategy: {fail-fast: false, matrix: {include: [{"v": "a", "m": "skip", "d": "0"}, {"v": "b", "m": "skip", "d": "0"}]}}
+    uses: ./.github/workflows/cal.yml
+    with: {v: "${{ matrix.v }}", mode: "${{ matrix.m }}", d: "${{ fromJSON(matrix.d) }}"}
+  m5_r:
+    needs: m5
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          cat <<'X'
+          DIFF::m5=${{ needs.m5.result }} [${{ needs.m5.outputs.res }}] [${{ needs.m5.outputs.val }}] [${{ needs.m5.outputs.inp }}] [${{ needs.m5.outputs.lit }}] [${{ needs.m5.outputs.ev }}]
+          X
+  sec:
+    runs-on: ubuntu-latest
+    outputs:
+      t: ${{ github.token }}
+      p: x-${{ github.token }}-y
+      obj: ${{ github.event }}
+      ok: fine
+    steps: [{run: echo hi}]
+  objo:
+    runs-on: ubuntu-latest
+    outputs: {o: "${{ steps.s }}", k: v}
+    steps: [{id: s, run: echo hi}]
+  readsec:
+    needs: [sec, objo]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::sec=${{ needs.sec.result }} [${{ needs.sec.outputs.t != '' }}] [${{ needs.sec.outputs.p != '' }}] [${{ needs.sec.outputs.ok }}] ${{ needs.objo.result }} [${{ needs.objo.outputs.o }}] [${{ needs.objo.outputs.k }}]"

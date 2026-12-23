@@ -32,7 +32,7 @@ for n in a.names:
         tmp = os.path.join(base, 'nntmp', n, kind)
         if kind not in clones:
             for d in (w, tmp):
-                if os.path.realpath(d).startswith('/tmp/claude-0/s/282390512478/scratchpad/dt/nn/') and os.path.exists(d):
+                if os.path.realpath(d).startswith(os.environ['NN_DIR']) and os.path.exists(d):
                     shutil.rmtree(d)
             os.makedirs(tmp)
             subprocess.run(['git', 'clone', '-q', '--branch', m['branch'], D.URL, w], check=True, env=env)

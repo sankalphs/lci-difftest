@@ -1,0 +1,1 @@
+process.on('SIGINT',()=>console.log('DIFF::t4_int=1'));process.on('SIGTERM',()=>{console.log('DIFF::t4_term=1');process.exit(1)});console.log('DIFF::t4_start=1');setTimeout(()=>console.log('DIFF::t4_end=1'),90000);

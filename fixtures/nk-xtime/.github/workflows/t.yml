@@ -1,0 +1,69 @@
+on: push
+jobs:
+  t1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@v4
+      - if: always()
+        uses: ./a/out1
+      - if: always()
+        run: echo DIFF::t1_after=1
+  t2:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./a/in2
+      - if: always()
+        run: echo DIFF::t2=${{ steps.s.outcome }}/${{ job.status }}
+  t3:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./a/in3
+      - if: always()
+        run: echo DIFF::t3=${{ steps.s.outcome }}/${{ job.status }}
+  t4:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./a/node
+      - run: echo DIFF::t4=${{ steps.s.outcome }}
+  t5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./a/cslow
+      - run: echo hi
+  t6:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        uses: ./a/in6
+      - run: sleep 5; n=$(( $(date +%s) - $(cat $RUNNER_TEMP/bg6) )); [ $n -lt 4 ] && echo DIFF::t6_bg=alive || echo DIFF::t6_bg=dead; echo DIFF::t6=${{ steps.s.outcome }}
+  t7:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: s
+        timeout-minutes: 1
+        continue-on-error: true
+        shell: python
+        run: |
+          import subprocess,time
+          subprocess.Popen(['bash','-c','while sleep 1; do date +%s > $RUNNER_TEMP/bg7; done'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+          time.sleep(90)
+      - run: sleep 5; n=$(( $(date +%s) - $(cat $RUNNER_TEMP/bg7) )); [ $n -lt 4 ] && echo DIFF::t7_bg=alive || echo DIFF::t7_bg=dead; echo DIFF::t7=${{ steps.s.outcome }}
