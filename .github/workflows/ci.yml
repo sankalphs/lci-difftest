@@ -1,0 +1,51 @@
+name: nl-shellprobe
+on: push
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    outputs: { o: '${{ steps.o.outputs.o }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash bin/probe.sh d
+      - run: . bin/probe.sh
+      - run: bash bin/probe.sh b
+        shell: bash
+      - run: sh bin/psh.sh
+        shell: sh
+      - shell: python
+        run: |
+          import sys, os, locale
+          print("DIFF::py_enc=%s %s" % (sys.stdout.encoding, os.isatty(1)))
+          print("DIFF::py_prev=%s" % locale.getpreferredencoding())
+          print("DIFF::py_uni=\u00e9\u20ac")
+      - uses: ./.github/act
+      - id: o
+        run: |
+          echo "o=$(cd src && ls | xargs)" >> "$GITHUB_OUTPUT"
+          echo "E1=x y" >> "$GITHUB_ENV"
+          echo "$PWD/bin" >> "$GITHUB_PATH"
+          echo "### hi" >> "$GITHUB_STEP_SUMMARY"
+      - run: echo "DIFF::e1=$E1 $(command -v probe.sh | sed 's/.*bin/bin/')"
+      - continue-on-error: true
+        run: |
+          false
+          echo "DIFF::errexit=off"
+      - run: |
+          false | true
+          echo "DIFF::default_nopipefail=yes"
+      - shell: bash
+        continue-on-error: true
+        run: |
+          false | true
+          echo "DIFF::pipefail=off"
+      - run: |
+          echo "DIFF::unset=[$NOT_SET_VAR]"
+          read -r x || echo "DIFF::stdin=eof"
+      - run: make -s ver
+      - run: git log -3 --format='DIFF::log=%s'; git diff HEAD --stat; git branch | wc -l | sed 's/^/DIFF::branches=/'
+      - run: node -e 'console.log("DIFF::node_tz=" + new Date(0).toString() + " " + (1234.5).toLocaleString() + " " + process.stdout.isTTY)'
+  next:
+    needs: probe
+    runs-on: ubuntu-latest
+    steps:
+      - run: printf 'DIFF::out=%s\n' "${{ needs.probe.outputs.o }}"
