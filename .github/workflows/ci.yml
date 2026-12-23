@@ -1,0 +1,47 @@
+name: api
+on: push
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    env: { REV: a1, DB: '${{ github.workspace }}/a.db' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - uses: ./.github/actions/serve
+        id: s
+      - run: python -m pytest -q -k "not negative"
+      - run: |
+          echo "DIFF::url=${{ steps.s.outputs.url }}"
+          echo "DIFF::created=$(grep -c 'created tea' $RUNNER_TEMP/server.log)"
+          echo "DIFF::workers=$(pgrep -f 'gunicorn' | wc -l | sed 's/^[2-9]$/some/')"
+      - run: python -m pytest -q -k negative
+      - if: failure()
+        run: echo "DIFF::after=$(curl -s $API_URL/healthz)"
+      - if: always()
+        run: |
+          pkill -f 'app:app -b 127.0.0.1:8099'; sleep 1; curl -s $API_URL/healthz || echo DIFF::down=1
+  daemon:
+    runs-on: ubuntu-latest
+    env: { REV: b2, DB: '${{ github.workspace }}/b.db' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - uses: ./.github/actions/serve
+        with: { mode: daemon }
+      - run: python -m pytest -q -k "not negative"
+      - run: echo "DIFF::created2=$(grep -c 'created tea' $RUNNER_TEMP/server.log)"
+  next:
+    needs: [contract, daemon]
+    if: always()
+    runs-on: ubuntu-latest
+    env: { REV: c3, DB: '${{ github.workspace }}/c.db' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - run: curl -s http://127.0.0.1:8099/healthz || echo DIFF::free=yes
+      - uses: ./.github/actions/serve
+        with: { mode: daemon }
+      - run: python -m pytest -q -k "not negative"
