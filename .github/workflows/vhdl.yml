@@ -1,0 +1,20 @@
+name: vhdl
+on: push
+jobs:
+  sim:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix: {std: ['93', '08'], width: [4, 8]}
+    defaults: {run: {working-directory: vhdl}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/tools
+        with: {packages: ghdl, commands: ghdl}
+      - run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/matchers/ghdl.json"
+      - run: ghdl -s --std=${{ matrix.std }} src/*.vhd test/*.vhd
+      - run: mkdir -p work && ghdl -a --std=${{ matrix.std }} --workdir=work src/*.vhd test/*.vhd
+      - name: simulate
+        run: ghdl --elab-run --std=${{ matrix.std }} --workdir=work tb -gWIDTH=${{ matrix.width }} --assert-level=error --stop-time=2us --vcd=work/tb.vcd
+      - if: always()
+        run: echo "DIFF::vcd=$(grep -c '^#' work/tb.vcd) $(tail -n 1 work/tb.vcd)"
