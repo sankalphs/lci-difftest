@@ -1,0 +1,51 @@
+on: push
+jobs:
+  timeout:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - id: t
+        continue-on-error: true
+        timeout-minutes: 0.2
+        run: |
+          trap 'echo TRAPPED > /tmp/trap' INT TERM
+          while :; do date +%s > /tmp/beat; sleep 1; done
+      - run: |
+          echo "DIFF::trap=$(cat /tmp/trap 2>/dev/null)"; sleep 4; a=$(cat /tmp/beat); sleep 3; b=$(cat /tmp/beat)
+          echo "DIFF::alive=$([ "$a" = "$b" ] && echo no || echo yes)"; ps -o pid,args
+      - run: echo "DIFF::t=${{ steps.t.outcome }}"
+  bg:
+    runs-on: ubuntu-latest
+    container: node:22-alpine
+    steps:
+      - run: |
+          node -e 'require("http").createServer((q,r)=>r.end("ok")).listen(8080)' > /tmp/log 2>&1 &
+          sleep 1
+      - run: echo "DIFF::srv=$(wget -qO- http://127.0.0.1:8080)"
+      - run: (while :; do sleep 1; done) &
+      - run: echo "DIFF::n=$(ps -o args | grep -c '[s]leep 1')"
+      - run: nohup sh -c 'sleep 8; echo late' &
+      - run: echo done
+  kill1:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: --init}
+    steps:
+      - {id: k, continue-on-error: true, run: 'kill 1; sleep 3; echo after'}
+      - {id: n, continue-on-error: true, run: echo next}
+      - {if: always(), run: 'echo "DIFF::k=${{ steps.k.outcome }} ${{ steps.n.outcome }}"'}
+  jobto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    container: alpine:3.20
+    steps:
+      - run: sleep 200
+      - {if: always(), run: 'echo "DIFF::always=ran"'}
+      - {if: failure(), run: 'echo "DIFF::failure=ran"'}
+      - {if: cancelled(), run: 'echo "DIFF::cancelled=ran"'}
+  ff:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {n: [1, 2]}}
+    container: alpine:3.20
+    steps:
+      - run: if [ ${{ matrix.n }} = 1 ]; then sleep 20; exit 1; fi; sleep 90
+      - {if: always(), run: 'echo "DIFF::always${{ matrix.n }}=ran ${{ job.status }}"'}

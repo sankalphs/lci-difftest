@@ -1,0 +1,34 @@
+on: push
+jobs:
+  nogit:
+    runs-on: ubuntu-latest
+    container: node:22-alpine
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "DIFF::gitdir=$([ -e .git ] && echo y || echo n)"; echo "DIFF::file=$(cat sub/file.txt)"; echo "DIFF::owner=$(stat -c %u sub/file.txt)"
+  nogitsub:
+    runs-on: ubuntu-latest
+    container: node:22-alpine
+    steps:
+      - {id: c, continue-on-error: true, uses: actions/checkout@v4, with: {submodules: true}}
+      - run: echo "DIFF::sub=${{ steps.c.outcome }}"
+  nogitsparse:
+    runs-on: ubuntu-latest
+    container: node:22-alpine
+    steps:
+      - {id: c, continue-on-error: true, uses: actions/checkout@v4, with: {sparse-checkout: sub}}
+      - {id: d, continue-on-error: true, uses: actions/checkout@v4, with: {fetch-depth: 0}}
+      - run: echo "DIFF::sparse=${{ steps.c.outcome }} depth=${{ steps.d.outcome }}"
+  withgit:
+    runs-on: ubuntu-latest
+    container: node:22-bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - {id: s, continue-on-error: true, run: 'git status --porcelain | wc -l'}
+      - {id: l, continue-on-error: true, run: 'git log -1 --format=%H'}
+      - run: |
+          echo "DIFF::git=${{ steps.s.outcome }} ${{ steps.l.outcome }}"
+          echo "DIFF::owner=$(stat -c %u .) $(stat -c %u .git) $(stat -c %u sub/file.txt)"
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - run: echo "DIFF::n=$(git status --porcelain | wc -l)"; echo "DIFF::head=$([ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] && echo same)"; echo "DIFF::gc=$(git config --global --get-all safe.directory | wc -l)"
+      - run: ls -la ~; echo "DIFF::cfg=$([ -f ~/.gitconfig ] && echo y || echo n)"

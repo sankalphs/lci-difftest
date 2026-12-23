@@ -1,0 +1,76 @@
+on: push
+jobs:
+  artifact:
+    runs-on: ubuntu-latest
+    container: node:22-alpine
+    outputs: {o: '${{ steps.o.outputs.o }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - id: o
+        run: |
+          mkdir -p /tmp/pt-out dist ~/pt; echo tmp > /tmp/pt-out/t.txt; echo ws > dist/w.txt; echo home > ~/pt/h.txt; echo rt > "$RUNNER_TEMP/rt.txt"
+          echo "o=1" >> "$GITHUB_OUTPUT"
+      - {id: tmp, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: a-tmp, path: /tmp/pt-out, if-no-files-found: error}}
+      - {id: ws, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: a-ws, path: dist, if-no-files-found: error}}
+      - {id: home, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: a-home, path: ~/pt, if-no-files-found: error}}
+      - {id: xws, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: a-xws, path: '${{ github.workspace }}/dist', if-no-files-found: error}}
+      - {id: xrt, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: a-xrt, path: '${{ runner.temp }}/rt.txt', if-no-files-found: error}}
+      - {id: cws, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: a-cws, path: '/__w/lci-difftest/lci-difftest/dist', if-no-files-found: error}}
+      - {id: crt, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: a-crt, path: '/__w/_temp/rt.txt', if-no-files-found: error}}
+      - {id: chome, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: a-chome, path: '/github/home/pt/h.txt', if-no-files-found: error}}
+      - run: echo "DIFF::up=tmp:${{ steps.tmp.outcome }} ws:${{ steps.ws.outcome }} home:${{ steps.home.outcome }} xws:${{ steps.xws.outcome }} xrt:${{ steps.xrt.outcome }} cws:${{ steps.cws.outcome }} crt:${{ steps.crt.outcome }} chome:${{ steps.chome.outcome }}"
+      - {id: dtmp, continue-on-error: true, uses: actions/download-artifact@v4, with: {name: a-ws, path: /tmp/dl}}
+      - {id: dhome, continue-on-error: true, uses: actions/download-artifact@v4, with: {name: a-ws, path: ~/dl}}
+      - {id: drt, continue-on-error: true, uses: actions/download-artifact@v4, with: {name: a-ws, path: '${{ runner.temp }}/dl'}}
+      - {id: dws, continue-on-error: true, uses: actions/download-artifact@v4, with: {name: a-ws, path: '${{ github.workspace }}/dl'}}
+      - {id: drel, continue-on-error: true, uses: actions/download-artifact@v4, with: {name: a-ws, path: dlrel}}
+      - run: |
+          f() { [ -f "$1/w.txt" ] && echo y || echo n; }
+          echo "DIFF::dl=tmp:$(f /tmp/dl) home:$(f ~/dl) xrt:$(f ${{ runner.temp }}/dl) crt:$(f $RUNNER_TEMP/dl) xws:$(f ${{ github.workspace }}/dl) cws:$(f $GITHUB_WORKSPACE/dl) rel:$(f dlrel)"
+          echo "DIFF::dlpath=$(echo '${{ steps.drel.outputs.download-path }}' | cut -c1-5)"
+  cachesave:
+    runs-on: ubuntu-latest
+    container: node:22-alpine
+    steps:
+      - run: mkdir -p ~/.ptc /root/.ptc wsc /tmp/ptc; echo h > ~/.ptc/f; echo r > /root/.ptc/f; echo w > wsc/f; echo t > /tmp/ptc/f
+      - {id: h, continue-on-error: true, uses: actions/cache@v4, with: {path: ~/.ptc, key: 'pt-h-${{ github.run_id }}'}}
+      - {id: r, continue-on-error: true, uses: actions/cache@v4, with: {path: /root/.ptc, key: 'pt-r-${{ github.run_id }}'}}
+      - {id: w, continue-on-error: true, uses: actions/cache@v4, with: {path: wsc, key: 'pt-w-${{ github.run_id }}'}}
+      - {id: t, continue-on-error: true, uses: actions/cache@v4, with: {path: /tmp/ptc, key: 'pt-t-${{ github.run_id }}'}}
+      - run: echo "DIFF::hit=${{ steps.h.outcome }} ${{ steps.r.outcome }} ${{ steps.w.outcome }} ${{ steps.t.outcome }}"
+  cacherestore:
+    needs: cachesave
+    runs-on: ubuntu-latest
+    container: node:22-alpine
+    steps:
+      - {id: h, continue-on-error: true, uses: actions/cache/restore@v4, with: {path: ~/.ptc, key: 'pt-h-${{ github.run_id }}'}}
+      - {id: r, continue-on-error: true, uses: actions/cache/restore@v4, with: {path: /root/.ptc, key: 'pt-r-${{ github.run_id }}'}}
+      - {id: w, continue-on-error: true, uses: actions/cache/restore@v4, with: {path: wsc, key: 'pt-w-${{ github.run_id }}'}}
+      - {id: t, continue-on-error: true, uses: actions/cache/restore@v4, with: {path: /tmp/ptc, key: 'pt-t-${{ github.run_id }}'}}
+      - run: |
+          echo "DIFF::hit=h:${{ steps.h.outputs.cache-hit }} r:${{ steps.r.outputs.cache-hit }} w:${{ steps.w.outputs.cache-hit }} t:${{ steps.t.outputs.cache-hit }}"
+          echo "DIFF::files=h:$(cat ~/.ptc/f) r:$(cat /root/.ptc/f) w:$(cat wsc/f) t:$(cat /tmp/ptc/f)"
+  setupnode-debian:
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    steps:
+      - {uses: actions/setup-node@v4, with: {node-version: 22}}
+      - run: echo "DIFF::node=$(node -p 'process.versions.node.split(".")[0]') $(command -v node | cut -c1-9)"; npm --version; echo 'console.log(1)' > x.js; node x.js
+  setupnode-alpine:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - {id: s, continue-on-error: true, uses: actions/setup-node@v4, with: {node-version: 22}}
+      - run: echo "DIFF::setup=${{ steps.s.outcome }}"; node --version && echo "DIFF::node=ok" || echo "DIFF::node=bad"
+  setuppy-debian:
+    runs-on: ubuntu-latest
+    container: node:22-slim
+    steps:
+      - {id: s, continue-on-error: true, uses: actions/setup-python@v5, with: {python-version: '3.12'}}
+      - run: echo "DIFF::setup=${{ steps.s.outcome }}"; python --version && echo "DIFF::py=ok" || echo "DIFF::py=bad"; echo "$pythonLocation"
+  setupgo-debian:
+    runs-on: ubuntu-latest
+    container: node:22-slim
+    steps:
+      - {id: s, uses: actions/setup-go@v5, with: {go-version: '1.24', cache: false}}
+      - run: printf 'package main\nfunc main(){println("hi")}\n' > m.go; go version; go run m.go; echo "DIFF::go=ok"; go env GOROOT | cut -c1-9; echo "DIFF::gopathbin=$(echo $PATH | tr ':' '\n' | grep -c 'go/bin')"

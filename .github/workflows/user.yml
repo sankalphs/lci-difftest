@@ -1,0 +1,29 @@
+on: push
+jobs:
+  u1001:
+    runs-on: ubuntu-latest
+    container: {image: 'node:22-alpine', options: --user 1001}
+    steps:
+      - {id: c, continue-on-error: true, uses: actions/checkout@v4}
+      - {id: w, continue-on-error: true, run: 'echo x > new.txt; echo "o=1" >> $GITHUB_OUTPUT; touch ~/x "$RUNNER_TEMP/y"'}
+      - run: echo "DIFF::uid=$(id -u) $(id -g)"; echo "DIFF::home=$HOME"; echo "DIFF::o=${{ steps.c.outcome }} ${{ steps.w.outcome }}"
+      - {id: f, continue-on-error: true, run: 'touch /etc/x'}
+      - run: echo "DIFF::f=${{ steps.f.outcome }}"
+  unode:
+    runs-on: ubuntu-latest
+    container: {image: 'node:22-alpine', options: --user node}
+    steps:
+      - {id: w, continue-on-error: true, run: 'echo x > new.txt'}
+      - {id: o, continue-on-error: true, run: 'echo "o=1" >> $GITHUB_OUTPUT'}
+      - {id: h, continue-on-error: true, run: 'touch ~/x'}
+      - run: echo "DIFF::uid=$(id -u)"; echo "DIFF::o=${{ steps.w.outcome }} ${{ steps.o.outcome }} ${{ steps.h.outcome }}"
+  homeenv:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    env: {HOME: /root}
+    steps:
+      - run: echo "DIFF::home1=$HOME"; echo ~
+      - run: echo "HOME=/tmp" >> "$GITHUB_ENV"
+      - run: echo "DIFF::home2=$HOME"
+      - {env: {PYTHONPATH: '${{ github.workspace }}/a:${{ github.workspace }}/b'}, run: 'echo "DIFF::pp=$(echo $PYTHONPATH | tr : "\n" | cut -c1-5 | tr "\n" ,)"'}
+      - run: ls "$RUNNER_WORKSPACE" >/dev/null && echo "DIFF::rw=ok"; true

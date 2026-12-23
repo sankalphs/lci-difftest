@@ -1,0 +1,60 @@
+on: push
+jobs:
+  entry:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: --entrypoint /bin/sh --workdir /etc}
+    steps:
+      - run: echo "DIFF::ran=yes"; echo "DIFF::pid1=$(tr '\0' ' ' < /proc/1/cmdline)"; echo "DIFF::wd=$(pwd | cut -c1-5)"
+  name:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: --name pt-named}
+    steps:
+      - run: echo "DIFF::ran=yes"
+  vols:
+    runs-on: ubuntu-latest
+    container:
+      image: alpine:3.20
+      volumes: ['pt_named:/named', '/anon', '/tmp:/hosttmp', '${{ github.workspace }}:/app', './relsub:/rel', '/pt-missing-host:/mh:ro']
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::named=$([ -e /named/mark ] && echo old || echo new)"; touch /named/mark
+          echo "DIFF::anon=$([ -d /anon ] && echo y)"; echo "DIFF::app=$(ls /app | wc -l | grep -qx 0 && echo empty || echo files)"
+          echo "DIFF::rel=$(ls -A /rel | wc -l)"; touch /rel/new || true; ls -la
+          echo "DIFF::relws=$([ -e relsub ] && echo y || echo n)"
+          echo "DIFF::mh=$(touch /mh/x 2>/dev/null && echo rw || echo ro)"
+  network:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: --network host}
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  detach:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: -d}
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
+  itty:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: -it --rm}
+    steps: [{run: 'echo "DIFF::ran=yes"; echo "DIFF::tty=$([ -t 1 ] && echo y || echo n)"'}]
+  badopt:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', options: --nosuch}
+    steps: [{if: always(), run: 'echo "DIFF::ran=yes"'}, {run: 'echo x'}]
+  noimage:
+    runs-on: ubuntu-latest
+    container: alpine:nosuchtag-pt
+    steps: [{if: always(), run: 'echo "DIFF::ran=yes"'}, {run: 'echo x'}]
+  notail:
+    runs-on: ubuntu-latest
+    container: hello-world:latest
+    steps: [{if: always(), run: 'echo "DIFF::ran=yes"'}, {run: 'echo x'}]
+  bbox:
+    runs-on: ubuntu-latest
+    container: busybox:1.36
+    steps:
+      - run: echo "DIFF::ran=yes"; echo "DIFF::home=$HOME"
+      - shell: ash -e {0}
+        run: echo "DIFF::ash=yes"
+  portsj:
+    runs-on: ubuntu-latest
+    container: {image: 'alpine:3.20', ports: [80, '8099:81']}
+    steps: [{run: 'echo "DIFF::ran=yes"'}]
