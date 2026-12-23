@@ -1,0 +1,30 @@
+name: sh
+inputs:
+  n: {description: n}
+outputs:
+  h: {description: h, value: '${{ steps.c.outputs.cache-hit }}|${{ steps.u3.outcome }}'}
+runs:
+  using: composite
+  steps:
+    - {uses: actions/cache/restore@v4, id: c, with: {path: nqz, key: nq-none, restore-keys: nq-no}}
+    - shell: bash
+      run: |
+        echo "DIFF::sh1=${{ steps.c.outputs.cache-hit }}|${{ steps.c.outputs.cache-primary-key }}|${{ steps.c.outputs.cache-matched-key }}|${{ steps.c.outcome }}"
+        mkdir -p nqout; echo 1 > nqout/a
+    - {uses: actions/upload-artifact@v4, id: u, with: {name: '${{ inputs.n }}', path: nqout, if-no-files-found: error}}
+    - shell: bash
+      run: |
+        echo "DIFF::sh2=${{ steps.u.outputs.artifact-id != '' }}|${{ steps.u.outputs.artifact-digest != '' }}|${{ steps.u.outcome }}"
+    - {uses: actions/upload-artifact@v4, id: u2, continue-on-error: true, with: {name: '${{ inputs.n }}', path: nqout}}
+    - {uses: actions/download-artifact@v4, id: d, with: {name: '${{ inputs.n }}', path: got}}
+    - shell: bash
+      run: |
+        echo "DIFF::sh3=${{ steps.u2.outcome }}|${{ steps.u2.conclusion }}|$(cat got/a)|${{ steps.d.outputs.download-path }}" | sed "s#$GITHUB_WORKSPACE#WS#"
+    - {uses: actions/upload-artifact@v4, id: u3, with: {name: nope, path: nope, if-no-files-found: error}}
+    - shell: bash
+      run: |
+        echo "DIFF::sh4=ran"
+    - shell: bash
+      if: "always()"
+      run: |
+        echo "DIFF::sh5=${{ steps.u3.outcome }}|${{ job.status }}"

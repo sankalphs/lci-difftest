@@ -1,0 +1,74 @@
+name: st
+inputs:
+  t: {description: t}
+  f: {description: f, default: '0'}
+  c: {description: c, default: 'false'}
+outputs:
+  o: {description: o, value: '${{ steps.late.outputs.o }}|${{ steps.x.outcome }}'}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        echo "DIFF::${{ inputs.t }}_plain=ran|${{ job.status }}|${{ github.action_status }}"
+    - shell: bash
+      if: "success()"
+      run: |
+        echo "DIFF::${{ inputs.t }}_suc=ran"
+    - shell: bash
+      if: "failure()"
+      run: |
+        echo "DIFF::${{ inputs.t }}_fai=ran"
+    - shell: bash
+      if: "cancelled()"
+      run: |
+        echo "DIFF::${{ inputs.t }}_can=ran"
+    - shell: bash
+      if: "always()"
+      run: |
+        echo "DIFF::${{ inputs.t }}_alw=ran"
+    - shell: bash
+      if: "job.status == 'failure'"
+      run: |
+        echo "DIFF::${{ inputs.t }}_js=ran"
+    - shell: bash
+      if: "always() && job.status == 'failure'"
+      run: |
+        echo "DIFF::${{ inputs.t }}_ajs=ran"
+    - shell: bash
+      if: "!failure()"
+      run: |
+        echo "DIFF::${{ inputs.t }}_nfai=ran"
+    - shell: bash
+      id: x
+      continue-on-error: ${{ fromJSON(inputs.c) }}
+      run: |
+        exit ${{ inputs.f }}
+    - shell: bash
+      run: |
+        echo "DIFF::${{ inputs.t }}_a_plain=ran|${{ steps.x.outcome }}|${{ steps.x.conclusion }}|${{ steps.out.outcome }}|${{ steps.out == null }}"
+    - shell: bash
+      if: "failure()"
+      run: |
+        echo "DIFF::${{ inputs.t }}_a_fai=ran|${{ job.status }}|${{ github.action_status }}"
+    - shell: bash
+      if: "always()"
+      run: |
+        echo "DIFF::${{ inputs.t }}_a_alw=ran|${{ job.status }}|${{ github.action_status }}|${{ steps.x.conclusion }}"
+    - shell: bash
+      if: "${{ !cancelled() }}"
+      run: |
+        echo "DIFF::${{ inputs.t }}_a_ncan=ran"
+    - shell: bash
+      if: "steps.x.outcome == 'failure'"
+      run: |
+        echo "DIFF::${{ inputs.t }}_a_x=ran"
+    - shell: bash
+      if: "always() && steps.x.outcome == 'failure'"
+      run: |
+        echo "DIFF::${{ inputs.t }}_a_xa=ran"
+    - shell: bash
+      if: "always()"
+      id: late
+      run: |
+        echo "o=late" >> $GITHUB_OUTPUT
