@@ -1,0 +1,45 @@
+name: min-ctrcache
+on: push
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir vendor && echo dep > vendor/dep.txt
+      - uses: actions/cache/save@v4
+        with: { path: vendor, key: 'host-${{ github.run_id }}' }
+  debian:
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    steps:
+      - run: mkdir vendor && echo dep > vendor/dep.txt
+      - uses: actions/cache/save@v4
+        with: { path: vendor, key: 'debian-${{ github.run_id }}' }
+  alpine:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    steps:
+      - run: mkdir vendor && echo dep > vendor/dep.txt
+      - uses: actions/cache/save@v4
+        with: { path: vendor, key: 'alpine-${{ github.run_id }}' }
+  use:
+    needs: [host, debian, alpine]
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ['', 'python:3.12-slim', 'alpine:3.20']
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/cache/restore@v4
+        id: h
+        with: { path: vendor, key: 'host-${{ github.run_id }}' }
+      - run: echo "DIFF::host=${{ steps.h.outputs.cache-hit }} $(ls vendor)"; rm -rf vendor
+      - uses: actions/cache/restore@v4
+        id: d
+        with: { path: vendor, key: 'debian-${{ github.run_id }}' }
+      - run: echo "DIFF::debian=${{ steps.d.outputs.cache-hit }} $(ls vendor)"; rm -rf vendor
+      - uses: actions/cache/restore@v4
+        id: a
+        with: { path: vendor, key: 'alpine-${{ github.run_id }}' }
+      - run: echo "DIFF::alpine=${{ steps.a.outputs.cache-hit }} $(ls vendor)"
+      - run: cat vendor/dep.txt
