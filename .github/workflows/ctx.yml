@@ -1,0 +1,44 @@
+name: ctx
+on: push
+jobs:
+  direct:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash dump.sh run
+      - run: |
+          cat > k.py <<'P'
+          import json,os
+          for n in ('JOB','RUNNER_','STRATEGY','GH'):
+              d=json.loads(os.environ['X_'+n]); print('DIFF::direct.'+n+'='+','.join(sorted(d)))
+              for k,v in sorted(d.items()):
+                  print('DIFF::direct.'+n+'.type.'+k+'='+type(v).__name__+(' empty' if v in ('',None,{}) else ''))
+          P
+          python3 k.py
+        env: {X_JOB: "${{ toJSON(job) }}", X_RUNNER_: "${{ toJSON(runner) }}", X_STRATEGY: "${{ toJSON(strategy) }}", X_GH: "${{ toJSON(github) }}"}
+      - run: |
+          echo "DIFF::art.ctx=${{ github.artifacts != '' }} ${{ github.artifacts_list != '' }}"
+          echo "DIFF::art.same=$([ "$GITHUB_ARTIFACTS" = "${{ github.artifacts }}" ] && echo y) $([ "$GITHUB_ARTIFACTS_LIST" = "${{ github.artifacts_list }}" ] && echo y)"
+          echo "DIFF::other.same=$([ "$GITHUB_OUTPUT" = "${{ github.output }}" ] && echo y) $([ "$GITHUB_ENV" = "${{ github.env }}" ] && echo y)"
+          echo "DIFF::misc=${{ github.secret_source }} ${{ github.retention_days }} $GITHUB_RETENTION_DAYS ${{ github.ref_protected }} $GITHUB_REF_PROTECTED"
+          echo "DIFF::orch=$([ -n "$ACTIONS_ORCHESTRATION_ID" ] && echo set) $(echo "$ACTIONS_ORCHESTRATION_ID" | sed 's/^[0-9a-f-]*//')"
+          echo "DIFF::cachemode=$ACTIONS_CACHE_MODE"
+          echo "DIFF::jobp=${{ job.workflow_file_path }} ${{ job.workflow_repository }} ${{ job.check_run_id > 0 }} ${{ runner.workspace != '' }}"
+      - uses: ./acts/node
+        env: {ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION: true}
+      - {id: c, uses: ./acts/comp}
+      - run: 'echo "DIFF::comp.out=$(basename "${{ steps.c.outputs.ap }}") ${{ steps.c.outputs.st }} ${{ steps.c.outputs.jobst }}"'
+      - {id: o, uses: ./acts/outer, env: {W: fg}}
+      - run: 'echo "DIFF::outer.out=$(basename "${{ steps.o.outputs.ap }}") $(basename "${{ steps.o.outputs.in }}") ${{ steps.o.outputs.act }}"; echo "DIFF::after=[$(basename "$GITHUB_ACTION_PATH")] [${{ github.action_path }}] $GITHUB_ACTION"'
+      - {id: b, uses: ./acts/outer, env: {W: bg}, background: true}
+      - run: 'sleep 3; echo "DIFF::during=[$(basename "$GITHUB_ACTION_PATH")] ${{ github.action }}"'
+      - wait: b
+      - run: 'echo "DIFF::bg.out=$(basename "${{ steps.b.outputs.ap }}") $(basename "${{ steps.b.outputs.in }}")"'
+  called:
+    strategy: {matrix: {v: [1]}}
+    uses: ./.github/workflows/_c.yml
+  after:
+    needs: called
+    runs-on: ubuntu-slim
+    steps:
+      - run: 'echo "DIFF::called.out=${{ needs.called.outputs.o }}"; echo "DIFF::slim=${{ runner.environment }} ${{ runner.os }} ${{ runner.arch }}"; env | grep -oE "^(GITHUB|RUNNER|ACTIONS|CI|Image)[A-Za-z0-9_]*" | sort -u | paste -sd, | sed "s/^/DIFF::slim.env=/"; id -un; which docker sudo node python3 || true'
