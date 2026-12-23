@@ -1,0 +1,18 @@
+on: push
+jobs:
+  db:
+    runs-on: ubuntu-latest
+    container: postgres:16-alpine
+    steps:
+      - run: |
+          mkdir -p pgdata && chown postgres:postgres pgdata
+          su postgres -c "initdb -D $PWD/pgdata" > /dev/null
+          echo "DIFF::before=$(stat -c '%U %a' pgdata pgdata/PG_VERSION | tr '\n' ' ')"
+      - uses: actions/cache/save@v4
+        with: {path: pgdata, key: 'pgdata-${{ github.run_id }}'}
+      - run: rm -rf pgdata
+      - uses: actions/cache/restore@v4
+        with: {path: pgdata, key: 'pgdata-${{ github.run_id }}', fail-on-cache-miss: true}
+      - run: |
+          echo "DIFF::after=$(stat -c '%U %a' pgdata pgdata/PG_VERSION | tr '\n' ' ')"
+          su postgres -c "pg_ctl -D $PWD/pgdata -w -l /tmp/log start" || { cat /tmp/log; exit 1; }
