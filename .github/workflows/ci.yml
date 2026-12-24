@@ -1,0 +1,19 @@
+name: lh-ghlogger
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: global.json }
+      - id: t
+        continue-on-error: true
+        run: dotnet test src/tests --logger "GitHubActions;summary.includePassedTests=true;summary.includeSkippedTests=true"
+      - run: dotnet tool restore
+      - run: dotnet reportgenerator -reports:cov.xml -targetdir:"$RUNNER_TEMP/rep" -reporttypes:MarkdownSummaryGithub
+      - run: |
+          cat "$RUNNER_TEMP/rep/SummaryGithub.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "DIFF::rep=$(grep -c . "$RUNNER_TEMP/rep/SummaryGithub.md") $(grep -m1 -o 'Coverage [0-9]*%' "$RUNNER_TEMP/rep/SummaryGithub.md")"
+      - run: exit ${{ steps.t.outcome == 'failure' && 1 || 0 }}
