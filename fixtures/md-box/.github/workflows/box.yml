@@ -1,0 +1,103 @@
+name: box
+on: push
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  box:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    container:
+      image: node:20-bookworm
+      env: {CENV: c1}
+      options: --user root
+    strategy:
+      fail-fast: false
+      matrix:
+        co: [v4, v6]
+    steps:
+      - if: matrix.co == 'v4'
+        uses: actions/checkout@v4
+      - if: matrix.co == 'v6'
+        uses: actions/checkout@v6
+      - run: |
+          mkdir -p real/sub "sp ace"; ln -s real link; ln -s /usr/share out
+          echo "DIFF::ws $GITHUB_WORKSPACE | $RUNNER_TEMP | $HOME | $RUNNER_TOOL_CACHE | $PWD" | sed 's/lci-difftest/R/g; s|__w/fx_[a-z0-9-]*/fx_[a-z0-9-]*|__w/R/R|'
+          echo "DIFF::expr ws=$([ "${{ github.workspace }}" = "$GITHUB_WORKSPACE" ] && echo same || echo other) temp=$([ "${{ runner.temp }}" = "$RUNNER_TEMP" ] && echo same || echo other) cenv=$CENV ${{ env.CENV }}"
+          ls -a "$RUNNER_TEMP" | grep -v cred | grep -v '^[0-9a-f-]*\.sh$' | tr '\n' ' ' | sed 's/^/DIFF::temp /'; echo
+      - working-directory: link/sub
+        run: |
+          echo "DIFF::pwd1 ${PWD#$GITHUB_WORKSPACE} $(/bin/pwd | sed "s|$GITHUB_WORKSPACE||")"
+      - working-directory: ${{ github.workspace }}/real
+        continue-on-error: true
+        id: absw
+        run: |
+          echo "DIFF::pwd2 ${PWD#$GITHUB_WORKSPACE}"
+      - run: |
+          echo "DIFF::absw ${{ steps.absw.outcome }}"
+      - working-directory: nope
+        continue-on-error: true
+        id: miss
+        run: |
+          echo "DIFF::never"
+      - run: |
+          echo "DIFF::miss ${{ steps.miss.outcome }}"
+      - run: |
+          echo "DIFF::sig $(grep -E '^Sig(Blk|Ign|Cgt)' /proc/self/status | tr -s '\t\n' '  ')"
+          echo "DIFF::umask $(umask) oom=$(cat /proc/self/oom_score_adj) stdin=$(readlink /proc/self/fd/0 | sed 's/[0-9]\+/N/') OLDPWD=[$OLDPWD]"
+          set +o pipefail +e; (yes | head -1; echo "DIFF::pipestatus ${PIPESTATUS[0]}")
+      - run: |
+          git config --global user.name boxbot; git config --global --add safe.directory '*'
+          echo "DIFF::gitcfg $(git config --global --list --show-origin | sed 's/\t/ /' | sort | tr '\n' ';')"
+      - run: |
+          echo "DIFF::git later $(git config user.name) $(git rev-parse --abbrev-ref HEAD) $(git status --porcelain | wc -l)"
+      - uses: ./act/comp
+        id: c
+      - run: |
+          echo "DIFF::comp out ${{ steps.c.outputs.h }}"
+      - uses: ./act/js
+        id: j
+      - run: |
+          echo "DIFF::js out ${{ steps.j.outputs.o }} $JSENV $(echo $PATH | cut -d: -f1)"
+      - env:
+          A: ${{ hashFiles('m/m.json') }}
+          B: ${{ hashFiles('/__w/lci-difftest/lci-difftest/m/m.json') }}
+          C: ${{ hashFiles(format('{0}/m/m.json', github.workspace)) }}
+          D: ${{ hashFiles('**/m.json') }}
+          E: ${{ hashFiles('link/**', 'm/*') }}
+        run: |
+          for v in A C D E; do echo "DIFF::hash $v ${!v:0:12}"; done
+      - run: |
+          echo "::add-matcher::m/m.json"
+          echo "::add-matcher::$GITHUB_WORKSPACE/m/m.json"
+          echo "act/js/main.js:2:3: error: from box one"
+          echo "$GITHUB_WORKSPACE/act/js/main.js:4:5: warning: from box two"
+          echo "::error file=$GITHUB_WORKSPACE/act/js/main.js,line=7::cmd abs"
+          echo "::error file=act/js/main.js,line=8::cmd rel"
+          echo "::remove-matcher owner=mm::"
+      - run: |
+          echo a > "$RUNNER_TEMP/a.txt"; mkdir -p "$HOME/.cc"; echo c > "$HOME/.cc/c"; echo s >> "$GITHUB_STEP_SUMMARY"
+          echo "TP=$RUNNER_TEMP/a.txt" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a-${{ matrix.co }}
+          path: |
+            ${{ env.TP }}
+            ${{ runner.temp }}/a.txt
+            ~/.cc
+            real
+            m/*.json
+      - uses: actions/download-artifact@v4
+        with: {name: "a-${{ matrix.co }}", path: "${{ runner.temp }}/dl"}
+      - run: |
+          (cd "$RUNNER_TEMP/dl" && find . -type f | sort | sed 's/^/DIFF::art /')
+      - shell: python3 {0}
+        run: |
+          import os
+          print("DIFF::py", os.environ.get("PWD","none") == os.getcwd(), "SHLVL" in os.environ, "OLDPWD" in os.environ, "_" in os.environ, "HOSTNAME" in os.environ, "TERM" in os.environ)
+      - shell: sh
+        run: |
+          echo "DIFF::sh $PWD" | sed 's/lci-difftest/R/g; s|__w/fx_[a-z0-9-]*/fx_[a-z0-9-]*|__w/R/R|'
+          env | cut -d= -f1 | grep -vE '^(GITHUB|RUNNER|ACTIONS|INPUT)_' | sort | tr '\n' ' ' | sed 's/^/DIFF::env /'

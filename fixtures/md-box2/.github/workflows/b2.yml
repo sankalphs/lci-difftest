@@ -1,0 +1,108 @@
+name: b2
+on: push
+permissions:
+  contents: read
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    container: node:20-bookworm
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: |
+          echo "DIFF::node $(node -v | cut -d. -f1) $(npm -v >/dev/null && echo npm) $(command -v node | sed 's|/[0-9.]*/|/V/|')"
+      - uses: actions/setup-python@v5
+        id: py
+        continue-on-error: true
+        with: {python-version: '3.12'}
+      - run: |
+          echo "DIFF::py ${{ steps.py.outcome }} $(python -V 2>&1 | cut -d. -f1,2)"
+      - id: c
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.mdcache
+            rel/dir
+          key: md-box2-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: |
+          mkdir -p ~/.mdcache rel/dir; echo h > ~/.mdcache/f; echo r > rel/dir/f
+          echo "DIFF::hit [${{ steps.c.outputs.cache-hit }}]"
+          mkdir -p "$PWD/bin"; printf '#!/bin/sh\necho mytool\n' > bin/mytool; chmod +x bin/mytool; echo "$PWD/bin" >> "$GITHUB_PATH"
+          printf 'ML<<X\na b\nc\nX\n' >> "$GITHUB_ENV"; echo "PATH_COPY=$PATH" >> "$GITHUB_ENV"
+      - run: |
+          echo "DIFF::tool $(mytool) $(echo "$ML" | tr '\n' '|')"
+          echo "## sum" >> "$GITHUB_STEP_SUMMARY"
+      - shell: python {0}
+        continue-on-error: true
+        run: |
+          import os,sys
+          print("DIFF::pyshell", os.getcwd().startswith("/__w"), sys.version_info[:2])
+      - shell: node {0}
+        run: |
+          console.log("DIFF::nodeshell", process.cwd() === process.env.GITHUB_WORKSPACE)
+      - working-directory: /tmp
+        run: |
+          echo "DIFF::tmpwd $PWD $(id -u) $(ls -A / | grep -c '^__')"
+  restore:
+    needs: tools
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    container: node:20-bookworm
+    steps:
+      - id: c
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.mdcache
+            rel/dir
+          key: md-box2-${{ github.run_id }}-${{ github.run_attempt }}
+      - run: |
+          echo "DIFF::restored [${{ steps.c.outputs.cache-hit }}] $(cat ~/.mdcache/f rel/dir/f | tr '\n' ' ')"
+  stop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    container: node:20-bookworm
+    steps:
+      - id: t
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          trap 'echo "got INT" >> sig; ' INT
+          trap 'echo "got TERM" >> sig; exit 3' TERM
+          i=0; while [ $i -lt 100 ]; do sleep 1; i=$((i+1)); done
+      - run: |
+          echo "DIFF::sig ${{ steps.t.outcome }} $(cat sig 2>/dev/null | tr '\n' ' ')"
+          sleep 300 & echo "$!" > bgpid
+          echo "DIFF::started"
+      - run: |
+          kill -0 "$(cat bgpid)" 2>/dev/null && echo "DIFF::bg alive" || echo "DIFF::bg dead"
+      - run: |
+          echo "DIFF::never"; exit 7
+        id: f
+        continue-on-error: true
+      - if: steps.f.outcome == 'failure'
+        run: |
+          echo "DIFF::f ${{ steps.f.outcome }} ${{ steps.f.conclusion }} ${{ job.container.id != '' }} ${{ job.container.network != '' }} ${{ toJSON(job.services) }}"
+  svc2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    container:
+      image: node:20-bookworm
+      env: {A: '1', EMPTY: '', SP: 'a  b $X "q"', PATH: '/usr/local/bin:/usr/bin:/bin'}
+      volumes: [/mdvol]
+      options: --hostname mdhost --cpus 1
+    services:
+      web:
+        image: nginx:alpine
+        ports: ['8099:80']
+    steps:
+      - run: |
+          echo "DIFF::svc [$A] [$EMPTY] [$SP] $(hostname) ${EMPTY+set} $PATH"
+          echo "DIFF::vol $([ -d /mdvol ] && echo y)"
+          curl -s -o /dev/null -w 'DIFF::http %{http_code}\n' --retry 10 --retry-connrefused --retry-delay 1 http://web:80/
+          echo "DIFF::ports ${{ job.services.web.ports['80'] }} ${{ job.services.web.network == job.container.network }}"
+      - env: {A: '2', EMPTY: '${{ '''' }}'}
+        run: |
+          echo "DIFF::over [$A] [$EMPTY]"

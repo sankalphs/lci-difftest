@@ -1,0 +1,46 @@
+name: misc
+on: push
+permissions: {contents: read}
+defaults: {run: {shell: bash}}
+env:
+  E1: &v "a: b"
+  e2: *v
+  E3: ${{ github.event.head_commit.message && 'msg' }}
+jobs:
+  _u-1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    if: "${{ !cancelled() && github.ref_type == 'branch' }} "
+    steps:
+      - id: _x
+        name: "n ${{ env.E1 }}   "
+        run: |
+          echo "DIFF::cond spaced text is true"
+          echo "o={\"a\":{\"b\":[1,2,{\"c\":\"d\"}]}}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+      - if: fromJSON(steps._x.outputs.o).a.b[2]['c'] == 'd' && fromJSON(steps._x.outputs.o).a.b.*.c[0] == 'd'
+        run: echo "DIFF::json"
+      - if: ${{ ! false && (steps._x.outcome == 'success') }}
+        env:
+          _: x
+          A.B: dot
+          a-b: dash
+          "${{ 'k' }}": v
+          N: 0x1F
+          D: 2026-12-23
+          F: 1.0
+          Z: ~
+          Y: yes
+        run: env | grep -E '^(A\.B|a-b|N|D|F|Z|Y|e2|E3)=' | sort | sed 's/^/DIFF::env /'
+      - if: failure() || always() && true
+        continue-on-error: ${{ matrix.none || true }}
+        timeout-minutes: ${{ fromJSON('2') }}
+        run: echo "DIFF::soft"; exit 1
+      - uses: ' ./act '
+        with: {Name: "x ", other: 1, EXTRA: e}
+      - run: exit 3
+        id: bad
+        shell: bash --noprofile --norc -eo pipefail {0}
+        continue-on-error: ${{ steps.bad.outputs.x == '' }}
+      - run: |
+          echo "DIFF::end ${{ steps.bad.outcome }} ${{ steps.bad.conclusion }} ${{ join(steps.*.outcome, ',') }} ${{ format('{0}{{1}}', 1e3) }} ${{ 0x10 == '16' }} ${{ 'É' == 'é' }} ${{ contains(fromJSON('[1,"2"]'), '1') }}"

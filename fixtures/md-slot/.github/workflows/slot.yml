@@ -1,0 +1,230 @@
+name: slot
+on: push
+permissions:
+  contents: read
+jobs:
+  one:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {J: one}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 2}
+      - name: look
+        working-directory: .
+        run: |
+          echo "DIFF::$J files $(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          echo "DIFF::$J modes $(stat -c '%a %n' tool.sh src src/a.txt . 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::$J status $(git status --porcelain | tr '\n' ';') head=$(git rev-parse --abbrev-ref HEAD) n=$(git rev-list --count HEAD)"
+          echo "DIFF::$J refs $(git for-each-ref --format='%(refname)' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ' ')"
+          echo "DIFF::$J cfg $(git config --local --list --name-only | grep -v includeif | sort | uniq -c | sed 's/^ *//; s|github.com/.*||' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ';')"
+          echo "DIFF::$J hooks $(ls .git/hooks | grep -v sample | tr '\n' ' ') excl=$(grep -v '^#' .git/info/exclude 2>/dev/null | tr '\n' ' ') attr=$(cat .git/info/attributes 2>/dev/null) sparse=$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ' ') shallow=$([ -f .git/shallow ] && echo y || echo n)"
+          echo "DIFF::$J stash $(git stash list | wc -l) wt $(git worktree list | wc -l) remotes $(git remote | tr '\n' ' ') flags $(git ls-files -v | grep -v '^H' | tr '\n' ' ')"
+          echo "DIFF::$J parent $(ls -A .. | sed "s|^${PWD##*/}$|WS|" | tr '\n' ' ') temp $(ls -A "$RUNNER_TEMP" | grep -vE '^(_|git-cred|[0-9a-f-]*.sh)' | tr '\n' ' ')"
+      - name: mess
+        continue-on-error: true
+        working-directory: .
+        run: |
+          git config user.name evil; git config core.hooksPath h; git config --add remote.origin.fetch '+refs/x/*:refs/x/*'; git config alias.x status; git config core.autocrlf input
+          git tag t-$J; git branch b-$J; git update-ref refs/x/$J HEAD; git notes add -m n 2>/dev/null; echo mess >> src/a.txt; git -c user.email=e@example.invalid stash -q; git worktree add -q ../wt-$J HEAD 2>/dev/null
+          git remote add up https://example.invalid/x.git; echo secret >> .git/info/exclude; echo '*.txt text' > .git/info/attributes; mkdir -p .git/hooks; printf '#!/bin/sh\nexit 1\n' > .git/hooks/pre-commit; chmod +x .git/hooks/pre-commit
+          [ -f src/deep/b.txt ] && git update-index --assume-unchanged src/deep/b.txt; mkdir -p ign new; echo i > ign/i; echo l > x.log; echo n > new/n; chmod 600 src/a.txt; chmod 700 tool.sh src 2>/dev/null; rm -rf other; echo z > ../beside; echo t > "$RUNNER_TEMP/left"
+          true
+      - run: echo one > "$RUNNER_TEMP/one.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: one, path: "${{ runner.temp }}/one.txt"}
+  two:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: one
+    env: {J: two}
+    steps:
+      - uses: actions/checkout@v5
+      - name: look
+        working-directory: .
+        run: |
+          echo "DIFF::$J files $(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          echo "DIFF::$J modes $(stat -c '%a %n' tool.sh src src/a.txt . 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::$J status $(git status --porcelain | tr '\n' ';') head=$(git rev-parse --abbrev-ref HEAD) n=$(git rev-list --count HEAD)"
+          echo "DIFF::$J refs $(git for-each-ref --format='%(refname)' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ' ')"
+          echo "DIFF::$J cfg $(git config --local --list --name-only | grep -v includeif | sort | uniq -c | sed 's/^ *//; s|github.com/.*||' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ';')"
+          echo "DIFF::$J hooks $(ls .git/hooks | grep -v sample | tr '\n' ' ') excl=$(grep -v '^#' .git/info/exclude 2>/dev/null | tr '\n' ' ') attr=$(cat .git/info/attributes 2>/dev/null) sparse=$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ' ') shallow=$([ -f .git/shallow ] && echo y || echo n)"
+          echo "DIFF::$J stash $(git stash list | wc -l) wt $(git worktree list | wc -l) remotes $(git remote | tr '\n' ' ') flags $(git ls-files -v | grep -v '^H' | tr '\n' ' ')"
+          echo "DIFF::$J parent $(ls -A .. | sed "s|^${PWD##*/}$|WS|" | tr '\n' ' ') temp $(ls -A "$RUNNER_TEMP" | grep -vE '^(_|git-cred|[0-9a-f-]*.sh)' | tr '\n' ' ')"
+      - name: mess
+        continue-on-error: true
+        working-directory: .
+        run: |
+          git config user.name evil; git config core.hooksPath h; git config --add remote.origin.fetch '+refs/x/*:refs/x/*'; git config alias.x status; git config core.autocrlf input
+          git tag t-$J; git branch b-$J; git update-ref refs/x/$J HEAD; git notes add -m n 2>/dev/null; echo mess >> src/a.txt; git -c user.email=e@example.invalid stash -q; git worktree add -q ../wt-$J HEAD 2>/dev/null
+          git remote add up https://example.invalid/x.git; echo secret >> .git/info/exclude; echo '*.txt text' > .git/info/attributes; mkdir -p .git/hooks; printf '#!/bin/sh\nexit 1\n' > .git/hooks/pre-commit; chmod +x .git/hooks/pre-commit
+          [ -f src/deep/b.txt ] && git update-index --assume-unchanged src/deep/b.txt; mkdir -p ign new; echo i > ign/i; echo l > x.log; echo n > new/n; chmod 600 src/a.txt; chmod 700 tool.sh src 2>/dev/null; rm -rf other; echo z > ../beside; echo t > "$RUNNER_TEMP/left"
+          true
+      - run: echo two > "$RUNNER_TEMP/two.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: two, path: "${{ runner.temp }}/two.txt"}
+  three:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: two
+    env: {J: three}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0, fetch-tags: true}
+      - name: look
+        working-directory: .
+        run: |
+          echo "DIFF::$J files $(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          echo "DIFF::$J modes $(stat -c '%a %n' tool.sh src src/a.txt . 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::$J status $(git status --porcelain | tr '\n' ';') head=$(git rev-parse --abbrev-ref HEAD) n=$(git rev-list --count HEAD)"
+          echo "DIFF::$J refs $(git for-each-ref --format='%(refname)' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ' ')"
+          echo "DIFF::$J cfg $(git config --local --list --name-only | grep -v includeif | sort | uniq -c | sed 's/^ *//; s|github.com/.*||' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ';')"
+          echo "DIFF::$J hooks $(ls .git/hooks | grep -v sample | tr '\n' ' ') excl=$(grep -v '^#' .git/info/exclude 2>/dev/null | tr '\n' ' ') attr=$(cat .git/info/attributes 2>/dev/null) sparse=$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ' ') shallow=$([ -f .git/shallow ] && echo y || echo n)"
+          echo "DIFF::$J stash $(git stash list | wc -l) wt $(git worktree list | wc -l) remotes $(git remote | tr '\n' ' ') flags $(git ls-files -v | grep -v '^H' | tr '\n' ' ')"
+          echo "DIFF::$J parent $(ls -A .. | sed "s|^${PWD##*/}$|WS|" | tr '\n' ' ') temp $(ls -A "$RUNNER_TEMP" | grep -vE '^(_|git-cred|[0-9a-f-]*.sh)' | tr '\n' ' ')"
+      - name: mess
+        continue-on-error: true
+        working-directory: .
+        run: |
+          git config user.name evil; git config core.hooksPath h; git config --add remote.origin.fetch '+refs/x/*:refs/x/*'; git config alias.x status; git config core.autocrlf input
+          git tag t-$J; git branch b-$J; git update-ref refs/x/$J HEAD; git notes add -m n 2>/dev/null; echo mess >> src/a.txt; git -c user.email=e@example.invalid stash -q; git worktree add -q ../wt-$J HEAD 2>/dev/null
+          git remote add up https://example.invalid/x.git; echo secret >> .git/info/exclude; echo '*.txt text' > .git/info/attributes; mkdir -p .git/hooks; printf '#!/bin/sh\nexit 1\n' > .git/hooks/pre-commit; chmod +x .git/hooks/pre-commit
+          [ -f src/deep/b.txt ] && git update-index --assume-unchanged src/deep/b.txt; mkdir -p ign new; echo i > ign/i; echo l > x.log; echo n > new/n; chmod 600 src/a.txt; chmod 700 tool.sh src 2>/dev/null; rm -rf other; echo z > ../beside; echo t > "$RUNNER_TEMP/left"
+          true
+      - run: echo three > "$RUNNER_TEMP/three.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: three, path: "${{ runner.temp }}/three.txt"}
+  four:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: three
+    env: {J: four}
+    steps:
+      - uses: actions/checkout@v5
+        with: {sparse-checkout: src}
+      - name: look
+        working-directory: .
+        run: |
+          echo "DIFF::$J files $(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          echo "DIFF::$J modes $(stat -c '%a %n' tool.sh src src/a.txt . 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::$J status $(git status --porcelain | tr '\n' ';') head=$(git rev-parse --abbrev-ref HEAD) n=$(git rev-list --count HEAD)"
+          echo "DIFF::$J refs $(git for-each-ref --format='%(refname)' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ' ')"
+          echo "DIFF::$J cfg $(git config --local --list --name-only | grep -v includeif | sort | uniq -c | sed 's/^ *//; s|github.com/.*||' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ';')"
+          echo "DIFF::$J hooks $(ls .git/hooks | grep -v sample | tr '\n' ' ') excl=$(grep -v '^#' .git/info/exclude 2>/dev/null | tr '\n' ' ') attr=$(cat .git/info/attributes 2>/dev/null) sparse=$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ' ') shallow=$([ -f .git/shallow ] && echo y || echo n)"
+          echo "DIFF::$J stash $(git stash list | wc -l) wt $(git worktree list | wc -l) remotes $(git remote | tr '\n' ' ') flags $(git ls-files -v | grep -v '^H' | tr '\n' ' ')"
+          echo "DIFF::$J parent $(ls -A .. | sed "s|^${PWD##*/}$|WS|" | tr '\n' ' ') temp $(ls -A "$RUNNER_TEMP" | grep -vE '^(_|git-cred|[0-9a-f-]*.sh)' | tr '\n' ' ')"
+      - name: mess
+        continue-on-error: true
+        working-directory: .
+        run: |
+          git config user.name evil; git config core.hooksPath h; git config --add remote.origin.fetch '+refs/x/*:refs/x/*'; git config alias.x status; git config core.autocrlf input
+          git tag t-$J; git branch b-$J; git update-ref refs/x/$J HEAD; git notes add -m n 2>/dev/null; echo mess >> src/a.txt; git -c user.email=e@example.invalid stash -q; git worktree add -q ../wt-$J HEAD 2>/dev/null
+          git remote add up https://example.invalid/x.git; echo secret >> .git/info/exclude; echo '*.txt text' > .git/info/attributes; mkdir -p .git/hooks; printf '#!/bin/sh\nexit 1\n' > .git/hooks/pre-commit; chmod +x .git/hooks/pre-commit
+          [ -f src/deep/b.txt ] && git update-index --assume-unchanged src/deep/b.txt; mkdir -p ign new; echo i > ign/i; echo l > x.log; echo n > new/n; chmod 600 src/a.txt; chmod 700 tool.sh src 2>/dev/null; rm -rf other; echo z > ../beside; echo t > "$RUNNER_TEMP/left"
+          true
+      - run: echo four > "$RUNNER_TEMP/four.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: four, path: "${{ runner.temp }}/four.txt"}
+  five:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: four
+    env: {J: five}
+    steps:
+      - uses: actions/checkout@v5
+      - name: look
+        working-directory: .
+        run: |
+          echo "DIFF::$J files $(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          echo "DIFF::$J modes $(stat -c '%a %n' tool.sh src src/a.txt . 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::$J status $(git status --porcelain | tr '\n' ';') head=$(git rev-parse --abbrev-ref HEAD) n=$(git rev-list --count HEAD)"
+          echo "DIFF::$J refs $(git for-each-ref --format='%(refname)' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ' ')"
+          echo "DIFF::$J cfg $(git config --local --list --name-only | grep -v includeif | sort | uniq -c | sed 's/^ *//; s|github.com/.*||' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ';')"
+          echo "DIFF::$J hooks $(ls .git/hooks | grep -v sample | tr '\n' ' ') excl=$(grep -v '^#' .git/info/exclude 2>/dev/null | tr '\n' ' ') attr=$(cat .git/info/attributes 2>/dev/null) sparse=$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ' ') shallow=$([ -f .git/shallow ] && echo y || echo n)"
+          echo "DIFF::$J stash $(git stash list | wc -l) wt $(git worktree list | wc -l) remotes $(git remote | tr '\n' ' ') flags $(git ls-files -v | grep -v '^H' | tr '\n' ' ')"
+          echo "DIFF::$J parent $(ls -A .. | sed "s|^${PWD##*/}$|WS|" | tr '\n' ' ') temp $(ls -A "$RUNNER_TEMP" | grep -vE '^(_|git-cred|[0-9a-f-]*.sh)' | tr '\n' ' ')"
+      - run: echo five > "$RUNNER_TEMP/five.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: five, path: "${{ runner.temp }}/five.txt"}
+  six:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: five
+    env: {J: six}
+    steps:
+      - uses: actions/checkout@v5
+        with: {path: sub, persist-credentials: false}
+      - name: look
+        working-directory: sub
+        run: |
+          echo "DIFF::$J files $(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          echo "DIFF::$J modes $(stat -c '%a %n' tool.sh src src/a.txt . 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::$J status $(git status --porcelain | tr '\n' ';') head=$(git rev-parse --abbrev-ref HEAD) n=$(git rev-list --count HEAD)"
+          echo "DIFF::$J refs $(git for-each-ref --format='%(refname)' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ' ')"
+          echo "DIFF::$J cfg $(git config --local --list --name-only | grep -v includeif | sort | uniq -c | sed 's/^ *//; s|github.com/.*||' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ';')"
+          echo "DIFF::$J hooks $(ls .git/hooks | grep -v sample | tr '\n' ' ') excl=$(grep -v '^#' .git/info/exclude 2>/dev/null | tr '\n' ' ') attr=$(cat .git/info/attributes 2>/dev/null) sparse=$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ' ') shallow=$([ -f .git/shallow ] && echo y || echo n)"
+          echo "DIFF::$J stash $(git stash list | wc -l) wt $(git worktree list | wc -l) remotes $(git remote | tr '\n' ' ') flags $(git ls-files -v | grep -v '^H' | tr '\n' ' ')"
+          echo "DIFF::$J parent $(ls -A .. | sed "s|^${PWD##*/}$|WS|" | tr '\n' ' ') temp $(ls -A "$RUNNER_TEMP" | grep -vE '^(_|git-cred|[0-9a-f-]*.sh)' | tr '\n' ' ')"
+      - name: mess
+        continue-on-error: true
+        working-directory: sub
+        run: |
+          git config user.name evil; git config core.hooksPath h; git config --add remote.origin.fetch '+refs/x/*:refs/x/*'; git config alias.x status; git config core.autocrlf input
+          git tag t-$J; git branch b-$J; git update-ref refs/x/$J HEAD; git notes add -m n 2>/dev/null; echo mess >> src/a.txt; git -c user.email=e@example.invalid stash -q; git worktree add -q ../wt-$J HEAD 2>/dev/null
+          git remote add up https://example.invalid/x.git; echo secret >> .git/info/exclude; echo '*.txt text' > .git/info/attributes; mkdir -p .git/hooks; printf '#!/bin/sh\nexit 1\n' > .git/hooks/pre-commit; chmod +x .git/hooks/pre-commit
+          [ -f src/deep/b.txt ] && git update-index --assume-unchanged src/deep/b.txt; mkdir -p ign new; echo i > ign/i; echo l > x.log; echo n > new/n; chmod 600 src/a.txt; chmod 700 tool.sh src 2>/dev/null; rm -rf other; echo z > ../beside; echo t > "$RUNNER_TEMP/left"
+          true
+      - run: echo six > "$RUNNER_TEMP/six.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: six, path: "${{ runner.temp }}/six.txt"}
+  seven:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: six
+    env: {J: seven}
+    steps:
+      - uses: actions/checkout@v5
+        with: {sparse-checkout: other, sparse-checkout-cone-mode: false}
+      - name: look
+        working-directory: .
+        run: |
+          echo "DIFF::$J files $(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          echo "DIFF::$J modes $(stat -c '%a %n' tool.sh src src/a.txt . 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::$J status $(git status --porcelain | tr '\n' ';') head=$(git rev-parse --abbrev-ref HEAD) n=$(git rev-list --count HEAD)"
+          echo "DIFF::$J refs $(git for-each-ref --format='%(refname)' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ' ')"
+          echo "DIFF::$J cfg $(git config --local --list --name-only | grep -v includeif | sort | uniq -c | sed 's/^ *//; s|github.com/.*||' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ';')"
+          echo "DIFF::$J hooks $(ls .git/hooks | grep -v sample | tr '\n' ' ') excl=$(grep -v '^#' .git/info/exclude 2>/dev/null | tr '\n' ' ') attr=$(cat .git/info/attributes 2>/dev/null) sparse=$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ' ') shallow=$([ -f .git/shallow ] && echo y || echo n)"
+          echo "DIFF::$J stash $(git stash list | wc -l) wt $(git worktree list | wc -l) remotes $(git remote | tr '\n' ' ') flags $(git ls-files -v | grep -v '^H' | tr '\n' ' ')"
+          echo "DIFF::$J parent $(ls -A .. | sed "s|^${PWD##*/}$|WS|" | tr '\n' ' ') temp $(ls -A "$RUNNER_TEMP" | grep -vE '^(_|git-cred|[0-9a-f-]*.sh)' | tr '\n' ' ')"
+      - run: echo seven > "$RUNNER_TEMP/seven.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: seven, path: "${{ runner.temp }}/seven.txt"}
+  eight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: seven
+    env: {J: eight}
+    steps:
+      - uses: actions/checkout@v5
+      - name: look
+        working-directory: .
+        run: |
+          echo "DIFF::$J files $(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          echo "DIFF::$J modes $(stat -c '%a %n' tool.sh src src/a.txt . 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::$J status $(git status --porcelain | tr '\n' ';') head=$(git rev-parse --abbrev-ref HEAD) n=$(git rev-list --count HEAD)"
+          echo "DIFF::$J refs $(git for-each-ref --format='%(refname)' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ' ')"
+          echo "DIFF::$J cfg $(git config --local --list --name-only | grep -v includeif | sort | uniq -c | sed 's/^ *//; s|github.com/.*||' | sed "s|$GITHUB_REF_NAME|BR|" | tr '\n' ';')"
+          echo "DIFF::$J hooks $(ls .git/hooks | grep -v sample | tr '\n' ' ') excl=$(grep -v '^#' .git/info/exclude 2>/dev/null | tr '\n' ' ') attr=$(cat .git/info/attributes 2>/dev/null) sparse=$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ' ') shallow=$([ -f .git/shallow ] && echo y || echo n)"
+          echo "DIFF::$J stash $(git stash list | wc -l) wt $(git worktree list | wc -l) remotes $(git remote | tr '\n' ' ') flags $(git ls-files -v | grep -v '^H' | tr '\n' ' ')"
+          echo "DIFF::$J parent $(ls -A .. | sed "s|^${PWD##*/}$|WS|" | tr '\n' ' ') temp $(ls -A "$RUNNER_TEMP" | grep -vE '^(_|git-cred|[0-9a-f-]*.sh)' | tr '\n' ' ')"
+      - run: echo eight > "$RUNNER_TEMP/eight.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: eight, path: "${{ runner.temp }}/eight.txt"}
+  end:
+    needs: eight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {path: d}
+      - run: echo "DIFF::end $(find . -type f | sort | tr '\n' ' ')"

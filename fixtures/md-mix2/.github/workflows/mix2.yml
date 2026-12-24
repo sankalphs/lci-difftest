@@ -1,0 +1,169 @@
+name: mix2
+on: push
+permissions:
+  contents: read
+jobs:
+  tmo:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.t || 5 }}
+    cancel-timeout-minutes: ${{ matrix.c || 5 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {n: 1, t: 5}
+          - {n: 2}
+          - {n: 3, t: '5'}
+          - {n: 4, t: 1.5}
+          - {n: 5, t: ' 4 '}
+          - {n: 6, t: '0x5'}
+          - {n: 7, c: '3'}
+          - {n: 8, t: true}
+    steps:
+      - run: echo "DIFF::tmo ${{ matrix.n }}"
+  tmo2:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.t }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {n: 1, t: 5}
+          - {n: 2}
+    steps:
+      - run: echo "DIFF::tmo2 ${{ matrix.n }}"
+  tmo3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {n: 1, t: 5}
+          - {n: 2}
+          - {n: 3, t: 0.5}
+          - {n: 4, t: '3'}
+          - {n: 5, t: 0}
+    steps:
+      - timeout-minutes: ${{ matrix.t }}
+        continue-on-error: true
+        id: s
+        run: echo "DIFF::tmo3 ${{ matrix.n }} ran"
+      - run: echo "DIFF::tmo3 ${{ matrix.n }} ${{ steps.s.outcome }}"
+  steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act/outs
+        id: o
+        continue-on-error: true
+      - run: |
+          cat <<'EOT' | tr -d '\n' | sed 's/^/DIFF::outs /'
+          ${{ toJSON(steps) }}
+          EOT
+          echo
+      - uses: ./act/envs
+        id: e
+        continue-on-error: true
+      - id: q1
+        continue-on-error: ${{ steps.nope.outputs.x || true }}
+        run: exit 1
+      - id: q2
+        continue-on-error: ${{ env.Q == 'x' }}
+        env:
+          Q: x
+        run: exit 1
+      - id: q3
+        if: failure()
+        run: echo no
+      - if: always()
+        run: |
+          cat <<'EOT' | tr -d '\n ' | sed 's/^/DIFF::end /'
+          ${{ toJSON(steps) }}
+          EOT
+          echo
+  case:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: Actions/Checkout@v5
+      - run: mkdir c && echo 1 > c/f
+      - uses: ACTIONS/cache/restore@v4
+        id: r
+        with: {path: c, key: "md-none-${{ github.run_id }}"}
+      - run: echo "DIFF::case hit=[${{ steps.r.outputs.cache-hit }}] key=[${{ steps.r.outputs.cache-primary-key == format('md-none-{0}', github.run_id) }}]"
+      - uses: Actions/Upload-Artifact@V4
+        continue-on-error: true
+        with: {name: x, path: c}
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          mkdir -p real/sub; ln -s real link; ln -s "$PWD/real/sub" abs; ln -s /usr/lib out
+      - working-directory: link/sub
+        run: echo "DIFF::pwd1 ${PWD#$GITHUB_WORKSPACE} $(pwd | sed "s|$GITHUB_WORKSPACE||") $(python3 -c 'import os;print(os.environ["PWD"].replace(os.environ["GITHUB_WORKSPACE"],""))')"
+      - working-directory: abs
+        shell: sh
+        run: echo "DIFF::pwd2 ${PWD#$GITHUB_WORKSPACE} OLDPWD=[$OLDPWD]"
+      - working-directory: abs
+        shell: python
+        run: |
+          import os
+          print("DIFF::pwd3", (os.environ.get("PWD") or "none").replace(os.environ["GITHUB_WORKSPACE"],"") if os.environ.get("PWD","").startswith(os.environ["GITHUB_WORKSPACE"]) else "other", "OLDPWD" in os.environ, "SHLVL" in os.environ, "_" in os.environ)
+      - run: |
+          echo "DIFF::sig $(grep -E '^Sig(Blk|Ign|Cgt)' /proc/self/status | tr -s '\t\n' '  ')"
+          echo "DIFF::umask $(umask) nice=$(nice) oom=$(cat /proc/self/oom_score_adj) core=$(ulimit -Sc) nofile=$(ulimit -Sn) stack=$(ulimit -Ss)"
+          p=$(ps -o pid=,pgid=,sid=,tpgid=,tty= -p $$); echo "DIFF::own-group $(echo $p | awk '{print ($1==$2), ($1==$3), $4, $5}')"
+          echo "DIFF::stdin $(readlink /proc/self/fd/0 | sed 's/[0-9]\+/N/') $(readlink /proc/$$/fd/1 | sed 's/[0-9]\+/N/') same=$([ "$(readlink /proc/$$/fd/1)" = "$(readlink /proc/$$/fd/2)" ] && echo y || echo n) fds=$(ls /proc/$$/fd | tr '\n' ' ')"
+          read -t 2 x; echo "DIFF::read rc=$?"
+          python3 -c "import signal; print('DIFF::pysig', signal.getsignal(signal.SIGPIPE), signal.getsignal(signal.SIGINT) is signal.default_int_handler, signal.getsignal(signal.SIGHUP), signal.getsignal(signal.SIGCHLD))"
+          (yes | head -1; echo "DIFF::pipestatus ${PIPESTATUS[0]}")
+  links:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          mkdir -p t/real/deep t/z $RUNNER_TEMP/ext/deep; echo 1 > t/real/f; echo 2 > t/real/deep/g; echo 3 > $RUNNER_TEMP/ext/x; echo 4 > $RUNNER_TEMP/ext/deep/y
+          ln -s real t/ln; ln -s "$RUNNER_TEMP/ext" t/ext; ln -s ../real/f t/z/fl; ln -s .. t/z/up; ln -s "$PWD/t" tl
+      - env:
+          A: ${{ hashFiles('t/ln/f') }}
+          B: ${{ hashFiles('t/ln/**') }}
+          C: ${{ hashFiles('t/*/f') }}
+          D: ${{ hashFiles('t/ext/*') }}
+          E: ${{ hashFiles('t/ext/deep/y') }}
+          F: ${{ hashFiles('t/**/g') }}
+          G: ${{ hashFiles('t/z/fl') }}
+          I: ${{ hashFiles('tl/real/f') }}
+          J: ${{ hashFiles('tl/**') }}
+          K: ${{ hashFiles('t/z/up/real/f') }}
+          L: ${{ hashFiles('--follow-symbolic-links', 't/ln/f') }}
+          M: ${{ hashFiles('--follow-symbolic-links', 't/ln/**', '!t/ln/deep/**') }}
+          N: ${{ hashFiles('--follow-symbolic-links', 't/*/deep/*') }}
+          O: ${{ hashFiles('--follow-symbolic-links', 'tl/r*/f') }}
+        run: for v in A B C D E F G I J K L M N O; do echo "DIFF::link $v ${!v:0:12}"; done
+      - uses: actions/upload-artifact@v4
+        with: {name: l1, path: t/ln/f}
+      - uses: actions/upload-artifact@v4
+        with: {name: l2, path: "t/*/deep/*"}
+      - uses: actions/upload-artifact@v4
+        with: {name: l3, path: "tl/r*/f"}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: l4
+          path: |
+            t/ext
+            t/ln/**
+            !t/ln/deep
+            t/z/fl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: l5
+          path: |
+            t/e?t/**/y
+            !t/real/**
+            t/r*/deep
+      - uses: actions/download-artifact@v4
+        with: {path: d}
+      - run: find d -type f | sort | sed 's/^/DIFF::art /'
