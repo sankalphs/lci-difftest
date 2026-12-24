@@ -1,0 +1,53 @@
+name: ctr
+on: push
+jobs:
+  comp:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/c
+  bg:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - uses: actions/checkout@v5
+      - id: x
+        background: true
+        working-directory: a b
+        run: echo "DIFF::bg=$(ls)"
+      - wait: x
+  made:
+    runs-on: ubuntu-latest
+    container: {image: 'debian:12-slim'}
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir -p "x y z"
+      - working-directory: x y z
+        continue-on-error: true
+        run: echo "DIFF::made=ran"
+      - working-directory: "src/"
+        run: echo "DIFF::plain=$(ls)"
+      - working-directory: "${{ github.workspace }}/src"
+        run: echo "DIFF::abs=$(ls)"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rel
+          path: |
+            src
+            a b
+      - uses: actions/upload-artifact@v6
+        with:
+          name: star
+          path: "a b/*"
+      - uses: actions/upload-artifact@v6
+        continue-on-error: true
+        id: ex
+        with:
+          name: ex
+          if-no-files-found: error
+          path: |
+            !src/none
+            ${{ github.workspace }}/src
+      - run: echo "DIFF::ex=${{ steps.ex.outcome }}"
+      - run: echo "DIFF::hash=${{ hashFiles(format('{0}/src/s', github.workspace)) != '' }}"
