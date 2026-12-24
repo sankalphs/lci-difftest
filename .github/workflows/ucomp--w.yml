@@ -1,0 +1,109 @@
+name: b4 setup
+on: push
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        v:
+        - '20'
+        - 22.x
+    steps:
+    - uses: actions/checkout@v6
+    - id: n
+      name: n
+      uses: ./.github/a-ucomp/zqu1
+      with:
+        zqi0: ${{ matrix.v }}
+    - name: s
+      run: echo "DIFF::n=$(node -v | cut -d. -f1) ${{ startsWith(steps.n.outputs.node-version, 'v2') }} [${{ steps.n.outputs.cache-hit }}] $(which node | grep -c hostedtoolcache\\\|lci)"
+    - id: n2
+      name: n2
+      uses: ./.github/a-ucomp/zqu2
+      with:
+        zqi0: app/.nvmrc
+    - name: s2
+      run: echo "DIFF::n2=$(node -v | cut -d. -f1)"; npm -v | grep -c . | sed 's/^/DIFF::npm=/'
+    - id: n3
+      name: n3
+      uses: ./.github/a-ucomp/zqu3
+      with:
+        zqi0: app/package.json
+        zqi1: false
+    - name: s3
+      working-directory: app
+      run: echo "DIFF::n3=$(node -v | cut -d. -f1) $(node -p 'require("./package.json").name')"
+    - id: bad
+      name: bad
+      continue-on-error: true
+      uses: ./.github/a-ucomp/zqu4
+      with:
+        zqi0: '999'
+    - id: bad2
+      name: bad2
+      continue-on-error: true
+      uses: ./.github/a-ucomp/zqu5
+      with:
+        zqi0: nope
+    - name: s4
+      run: echo "DIFF::bad=${{ steps.bad.outcome }} ${{ steps.bad2.outcome }}"
+    - name: nc
+      id: nc
+      uses: ./.github/a-ucomp/zqu6
+      with:
+        zqi0: 22
+        zqi1: npm
+        zqi2: app/package-lock.json
+    - name: s5
+      working-directory: app
+      run: npm ci --ignore-scripts --no-audit --no-fund > /dev/null; echo "DIFF::ci=$? [${{ steps.nc.outputs.cache-hit }}]"
+  py:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v6
+    - id: p
+      name: p
+      uses: ./.github/a-ucomp/zqu7
+      with:
+        zqi0: '3.12'
+    - name: s
+      run: echo "DIFF::p=$(python -c 'import sys; print(sys.version_info[:2])') ${{ startsWith(steps.p.outputs.python-version, '3.12') }} $(python -c 'import sys,os; print(os.path.exists(sys.executable))')"
+    - name: q
+      uses: ./.github/a-ucomp/zqu8
+      with:
+        zqi0: |
+          3.11
+          3.12
+    - name: s2
+      run: echo "DIFF::q=$(python -c 'import sys; print(sys.version_info[1])') $(python3.11 -c 'import sys; print(sys.version_info[1])')"
+    - name: s3
+      shell: python
+      run: |
+        import sys
+        print('DIFF::r=%d' % sys.version_info[1])
+    - id: u
+      name: u
+      uses: ./.github/a-ucomp/zqu9
+      with:
+        zqi0: '3.12'
+        zqi1: false
+    - name: s4
+      run: echo "DIFF::u=${{ steps.u.outputs.python-path != '' }}"
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v6
+      with:
+        path: x
+    - id: g
+      name: g
+      uses: actions/setup-go@v6
+      with:
+        go-version-file: x/app/go.mod
+        cache: false
+    - name: s
+      run: echo "DIFF::g=$(go env GOVERSION | cut -d. -f1,2) ${{ startsWith(steps.g.outputs.go-version, '1.2') }} $(ls x | tr '\n' ' ')"; rm -rf x
