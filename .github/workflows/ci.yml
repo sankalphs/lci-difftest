@@ -1,0 +1,24 @@
+name: ll-min-javacerts
+on: push
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 24}
+      - name: stop when this is the JDK of the machine
+        run: case "$JAVA_HOME" in "$RUNNER_TOOL_CACHE"/*) ;; *) echo "JAVA_HOME is not in the tool cache"; exit 9;; esac
+      - name: trust the test CA
+        run: keytool -importcert -noprompt -trustcacerts -cacerts -storepass changeit -alias test-ca -file certs/test-ca.pem
+      - run: java Check.java certs/test-ca.pem
+  unit:
+    needs: integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 24}
+      - run: java Check.java certs/test-ca.pem     # planted: the import step is missing
