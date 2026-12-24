@@ -1,0 +1,34 @@
+on: push
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    container: alpine:3.20
+    env: {OUT: '${{ github.workspace }}/out/'}
+    steps:
+      - run: mkdir -p out && echo x > "${OUT}report.txt"
+      - run: test -f out/report.txt && echo "DIFF::container=found"
+  docker_step:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: mkdir -p out
+      - uses: docker://alpine:3.20
+        env: {OUT: '${{ github.workspace }}/out/'}
+        with: {args: 'sh -c "echo x > ${OUT}report.txt"'}
+      - run: test -f out/report.txt && echo "DIFF::docker_step=found"
+  parent:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    container: alpine:3.20
+    steps:
+      - env: {D: '${{ github.workspace }}/../shared'}
+        run: mkdir -p "$D" && echo "DIFF::parent=$(echo "$D" | sed 's#.*/\.\./#../#;s#^/[^_].*#host path#')"
+  url:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    container: alpine:3.20
+    steps:
+      - run: echo x > f
+      - {id: u, continue-on-error: true, env: {U: 'file://${{ github.workspace }}/f'}, run: 'case "$U" in file:///*) ;; *) echo "DIFF::url=$(echo "$U" | cut -c1-9)";; esac; test -f "${U#file:}"'}
+      - run: echo "DIFF::url_outcome=${{ steps.u.outcome }}"
