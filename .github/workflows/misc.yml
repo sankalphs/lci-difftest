@@ -1,0 +1,29 @@
+name: misc
+on: push
+defaults: {run: {shell: bash}}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir -p build && sed s/@V@/$(cat ver)/ app.in > build/app.sh
+      - run: echo "DIFF::fresh=$(ls build | wc -l)"
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          test -e build/app.sh && echo "DIFF::leak=yes" || echo "DIFF::leak=no"
+          mkdir -p build && sed s/@V@/$(cat ver)/ app.in > build/app.sh
+      - run: bash build/app.sh | tee result.txt; grep -q "^v[0-9]" result.txt
+      - run: ./tools/check result.txt
+  tree:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::files=$(git ls-files | grep -v '^.github\|gitattributes' | tr '\n' ' ')"
+      - run: test -z "$(git status --porcelain)"; test -L link; cat link
