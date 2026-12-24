@@ -1,0 +1,28 @@
+name: af-min-ray
+on: push
+env:
+  RAY_USAGE_STATS_ENABLED: "0"
+jobs:
+  forgot:                    # mistake: no `ray start`
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q ray==2.49.2
+      - run: python use.py
+  integration:
+    needs: forgot
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q ray==2.49.2
+      - run: ray stop && ray start --head --num-cpus 1 --include-dashboard=false
+      - run: python use.py
+      - if: always()
+        run: ray stop
