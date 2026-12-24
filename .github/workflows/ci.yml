@@ -1,0 +1,20 @@
+name: ac-min-conanmatrix
+on: push
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix: {cc: [gcc, clang]}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {CC: '${{ matrix.cc }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q conan==2.24.0
+      - run: conan profile detect --exist-ok
+      - run: conan export low
+      - run: conan build app -nr --build=missing -of out && ./out/app
+      - if: always()
+        run: echo "DIFF::compiler=$(conan profile show -cx host | sed -n 's/^compiler=//p')"
