@@ -1,0 +1,124 @@
+name: ci
+on: push
+jobs:
+  all:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./base
+        id: b1
+        continue-on-error: true
+        env: { K: b1 }
+      - env: { S: "${{ toJSON(steps.b1) }}" }
+        run: echo "DIFF::b1=$(jq -cS . <<<"$S")"
+      - uses: ./base
+        id: b2
+        continue-on-error: true
+        env: { K: b2 }
+        with: { who: two words, code: 3 }
+      - env: { S: "${{ toJSON(steps.b2) }}" }
+        run: echo "DIFF::b2=$(jq -cS . <<<"$S")"
+      - uses: ./base
+        id: b3
+        continue-on-error: true
+        env: { K: b3 }
+        with: { args: from with, entrypoint: /post.sh }
+      - env: { S: "${{ toJSON(steps.b3) }}" }
+        run: echo "DIFF::b3=$(jq -cS . <<<"$S")"
+      - uses: ./base
+        id: b4
+        continue-on-error: true
+        env: { K: b4 }
+        with: { who: "multi\nline" }
+      - env: { S: "${{ toJSON(steps.b4) }}" }
+        run: echo "DIFF::b4=$(jq -cS . <<<"$S")"
+      - uses: ./noargs
+        id: noargs
+        continue-on-error: true
+        env: { K: noargs }
+      - env: { S: "${{ toJSON(steps.noargs) }}" }
+        run: echo "DIFF::noargs=$(jq -cS . <<<"$S")"
+      - uses: ./user
+        id: user
+        continue-on-error: true
+        env: { K: user }
+      - env: { S: "${{ toJSON(steps.user) }}" }
+        run: echo "DIFF::user=$(jq -cS . <<<"$S")"
+      - uses: ./multi
+        id: multi
+        continue-on-error: true
+        env: { K: multi }
+      - env: { S: "${{ toJSON(steps.multi) }}" }
+        run: echo "DIFF::multi=$(jq -cS . <<<"$S")"
+      - uses: ./noexec
+        id: noexec
+        continue-on-error: true
+        env: { K: noexec }
+      - env: { S: "${{ toJSON(steps.noexec) }}" }
+        run: echo "DIFF::noexec=$(jq -cS . <<<"$S")"
+      - uses: ./badbuild
+        id: badbuild
+        continue-on-error: true
+        env: { K: badbuild }
+      - env: { S: "${{ toJSON(steps.badbuild) }}" }
+        run: echo "DIFF::badbuild=$(jq -cS . <<<"$S")"
+      - uses: ./badcopy
+        id: badcopy
+        continue-on-error: true
+        env: { K: badcopy }
+      - env: { S: "${{ toJSON(steps.badcopy) }}" }
+        run: echo "DIFF::badcopy=$(jq -cS . <<<"$S")"
+      - uses: ./crlf
+        id: crlf
+        continue-on-error: true
+        env: { K: crlf }
+      - env: { S: "${{ toJSON(steps.crlf) }}" }
+        run: echo "DIFF::crlf=$(jq -cS . <<<"$S")"
+      - uses: ./preep
+        id: preep
+        continue-on-error: true
+        env: { K: preep }
+      - env: { S: "${{ toJSON(steps.preep) }}" }
+        run: echo "DIFF::preep=$(jq -cS . <<<"$S")"
+      - uses: ./incomp
+        id: incomp
+        continue-on-error: true
+        env: { K: incomp }
+      - env: { S: "${{ toJSON(steps.incomp) }}" }
+        run: echo "DIFF::incomp=$(jq -cS . <<<"$S")"
+      - run: |
+          echo "ENTRYPOINT echo DIFF::changed.v=rebuilt" >> noargs/Dockerfile
+      - uses: ./noargs
+        id: changed
+        continue-on-error: true
+        env: { K: changed }
+      - env: { S: "${{ toJSON(steps.changed) }}" }
+        run: echo "DIFF::changed=$(jq -cS . <<<"$S")"
+      - uses: ./dfonly
+        id: dfonly
+        continue-on-error: true
+        env: { K: dfonly }
+      - env: { S: "${{ toJSON(steps.dfonly) }}" }
+        run: echo "DIFF::dfonly=$(jq -cS . <<<"$S")"
+      - uses: ./dfonly
+        id: dfwith
+        continue-on-error: true
+        env: { K: dfwith }
+        with: { x: 1, args: hi }
+      - env: { S: "${{ toJSON(steps.dfwith) }}" }
+        run: echo "DIFF::dfwith=$(jq -cS . <<<"$S")"
+      - run: echo "DIFF::env=$DOCKER_ENV"; ls -la | grep -c root || true
+  gone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./base
+        env: { K: gone }
+      - run: mv base base2
+  noco:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: ./base

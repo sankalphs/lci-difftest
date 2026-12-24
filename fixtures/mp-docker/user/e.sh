@@ -1,0 +1,1 @@
+echo "DIFF::user.id=$(id -u) $PWD"; echo o=1 >> $GITHUB_OUTPUT; echo "DIFF::user.wrote=$?"; touch u.txt; echo "DIFF::user.touch=$?"; echo E=1 >> $GITHUB_ENV; mkdir -p "$HOME/x"; echo "DIFF::user.home=$? $HOME"

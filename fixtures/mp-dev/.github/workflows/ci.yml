@@ -1,0 +1,99 @@
+name: ci
+on: push
+jobs:
+  over:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./
+        env: { K: node, GITHUB_REPOSITORY: foo/bar, GITHUB_EVENT_NAME: issues, GITHUB_REF: refs/heads/x, GITHUB_EVENT_PATH: "${{ github.workspace }}/event.json", GITHUB_ACTIONS: "false", CI: "false", RUNNER_OS: Plan9, RUNNER_DEBUG: 1, GITHUB_ACTOR: me, GITHUB_ACTION: act, GITHUB_ACTION_REPOSITORY: a/b, GITHUB_SERVER_URL: http://x, ACTIONS_X: y, GITHUB_CUSTOM: c, GITHUB_TOKEN: dummy, INPUT_TOKEN: dummy2, GITHUB_STEP_SUMMARY: /dev/null, GITHUB_HEAD_REF: hr, RUNNER_CUSTOM: rc }
+      - uses: ./c
+        env: { K: comp, GITHUB_REPOSITORY: foo/bar, GITHUB_EVENT_NAME: issues, GITHUB_REF: refs/heads/x, GITHUB_EVENT_PATH: "${{ github.workspace }}/event.json", GITHUB_ACTIONS: "false", CI: "false", RUNNER_OS: Plan9, RUNNER_DEBUG: 1, GITHUB_ACTOR: me, GITHUB_ACTION: act, GITHUB_ACTION_REPOSITORY: a/b, GITHUB_SERVER_URL: http://x, ACTIONS_X: y, GITHUB_CUSTOM: c, GITHUB_TOKEN: dummy, INPUT_TOKEN: dummy2, GITHUB_STEP_SUMMARY: /dev/null, GITHUB_HEAD_REF: hr, RUNNER_CUSTOM: rc }
+      - run: node index.js
+        env: { K: run, GITHUB_REPOSITORY: foo/bar, GITHUB_EVENT_NAME: issues, GITHUB_REF: refs/heads/x, GITHUB_EVENT_PATH: "${{ github.workspace }}/event.json", GITHUB_ACTIONS: "false", CI: "false", RUNNER_OS: Plan9, RUNNER_DEBUG: 1, GITHUB_ACTOR: me, GITHUB_ACTION: act, GITHUB_ACTION_REPOSITORY: a/b, GITHUB_SERVER_URL: http://x, ACTIONS_X: y, GITHUB_CUSTOM: c, GITHUB_TOKEN: dummy, INPUT_TOKEN: dummy2, GITHUB_STEP_SUMMARY: /dev/null, GITHUB_HEAD_REF: hr, RUNNER_CUSTOM: rc }
+      - run: sh test.sh
+      - run: |
+          export GITHUB_OUTPUT=$PWD/o.txt GITHUB_STEP_SUMMARY=$PWD/s.md
+          echo a=1 >> $GITHUB_OUTPUT
+          echo "DIFF::o=$(cat o.txt)"
+        id: o
+      - run: echo "DIFF::oout=[${{ steps.o.outputs.a }}]"
+  jobover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env: { K: job, GITHUB_REPOSITORY: foo/bar, GITHUB_EVENT_NAME: issues, GITHUB_REF: refs/heads/x, GITHUB_EVENT_PATH: "${{ github.workspace }}/event.json", GITHUB_ACTIONS: "false", CI: "false", RUNNER_OS: Plan9, RUNNER_DEBUG: 1, GITHUB_ACTOR: me, GITHUB_ACTION: act, GITHUB_ACTION_REPOSITORY: a/b, GITHUB_SERVER_URL: http://x, ACTIONS_X: y, GITHUB_CUSTOM: c, GITHUB_TOKEN: dummy, INPUT_TOKEN: dummy2, GITHUB_STEP_SUMMARY: /dev/null, GITHUB_HEAD_REF: hr, RUNNER_CUSTOM: rc }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./
+  genv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          for v in GITHUB_REPOSITORY=foo/bar GITHUB_ACTIONS=false CI=false RUNNER_OS=Plan9 GITHUB_CUSTOM=c GITHUB_ACTOR=me ACTIONS_X=y RUNNER_CUSTOM=rc K=genv; do echo "$v" >> $GITHUB_ENV; done
+      - uses: ./
+      - run: node index.js
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          set -eu
+          git init -q --bare "$RUNNER_TEMP/r.git"
+          git remote add dest "$RUNNER_TEMP/r.git"
+          git config user.name bot; git config user.email bot@example.invalid
+          v=v1.4.2
+          for t in $v ${v%.*} ${v%%.*}; do git tag -fa $t -m "Release $t"; done 2>&1 | wc -l | sed 's/^/DIFF::tagout=/'
+          git push -q dest --force $v ${v%.*} ${v%%.*}
+          git ls-remote --tags dest | awk '{print $2}' | tr '\n' ' ' | sed 's/^/DIFF::tags=/'
+          echo "DIFF::desc=$(git describe --tags)"
+          echo "DIFF::same=$(test "$(git rev-parse v1^{commit})" = "$GITHUB_SHA" && echo yes)"
+      - run: git tag -l | tr '\n' ' ' | sed 's/^/DIFF::left=/'; git remote | tr '\n' ' ' | sed 's/^/DIFF::remotes=/'
+  release2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - run: git tag -l | wc -l | sed "s/^/DIFF::tagsother=/"; git config user.name | sed "s/^/DIFF::name=/" || true
+  upgrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with: { path: prev, ref: fx/mp-min-genbad }
+      - run: ls prev | tr "\n" " " | sed "s/^/DIFF::prev=/"; git status --porcelain | tr "\n" " " | sed "s/^/DIFF::st=/"
+      - run: mkdir -p act; cp prev/tpl/good.yml act/action.yml
+      - uses: ./act
+      - uses: ./
+        env: { K: up }
+  swap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./
+        env: { K: sw1 }
+      - uses: actions/checkout@v5
+        with: { ref: fx/mp-min-genbad }
+      - run: ls | tr "\n" " " | sed "s/^/DIFF::ls=/"
+      - uses: ./
+        env: { K: sw2 }
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          python3 - <<'P'
+          import re
+          t = open('action.yml').read()
+          print('DIFF::name=' + re.search(r'name: (.*)', t)[1])
+          P
+          echo '| a |' >> README.md
+          if ! git diff --quiet README.md; then echo "DIFF::docs=changed"; echo "::error file=README.md,line=1,title=docs::README.md is out of date%0Arun npm run docs"; fi
+          git diff --stat | tail -1 | sed 's/^/DIFF::stat=/'
+          git checkout README.md 2>&1 | sed 's/^/DIFF::co=/'

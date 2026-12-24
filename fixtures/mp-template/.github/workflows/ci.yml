@@ -1,0 +1,38 @@
+name: Continuous Integration
+on: [push, pull_request]
+jobs:
+  test-typescript:
+    name: TypeScript Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: { matrix: { node: [22, 24] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '${{ matrix.node }}', cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test 2>&1 | grep -E '^. (pass|fail) ' | sed 's/^[^a-z]*/DIFF::tests./; s/ /=/'
+  test-action:
+    name: GitHub Actions Test (${{ matrix.ms }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: { fail-fast: false, matrix: { ms: [10, 'x', ''], include: [{ ms: 20, suffix: '?' }] } }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test Local Action
+        id: test-action
+        uses: ./
+        continue-on-error: ${{ matrix.ms == 'x' }}
+        with:
+          milliseconds: ${{ matrix.ms }}
+          suffix: ${{ matrix.suffix || '!' }}
+      - name: Print Output
+        id: output
+        run: echo "DIFF::time=${{ steps.test-action.outputs.time }}|${{ steps.test-action.outcome }}|${{ steps.test-action.conclusion }}"
+      - name: must fail for a bad input
+        if: matrix.ms == 'x' && steps.test-action.outcome != 'failure'
+        run: exit 1
+      - name: suffix is used
+        if: matrix.suffix
+        run: test "${{ steps.test-action.outputs.time }}" = "done${{ matrix.suffix }}"

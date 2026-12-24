@@ -1,0 +1,53 @@
+name: ci
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { v: [new, old] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, package-manager-cache: false }
+      - working-directory: ${{ matrix.v }}
+        run: |
+          npm ci --no-audit --no-fund --ignore-scripts=false
+          cp -r ../src .
+          npx esbuild src/index.js --bundle --platform=node --format=esm --minify --log-level=error --outfile=dist/index.mjs "--banner:js=import {createRequire as __c} from 'module'; const require=__c(import.meta.url);"
+          ls dist
+      - uses: actions/upload-artifact@v5
+        with: { name: 'dist-${{ matrix.v }}', path: '${{ matrix.v }}/dist' }
+  one:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    needs: build
+    strategy: { fail-fast: false, matrix: { v: [new, old] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: 'dist-${{ matrix.v }}', path: '${{ matrix.v }}/dist' }
+      - { if: matrix.v == 'new', uses: ./new, with: { mode: save, k: 'save', key: 'mp-tk-new-${{ github.sha }}' } }
+      - { if: matrix.v == 'old', uses: ./old, with: { mode: save, k: 'save', key: 'mp-tk-old-${{ github.sha }}' } }
+      - { if: matrix.v == 'new', uses: ./new, with: { mode: upload, k: 'upload', key: 'mp-tk-new-${{ github.sha }}' } }
+      - { if: matrix.v == 'old', uses: ./old, with: { mode: upload, k: 'upload', key: 'mp-tk-old-${{ github.sha }}' } }
+      - { if: matrix.v == 'new', uses: ./new, with: { mode: misc, k: 'misc', key: 'mp-tk-new-${{ github.sha }}' } }
+      - { if: matrix.v == 'old', uses: ./old, with: { mode: misc, k: 'misc', key: 'mp-tk-old-${{ github.sha }}' } }
+      - run: mptool
+      - run: echo shim > s.txt
+      - uses: actions/upload-artifact@v5
+        with: { name: 'shim-${{ matrix.v }}', path: s.txt }
+  two:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    needs: one
+    strategy: { fail-fast: false, matrix: { v: [new, old] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: 'dist-${{ matrix.v }}', path: '${{ matrix.v }}/dist' }
+      - { if: matrix.v == 'new', uses: ./new, with: { mode: restore, k: 'restore', key: 'mp-tk-new-${{ github.sha }}' } }
+      - { if: matrix.v == 'old', uses: ./old, with: { mode: restore, k: 'restore', key: 'mp-tk-old-${{ github.sha }}' } }
+      - { if: matrix.v == 'new', uses: ./new, with: { mode: download, k: 'download', key: 'mp-tk-new-${{ github.sha }}' } }
+      - { if: matrix.v == 'old', uses: ./old, with: { mode: download, k: 'download', key: 'mp-tk-old-${{ github.sha }}' } }
+      - { if: matrix.v == 'new', uses: ./new, with: { mode: found, k: 'found', key: 'mp-tk-new-${{ github.sha }}' } }
+      - { if: matrix.v == 'old', uses: ./old, with: { mode: found, k: 'found', key: 'mp-tk-old-${{ github.sha }}' } }

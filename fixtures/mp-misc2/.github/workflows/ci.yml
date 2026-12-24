@@ -1,0 +1,103 @@
+name: ci
+on: push
+jobs:
+  inputs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env: { INPUT_JOBLEVEL: j, INPUT_A: fromjob, STATE_X: fromenv }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./odd
+        env: { K: o1 }
+      - uses: ./odd
+        env: { K: o2, INPUT_A: stepenv, INPUT_UNDECLARED: u, STATE_Y: y }
+        with: { b: 2024-05-06, "WITH SPACE": " w ", Dash-ed: "x\n", dot.ted: "", upper: ~, "ÜNÏß": z, exp: 1e3, flt: 1.10, big: 12345678901234567890, tru: TRUE, date: 2001-12-14t21:59:43.10-05:00, oct: 0o17, "two  spaces": "%0A%25::x::", multi: "\t" }
+      - run: echo "INPUT_A=genv" >> $GITHUB_ENV; echo "INPUT_NEW=genv" >> $GITHUB_ENV
+      - uses: ./odd
+        env: { K: o3 }
+  t1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./trap
+        id: t1
+        timeout-minutes: 1
+        continue-on-error: true
+        env: { K: t1 }
+        with: { exit: SIGINT }
+      - env: { S: "${{ toJSON(steps) }}" }
+        run: echo "DIFF::t1=$(jq -cS .t1 <<<"$S")"
+  t2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./trap
+        id: t2
+        timeout-minutes: 1
+        continue-on-error: true
+        env: { K: t2 }
+      - env: { S: "${{ toJSON(steps) }}" }
+        run: echo "DIFF::t2=$(jq -cS .t2 <<<"$S")"
+  t3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./trapcomp
+        id: t3
+        timeout-minutes: 1
+        continue-on-error: true
+        env: { K: t3 }
+      - env: { S: "${{ toJSON(steps) }}" }
+        run: echo "DIFF::t3=$(jq -cS .t3 <<<"$S")"
+  compfail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./cf
+      - uses: ./n
+        with: { n: job-notreached }
+      - uses: ./n
+        if: always()
+        with: { n: job-always }
+  copath:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: action }
+      - uses: ./action/odd
+        env: { K: p1 }
+      - uses: ./action/cp
+        id: cp
+      - run: echo "DIFF::cp=${{ steps.cp.outputs.p }}"; ls | tr '\n' ' ' | sed 's/^/DIFF::ls=/'
+  copath2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: action }
+      - uses: ./action/cf2
+  reco:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./n
+        with: { n: r1 }
+      - run: echo x > n/new.txt; echo "console.log('DIFF::changed=yes')" > n/p.js
+      - uses: actions/checkout@v5
+      - uses: ./n
+        with: { n: r2 }
+  reco2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./n
+        with: { n: r1 }
+      - uses: actions/checkout@v5
+        with: { sparse-checkout: cp }

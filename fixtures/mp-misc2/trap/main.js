@@ -1,0 +1,5 @@
+const fs = require('fs'), t0 = Date.now()
+fs.appendFileSync(process.env.GITHUB_STATE, 'pid=1\n')
+for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(s, () => { console.log(`DIFF::${process.env.K}.${s}=got`); fs.appendFileSync(process.env.GITHUB_OUTPUT, `${s}=1\n`); if (process.env.INPUT_EXIT === s) { console.log(`DIFF::${process.env.K}.cleanup=done`); process.exit(0) } })
+process.on('exit', c => console.log(`DIFF::${process.env.K}.exit=${c}`))
+setInterval(() => {}, 1000)
