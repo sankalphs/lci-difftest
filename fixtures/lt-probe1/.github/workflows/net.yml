@@ -1,0 +1,49 @@
+on: push
+jobs:
+  net:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    services: {redis: {image: 'redis:7-alpine'}}
+    env: {G: '${{ github.run_id }}'}
+    steps:
+      - run: |
+          echo "DIFF::cnet=$(echo '${{ job.container.network }}' | sed -E 's/[0-9a-f]{12,}/H/')"
+          echo "DIFF::cid=[${{ job.container.id }}]"
+          echo "DIFF::ping=$(docker run --rm --network '${{ job.container.network }}' redis:7-alpine redis-cli -h redis ping)"
+      - run: echo "DIFF::keys=$(echo '${{ toJSON(job.container) }}' | sed -E 's/[0-9a-f]{12,}/H/' | tr -d ' \n')"
+      - {if: always(), run: 'echo "DIFF::eq=${{ job.container.network == job.services.redis.network }}"'}
+  die-starting:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services:
+      a: {image: 'alpine:3.20', command: sh -c "sleep 2; exit 3", options: --health-cmd "exit 1" --health-interval 40s}
+    steps: [{run: 'echo "DIFF::ran=1"'}, {if: always(), run: 'echo "DIFF::state=$(docker inspect -f "{{.State.Status}} {{.State.Health.Status}}" ${{ job.services.a.id }})"'}]
+  dead-ports:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services:
+      a: {image: 'alpine:3.20', command: sleep 2, ports: ['18211:80', 81]}
+      b: {image: 'redis:7-alpine', options: --health-cmd "test -f /tmp/r || { touch /tmp/r; exit 1; }" --health-interval 5s --health-retries 5}
+    steps:
+      - run: echo "DIFF::ports=${{ job.services.a.ports['80'] }} ${{ job.services.a.ports['81'] != '' }}"
+  jobname:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    container: alpine:3.20
+    services: {job: {image: 'redis:7-alpine'}}
+    steps: [{run: 'sleep 1; echo "DIFF::nc=$(printf "PING\r\n" | nc -w 2 job 6379)"'}]
+  misc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    services:
+      u:
+        image: alpine:3.20
+        command: sh -c "while true; do echo pong | nc -u -l -p 53 -w 1; done"
+        ports: ['18253:53/udp', '18300-18303:7000-7003', '127.0.0.1:18310:7010', '7020-7022']
+        options: --hostname kafka.internal --network-alias broker --network-alias broker.local --add-host host.docker.internal:host-gateway --add-host up.example:10.1.2.3 --ulimit nofile=65536:65536 --user 1000:1000 --cap-add NET_BIND_SERVICE --sysctl net.ipv4.ip_unprivileged_port_start=0
+    steps:
+      - run: |
+          echo 'DIFF::ports=${{ job.services.u.ports['53'] }} ${{ job.services.u.ports[7002] }} ${{ job.services.u.ports['7010'] }} ${{ job.services.u.ports['7021'] != '' }}'
+          I=${{ job.services.u.id }}
+          docker exec $I sh -c 'echo "DIFF::h=$(hostname) $(ulimit -n) $(id -u) $(grep -c up.example /etc/hosts) $(grep -c host.docker.internal /etc/hosts)"'
+          for a in u broker broker.local kafka.internal; do echo "DIFF::a.$a=$(docker run --rm --network '${{ job.services.u.network }}' alpine:3.20 getent hosts $a | wc -l)"; done

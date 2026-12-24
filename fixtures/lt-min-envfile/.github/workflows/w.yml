@@ -1,0 +1,37 @@
+on: push
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services:
+      db: {image: 'redis:7-alpine', options: --env-file ci/db.env}
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker exec ${{ job.services.db.id }} printenv APP_MODE
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    container: {image: 'alpine:3.20', options: --env-file ci/db.env}
+    steps:
+      - run: printenv APP_MODE
+  label:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services:
+      db: {image: 'redis:7-alpine', options: --label-file ./ci/labels}
+    steps:
+      - run: docker inspect -f '{{.Config.Labels.team}}' ${{ job.services.db.id }}
+  ignored:                      # .env is in .gitignore
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services:
+      db: {image: 'redis:7-alpine', options: --env-file .env}
+    steps:
+      - run: docker exec ${{ job.services.db.id }} printenv APP_MODE
+  volume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services:
+      db: {image: 'redis:7-alpine', volumes: ['./ci/init:/init']}
+    steps:
+      - run: docker exec ${{ job.services.db.id }} ls /init/1.sql

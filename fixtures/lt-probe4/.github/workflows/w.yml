@@ -1,0 +1,40 @@
+on: push
+jobs:
+  init-rm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services:
+      init: {image: 'alpine:3.20', command: sleep 3, options: --rm}
+      slow: {image: 'redis:7-alpine', options: '--health-cmd "test -f /tmp/r || { touch /tmp/r; exit 1; }" --health-interval 6s --health-retries 5'}
+    steps:
+      - run: echo "DIFF::init=${{ job.services.init.id != '' }}"
+  init-rm-first:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services:
+      slow: {image: 'redis:7-alpine', options: '--health-cmd "test -f /tmp/r || { touch /tmp/r; exit 1; }" --health-interval 6s --health-retries 5'}
+      topics: {image: 'alpine:3.20', command: sleep 3, options: --rm}
+    steps:
+      - run: echo "DIFF::init=${{ job.services.topics.id != '' }}"
+  init-now:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services:
+      topics: {image: 'alpine:3.20', command: 'true', options: --rm}
+    steps:
+      - run: echo "DIFF::init=${{ job.services.topics.id != '' }}"
+  dead-ports-late:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services:
+      slow: {image: 'redis:7-alpine', options: '--health-cmd "test -f /tmp/r || { touch /tmp/r; exit 1; }" --health-interval 6s --health-retries 5'}
+      z: {image: 'alpine:3.20', command: sleep 3, ports: ['18221:80']}
+    steps:
+      - run: echo "DIFF::ports=${{ job.services.z.ports['80'] }}"
+  dep-order:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services:
+      slow: {image: 'redis:7-alpine', options: --restart unless-stopped --stop-timeout 1, command: sh -c "sleep 1; exit 1", ports: [6379]}
+    steps:
+      - run: sleep 3; docker inspect -f '{{.State.Status}} {{gt .RestartCount 0}}' ${{ job.services.slow.id }} | sed 's/^[a-z]* /DIFF::restarted=/'

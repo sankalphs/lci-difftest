@@ -1,0 +1,22 @@
+name: lt-shop
+services:
+  cache:
+    image: redis:${REDIS_TAG:?set it}
+    command: [redis-server, /usr/local/etc/redis/redis.conf]
+    volumes: [./conf/redis.conf:/usr/local/etc/redis/redis.conf:ro, data:/data]
+    ports: ["127.0.0.1::6379"]
+    healthcheck: {test: [CMD-SHELL, "redis-cli -a pw ping | grep PONG"], interval: 1s, retries: 20}
+  app:
+    image: redis:${REDIS_TAG}
+    depends_on: {cache: {condition: service_healthy}}
+    environment: {G: "$APP_GREETING", E: "x${EMPTY}y", Q: "$QUOTED", CIVAR: "${CI:-none}", U: "${UNSET_ONE:-dflt}"}
+    command: sh -c 'echo "app $$G|$$E|$$Q|$$CIVAR|$$U"; redis-cli -h cache -a pw incr hits; exec sleep 300'
+  debug: {image: "alpine:3.20", profiles: [debug], command: sleep 300}
+  test:
+    image: redis:${REDIS_TAG}
+    profiles: [test]
+    depends_on: {cache: {condition: service_healthy}}
+    volumes: [.:/src]
+    command: sh /src/t/check.sh
+  broken: {image: "alpine:3.20", profiles: [broken], command: "sh -c 'echo cannot open config; exit 7'", healthcheck: {test: [CMD, "true"], interval: 1s}}
+volumes: {data: {}}

@@ -1,0 +1,90 @@
+on: push
+jobs:
+  composetimeout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env: {COMPOSE_PROJECT_NAME: 'ct-${{ github.run_attempt }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - {name: up, timeout-minutes: 1, continue-on-error: true, run: docker compose up}
+      - run: echo "DIFF::w=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}')"
+      - {if: always(), run: docker compose down -v -t 1}
+  exectimeout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env: {COMPOSE_PROJECT_NAME: 'ce-${{ github.run_attempt }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - {name: up, timeout-minutes: 1, continue-on-error: true, run: exec docker compose up}
+      - run: echo "DIFF::w=$(docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}')"
+      - {if: always(), run: docker compose down -v -t 1}
+  runtimeout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - {name: fg, timeout-minutes: 1, continue-on-error: true, run: "docker run --name lt-fg redis:7-alpine"}
+      - run: echo "DIFF::fg=$(docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' lt-fg)"
+      - {if: always(), run: docker rm -f -v lt-fg}
+  profiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env: {COMPOSE_FILE: 'compose.yml:ci.yml', COMPOSE_PROJECT_NAME: 'lt-${{ github.run_id }}-${{ github.run_attempt }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo COMPOSE_PROFILES=db >> "$GITHUB_ENV"
+      - run: docker compose up -d --wait 2>/dev/null; echo "DIFF::rc=$?"
+      - run: |
+          echo "DIFF::ps=$(docker compose ps --format '{{.Service}}' | sort | tr '\n' ' ')"
+          echo "DIFF::ov=$(docker compose exec -T w printenv FROM_OVERRIDE)"
+          echo "DIFF::stdin=$(echo PING | docker compose exec -T db redis-cli)"
+          echo "DIFF::tty=$(docker compose exec db sh -c 'test -t 1 && echo tty || echo no' 2>&1 | tail -1)"
+      - {if: always(), run: docker compose down -v -t 1}
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {db: 'redis:7-alpine', cmd: 'redis-server --port 6380', port: 6380}
+          - {db: 'eclipse-mosquitto:2', cmd: 'mosquitto -c /mosquitto-no-auth.conf', port: 1883}
+          - {db: '', port: 0}
+    services:
+      broker:
+        image: ${{ matrix.db }}
+        command: ${{ matrix.cmd }}
+        ports: ['${{ matrix.port }}', '1${{ matrix.port }}:${{ matrix.port }}']
+        volumes: [/scratch, 'lt-named:/named', '/var/run/docker.sock:/var/run/docker.sock:ro']
+        env: {EMPTY: '', PORT: '${{ matrix.port }}'}
+    steps:
+      - run: echo "DIFF::id=${{ job.services.broker.id != '' }} ${{ job.services.broker.ports[matrix.port] != '' }} ${{ toJSON(job.services) != 'null' }}"
+      - name: check
+        if: job.services.broker.id
+        run: |
+          for i in $(seq 20); do nc -z localhost ${{ job.services.broker.ports[matrix.port] }} && break; sleep .5; done
+          echo "DIFF::mounts=$(docker inspect -f '{{range .Mounts}}{{.Type}}:{{.Destination}}:{{.RW}} {{end}}' ${{ job.services.broker.id }} | tr ' ' '\n' | sort | tr '\n' ' ')"
+      - {if: always() && matrix.db != '', run: 'docker rm -f -v ${{ job.services.broker.id }}; docker volume rm lt-named'}
+  dies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    services:
+      mid: {image: 'redis:7-alpine', ports: [6379]}
+      side: {image: 'alpine:3.20', command: sh -c "nc -w 20 mid 6379; echo lost; exit 5"}
+    steps:
+      - uses: actions/checkout@v5
+      - {uses: ./a, with: {host: mid}}
+      - {uses: 'docker://redis:7-alpine', with: {args: redis-cli -h mid set k v}}
+      - run: docker exec ${{ job.services.mid.id }} redis-cli shutdown nosave; sleep 1; echo "DIFF::st=$(docker inspect -f '{{.State.Status}}' ${{ job.services.mid.id }})"
+      - run: 'docker wait ${{ job.services.side.id }} | sed "s/^/DIFF::side=/"; docker logs ${{ job.services.side.id }}'
+      - run: docker start ${{ job.services.mid.id }}; sleep 1; echo "DIFF::port=$( (echo > /dev/tcp/localhost/${{ job.services.mid.ports[6379] }}) 2>/dev/null && echo open || echo closed)"
+      - uses: actions/checkout@v5
+      - {uses: ./a, with: {host: mid}}
+      - {name: planted, run: 'docker exec ${{ job.services.mid.id }} redis-cli get k | grep -q v'}
+      - {if: failure(), run: 'docker logs ${{ job.services.mid.id }} 2>&1 | grep -c "Ready to accept" | sed "s/^/DIFF::ready=/"'}
+  waiton:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    services: {redis: {image: 'redis:7-alpine', ports: ['18460:6379']}}
+    steps:
+      - run: npx -y wait-on@8 -t 20s tcp:localhost:18460; echo "DIFF::ok=$?"
+      - run: npx -y wait-on@8 -t 3s tcp:localhost:18461   # planted: wrong port

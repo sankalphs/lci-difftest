@@ -1,0 +1,132 @@
+on: push
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker compose up -d --wait
+      - run: |
+          echo "DIFF::ps=$(docker compose ps --format '{{.Service}}:{{.State}}:{{.Health}}' | sort | tr '\n' ' ')"
+          echo "DIFF::names=$(docker compose ps --format '{{.Name}}' | sort | tr '\n' ' ')"
+          echo "DIFF::app=$(docker compose logs --no-log-prefix app 2>/dev/null | head -1)"
+          echo "DIFF::port=$(docker compose port cache 6379 | cut -d: -f1)"
+          echo "DIFF::cfg=$(docker compose config --services | sort | tr '\n' ' ')"
+      - name: abort on exit
+        run: docker compose --profile test up --no-color --abort-on-container-exit --exit-code-from test test
+      - {if: always(), run: 'ls -l report.txt | cut -c1-10,14-24 | sed "s/^/DIFF::rep=/"; git status --short | sed "s/^/DIFF::git=/"'}
+      - name: up again
+        if: always()
+        run: docker compose --profile broken up -d --wait broken
+      - name: logs
+        if: failure()
+        run: docker compose --profile broken logs broken --no-color | sed 's/^/DIFF::blog=/'
+      - {if: always(), run: 'docker compose --profile "*" down -v 2>&1 | grep -c Removed | sed "s/^/DIFF::down=/"'}
+  mqtt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          docker run --rm -v "$PWD/conf:/c" eclipse-mosquitto:2 mosquitto_passwd -b -c /c/passwd ci 'p w$1'
+          stat -c '%a %U' conf/passwd | sed 's/^/DIFF::passwd=/'
+          docker run -d --name lt-mqtt -p 1884:1884 -v "$PWD/conf:/mosquitto/config" eclipse-mosquitto:2
+          for i in $(seq 20); do (exec 3<>/dev/tcp/localhost/1884) 2>/dev/null && break; sleep .5; done
+      - run: |
+          docker exec lt-mqtt mosquitto_pub -p 1884 -u ci -P 'p w$1' -t x -m hi -r; echo "DIFF::pub=$?"
+          docker exec lt-mqtt mosquitto_sub -p 1884 -t x -C 1 -W 3; echo "DIFF::anon=$?"
+      - {if: failure(), run: docker logs lt-mqtt}
+      - {if: always(), run: docker rm -f lt-mqtt}
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services: {redis: {image: 'redis:7-alpine', ports: [6379], options: --health-cmd "redis-cli ping" --health-interval 1s --health-retries 20}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: go test ./... 2>&1 | tee out.txt; exit ${PIPESTATUS[0]}
+        working-directory: go
+        env: {REDIS_ADDR: 'localhost:${{ job.services.redis.ports[6379] }}'}
+      - {if: always(), run: 'grep -E "^ *--- |stream|lock is" go/out.txt | sed -E "s/\([0-9.]+s\)//; s/^ */DIFF::go./; s/: /=/" '}
+  kafka:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      kafka:
+        image: apache/kafka-native:3.9.0
+        ports: ['19092:19092']
+        env: &k
+          KAFKA_NODE_ID: 1
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:19092,CONTROLLER://:9093
+          KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:19092
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+          KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+          KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv v && v/bin/pip -q install kafka-python==2.2.3
+      - run: for i in $(seq 40); do nc -z localhost 19092 && break; sleep 1; done; sleep 2
+      - run: v/bin/python t/kafka_t.py localhost:19092 good
+      - {name: planted, if: '!cancelled()', run: v/bin/python t/kafka_t.py localhost:19092 bad x}
+  kafka-advertised:           # planted: the broker tells the client its service name
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      kafka:
+        image: apache/kafka-native:3.9.0
+        ports: ['9092:9092']
+        env:
+          KAFKA_NODE_ID: 1
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+          KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv v && v/bin/pip -q install kafka-python==2.2.3
+      - run: for i in $(seq 40); do nc -z localhost 9092 && break; sleep 1; done; sleep 2
+      - run: v/bin/python t/kafka_t.py localhost:9092 adv 2>&1 | grep -vc zzz >/dev/null; echo "DIFF::rc=${PIPESTATUS[0]}"
+  aws:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      aws: {image: 'motoserver/moto:latest', ports: ['4566:5000'], env: {MOTO_PORT: 5000}}
+      azurite: {image: 'mcr.microsoft.com/azure-storage/azurite:latest', ports: ['10000-10002:10000-10002'], command: azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --skipApiVersionCheck --loose, env: {AZURITE_ACCOUNTS: 'ci:c2VjcmV0'}}
+    env: {AWS_ENDPOINT_URL: 'http://localhost:4566'}
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv v && v/bin/pip -q install boto3==1.35.0
+      - run: timeout 60 bash -c 'until curl --noproxy "*" -sf localhost:4566/moto-api/ >/dev/null; do sleep 1; done'
+      - run: v/bin/python t/s3_t.py
+      - {if: always(), run: 'for p in 10000 10001 10002; do echo "DIFF::az.$p=$(curl --noproxy "*" -s -o /dev/null -w "%{http_code}" "localhost:$p/ci?comp=list")"; done'}
+  vault-ctr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: python:3.12-alpine
+    services:
+      vault: {image: 'hashicorp/vault:1.18', env: {VAULT_DEV_ROOT_TOKEN_ID: 'root', VAULT_DEV_LISTEN_ADDRESS: '0.0.0.0:8200', VAULT_ADDR: 'http://127.0.0.1:8200'}, options: --cap-add IPC_LOCK --health-cmd "vault status" --health-interval 1s --health-retries 30}
+      sftp: {image: 'atmoz/sftp:alpine', command: 'ci:pw:1001:100:upload'}
+    env: {VAULT: 'http://vault:8200', NO_PROXY: '*'}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          python - <<'P'
+          import json, os, socket, urllib.request as u
+          def call(m, p, d=None, t='root'):
+              r = u.Request(os.environ['VAULT'] + p, method=m, data=json.dumps(d).encode() if d else None, headers={'X-Vault-Token': t})
+              try: return u.urlopen(r).read()
+              except u.HTTPError as e: return ('%d' % e.code).encode()
+          call('POST', '/v1/secret/data/app', {'data': {'k': 'v1'}})
+          print('DIFF::vault=%s' % json.loads(call('GET', '/v1/secret/data/app'))['data']['data'])
+          print('DIFF::vault.bad=%s' % call('GET', '/v1/secret/data/app', t='nope').decode())
+          print('DIFF::ssh=%s' % socket.create_connection(('sftp', 22), 10).recv(7).decode())
+          try: socket.create_connection(('localhost', 8200), 3); print('DIFF::local=open')
+          except OSError as e: print('DIFF::local=%s' % type(e).__name__)
+          P
+      - run: getent hosts vault sftp | wc -l | sed 's/^/DIFF::hosts=/'

@@ -1,0 +1,60 @@
+on: push
+jobs:
+  mongo-replica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      mongo:
+        image: mongo:7
+        command: mongod --replSet rs0 --bind_ip_all
+        ports: ['27017:27017']
+        options: >-
+          --ulimit nofile=4096:4096
+          --health-cmd "mongosh --quiet --eval \"try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'localhost:27017'}]}).ok }\""
+          --health-interval 2s --health-timeout 20s --health-retries 20 --health-start-period 3s
+    steps:
+      - name: primary
+        run: |
+          M='docker exec ${{ job.services.mongo.id }} mongosh --quiet --eval'
+          for i in $(seq 30); do [ "$($M 'db.hello().isWritablePrimary')" = true ] && break; sleep 1; done
+          echo "DIFF::primary=$($M 'db.hello().isWritablePrimary') $($M 'rs.conf().members[0].host')"
+          $M 's = db.getMongo().startSession(); s.startTransaction(); s.getDatabase("a").c.insertOne({x: 1}); s.commitTransaction(); print("DIFF::tx=" + db.getSiblingDB("a").c.countDocuments())'
+      - name: from another container (planted, the member name is localhost)
+        run: docker run --rm --network ${{ job.services.mongo.network }} mongo:7 mongosh "mongodb://mongo/a?replicaSet=rs0&serverSelectionTimeoutMS=4000" --quiet --eval 'db.c.countDocuments()'
+      - {if: failure(), run: 'docker run --rm --network ${{ job.services.mongo.network }} mongo:7 mongosh "mongodb://mongo/a?directConnection=true" --quiet --eval "print(\"DIFF::direct=\" + db.c.countDocuments())"'}
+  etcd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    services:
+      etcd1: &e
+        image: gcr.io/etcd-development/etcd:v3.5.17
+        env: {ETCD_NAME: etcd1, ETCD_INITIAL_CLUSTER: 'etcd1=http://etcd1:2380,etcd2=http://etcd2:2380', ETCD_INITIAL_ADVERTISE_PEER_URLS: 'http://etcd1:2380', ETCD_LISTEN_PEER_URLS: 'http://0.0.0.0:2380', ETCD_LISTEN_CLIENT_URLS: 'http://0.0.0.0:2379', ETCD_ADVERTISE_CLIENT_URLS: 'http://etcd1:2379'}
+        ports: ['12379:2379']
+        options: --restart on-failure
+      etcd2:
+        image: gcr.io/etcd-development/etcd:v3.5.17
+        env: {ETCD_NAME: etcd2, ETCD_INITIAL_CLUSTER: 'etcd1=http://etcd1:2380,etcd2=http://etcd2:2380', ETCD_INITIAL_ADVERTISE_PEER_URLS: 'http://etcd2:2380', ETCD_LISTEN_PEER_URLS: 'http://0.0.0.0:2380', ETCD_LISTEN_CLIENT_URLS: 'http://0.0.0.0:2379', ETCD_ADVERTISE_CLIENT_URLS: 'http://etcd2:2379'}
+        options: --restart on-failure
+    steps:
+      - run: |
+          E='docker exec ${{ job.services.etcd1.id }} etcdctl'
+          for i in $(seq 30); do $E endpoint health --cluster >/dev/null 2>&1 && break; sleep 1; done
+          echo "DIFF::members=$($E member list | wc -l)"
+          $E put k v; echo "DIFF::second=$(docker exec ${{ job.services.etcd2.id }} etcdctl get k --print-value-only)"
+      - run: docker stop -t 2 ${{ job.services.etcd2.id }}
+      - name: planted, no quorum
+        run: docker exec ${{ job.services.etcd1.id }} etcdctl --command-timeout=4s put k w
+  clickhouse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      ch: {image: 'clickhouse/clickhouse-server:24.8-alpine', env: {CLICKHOUSE_USER: ci, CLICKHOUSE_PASSWORD: 'p&<w', CLICKHOUSE_DB: app}, ports: ['8123', '9000'], options: --ulimit nofile=4096:4096 --health-cmd "wget -q --spider http://127.0.0.1:8123/ping" --health-interval 1s --health-retries 60}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          U="http://localhost:${{ job.services.ch.ports['8123'] }}/?database=app"
+          q() { curl --noproxy '*' -sS -H 'X-ClickHouse-User: ci' -H 'X-ClickHouse-Key: p&<w' "$U" --data-binary "$1"; }
+          q "$(cat init/1.sql)"; q "insert into t values (1,'a'),(2,'ü')"
+          echo "DIFF::n=$(q 'select count(), max(s) from t format CSV')"
+          q "select nope from t" | grep -o UNKNOWN_IDENTIFIER | sed 's/^/DIFF::err=/'
+          test "$(q 'select count() from t')" = 3   # planted
