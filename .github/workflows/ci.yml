@@ -1,0 +1,49 @@
+name: ci
+on: push
+permissions: {contents: read}
+defaults: {run: {shell: bash}}
+jobs:
+  pip:      # no setup-python
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: pip config list; cat /etc/pip.conf; python3 -c 'import sys;print(sys.version)'
+      - {id: a, continue-on-error: true, run: pip install six==1.16.0}
+      - {id: b, continue-on-error: true, run: python3 -m pip install --user idna==3.7}
+      - {id: c, continue-on-error: true, run: python3 -c 'import idna; print(idna.__file__)'}
+      - run: echo "DIFF::pip=${{ steps.a.outcome }} ${{ steps.b.outcome }} ${{ steps.c.outcome }}"
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - {id: a, continue-on-error: true, run: npm install -g semver@7.6.0 && semver 1.2.3}
+      - run: npm root -g; which semver || true
+      - {id: b, continue-on-error: true, run: corepack enable && which pnpm yarn}
+      - run: echo "DIFF::npm=${{ steps.a.outcome }} ${{ steps.b.outcome }}"
+  setupnode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - {uses: actions/setup-node@v5, with: {node-version: 20.19.5}}
+      - {id: a, continue-on-error: true, run: npm install -g semver@7.6.0 && semver 1.2.3}
+      - run: echo "DIFF::snpm=${{ steps.a.outcome }}"
+  gem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - {id: a, continue-on-error: true, run: gem install rainbow -v 3.1.1 --no-document}
+      - {id: b, continue-on-error: true, run: gem install --user-install rainbow -v 3.1.1 --no-document}
+      - run: gem env | head -30; echo "DIFF::gem=${{ steps.a.outcome }} ${{ steps.b.outcome }}"
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - {id: a, continue-on-error: true, run: 'printf "#!/bin/sh\necho lx\n" > lxtool; install -m 755 lxtool /usr/local/bin/lxtool && lxtool'}
+      - {id: b, continue-on-error: true, run: mkdir /opt/lxapp && echo 1 > /opt/lxapp/v}
+      - {id: c, continue-on-error: true, run: echo x > /usr/share/lx-file}
+      - {id: d, continue-on-error: true, run: mkdir -p "$RUNNER_TOOL_CACHE/lx/1.0/x64" && echo 1 > "$RUNNER_TOOL_CACHE/lx/1.0/x64/v"}
+      - {id: e, continue-on-error: true, run: echo 127.0.0.1 lx.test >> /etc/hosts}
+      - {id: f, continue-on-error: true, run: make -f /dev/stdin install <<< $'install:\n\tinstall -D -m 755 lxtool /usr/local/lib/lx/lxtool'}
+      - {id: g, continue-on-error: true, run: apt-get install -y sl}
+      - {id: h, continue-on-error: true, run: python3 -m http.server 80 & sleep 1; curl -sf localhost:80 >/dev/null}
+      - run: echo "DIFF::tools=usrlocalbin:${{ steps.a.outcome }} opt:${{ steps.b.outcome }} usrshare:${{ steps.c.outcome }} toolcache:${{ steps.d.outcome }} hosts:${{ steps.e.outcome }} usrlocallib:${{ steps.f.outcome }} apt:${{ steps.g.outcome }} p80:${{ steps.h.outcome }}"
