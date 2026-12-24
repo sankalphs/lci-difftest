@@ -1,0 +1,62 @@
+name: CI
+on: push
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { node: [20, 22, 24] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '${{ matrix.node }}', cache: npm }
+      - run: npm ci
+      - run: npx vitest run test/slug.test.ts
+      - if: always()
+        run: npx vitest run test/dist.test.ts     # planted bug: no build before
+      - if: always()
+        run: echo "DIFF::st=$(git status --short | xargs)"
+  pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run check:publish
+      - run: npm run check:exports
+      - run: npm pack --json | node -e 'const p=JSON.parse(require("fs").readFileSync(0));const x=Array.isArray(p)?p[0]:Object.values(p)[0];console.log("DIFF::files="+x.files.map(f=>f.path+":"+f.mode).join(" "))'
+      - uses: actions/upload-artifact@v5
+        with: { name: tgz, path: '*.tgz' }
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx changeset version
+      - run: |
+          echo "DIFF::version=$(node -p 'require("./package.json").version')"
+          echo "DIFF::st=$(git status --short | xargs)"
+          sed 's/^/| /' CHANGELOG.md
+      - run: npx changeset status --since=main       # planted bug: shallow clone has no main
+  consume:
+    needs: pack
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - uses: actions/download-artifact@v5
+        with: { name: tgz }
+      - run: npm init -y > /dev/null && npm i ./*.tgz
+      - run: node -e 'console.log("DIFF::cjs="+require("@demo/slug").slug("A b"))'
