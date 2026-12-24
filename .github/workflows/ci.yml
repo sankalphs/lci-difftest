@@ -1,0 +1,24 @@
+name: aj-probe
+on: push
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          uname -r; . /etc/os-release; echo "$PRETTY_NAME"
+          for k in kernel.apparmor_restrict_unprivileged_userns kernel.unprivileged_userns_clone user.max_user_namespaces vm.max_map_count fs.inotify.max_user_watches fs.inotify.max_user_instances fs.file-max net.ipv4.ip_unprivileged_port_start vm.overcommit_memory kernel.yama.ptrace_scope kernel.perf_event_paranoid kernel.dmesg_restrict net.core.somaxconn kernel.shmmax kernel.pid_max vm.mmap_rnd_bits kernel.unprivileged_bpf_disabled kernel.core_pattern; do echo "$k = $(sysctl -n $k 2>&1)"; done
+      - if: always()
+        run: |
+          command -v google-chrome chromium chromedriver geckodriver certutil mkcert xvfb-run bwrap podman electron yarn pnpm npx pkg-config cargo rustc || true
+          google-chrome --version; ls -ld /opt/google/chrome/chrome-sandbox; pkg-config --modversion webkit2gtk-4.1 || true; ls /etc/apparmor.d | tr '\n' ' '
+          env | grep -iE 'chrom|gecko|selenium|edge|XDG|DISPLAY|npm|node' | sort
+          ls -la ~ ~/.config ~/.cache ~/.pki 2>&1 | head -60; ls -a ~/.config/*
+      - if: always()
+        run: unshare -Urm true
+      - if: always()
+        run: bwrap --ro-bind / / true
+      - if: always()
+        run: podman info --format '{{.Host.Security.Rootless}}'
+      - if: always()
+        run: ss -ltnp | cat
