@@ -1,0 +1,91 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  deploy:
+    uses: ./.github/workflows/_c.yml
+    with: { who: "deploy-one", bad: "no" }
+  scan:
+    name: J ${{ github.ref_type }} scan
+    needs: [deploy]
+    if: "always() && needs.deploy.outputs.v == 'v-deploy'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, max-parallel: 2, matrix: { k: [a, b], z: [1, 2], exclude: [{ k: a, z: 2 }], include: [{ k: c, extra: hi }] } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "deploy=${{ needs.deploy.result }}/${{ needs.deploy.outputs.v }}" }
+      - id: o
+        run: echo "v=v-scan" >> "$GITHUB_OUTPUT"
+  test:
+    name: Job TEST
+    if: "!failure() && !cancelled()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-test" >> "$GITHUB_OUTPUT"
+  gate:
+    needs: [scan]
+    if: "always() && needs.scan.result != 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { k: "${{ fromJSON(needs.scan.outputs.v && '[1,2]' || '[9]') }}" } }
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "scan=${{ needs.scan.result }}/${{ needs.scan.outputs.v }}" }
+      - id: o
+        run: echo "v=v-gate" >> "$GITHUB_OUTPUT"
+      - run: test ${{ matrix.k }} != 1
+  pack:
+    needs: [deploy, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "deploy=${{ needs.deploy.result }}/${{ needs.deploy.outputs.v }} test=${{ needs.test.result }}/${{ needs.test.outputs.v }}" }
+      - id: o
+        run: echo "v=v-pack" >> "$GITHUB_OUTPUT"
+      - run: echo pack > "$GITHUB_WORKSPACE/f-pack.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "pack", path: "f-pack.txt" }
+      - run: exit 3
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    concurrency: grp-e2e
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-e2e" >> "$GITHUB_OUTPUT"
+      - run: echo e2e > "$GITHUB_WORKSPACE/f-e2e.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "e2e", path: "f-e2e.txt" }
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  lint:
+    name: J ${{ github.ref_type }} lint
+    needs: [e2e, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { k: "${{ fromJSON(needs.e2e.outputs.v && '[1,2]' || '[9]') }}" } }
+    continue-on-error: ${{ github.event_name == 'push' }}
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "e2e=${{ needs.e2e.result }}/${{ needs.e2e.outputs.v }} test=${{ needs.test.result }}/${{ needs.test.outputs.v }}" }
+      - id: o
+        run: echo "v=v-lint" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v5
+        with: { pattern: "e2e*", path: "${{ github.workspace }}/in", merge-multiple: true }
+      - run: echo "DIFF::in=$(ls "$GITHUB_WORKSPACE/in" | sort | tr '\n' ' ')"
