@@ -1,0 +1,92 @@
+jobs:
+  c1:
+    uses: ./.github/workflows/chain4--_l1.yml
+  c2:
+    name: Second ${{ github.event_name }}
+    with:
+      list: ${{ needs.zqgen.outputs.l2 }}
+      p: ${{ needs.zqgen.outputs.l0 }}
+      flag: ${{ fromJSON(needs.zqgen.outputs.l1) }}
+    needs:
+    - zqgen
+    uses: ./.github/workflows/chain4--_l1.yml
+  c3:
+    uses: ./.github/workflows/chain4--_l2.yml
+    strategy:
+      matrix: ${{ fromJSON(needs.zqgen.outputs.l5) }}
+      max-parallel: ${{ fromJSON(needs.zqgen.outputs.l4) }}
+      fail-fast: ${{ fromJSON(needs.zqgen.outputs.l3) }}
+    needs:
+    - c1
+    - zqgen
+    with:
+      p: ${{ matrix.z }}-${{ needs.c1.outputs.o }}
+  c4:
+    needs: c2
+    uses: ./.github/workflows/chain4--_l1.yml
+  end:
+    if: always()
+    timeout-minutes: 5
+    steps:
+    - working-directory: /
+      shell: bash
+      run: |
+        { echo "l0<<ZQ_EOF"; cat <<'ZQ_IN'
+        false
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+      id: zqlit
+      name: zqnoop
+    - name: s
+      continue-on-error: ${{ fromJSON(steps.zqlit.outputs.l0) }}
+      run: echo "DIFF::e=${{ needs.c1.result }} ${{ needs.c1.outputs.o }} ${{ needs.c1.outputs.r }} | ${{ needs.c2.result }} ${{ needs.c2.outputs.o }} ${{ needs.c2.outputs.r }} | ${{ needs.c3.result }} ${{ needs.c3.outputs.o }} | ${{ needs.c4.result }} ${{ needs.c4.outputs.r }}|"
+    continue-on-error: false
+    runs-on: ubuntu-latest
+    needs:
+    - c1
+    - c2
+    - c3
+    - c4
+  zqgen:
+    steps:
+    - working-directory: /
+      shell: bash
+      run: |
+        { echo "l0<<ZQ_EOF"; cat <<'ZQ_IN'
+        p 2
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l1<<ZQ_EOF"; cat <<'ZQ_IN'
+        true
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l2<<ZQ_EOF"; cat <<'ZQ_IN'
+        ["bad", "ok"]
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l3<<ZQ_EOF"; cat <<'ZQ_IN'
+        true
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l4<<ZQ_EOF"; cat <<'ZQ_IN'
+        1
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l5<<ZQ_EOF"; cat <<'ZQ_IN'
+        {"z": ["a", "b"]}
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+      id: g
+    runs-on: ubuntu-latest
+    outputs:
+      l1: ${{ steps.g.outputs.l1 }}
+      l0: ${{ steps.g.outputs.l0 }}
+      l5: ${{ steps.g.outputs.l5 }}
+      l4: ${{ steps.g.outputs.l4 }}
+      l2: ${{ steps.g.outputs.l2 }}
+      l3: ${{ steps.g.outputs.l3 }}
+name: w05 calls
+on:
+  push:
+    paths-ignore:
+    - zqnope/**

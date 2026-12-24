@@ -1,0 +1,136 @@
+name: w01 artifacts
+on: push
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix: '${{ fromJSON(''{"n": [1, 2]}'') }}'
+    outputs:
+      id: ${{ steps.u.outputs.artifact-id != '' }}
+      nm: mn-w01-${{ matrix.n }}
+    steps:
+    - uses: actions/checkout@v6
+    - name: mk
+      run: mkdir -p o/s; echo "n${{ matrix.n }}" > o/f.txt; echo x > "o/s/ü b.log"; echo h > o/.h; cp data/* o/
+    - id: u
+      name: u
+      uses: actions/upload-artifact@v6
+      with:
+        name: mn-w01-${{ matrix.n }}
+        path: |
+          o/**
+          !o/**/*.log
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 1
+    - id: u2
+      name: u2
+      uses: actions/upload-artifact@v6
+      with:
+        name: mn-w01h-${{ matrix.n }}
+        path: o
+        include-hidden-files: true
+    - id: u3
+      name: u3
+      uses: actions/upload-artifact@v6
+      continue-on-error: true
+      with:
+        name: mn-w01-z${{ matrix.n }}
+        path: nope
+        if-no-files-found: error
+    - name: s
+      if: always()
+      run: echo "DIFF::u=${{ steps.u.outcome }} ${{ steps.u2.outcome }} ${{ steps.u3.outcome }} ${{ steps.u.outputs.artifact-digest != '' }}"
+  down:
+    needs: up
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - id: d
+      name: d
+      uses: actions/download-artifact@v7
+      with:
+        pattern: mn-w01-*
+        path: all
+    - id: d2
+      name: d2
+      uses: actions/download-artifact@v7
+      with:
+        pattern: mn-w01h-*
+        path: m
+        merge-multiple: true
+    - id: d3
+      name: d3
+      uses: actions/download-artifact@v7
+      with:
+        name: ${{ needs.up.outputs.nm }}
+        path: one
+    - id: d4
+      name: d4
+      uses: actions/download-artifact@v7
+      with:
+        name: nope
+      continue-on-error: true
+    - name: s
+      run: for i in all m one; do echo "DIFF::l.$i=$(cd $i && find . -type f | LC_ALL=C sort | tr '\n' ' ')"; done; echo "DIFF::o=${{ steps.d4.outcome }} $(basename '${{ steps.d.outputs.download-path }}') $(cat one/f.txt)"; rm -rf all m one o
+  cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      K: mn-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.workflow }}
+    steps:
+    - name: mk
+      run: mkdir -p c1/d c2; echo 1 > c1/d/f; echo 2 > c2/g; echo skip > c1/no
+    - id: s1
+      name: s1
+      uses: actions/cache/save@v5
+      with:
+        path: |
+          c1
+          c2/*
+          !c1/no
+        key: ${{ env.K }}-A
+    - name: rm
+      run: rm -rf c1 c2
+    - id: r1
+      name: r1
+      uses: actions/cache/restore@v5
+      with:
+        path: |
+          c1
+          c2/*
+          !c1/no
+        key: ${{ env.K }}-B
+        restore-keys: |
+          zz
+          ${{ env.K }}-
+    - id: r2
+      name: r2
+      uses: actions/cache/restore@v5
+      with:
+        path: c1
+        key: ${{ env.K }}-A
+    - id: r3
+      name: r3
+      uses: actions/cache/restore@v5
+      continue-on-error: true
+      with:
+        path: |
+          c1
+          c2/*
+          !c1/no
+        key: ${{ env.K }}-N
+        fail-on-cache-miss: true
+    - id: r4
+      name: r4
+      uses: actions/cache@v5
+      with:
+        path: |
+          c1
+          c2/*
+          !c1/no
+        key: ${{ env.K }}-A
+        lookup-only: true
+    - name: s
+      run: echo "DIFF::c=${{ steps.r1.outputs.cache-hit }} ${{ steps.r1.outputs.cache-matched-key == format('{0}-A', env.K) }} [${{ steps.r2.outputs.cache-hit }}] ${{ steps.r3.outcome }} ${{ steps.r4.outputs.cache-hit }} $(find c1 c2 -type f | LC_ALL=C sort | tr '\n' ' ')"; rm -rf c1 c2

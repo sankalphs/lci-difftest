@@ -1,0 +1,27 @@
+name: "w05 calls"
+jobs:
+  zqc1: {uses: "./.github/workflows/chain--_l1.yml"}
+  zqc2:
+    uses: "./.github/workflows/chain--_l1.yml"
+    name: "${{ format('Second {0}', github['event_name']) }}"
+    with: {list: "${{ '[\"bad\", \"ok\"]' }}", p: "${{ 'p 2' }}", flag: "${{ true }}"}
+  zqc3:
+    with: {p: "${{ format('{0}-{1}', matrix['z'], needs['zqc1']['outputs']['o']) }}"}
+    strategy:
+      matrix:
+        z: ["a", "b"]
+      max-parallel: "${{ 1 }}"
+    needs: "zqc1"
+    uses: "./.github/workflows/chain--_l2.yml"
+  zqc4:
+    uses: "./.github/workflows/chain--_l1.yml"
+    needs: ["zqc2"]
+  zqend:
+    timeout-minutes: "${{ 5 }}"
+    needs: ["zqc4", "zqc3", "zqc2", "zqc1"]
+    steps:
+    - {working-directory: "/", run: ":", if: "always()", name: "zqnoop"}
+    - {name: "${{ 's' }}", run: "echo \"DIFF::e=${{ needs['zqc1']['result'] }} ${{ needs['zqc1']['outputs']['o'] }} ${{ needs['zqc1']['outputs']['r'] }} | ${{ needs['zqc2']['result'] }} ${{ needs['zqc2']['outputs']['o'] }} ${{ needs['zqc2']['outputs']['r'] }} | ${{ needs['zqc3']['result'] }} ${{ needs['zqc3']['outputs']['o'] }} | ${{ needs['zqc4']['result'] }} ${{ needs['zqc4']['outputs']['r'] }}|\""}
+    runs-on: "${{ 'ubuntu-latest' }}"
+    if: "${{ !(!(always())) }}"
+on: "push"

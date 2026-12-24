@@ -1,0 +1,75 @@
+on: "push"
+name: "w02 matrix"
+jobs:
+  zqnum:
+    runs-on: "${{ 'ubuntu-latest' }}"
+    timeout-minutes: "${{ 5 }}"
+    strategy:
+      fail-fast: "${{ false }}"
+      matrix:
+        v: [1.50, 0x1F, 1e3, true, null, "007", -0.0, 12345678901234567890]
+    steps:
+    - &id001 {run: ":", name: "zqnoop", working-directory: "/"}
+    - run: "echo \"DIFF::v=$(echo $M) [$V] ${{ matrix['v'] == '1.5' }} ${{ matrix['v'] == 31 }} ${{ matrix['v'] == null }} ${{ strategy['job-index'] }}\""
+      env: {V: "${{ format('{0}', matrix['v']) }}", M: "${{ format('{0}', toJSON(matrix)) }}"}
+      name: "${{ 's' }}"
+  zqobj:
+    timeout-minutes: "${{ 5 }}"
+    steps:
+    - *id001
+    - run: "echo \"DIFF::m=$(echo $M) ${{ matrix['c']['os'] }} ${{ matrix['c']['v'][1] }} ${{ join(matrix['c']['v'], '+') }} ${{ matrix['extra2']['x'][0] }}\""
+      env: &id003 {M: "${{ format('{0}', toJSON(matrix)) }}"}
+      name: "${{ 's' }}"
+    outputs: {last: "${{ format('{0}', matrix['d']) }}"}
+    runs-on: "${{ 'ubuntu-latest' }}"
+    strategy:
+      fail-fast: "${{ false }}"
+      matrix:
+        c:
+        - &id002
+          os: "l"
+          v: [1, 2]
+        - os: "w"
+          v: []
+        - "plain"
+        d: ["a", "b"]
+        exclude:
+        - c: {os: "w"}
+          d: "b"
+        - {c: "plain", d: "a"}
+        include:
+        - {c: "plain", extra: 1}
+        - d: "a"
+          extra2:
+            x: ["y"]
+        - {d: "z"}
+        - c: *id002
+          d: "a"
+          extra3: "ü"
+  zqinc:
+    timeout-minutes: "${{ 5 }}"
+    name: "${{ format('inc {0}/{1}', matrix['a'], matrix['b']['c']) }}"
+    continue-on-error: "${{ matrix['coe'] || false }}"
+    steps:
+    - {working-directory: "/", name: "zqnoop", run: ":"}
+    - run: "echo \"DIFF::m=$(echo $M) ${{ strategy['fail-fast'] }} ${{ strategy['max-parallel'] }} ${{ strategy['job-total'] }}\"\n[ '${{ matrix['coe'] }}' != true ]\n"
+      env: *id003
+      name: "${{ 's' }}"
+    strategy:
+      matrix:
+        include:
+        - a: 1
+          b: {c: "x"}
+        - a: "1"
+          b: {c: "y z"}
+          coe: true
+        - b: {c: false}
+    runs-on: "${{ 'ubuntu-latest' }}"
+  zqaft:
+    steps:
+    - {working-directory: "/", name: "zqnoop", run: ":", if: "always()"}
+    - {name: "${{ 's' }}", run: "echo \"DIFF::r=${{ needs['zqnum']['result'] }} ${{ needs['zqobj']['result'] }} ${{ needs['zqinc']['result'] }}\""}
+    runs-on: "${{ 'ubuntu-latest' }}"
+    if: "${{ !(!(!cancelled())) }}"
+    needs: ["zqinc", "zqobj", "zqnum"]
+    timeout-minutes: "${{ 5 }}"

@@ -1,0 +1,94 @@
+name: w04 expr
+on: push
+env:
+  A: abc
+  N: 5
+  Z: '0'
+  E: ''
+jobs:
+  e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      t: ${{ 1 == 1 }}
+      n: ${{ 1.10 }}
+      z: ${{ null }}
+      o: ${{ toJSON(fromJSON('{"b":1,"a":[true,null]}')) }}
+    steps:
+    - uses: actions/checkout@v6
+      continue-on-error: false
+      with:
+        fetch-depth: 1
+        repository: ${{ github.repository }}
+        clean: true
+        lfs: false
+        submodules: false
+        persist-credentials: true
+        fetch-tags: false
+        show-progress: true
+        set-safe-directory: true
+    - name: x1
+      run: |
+        echo "DIFF::a=${{ 'a' == 'A' }} ${{ '1' == 1 }} ${{ '' == 0 }} ${{ null == false }} ${{ 'x' == 0 }} ${{ '0x10' == 16 }} ${{ '1e1' == 10 }} ${{ ' 1 ' == 1 }} ${{ 'b' > 'A' }} ${{ '10' < 9 }} ${{ 'NaN' == 'NaN' }} ${{ true > false }}"
+        echo "DIFF::b=${{ 'a' && 'b' }} ${{ '' || 'c' }} ${{ 0 || '0' }} ${{ !'0' }} ${{ !'' }} ${{ 1 && 0 }} ${{ '' && 'q' }}| ${{ false || null }}| ${{ -0.0 || 'z' }} ${{ 0.1 }} ${{ 1e21 }} ${{ 1e-7 }} ${{ 123456789012345678 }} ${{ 0xff }} ${{ -1.0 }}"
+        echo "DIFF::c=${{ contains('Hello', 'ELL') }} ${{ contains(fromJSON('[1,"2",null]'), 2) }} ${{ contains(fromJSON('[1,"2",null]'), '') }} ${{ startsWith('abc', '') }} ${{ endsWith('abc', 'BC') }} ${{ contains(123, 2) }} ${{ startsWith(true, 'tr') }}"
+        echo "DIFF::d=${{ format('{{{0}}} {1} {0}', 'x', 1.50) }} ${{ format('{0}', null) }}| ${{ format('{0} {1}', true, fromJSON('[1]')) }} ${{ join(fromJSON('[1,"a",null,true]'), '-') }} ${{ join('x', '-') }} ${{ join(fromJSON('["a","b"]')) }}"
+        echo "DIFF::f=${{ env.A }} ${{ env.N == 5 }} ${{ env.Z && 't' || 'f' }} ${{ env.E || 'empty' }} ${{ env['A'] }} ${{ env.NOPE == '' }} ${{ env.N > 4 && env.N < 10 }} ${{ case(env.N == '5', 'five', env.A == 'abc', 'abc', 'none') }}"
+        echo "DIFF::g=${{ github.event.head_commit.message }} ${{ github['ref'] == format('refs/heads/{0}', github.ref_name) }} ${{ github.event.nope.nope }}| ${{ github.job }} ${{ github.event.commits[0].message == github.event.head_commit.message }} ${{ github.event.commits.*.message[0] != '' }}"
+        echo "DIFF::h=${{ hashFiles('data/**') == hashFiles('data/a.txt', 'data/d.json', 'data/.hid') }} ${{ hashFiles('**/b.txt') }} ${{ hashFiles('data/*', '!data/a.txt') }} ${{ hashFiles('zz') }}|"
+        echo "DIFF::i=${{ runner.os }} ${{ runner.arch }} ${{ runner.debug }}| ${{ job.status }} ${{ strategy.job-total }} ${{ inputs.x }}| ${{ vars.NOPE_MN }}| ${{ secrets.NOPE_MN }}|"
+      continue-on-error: false
+    - name: x2
+      env:
+        J: ${{ toJSON(fromJSON('{"a":1.0,"b":"\u00e9\n","c":[],"d":{},"e":1e2}')) }}
+        K: ${{ toJSON('a"b') }} ${{ toJSON(1.50) }} ${{ toJSON(null) }}
+        M: ${{ join(fromJSON('[{"n":"a","v":1},{"n":"b"}]').*.n) }}
+      run: echo "DIFF::j=$(echo $J) $K $M"
+      continue-on-error: false
+    - name: i1
+      if: '''false'''
+      run: echo DIFF::i1=ran
+      continue-on-error: false
+    - name: i2
+      if: '${{ false }} '
+      run: echo DIFF::i2=ran
+      continue-on-error: false
+    - name: i3
+      if: env.Z
+      run: echo DIFF::i3=ran
+      continue-on-error: false
+    - name: i4
+      if: env.E
+      run: echo DIFF::i4=ran
+      continue-on-error: false
+    - name: i5
+      if: '!env.E && env.A == ''ABC'''
+      run: echo DIFF::i5=ran
+      continue-on-error: false
+    - name: i6
+      if: contains('push pull_request', github.event_name) && startsWith(github.ref, 'refs/heads/fx')
+      run: echo DIFF::i6=ran
+      continue-on-error: false
+    - name: i7
+      if: github.event.head_commit.message == 'x'
+      run: echo DIFF::i7=ran
+      continue-on-error: false
+    - name: i8
+      if: 0
+      run: echo DIFF::i8=ran
+      continue-on-error: false
+    - name: i9
+      if: true
+      run: echo DIFF::i9=ran
+      continue-on-error: false
+    continue-on-error: false
+  n:
+    needs: e
+    if: needs.e.outputs.t && needs.e.outputs.n == 1.1 && !needs.e.outputs.z
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.e.outputs.n) }}
+    steps:
+    - name: s
+      run: echo "DIFF::o=${{ needs.e.outputs.t }} ${{ needs.e.outputs.n }} ${{ fromJSON(needs.e.outputs.o).a[0] }} ${{ fromJSON(needs.e.outputs.o).b }}"
+      continue-on-error: false
+    continue-on-error: false
