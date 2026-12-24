@@ -1,0 +1,30 @@
+name: ci
+on: push
+permissions: {contents: read}
+jobs:
+  run:      # a build in a container that runs as root, files only for root
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker run --rm -v "$PWD:/src" -w /src alpine:3.20 sh -c 'umask 077; mkdir -p dist && cp a.txt dist/ && echo k > key.pem'
+      - run: echo "DIFF::own=$(stat -c %U:%a dist key.pem | tr '\n' ' ')"
+      - {id: h, continue-on-error: true, run: 'echo "DIFF::hash=${{ hashFiles(''key.pem'') }}"'}
+      - {id: u, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: d, path: dist}}
+      - {id: c, continue-on-error: true, uses: actions/cache/save@v4, with: {path: dist, key: 'ld-d-${{ github.run_id }}'}}
+      - run: echo "DIFF::o=${{ steps.h.outcome }} ${{ steps.u.outcome }} ${{ steps.c.outcome }}"
+  action:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - {id: a, uses: ./act}
+      - run: echo "DIFF::own=$(stat -c %U:%a dist)"; echo "DIFF::k=${{ steps.a.outputs.K }}"; cat dist/act.txt || echo "DIFF::cat=denied"
+      - run: echo x > dist/mine || echo "DIFF::write=denied"
+  ctr:
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    timeout-minutes: 4
+    steps:
+      - run: umask 077; mkdir -p gen; echo g > gen/g; echo s > "$RUNNER_TEMP/s"; echo "O=1" >> $GITHUB_OUTPUT; echo "DIFF::uid=$(id -u)"; echo sum >> $GITHUB_STEP_SUMMARY; mkdir -p $HOME/.x; echo h > $HOME/.x/h
+      - run: cat gen/g "$RUNNER_TEMP/s" $HOME/.x/h && echo "DIFF::r=ok"
