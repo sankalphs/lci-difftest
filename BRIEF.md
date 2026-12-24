@@ -401,6 +401,7 @@ LL (what the jobs of one repository leave for another one: leg cache, .NET, Rust
 LJ (desktop session and GUI tests: Electron, browsers, Tk, Swing, JavaFX, Go and Rust GUI crates, Linux only): #1434-#1435 (lj1 #1434, lj2 #1435), comments #1097, #1098, #1193, #1338. From a plain shell 56 of 56 steps agree, from a desktop session 27 differ.
 LH (.NET and JVM code bases in depth, Linux only): #1436-#1438 (lh1 #1436, lh2 #1437, lh3 #1438), comments #1098, #1189, #1211, #1230, #1252, #1266.
 LF (executable suite of the open issues #859 to #1387: findings/repro.py, findings/repro/, findings/repro.md, Linux only): no new issue, comment #1050. Every case that ran still happens on main e0abca6.
+LK (the stored corpus in the default mode, twice in one clone, and with --hosted: 1,693 and 1,501 fixtures, Linux only): #1439-#1443 (lk1 #1439, lk2 #1440, lk3 #1441, lk4 #1442, lk5 #1443), comments #1230, #977. findings/lk.md ranks the false greens that only the default mode has; lk_sweep.py goes on where it stopped.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
