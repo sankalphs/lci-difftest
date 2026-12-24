@@ -1,0 +1,51 @@
+# In TypeScript actions, `dist/` is a special directory: check that it is up to date
+name: Check Transpiled JavaScript
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  check-dist:
+    name: Check dist/
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        id: checkout
+        uses: actions/checkout@v5
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install Dependencies
+        id: install
+        run: npm ci
+      - name: Build dist/ Directory
+        id: build
+        run: npm run bundle
+      - name: Compare Directories
+        id: diff
+        run: |
+          if [ ! -d dist/ ]; then
+            echo "Expected dist/ directory does not exist.  See status below:"
+            ls -la ./
+            exit 1
+          fi
+          if [ "$(git diff --ignore-space-at-eol --text dist/ | wc -l)" -gt "0" ]; then
+            echo "Detected uncommitted changes after build. See status below:"
+            git diff --ignore-space-at-eol --text dist/ | grep -c '^[+-]' | sed 's/^/DIFF::lines=/'
+            exit 1
+          fi
+      - if: ${{ failure() && steps.diff.outcome == 'failure' }}
+        name: Upload Artifact
+        id: upload
+        uses: actions/upload-artifact@v5
+        with:
+          name: dist
+          path: dist/
+      - if: always()
+        run: echo "DIFF::diff=${{ steps.diff.outcome }}|${{ steps.upload.outcome }}|${{ steps.upload.outputs.artifact-id != '' }}|$(git diff --exit-code dist >/dev/null; echo $?)|$(git status --porcelain)"
