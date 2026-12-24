@@ -1,0 +1,20 @@
+name: ac-min-umask
+on: push
+jobs:
+  deb:                                  # a package with files that the build makes
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p root/DEBIAN root/usr/share/hello root/etc && cp pkg/DEBIAN/control root/DEBIAN/
+          date -u -d @1700000000 > root/usr/share/hello/built.txt && echo 'level=1' > root/etc/hello.conf
+          SOURCE_DATE_EPOCH=1700000000 dpkg-deb -Zgzip --root-owner-group --build root hello.deb
+      - run: dpkg-deb -c hello.deb && python3 check_modes.py hello.deb
+      - run: sha256sum -c SHA256SUMS
+  key:                                  # planted: the script forgets chmod 600
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo dummy > deploy_key && python3 use_key.py deploy_key
