@@ -1,0 +1,44 @@
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          mkdir out
+          echo x > 'out/ns\Class.html'
+          echo x > "out/$(printf 'a\tb.txt')"
+          echo x > "out/$(printf 'c\033d.txt')"
+          echo x > "out/$(printf 'e\177f.txt')"
+          echo x > out/plain.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: names, path: out}
+      - uses: actions/download-artifact@v4
+        with: {name: names, path: back}
+      - run: |
+          echo "DIFF::back=$(cd back && find . -type f -print0 | sort -z | tr '\0' '|' | base64 -w0)"
+          for v in 'ns\Class.html' ns/Class.html plain.txt; do [ -f "back/$v" ] && echo "DIFF::has_$(echo "$v" | tr -c 'a-zA-Z\n' _)=1"; done; true
+  many:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix: {v: [v4, v5, v6, v7, v8]}
+    needs: test
+    steps:
+      - uses: actions/download-artifact@v4
+        if: matrix.v == 'v4'
+        with: {path: back}
+      - uses: actions/download-artifact@v5
+        if: matrix.v == 'v5'
+        with: {path: back}
+      - uses: actions/download-artifact@v6
+        if: matrix.v == 'v6'
+        with: {path: back}
+      - uses: actions/download-artifact@v7
+        if: matrix.v == 'v7'
+        with: {path: back}
+      - uses: actions/download-artifact@v8
+        if: matrix.v == 'v8'
+        with: {path: back}
+      - run: |
+          echo "DIFF::back=$(cd back && find . -type f -print0 | sort -z | tr '\0' '|' | base64 -w0)"

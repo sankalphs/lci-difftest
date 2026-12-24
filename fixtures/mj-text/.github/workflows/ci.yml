@@ -1,0 +1,91 @@
+name: text
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    outputs: {inc: "${{ steps.g.outputs.inc }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - id: g
+        run: |
+          python3 - <<'P'
+          import json,os
+          T=json.load(open('t.json'))
+          open(os.environ['GITHUB_OUTPUT'],'a').write('inc='+json.dumps([dict(k=k,t=v) for k,v in T.items()])+'\n')
+          P
+  t:
+    needs: gen
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.gen.outputs.inc) }}
+    name: t ${{ matrix.k }}
+    env:
+      JT: ${{ matrix.t }}
+    outputs:
+      o: ${{ steps.o.outputs.v }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: S ${{ matrix.t }}
+        env: {ST: "${{ matrix.t }}"}
+        run: |
+          printf 'DIFF::jenv=%s\n' "$(printf %s "$JT" | base64 -w0)"
+          printf 'DIFF::senv=%s\n' "$(printf %s "$ST" | base64 -w0)"
+      - name: heredoc
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/h.txt" <<'MJ_END'
+          ${{ matrix.t }}
+          MJ_END
+          echo "DIFF::here=$(base64 -w0 "$RUNNER_TEMP/h.txt")"
+      - id: o
+        if: always()
+        run: |
+          python3 - <<'P'
+          import os
+          v=os.environ['JT']
+          for f,n in (('GITHUB_OUTPUT','v'),('GITHUB_ENV','GE')):
+              open(os.environ[f],'a',newline='').write(n+'<<MJ_D\n'+v+'\nMJ_D\n')
+          open(os.environ['GITHUB_STEP_SUMMARY'],'a').write(v)
+          P
+      - if: always()
+        env: {OV: "${{ steps.o.outputs.v }}", H: "${{ hashFiles(matrix.t) }}"}
+        run: |
+          echo "DIFF::out=$(printf %s "$OV" | base64 -w0)"
+          echo "DIFF::ge=$(printf %s "$GE" | base64 -w0)"
+          echo "DIFF::hf=$H"
+      - id: raw
+        name: raw echo
+        if: always()
+        continue-on-error: true
+        run: |
+          echo ${{ matrix.t }}
+          echo "DIFF::rawend=1"
+      - if: always()
+        run: |
+          echo "DIFF::rawoc=${{ steps.raw.outcome }}"
+      - id: loc
+        if: always()
+        uses: ./act
+        with: {v: "${{ matrix.t }}"}
+      - id: up
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: "mj-${{ matrix.k }}-${{ matrix.t }}"
+          path: t.json
+      - id: ca
+        if: always()
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: ls.py
+          key: "mj-${{ matrix.k }}-${{ matrix.t }}"
+      - if: always()
+        run: |
+          echo "DIFF::up=${{ steps.up.outcome }}"
+          echo "DIFF::ca=${{ steps.ca.outcome }}"
