@@ -1,0 +1,43 @@
+name: ci
+on: push
+permissions: {contents: read}
+jobs:
+  act1001:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - {id: a, continue-on-error: true, uses: ./a1001}
+      - run: echo "DIFF::act1001=${{ steps.a.outcome }} ${{ steps.a.outputs.n }}"
+  run1001:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - {id: a, continue-on-error: true, run: 'docker run --rm -u 1001 -v "$PWD:/app" -w /app node:22-alpine sh -c "mkdir d1 && echo 1 > d1/f"'}
+      - {id: b, continue-on-error: true, run: 'docker run --rm -u 1000:1000 -v "$PWD:/app" -w /app node:22-alpine sh -c "mkdir d2 && echo 1 > d2/f"'}
+      - {id: c, continue-on-error: true, run: 'docker run --rm -v "$PWD:/app" -w /app node:22-alpine sh -c "umask 077; mkdir d3 && echo 1 > d3/f"'}
+      - {id: d, continue-on-error: true, run: 'cat d3/f'}
+      - {id: e, continue-on-error: true, run: 'rm -rf d3'}
+      - run: echo "DIFF::run=1001:${{ steps.a.outcome }} 1000:${{ steps.b.outcome }} root:${{ steps.c.outcome }} read:${{ steps.d.outcome }} rm:${{ steps.e.outcome }}"
+      - {id: f, continue-on-error: true, uses: ./aroot}
+      - run: echo "DIFF::own=$(stat -c %u d4/f) $(rm -rf d4 2>/dev/null && echo gone || echo kept)"
+  ctr:
+    runs-on: ubuntu-latest
+    container: node:22-alpine
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::me=$(id -u) ws=$(stat -c %u .) node=$(su node -c 'touch x 2>/dev/null' && echo writes || echo denied) home=$(stat -c %u $HOME) temp=$(stat -c %u $RUNNER_TEMP) out=$(stat -c %u $GITHUB_OUTPUT)"
+          echo "DIFF::nodeout=$(su node -c "echo k=v >> $GITHUB_OUTPUT" 2>/dev/null && echo writes || echo denied)"
+          echo "DIFF::files=$(stat -c %u a.txt a1001) nodehome=$(su node -c 'touch $1/x' -- x $HOME 2>/dev/null && echo writes || echo denied)"
+  ctrgit:
+    runs-on: ubuntu-latest
+    container: node:20-bookworm
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - {id: g, continue-on-error: true, run: git status --short}
+      - run: echo "DIFF::git=${{ steps.g.outcome }}"; ls -n | head -5
+      - {id: n, continue-on-error: true, run: 'mkdir -p p && cd p && npm init -y > /dev/null && npm pkg set scripts.postinstall="node -p process.getuid()" && npm install 2>&1 | grep -xE "[0-9]+" | sed s/^/DIFF::postuid=/'}
