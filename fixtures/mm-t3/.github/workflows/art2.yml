@@ -1,0 +1,34 @@
+name: CI
+on: push
+concurrency: "${{ github.workflow }}-${{ github.sha }}"
+env: {WF2: "wf2"}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {id: "${{ steps.u.outputs.artifact-id }}"}
+    steps:
+      - run: mkdir -p d2; echo "content2" > d2/f2.txt; echo "Y2=y2" >> $GITHUB_ENV; mkdir -p $RUNNER_TEMP/bin2; echo "echo tool2" > $RUNNER_TEMP/bin2/mmtool2; chmod +x $RUNNER_TEMP/bin2/mmtool2; echo $RUNNER_TEMP/bin2 >> $GITHUB_PATH; echo left > $RUNNER_TEMP/left2.txt
+      - uses: actions/upload-artifact@v4
+        id: u
+        with: {name: shared, path: d2}
+      - run: echo "DIFF::art2.tool=$(mmtool2)"
+  get:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: shared, path: byname}
+      - uses: actions/download-artifact@v4
+        with: {name: shared, path: byrun, run-id: "${{ github.run_id }}", github-token: "${{ github.token }}"}
+      - uses: actions/download-artifact@v4
+        with: {pattern: '*', merge-multiple: true, path: merged}
+      - uses: actions/download-artifact@v4
+        with: {artifact-ids: "${{ needs.build.outputs.id }}", path: byid}
+      - run: |
+          for d in byname byrun merged byid; do echo "DIFF::art2.$d=$(cd $d; find . -type f | sort | tr '\n' ' ')"; done
+          echo "DIFF::art2.env=$WF1/$WF2/$Y1/$Y2"
+          echo "DIFF::art2.left=$(cd $RUNNER_TEMP; ls -d left* bin* 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::art2.tools=$(command -v mmtool1 mmtool2 | wc -l)"
+          echo "DIFF::art2.wf=$GITHUB_WORKFLOW ${GITHUB_WORKFLOW_REF#*/workflows/} $GITHUB_RUN_NUMBER $GITHUB_RUN_ATTEMPT $GITHUB_JOB"

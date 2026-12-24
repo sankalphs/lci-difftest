@@ -1,0 +1,22 @@
+name: CI
+on:
+  push: {branches: [main, 'fx/**'], paths-ignore: ['docs/**', '**.md']}
+  pull_request:
+  workflow_call: {inputs: {strict: {type: boolean, default: false}}}
+concurrency:
+  group: ${{ github.workflow }}-ci-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions: {contents: read}
+jobs:
+  test:
+    strategy: {fail-fast: false, matrix: {suite: [table, strict]}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        with: {strict: "${{ (inputs.strict || matrix.suite == 'strict') && '1' || '' }}"}
+      - run: python3 -m unittest discover -s tests; echo "DIFF::ci.${{ github.workflow }}.${{ matrix.suite }}=ok"
+      - if: always()
+        run: echo "DIFF::ci.${{ github.workflow }}.${{ matrix.suite }}.st=${{ job.status }} ${{ inputs.strict }}"
+  build: {needs: test, if: "!cancelled()", uses: ./.github/workflows/build.yml, with: {kind: ci}}

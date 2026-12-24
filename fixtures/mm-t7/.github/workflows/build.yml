@@ -1,0 +1,19 @@
+name: Build
+on:
+  workflow_call:
+    inputs: {kind: {type: string, required: true}}
+    outputs: {version: {value: "${{ jobs.dist.outputs.v }}"}, files: {value: "${{ jobs.dist.outputs.n }}"}}
+jobs:
+  dist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {v: "${{ steps.v.outputs.v }}", n: "${{ steps.v.outputs.n }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          mkdir -p dist && tar -cf dist/acme-${{ inputs.kind }}.tar src
+          echo "v=$(PYTHONPATH=src python3 -c 'import acme; print(acme.__version__)')" >> $GITHUB_OUTPUT
+          echo "n=$(ls dist | wc -l)" >> $GITHUB_OUTPUT
+      - uses: actions/upload-artifact@v4
+        with: {name: dist, path: dist, if-no-files-found: error}

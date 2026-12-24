@@ -1,0 +1,23 @@
+name: Release (dry run)
+on: {push: {branches: ['fx/**'], tags: ['v*']}, workflow_dispatch: {inputs: {really: {type: boolean, default: false}}}}
+concurrency: {group: release}
+jobs:
+  build: {uses: ./.github/workflows/build.yml, with: {kind: release}}
+  verify:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: dist, path: dist}
+      - run: |
+          echo "DIFF::release.files=$(ls dist)"
+          echo "DIFF::release.version=${{ needs.build.outputs.version }} vs $(cat version.txt)"
+          test "${{ needs.build.outputs.version }}" = "$(cat version.txt)"
+  publish:
+    needs: verify
+    if: inputs.really || startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{run: echo "DIFF::publish=ran"}]
