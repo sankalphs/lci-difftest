@@ -1,0 +1,80 @@
+name: lu-snap
+on: push
+defaults: {run: {shell: bash}}
+jobs:
+  js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::ci=$CI" && echo "DIFF::gha=$GITHUB_ACTIONS"
+      - run: cd js && npm ci --no-audit --no-fund
+      - if: always()
+        run: cd js && npx jest known
+      - if: always()
+        run: cd js && npx jest missing            # no snapshot yet
+      - if: always()
+        run: cd js && npx jest obsolete
+      - if: always()
+        run: cd js && npx jest inline
+      - if: always()
+        run: cd js && CI= npx jest missing
+      - if: always()
+        run: cd js && npx jest known missing inline --shard=1/2 --listTests | sed 's,.*/,,' | sort > s1; echo "DIFF::shard1=$(paste -sd+ s1)"
+      - if: always()
+        run: cd js && npx vitest run known
+      - if: always()
+        run: cd js && npx vitest run missing
+      - if: always()
+        run: cd js && npx vitest run obsolete
+      - if: always()
+        run: git status --porcelain | sort > /dev/shm/lu-snap-st; echo "DIFF::jsstat=$(paste -sd+ /dev/shm/lu-snap-st | tr ' ' '_')"; rm /dev/shm/lu-snap-st
+      - if: always()
+        run: git diff --exit-code
+  py:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q pytest==8.3.4 syrupy==4.8.1 pytest-regressions==2.6.0 inline-snapshot==0.19.3 approvaltests==14.5.0 hypothesis==6.123.7 pytest-randomly==3.16.0 pytest-split==0.10.0
+      - if: always()
+        run: cd py && pytest -q -p no:randomly test_syrupy.py
+      - if: always()
+        run: cd py && pytest -q -p no:randomly test_syrupy_missing.py
+      - if: always()
+        run: cd py && pytest -q -p no:randomly test_reg.py
+      - if: always()
+        run: cd py && pytest -q -p no:randomly test_reg.py          # the file of the step before
+      - if: always()
+        run: cd py && pytest -q -p no:randomly test_inline.py
+      - if: always()
+        run: cd py && pytest -q -p no:randomly test_approval.py
+      - if: always()
+        run: cd py && pytest -q -p no:randomly test_hypo.py | tee h.log; grep -oE 'x=[0-9]+' h.log | head -1 | sed 's/^/DIFF::hypo=/'
+      - if: always()
+        run: cd py && pytest -q -p randomly -p 'no:cacheprovider' -p split --splits 2 --group 1 -p no:randomly test_many.py
+      - if: always()
+        run: git status --porcelain | sort | paste -sd+ | tr ' ' '_' | sed 's/^/DIFF::pystat=/'
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - if: always()
+        run: cd goldn && go test ./...
+      - if: always()
+        run: cd goldn && go test ./... -update && git status --porcelain
+      - if: always()
+        run: git diff --exit-code
+  jqwik:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 21}
+      - run: cd jq && mvn -B -ntp -q test
+      - if: always()
+        run: git status --porcelain | paste -sd+ | tr ' ' '_' | sed 's/^/DIFF::jqstat=/'
