@@ -1,0 +1,230 @@
+name: mn w1
+run-name: rn ${{ github.event_name }}
+on: push
+env:
+  WE1: ${{ case(true, 'we1', '') }}
+  WE2: ${{ format('{0}', github.ref_type) }}
+defaults:
+  run:
+    shell: bash
+    working-directory: src
+jobs:
+  a:
+    name: ${{ case(true, 'A job', '') }}
+    runs-on: ${{ case(true, 'ubuntu-latest', '') }}
+    timeout-minutes: ${{ 5 }}
+    env:
+      E1: ${{ format('job-{0}', github.event_name) }}
+      E2: ${{ case(true, 'e2', '') }}
+      WE2: ${{ case(true, 'over', '') }}
+    outputs:
+      v: ${{ format('{0}', steps.s1.outputs.v) }}
+      c: ${{ format('{0}', steps.c1.outputs.v) }}
+      st: ${{ format('{0}-{1}', steps.bad.outcome, steps.bad.conclusion) }}
+      ml: ${{ format('{0}', steps.s1.outputs.ml) }}
+      j: ${{ case(true, '["p","q r"]', '') }}
+      e: ${{ format('{0}|{1}', env.E1, env.LATE) }}
+    steps:
+    - uses: actions/checkout@v6
+    - id: s1
+      name: ${{ case(true, 's1', '') }}
+      run: |
+        echo "DIFF::s1=$WE1 $WE2 $E1 $E2 $(basename "$PWD") ${{ env.WE2 }} $-"
+        echo "v=val 1" >> "$GITHUB_OUTPUT"
+        { echo 'ml<<EOF_X'; printf 'l1\n  l2 é\n\nl4\n'; echo EOF_X; } >> "$GITHUB_OUTPUT"
+        echo "LATE=late1" >> "$GITHUB_ENV"
+        mkdir -p "$RUNNER_TEMP/bin"; printf '#!/bin/sh\necho tool\n' > "$RUNNER_TEMP/bin/mntool"; chmod +x "$RUNNER_TEMP/bin/mntool"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+    - id: c1
+      name: ${{ case(true, 'c1', '') }}
+      uses: ./.github/a-litcase/comp
+      with:
+        tag: ${{ case(true, 'c1', '') }}
+    - id: n1
+      name: ${{ case(true, 'n1', '') }}
+      uses: ./.github/a-litcase/node
+      with:
+        tag: ${{ case(true, 'n1', '') }}
+        n: 0x10
+      env:
+        E1: ${{ case(true, 'stepenv', '') }}
+    - id: bad
+      name: ${{ case(true, 'bad', '') }}
+      continue-on-error: ${{ true }}
+      working-directory: ${{ case(true, 'sub/d e', '') }}
+      env:
+        ONLYBAD: '${{ case(true, ''ob: 1 # x'', '''') }}'
+      run: |
+        echo "DIFF::bad=$(basename "$PWD") $ONLYBAD $(mntool) $LATE $FROMC"
+        false | true
+        exit 3
+    - id: nst
+      name: ${{ case(true, 'nst', '') }}
+      uses: ./.github/a-litcase/nest
+      with:
+        tag: ${{ case(true, 'nst', '') }}
+    - name: ${{ case(true, 'see', '') }}
+      if: ${{ steps.bad.outcome == 'failure' && !failure() }}
+      shell: python
+      env:
+        S: ${{ format('{0}', toJSON(steps)) }}
+        M: ${{ format('{0}', steps.s1.outputs.ml) }}
+      run: |
+        import os, json
+        s = json.loads(os.environ['S'])
+        print('DIFF::see=' + json.dumps({k: [v['outcome'], v['conclusion'], {a: b for a, b in sorted(v['outputs'].items()) if b and a in ('v', 's')}] for k, v in sorted(s.items())}, sort_keys=True))
+        print('DIFF::ml=' + repr(os.environ['M']) + os.path.basename(os.getcwd()))
+    - name: ${{ case(true, 'skipped', '') }}
+      if: steps.bad.conclusion == 'failure'
+      run: echo DIFF::skipped=ran
+    - name: ${{ case(true, 'mask', '') }}
+      run: |
+        echo '::add-mask::mn-dummy-value'
+        echo "DIFF::mask=a mn-dummy-value b"
+        echo '::warning title=T,file=src/a.txt,line=1,col=2::warn%0Atwo'
+    - name: ${{ case(true, 'hf', '') }}
+      run: echo "DIFF::hf=${{ hashFiles('src/a.txt') != '' }} ${{ hashFiles('nope') == '' }} ${{ contains(fromJSON('["a","b"]'), 'B') }} ${{ format('{0}{{}}', 1.50) }}"
+  m:
+    needs:
+    - a
+    runs-on: ${{ case(true, 'ubuntu-latest', '') }}
+    timeout-minutes: ${{ 5 }}
+    strategy:
+      fail-fast: ${{ false }}
+      max-parallel: ${{ 2 }}
+      matrix:
+        x:
+        - 1
+        - two
+        - true
+        y: ${{ fromJSON(needs.a.outputs.j) }}
+        exclude:
+        - x: 1
+          y: p
+        include:
+        - x: two
+          extra: ex
+        - x: new
+          y: 1.50
+    continue-on-error: ${{ matrix.x == 'new' }}
+    outputs:
+      last: ${{ format('m-{0}', matrix.x) }}
+    defaults:
+      run:
+        working-directory: ${{ case(true, '.', '') }}
+    steps:
+    - uses: actions/checkout@v6
+    - id: r
+      name: ${{ case(true, 'r', '') }}
+      run: |
+        echo "DIFF::r=${{ matrix.x }} ${{ matrix.y }} ${{ matrix.extra }} $(basename "$PWD" | wc -l) ${{ needs.a.outputs.v }} ${{ needs.a.result }}"
+    - name: ${{ case(true, 'f', '') }}
+      if: matrix.x == 'new' || matrix.x == true && matrix.y == 'p'
+      run: exit 6
+    - name: ${{ case(true, 'onf', '') }}
+      if: failure()
+      run: echo "DIFF::onf=${{ job.status }} ${{ steps.r.outcome }}"
+    - name: ${{ case(true, 'alw', '') }}
+      if: '!cancelled() && steps.r.outcome == ''success'''
+      run: echo "DIFF::alw=${{ job.status }}"
+  call:
+    needs: a
+    uses: ./.github/workflows/litcase--_c.yml
+    with:
+      s: ${{ format('s {0}', needs.a.outputs.v) }}
+      b: ${{ true }}
+      n: ${{ 2 }}
+      req: ${{ format('r-{0}', needs.a.outputs.st) }}
+  callf:
+    needs: a
+    name: ${{ case(true, 'Call F', '') }}
+    if: needs.a.result == 'success'
+    uses: ./.github/workflows/litcase--_c.yml
+    with:
+      s: ${{ case(true, 'fail', '') }}
+      req: ${{ case(true, 'lit', '') }}
+  calls:
+    needs:
+    - a
+    - callf
+    uses: ./.github/workflows/litcase--_c.yml
+    with:
+      req: ${{ case(true, 'never', '') }}
+  skipd:
+    needs: callf
+    runs-on: ${{ case(true, 'ubuntu-latest', '') }}
+    timeout-minutes: ${{ 5 }}
+    steps:
+    - name: ${{ case(true, 'no', '') }}
+      run: echo DIFF::skipd=ran
+  after:
+    needs:
+    - skipd
+    - a
+    if: ${{ !cancelled() && needs.skipd.result == 'skipped' }}
+    runs-on:
+    - ubuntu-latest
+    timeout-minutes: ${{ 5 }}
+    defaults:
+      run:
+        shell: ${{ case(true, 'sh', '') }}
+        working-directory: ${{ case(true, '/', '') }}
+    env:
+      EX: ${{ format('{0}', needs.a.outputs.e) }}
+      EMPTY: ''
+    steps:
+    - name: ${{ case(true, 'no wd', '') }}
+      id: q
+      run: |
+        echo "DIFF::after=$EX [$EMPTY] $PWD ${{ needs.skipd.result }}"
+        echo "v=q" >> "$GITHUB_OUTPUT"
+    - name: ${{ case(true, 'posix', '') }}
+      run: |
+        false | true
+        echo DIFF::posix=$?
+    - name: ${{ case(true, 'boom', '') }}
+      shell: bash {0}
+      run: |
+        false
+        echo DIFF::boom=on
+        exit 9
+    - name: ${{ case(true, 'nxt', '') }}
+      run: echo DIFF::nxt=ran
+    - name: ${{ case(true, 'fin', '') }}
+      if: always()
+      env:
+        EX: ${{ case(true, 'over', '') }}
+      run: echo "DIFF::fin=$EX ${{ env.EX }} ${{ job.status }} ${{ steps.q.outputs.v }}"
+  all:
+    needs:
+    - a
+    - m
+    - call
+    - callf
+    - calls
+    - skipd
+    - after
+    if: always()
+    runs-on: ${{ case(true, 'ubuntu-latest', '') }}
+    timeout-minutes: ${{ 5 }}
+    env:
+      N: ${{ format('{0}', toJSON(needs)) }}
+    steps:
+    - name: ${{ case(true, 'res', '') }}
+      shell: python
+      working-directory: ${{ case(true, '/', '') }}
+      run: |
+        import os, json
+        for k, v in sorted(json.loads(os.environ['N']).items()):
+            print('DIFF::n.' + k + '=' + v['result'] + ' ' + json.dumps({a: b for a, b in sorted(v['outputs'].items()) if b and a != 'zqin'}))
+    - name: ${{ case(true, 'st', '') }}
+      working-directory: ${{ case(true, '/', '') }}
+      run: echo "DIFF::st=${{ join(needs.*.result, ',') }} ${{ contains(needs.*.result, 'failure') }}"
+    - name: ${{ case(true, 'stf', '') }}
+      if: failure()
+      working-directory: ${{ case(true, '/', '') }}
+      run: echo DIFF::stf=ran
+    - name: ${{ case(true, 'sts', '') }}
+      if: success()
+      working-directory: ${{ case(true, '/', '') }}
+      run: echo DIFF::sts=ran
