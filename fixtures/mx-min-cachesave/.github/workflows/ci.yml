@@ -1,0 +1,31 @@
+name: a leg saves a cache folder while another leg downloads into it
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: {suite: [unit, api]}
+    steps:
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/mx-tool
+          key: mx-tool-${{ matrix.suite }}-${{ github.run_id }}
+      - name: Use the tool
+        run: |
+          mkdir -p ~/.cache/mx-tool
+          for i in $(seq 3000); do echo "$i" > ~/.cache/mx-tool/${{ matrix.suite }}-$i; done
+          echo "DIFF::tool=ok"
+      - if: matrix.suite == 'unit'
+        run: sleep 2                 # a short test
+      - if: matrix.suite == 'api'    # a longer test: the tool downloads 5 files at a time to x-N.part, then renames them
+        run: |
+          cd ~/.cache/mx-tool
+          end=$((SECONDS + 6)); n=5; touch x-0.part x-1.part x-2.part x-3.part x-4.part x-5.part
+          while [ $SECONDS -lt $end ]; do
+            echo "$n" > x-$((n + 1)).part
+            mv x-$((n - 5)).part x-file
+            n=$((n + 1))
+          done
+          echo "DIFF::long=ok"

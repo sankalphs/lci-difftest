@@ -390,6 +390,7 @@ MT (each key of .lci.yml over 66 commit states with their own GitHub runs, about
 MW (same red, same reason: failed step, exit code, annotations, error text and repair loop of 780 jobs that are red on both sides, Linux only): #1377-#1383 (mw1 #1377, mw2 #1378, mw3 #1379, mw4 #1380, mw5 #1381, mw6 #1382, mw7 #1383), comments #961, #1048, #1359.
 LA (audit of the 517 open campaign issues #859-#1376 against the source of e0abca6): no new issues, comments #1288, #1287, #1160, #1161. findings/la.md has 82 root causes, a ranking, the damage list and the contradictions; findings/la_rootcauses.json is the same for programs. Clone fixtures with --single-branch (the repository has over 4,000 branches).
 MZ (the program that starts lci must not matter: npm, node --test, nox, tox, just, hooks, venvs, cron, no terminal, signals, Linux only): #1384-#1386 (mz1 #1384, mz2 #1385, mz3 #1386), comments #1073, #1092, #1098, #1137, #1141, #1252, #1357, #1358.
+MX (parallel and sequential legs must agree: 21 random workflows, about 1,650 legs compared with GitHub, two runs at once, 12 package managers, Linux only): #1387-#1387 (mx1 #1387), comment #949.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
