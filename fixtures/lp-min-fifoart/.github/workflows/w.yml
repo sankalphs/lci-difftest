@@ -1,0 +1,17 @@
+name: lp-min-fifoart
+on: push
+permissions: {contents: read}
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: mkdir -p run full && mkfifo run/ctl && echo x > full/x
+      - {id: a, uses: actions/upload-artifact@v5, with: {name: onlypipe, path: run, if-no-files-found: error}}
+      - {id: b, uses: actions/upload-artifact@v5, with: {name: full, path: full}}
+      - run: echo "DIFF::up=${{ steps.a.outcome }} ${{ steps.a.outputs.artifact-id != '' }}"
+      - {uses: actions/download-artifact@v5, with: {path: all}}
+      - {id: d, continue-on-error: true, uses: actions/download-artifact@v5, with: {path: one, name: onlypipe}}
+      - run: |
+          echo "DIFF::all=$(find all | LC_ALL=C sort | tr '\n' ' ')"
+          echo "DIFF::one=${{ steps.d.outcome }} $(find one 2>/dev/null | LC_ALL=C sort | tr '\n' ' ')"

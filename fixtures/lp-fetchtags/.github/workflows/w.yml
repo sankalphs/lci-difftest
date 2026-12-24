@@ -1,0 +1,34 @@
+# GitHub side of checkout fetch-tags: true for an annotated tag: the released code of actions/checkout runs with the
+# ref and commit of an annotated tag of this repository (u-git-iso-v1.2.0) as github.ref and github.sha.
+name: lp-fetchtags
+on: push
+permissions:
+  contents: read
+jobs:
+  sim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        ver: [v4, v5, v6.0.1, v6, v7]
+        depth: [1, 0]
+    steps:
+      - run: |
+          git clone -q --depth 1 --branch ${{ matrix.ver }} https://github.com/actions/checkout "$RUNNER_TEMP/co"
+          mkdir -p "$GITHUB_WORKSPACE/r"
+          cd "$RUNNER_TEMP/co"
+          env GITHUB_REF=refs/tags/u-git-iso-v1.2.0 GITHUB_SHA=3da5d9fb94b747afc3f9fc2c0b566583e05ee07c \
+            "INPUT_REPOSITORY=$GITHUB_REPOSITORY" "INPUT_TOKEN=$TOKEN" "INPUT_FETCH-DEPTH=${{ matrix.depth }}" \
+            INPUT_PATH=r "INPUT_PERSIST-CREDENTIALS=false" "INPUT_SSH-STRICT=true" "INPUT_SSH-USER=git" INPUT_CLEAN=true \
+            "INPUT_FETCH-TAGS=true" "INPUT_SHOW-PROGRESS=false" INPUT_LFS=false INPUT_SUBMODULES=false \
+            "INPUT_SPARSE-CHECKOUT-CONE-MODE=true" "INPUT_SET-SAFE-DIRECTORY=true" node dist/index.js > "$RUNNER_TEMP/out.txt" 2>&1 && rc=0 || rc=$?; grep -E " fetch |checkout --|fatal|rror" "$RUNNER_TEMP/out.txt" || true
+          cd "$GITHUB_WORKSPACE/r"
+          t=u-git-iso-v1.2.0
+          k="${{ matrix.ver }}.d${{ matrix.depth }}"
+          echo "DIFF::$k.rc=$rc"
+          echo "DIFF::$k.type=$(git cat-file -t "refs/tags/$t")"
+          echo "DIFF::$k.subject=$(git tag -l "$t" --format='%(contents:subject)')"
+          echo "DIFF::$k.exact=$(git describe --exact-match 2>&1 | head -1 | tr -d "'")"
+        env:
+          TOKEN: ${{ github.token }}

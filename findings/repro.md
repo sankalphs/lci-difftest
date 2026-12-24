@@ -68,3 +68,7 @@ the same with ` step 2`, ` steps`, ` codes`, ` reason`, ` error`, ` cached`, ` n
 `gap`, `warning`, `notice` (a gap or a warning), `failure`, `annotation`, `answer`, `log`, `text` with a regex give true or false, `annotations <regex>` a number,
 `marker K` reads a line `DIFF::K=...` of the command itself. A value is a literal, `{"any": [...]}` or `{"re": "..."}`.
 `refused` stands for a job of a file that lci does not accept, `not run` for a job of a good file when another file stopped the run, `absent` for a job that is not in the result, `<no value>` for no answer.
+
+## Batch 13 (8d724e65), full run on 2026-12-24
+
+491 `still`, 46 `fixed`, 2 `unclear`, 26 `not-run`. Of the 35 issues that the pull request names, 31 say `fixed`; #927 in part, #1074 warns only, #1055 not run, #1073-c1 is a hook written by hand. `fixed` for #908-c1, #1063, #1094, #1095 and #1313 means that the case of the file is gone, not the issue (findings/lp.md): the case of #1094 uses SIGHUP, and SIGKILL still leaves the server; the case of #1095 looks at the path `/tmp`, which only moved.

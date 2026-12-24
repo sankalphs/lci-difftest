@@ -1,0 +1,35 @@
+name: lp-min-jsonorder
+on: push
+permissions: {contents: read}
+env: {ZE: 1, AE: 2}
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: {tag: t1, arch: a1}
+    steps: [{run: 'true'}]
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: {tag: t2}
+    steps: [{run: 'true'}]
+  report:
+    needs: [web, api]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy: {matrix: {os: [linux], arch: [x64]}}
+    steps:
+      - {id: unit, run: 'echo "ok=1" >> $GITHUB_OUTPUT; echo "bad=2" >> $GITHUB_OUTPUT'}
+      - {id: lint, run: 'true'}
+      - env:
+          N: ${{ toJSON(needs) }}
+          S: ${{ toJSON(steps) }}
+          M: ${{ toJSON(matrix) }}
+          E: ${{ toJSON(env) }}
+        run: |
+          echo "DIFF::needs=$(jq -r 'keys_unsorted | join(" ")' <<< "$N")"
+          echo "DIFF::steps=$(jq -r 'keys_unsorted | join(" ")' <<< "$S")"
+          echo "DIFF::matrix=$(jq -r 'keys_unsorted | join(" ")' <<< "$M")"
+          echo "DIFF::env=$(jq -r 'keys_unsorted | join(" ")' <<< "$E")"
+          echo "DIFF::outputs=${{ join(needs.web.outputs.*, ' ') }}"
+          echo "DIFF::stepout=${{ join(steps.unit.outputs.*, ' ') }}"

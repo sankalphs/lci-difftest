@@ -1,0 +1,25 @@
+name: lp-min-linkbelow
+on: push
+permissions: {contents: read}
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: app uses the workspace package lib, linked as npm and pnpm do it
+        run: |
+          mkdir -p packages/app/node_modules/dep packages/lib/node_modules/left data/store
+          echo d > packages/app/node_modules/dep/i.js; echo l > packages/lib/node_modules/left/i.js; echo b > data/store/big.bin
+          ln -s ../../lib packages/app/node_modules/lib; ln -s data/store .cache
+      - uses: actions/cache/save@v5
+        with: {key: 'lp-app-${{ github.run_id }}', path: 'packages/app/**/node_modules'}
+      - uses: actions/cache/save@v5
+        with: {key: 'lp-link-${{ github.run_id }}', path: '.cache/**'}
+      - run: rm -rf packages/app/node_modules packages/lib/node_modules .cache data/store/big.bin
+      - {id: a, uses: actions/cache/restore@v5, with: {key: 'lp-app-${{ github.run_id }}', path: 'packages/app/**/node_modules'}}
+      - {id: b, uses: actions/cache/restore@v5, with: {key: 'lp-link-${{ github.run_id }}', path: '.cache/**'}}
+      - run: |
+          echo "DIFF::hit=${{ steps.a.outputs.cache-hit }} ${{ steps.b.outputs.cache-hit }}"
+          echo "DIFF::files=$(find packages data -type f | LC_ALL=C sort | tr '\n' ' ')"
+          test -f packages/app/node_modules/lib/node_modules/left/i.js
+          test -f .cache/big.bin

@@ -1,0 +1,102 @@
+name: lp-bg
+on: push
+permissions: {contents: read}
+jobs:
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {id: a, background: true, run: 'sleep 1; echo "X=a" >> $GITHUB_ENV; echo "$RUNNER_TEMP/a" >> $GITHUB_PATH; echo "o=1" >> $GITHUB_OUTPUT'}
+      - {id: b, background: true, run: 'echo "X=b" >> $GITHUB_ENV; echo "Y=b" >> $GITHUB_ENV; echo "$RUNNER_TEMP/b" >> $GITHUB_PATH'}
+      - {id: c, background: true, run: 'sleep 2; echo "X=c" >> $GITHUB_ENV'}
+      - run: echo "DIFF::before=[$X|$Y|${{ steps.a.outcome }}|${{ steps.a.outputs.o }}]"
+      - wait: [b, a]
+      - run: |
+          echo "DIFF::w1=[$X|$Y|${{ steps.a.outputs.o }}|$(echo $PATH | tr ':' '\n' | sed -n '1,2p' | xargs -n1 basename | paste -sd,)]"
+          echo "X=fg" >> $GITHUB_ENV; echo "Y=fg" >> $GITHUB_ENV
+      - run: echo "DIFF::fg=[$X|$Y]"
+      - wait: a
+      - run: echo "DIFF::w2=[$X|$Y|$(echo $PATH | tr ':' '\n' | sed -n '1,2p' | xargs -n1 basename | paste -sd,)]"
+      - wait-all: true
+      - run: echo "DIFF::w3=[$X|$Y]"
+      - cancel: b
+      - run: echo "DIFF::w4=[$X|$Y]"
+  cancelfail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {id: s, background: true, run: 'echo "Z=s" >> $GITHUB_ENV; sleep 60'}
+      - {id: f, background: true, run: 'exit 3'}
+      - run: sleep 2
+      - cancel: s
+      - run: echo "DIFF::c=[$Z|${{ steps.s.outcome }}/${{ steps.s.conclusion }}|${{ job.status }}]"
+      - name: "w ${{ github.job }}"
+        id: w
+        wait: [s, f]
+      - run: echo "DIFF::after=[${{ job.status }}|${{ steps.f.outcome }}/${{ steps.f.conclusion }}|${{ toJSON(steps.w) }}]"
+      - if: failure()
+        run: echo "DIFF::failure=ran"
+      - if: cancelled()
+        run: echo "DIFF::cancelled=ran"
+  failcoe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {id: f, background: true, continue-on-error: true, run: 'exit 3'}
+      - {id: k, background: true, if: false, run: 'exit 4'}
+      - {id: g, background: true, run: 'exit 0'}
+      - wait: [f, k, g]
+      - run: |
+          echo "DIFF::f=${{ steps.f.outcome }}/${{ steps.f.conclusion }} k=[${{ steps.k.outcome }}/${{ steps.k.conclusion }}] g=${{ steps.g.outcome }} ${{ job.status }}"
+          echo "DIFF::kk=${{ contains(toJSON(steps), '"k"') }}"
+      - wait-all: true
+      - parallel:
+          - {id: p1, run: 'exit 5', continue-on-error: true}
+          - {id: p2, run: 'echo "P=2" >> $GITHUB_ENV'}
+          - {id: p3, if: false, run: 'echo no'}
+          - {run: 'echo "P=4" >> $GITHUB_ENV'}
+      - run: echo "DIFF::p=${{ steps.p1.outcome }}/${{ steps.p1.conclusion }} ${{ steps.p2.outcome }} [${{ steps.p3.outcome }}] ${{ job.status }}"
+  parfail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - parallel:
+          - {id: p1, run: 'exit 5'}
+          - {id: p2, run: 'sleep 2; echo "P=2" >> $GITHUB_ENV; echo "o=x" >> $GITHUB_OUTPUT'}
+      - run: echo "DIFF::not=ran"
+      - if: always()
+        run: echo "DIFF::p=${{ steps.p1.outcome }}/${{ steps.p1.conclusion }} ${{ steps.p2.outcome }} ${{ steps.p2.outputs.o }} $P ${{ job.status }}"
+      - {id: q, if: always(), background: true, run: 'echo "Q=1" >> $GITHUB_ENV'}
+      - {wait: q}
+      - if: always()
+        run: echo "DIFF::q=$Q ${{ steps.q.outcome }} ${{ job.status }}"
+  nowait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {o: '${{ steps.a.outputs.o }}', e: '${{ env.E }}'}
+    steps:
+      - {id: a, background: true, run: 'sleep 2; echo "o=late" >> $GITHUB_OUTPUT; echo "E=late" >> $GITHUB_ENV'}
+      - {id: f, background: true, run: 'sleep 1; exit 7'}
+      - run: echo "DIFF::fg=${{ job.status }}"
+  ifwait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {id: f, background: true, run: 'exit 7'}
+      - {id: g, background: true, run: 'echo "G=1" >> $GITHUB_ENV; echo ::add-mask::lpmaskvalue1; echo "::error::bg lpmaskvalue1"'}
+      - run: sleep 1; echo "DIFF::skipwait=[${{ steps.f.outcome }}] $G ${{ job.status }}"
+      - run: exit 1
+      - {wait: g}
+      - if: always()
+        run: echo "DIFF::afterfail=$G [${{ steps.g.outcome }}] ${{ job.status }} lpmaskvalue1"
+      - {wait-all: true}
+      - if: always()
+        run: echo "DIFF::end=$G [${{ steps.g.outcome }}] [${{ steps.f.outcome }}] ${{ job.status }}"
+  out:
+    needs: [merge, cancelfail, failcoe, parfail, nowait, ifwait]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: {N: '${{ toJSON(needs) }}'}
+        run: echo "DIFF::needs=$(echo "$N" | jq -c 'to_entries|map([.key,.value.result,.value.outputs])')"
