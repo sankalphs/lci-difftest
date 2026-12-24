@@ -1,0 +1,419 @@
+name: mu-lang
+on: push
+permissions: {contents: read}
+defaults: {run: {shell: bash}}
+jobs:
+  py_test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {matrix: {n: [1, 2]}}
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: py
+        run: |
+          python3 -m venv .venv && .venv/bin/pip install -q coverage==7.6.10
+      - working-directory: py
+        run: |
+          PYTHONPATH=. .venv/bin/coverage run tests/run.py ${{ matrix.n }}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'py-${{ matrix.n }}', path: "py/.coverage.*", include-hidden-files: true}
+  py_ok:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: py_test
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: py
+        run: |
+          python3 -m venv .venv && .venv/bin/pip install -q coverage==7.6.10
+      - uses: actions/download-artifact@v5
+        with: {pattern: 'py-*', merge-multiple: true, path: py}
+      - working-directory: py
+        run: |
+          .venv/bin/coverage combine -q && .venv/bin/coverage report --fail-under=100
+  py_nomerge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: py_test
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: py
+        run: |
+          python3 -m venv .venv && .venv/bin/pip install -q coverage==7.6.10
+      - uses: actions/download-artifact@v5
+        with: {pattern: 'py-*', path: py}
+      - working-directory: py
+        run: |
+          .venv/bin/coverage combine -q && .venv/bin/coverage report --fail-under=100
+  py_one:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: py_test
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: py
+        run: |
+          python3 -m venv .venv && .venv/bin/pip install -q coverage==7.6.10
+      - uses: actions/download-artifact@v5
+        with: {name: 'py-1', path: py}
+      - working-directory: py
+        run: |
+          .venv/bin/coverage combine -q && .venv/bin/coverage report --fail-under=100
+  py_nocheckout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: py_test
+    if: always()
+    steps:
+      - run: |
+          mkdir py
+      - working-directory: py
+        run: |
+          python3 -m venv .venv && .venv/bin/pip install -q coverage==7.6.10
+      - uses: actions/download-artifact@v5
+        with: {pattern: 'py-*', merge-multiple: true, path: py}
+      - working-directory: py
+        run: |
+          .venv/bin/coverage combine -q && .venv/bin/coverage report --fail-under=100
+  py_testhid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: py_ok
+    if: always()
+    strategy: {matrix: {n: [1, 2]}}
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: py
+        run: |
+          python3 -m venv .venv && .venv/bin/pip install -q coverage==7.6.10
+      - working-directory: py
+        run: |
+          PYTHONPATH=. .venv/bin/coverage run tests/run.py ${{ matrix.n }}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'pyhid-${{ matrix.n }}', path: "py/.coverage.*"}
+  py_hidden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: py_testhid
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: py
+        run: |
+          python3 -m venv .venv && .venv/bin/pip install -q coverage==7.6.10
+      - uses: actions/download-artifact@v5
+        with: {pattern: 'pyhid-*', merge-multiple: true, path: py}
+      - working-directory: py
+        run: |
+          .venv/bin/coverage combine -q && .venv/bin/coverage report --fail-under=100
+  py_before:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: py_test
+    if: always()
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {pattern: 'py-*', merge-multiple: true, path: py}
+      - uses: actions/checkout@v5
+      - working-directory: py
+        run: |
+          python3 -m venv .venv && .venv/bin/pip install -q coverage==7.6.10
+      - working-directory: py
+        run: |
+          .venv/bin/coverage combine -q && .venv/bin/coverage report --fail-under=100
+  js_build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: node
+        run: |
+          node build.mjs
+      - uses: actions/upload-artifact@v4
+        with: {name: 'js-all', path: "node/dist\nnode/gen"}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'js-dist', path: "node/dist"}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'js-excl', path: "node/dist\nnode/gen\n!node/dist/**/*.json"}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'js-map', path: "node/dist\nnode/gen\n!**/*.map"}
+  js_ok:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: js_build
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'js-all', path: node}
+      - working-directory: node
+        run: |
+          node --test test/*.mjs
+  js_map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: js_build
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'js-map', path: node}
+      - working-directory: node
+        run: |
+          node --test test/*.mjs
+      - working-directory: node
+        run: |
+          echo "DIFF::dist=$(ls dist | paste -sd,)"
+  js_nogen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: js_build
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'js-dist', path: node/dist}
+      - working-directory: node
+        run: |
+          node --test test/*.mjs
+  js_excl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: js_build
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'js-excl', path: node}
+      - working-directory: node
+        run: |
+          node --test test/*.mjs
+  js_path:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: js_build
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'js-all'}
+      - working-directory: node
+        run: |
+          node --test test/*.mjs
+  js_nodl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: js_build
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: node
+        run: |
+          node --test test/*.mjs
+  js_nodl2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: js_ok
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'js-excl', path: other}
+      - working-directory: node
+        run: |
+          node --test test/*.mjs
+  go_build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: go
+        run: |
+          echo 1.4.0 > version.txt && go build -o ../out/app .
+      - uses: actions/upload-artifact@v4
+        with: {name: 'go-app', path: "out/app"}
+  go_ok:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: go_build
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'go-app', path: out}
+      - run: |
+          chmod +x out/app && echo "DIFF::app=$(out/app)"
+  go_mode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: go_build
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'go-app', path: out}
+      - run: |
+          out/app
+  go_again:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: go_ok
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'go-app', path: out}
+      - working-directory: go
+        run: |
+          go vet . && go build -o ../out/app2 .
+  jv_build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          javac -d out/classes java/src/demo/*.java && jar --create --file out/app.jar --main-class demo.Main -C out/classes .
+      - uses: actions/upload-artifact@v4
+        with: {name: 'jar', path: "out/app.jar"}
+  jv_ok:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: jv_build
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'jar', path: lib}
+      - run: |
+          echo "DIFF::jar=$(java -jar lib/app.jar)"
+  jv_partial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: jv_ok
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'jar', path: lib}
+      - run: |
+          mkdir -p out && javac -d out java/src/demo/Main.java
+  jv_part2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: jv_partial
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p out && javac -cp java/src -d out java/src/demo/Main.java
+      - uses: actions/upload-artifact@v4
+        with: {name: 'cls', path: "out/**/Main.class", if-no-files-found: error}
+  jv_miss:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: jv_part2
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'cls', path: out/demo}
+      - run: |
+          java -cp out demo.Main
+  jv_wrong:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: jv_miss
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          javac -d out/classes java/src/demo/*.java && jar --create --file out/app.jar  -C out/classes .
+      - uses: actions/upload-artifact@v4
+        with: {name: 'jar2', path: "target/*.jar", if-no-files-found: error}
+  c_build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: c
+        run: |
+          make
+      - uses: actions/upload-artifact@v4
+        with: {name: 'c-lib', path: "c/build/*.a\nc/build/*.so*"}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'c-full', path: "c/build\nc/include"}
+  c_ok:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: c_build
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'c-full', path: c}
+      - working-directory: c
+        run: |
+          cc -Iinclude -o t test.c -Lbuild -l:libdemo.a && echo "DIFF::c=$(./t)"
+  c_so:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: c_ok
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'c-full', path: c}
+      - working-directory: c
+        run: |
+          cc -Iinclude -o t test.c -Lbuild -ldemo -Wl,-rpath,$PWD/build && echo "DIFF::c=$(./t)" && echo "DIFF::link=$(readlink build/libdemo.so)"
+  c_header:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: c_ok
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'c-lib', path: c/build}
+      - working-directory: c
+        run: |
+          cc -Iinclude -o t test.c -Lbuild -l:libdemo.a && ./t
+  c_make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: c_ok
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'c-full', path: c}
+      - working-directory: c
+        run: |
+          echo "DIFF::make=$(make -s | wc -l)" && make -q && echo "DIFF::fresh=yes"
+  c_bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: c_make
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: c
+        run: |
+          echo 15 > VERSION && make
+      - uses: actions/upload-artifact@v4
+        with: {name: 'c-15', path: "c/build"}
+  c_mixed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: c_bump
+    if: always()
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: 'c-15', path: c/build}
+      - working-directory: c
+        run: |
+          make include/config.h && cc -Iinclude -o t test.c -Lbuild -l:libdemo.a && ./t
