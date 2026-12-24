@@ -1,0 +1,67 @@
+name: go m020
+on:
+  push:
+    paths:
+      - '**.go'
+      - go.mod
+      - .github/workflows/**
+defaults:
+  run:
+    shell: bash
+env:
+  GOFLAGS: -mod=mod
+  BUILD_TAG: dev
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: off
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test ./... | tee test.log
+      - name: Passed packages
+        run: echo "DIFF::ok=$(grep -c '^ok' test.log)"
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      BUILD_TAG: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.27'
+          cache: false
+      - name: Build
+        run: make build TAG="$BUILD_TAG"
+      - name: Size
+        run: bash scripts/size.sh bin/greet
+      - name: Run
+        id: run
+        run: |
+          OUT=$(./bin/greet World)
+          echo "greeting=$OUT" >> $GITHUB_OUTPUT
+      - name: Verify
+        env:
+          GREETING: ${{ steps.run.outputs.greeting }}
+          EXPECTED: "hello, World (${{ env.BUILD_TAG }})"
+        run: |
+          echo "DIFF::greeting=$GREETING"
+          [[ "$GREETING" == "$EXPECTED" ]]
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: scripts
+    steps:
+      - uses: actions/checkout@v5
+      - run: make -f ../Makefile hello NAME=ci
+      - run: ./version.sh

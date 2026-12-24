@@ -1,0 +1,89 @@
+name: python m032
+on: push
+env:
+  STAGE: global
+  REGION: eu
+defaults:
+  run:
+    working-directory: app
+jobs:
+  test:
+    name: test (py ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: ${{ matrix.experimental == true }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2.5
+      matrix:
+        python: ['3.10', '3.13']
+        include:
+          - python: '3.13'
+            experimental: true
+          - python: '3.10'
+            strict: 'yes'
+    env:
+      STAGE: job
+      PYTHONPATH: .
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+        env:
+          STAGE: step
+      - name: Strict
+        if: matrix.strict == 'yes'
+        run: python -W error -m compileall -q calc
+      - name: Experimental
+        if: matrix.experimental
+        run: exit 3
+      - name: Show
+        if: success() || failure()
+        run: |
+          echo "DIFF::py=$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+          echo "DIFF::env=$STAGE/$REGION"
+          echo "DIFF::cwd=$(basename "$PWD")"
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      major: ${{ steps.split.outputs.major }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: read
+        run: echo "version=$(cat VERSION)" >> $GITHUB_OUTPUT
+      - id: split
+        run: |
+          V="${{ steps.read.outputs.version }}"
+          echo "major=${V%%.*}" >> $GITHUB_OUTPUT
+          echo "FULL_VERSION=v$V" >> $GITHUB_ENV
+      - name: Summary
+        run: |
+          echo "## Version $FULL_VERSION" >> $GITHUB_STEP_SUMMARY
+          echo "DIFF::full=$FULL_VERSION"
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Matcher
+        working-directory: .
+        run: echo "::add-matcher::.github/matchers/lint.json"
+      - name: Lint
+        run: sh lint.sh
+  package:
+    needs: [test, version, lint]
+    if: ${{ needs.version.outputs.major == '2' && github.event_name == 'push' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Package
+        run: |
+          test "${{ needs.version.outputs.version }}" = "$(cat VERSION)"
+          echo "DIFF::pkg=calc-${{ needs.version.outputs.version }}"
+          echo "DIFF::test=${{ needs.test.result }}"

@@ -1,0 +1,31 @@
+name: ci
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      release: ${{ steps.meta.outputs.release }}   # the step was renamed to "metadata"
+    steps:
+      - id: metadata
+        run: echo "release=true" >> "$GITHUB_OUTPUT"
+      - if: steps.metadata.output.release == 'true'   # "output", not "outputs"
+        run: echo "DIFF::notes=ran"
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      matrix:
+        suite: [unit, api]
+    steps:
+      - run: echo "DIFF::suite=${{ matrix.suit }}"     # "suite"
+  deploy:
+    needs: test                                       # "build" is missing
+    if: needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - if: needs.build.outputs.release == 'true'
+        run: echo "DIFF::deploy=ran"
+      - run: echo "DIFF::end=ok"

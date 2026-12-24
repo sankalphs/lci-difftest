@@ -1,0 +1,73 @@
+name: lo-git
+on: push
+permissions: {contents: read}
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "bot@example.invalid"
+          git config --global --add safe.directory "*"
+          echo "DIFF::name=$(git config --global user.name)"
+  system:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - run: |
+          sudo git config --system user.name "release-bot"
+          sudo git config --system --add safe.directory "$GITHUB_WORKSPACE"
+          sudo git config --system url."https://github.com/".insteadOf "git@github.com:"
+          echo "DIFF::n=$(git config --system --get-all safe.directory | wc -l)"
+  systemafter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    needs: system
+    if: always()
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          # planted bug: this job sets no identity
+          test "$(git config --system user.name)" = release-bot
+  netrc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          printf "machine github.com login x password dummy\n" > ~/.netrc
+          chmod 600 ~/.netrc
+          echo "DIFF::netrc=$(wc -l < ~/.netrc)"
+  globalhooks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p ~/.lo-githooks
+          printf "#!/bin/sh\nexit 0\n" > ~/.lo-githooks/pre-commit
+          chmod +x ~/.lo-githooks/pre-commit
+          git config --global core.hooksPath ~/.lo-githooks
+          echo "DIFF::hooks=$(ls ~/.lo-githooks)"
+  hook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - run: |
+          cp hooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
+          git config core.hooksPath .git/hooks
+          echo "DIFF::hook=$(ls .git/hooks | grep -c "^pre-commit$")"

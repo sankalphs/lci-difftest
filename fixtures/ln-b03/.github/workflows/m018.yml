@@ -1,0 +1,72 @@
+name: build m018
+on:
+  push:
+    branches: ['fx/*']
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          mkdir -p dist/assets
+          cp src/index.html dist/
+          cp src/app.css dist/assets/app.css
+          echo "build log" > dist/build.log
+      - name: Upload site
+        uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: |
+            dist/**
+            !dist/**/*.log
+          if-no-files-found: error
+          retention-days: 1
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: site
+          path: public
+      - name: Test shard
+        run: |
+          test -f public/index.html
+          mkdir -p reports
+          sh scripts/shard.sh ${{ matrix.shard }} > reports/shard-${{ matrix.shard }}.txt
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: report-${{ matrix.shard }}
+          path: reports/
+  publish:
+    needs: [build, test]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Reports
+        uses: actions/download-artifact@v5
+        with:
+          pattern: report-*
+          path: all-reports
+          merge-multiple: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: site
+          path: site
+      - name: List
+        run: |
+          echo "DIFF::reports=$(cat all-reports/*.txt | tr '\n' ',')"
+          echo "DIFF::site=$(cd site && find . -type f | sort | tr '\n' ',')"
+      - name: Check
+        run: test "$(ls all-reports | wc -l)" -eq 2

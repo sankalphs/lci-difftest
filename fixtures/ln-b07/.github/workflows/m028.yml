@@ -1,0 +1,55 @@
+name: service m028
+on: push
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 16399:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      REDIS_HOST: localhost
+    steps:
+      - uses: actions/checkout@v5
+      - name: Integration test
+        id: it
+        run: python3 app/check.py
+        env:
+          REDIS_PORT: 16399
+          RETRIES: 3
+      - name: State
+        if: always() && steps.it.outcome == 'success'
+        run: |
+          echo "DIFF::keys=${{ steps.it.outputs.keys }}"
+          echo "DIFF::net=${{ job.services.redis.network != '' }}"
+          echo "DIFF::port=${{ job.services.redis.ports['6379'] }}"
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m py_compile app/check.py
+  gate:
+    needs:
+      - integration
+      - unit
+    if: always()
+    concurrency:
+      group: m028-shared
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Gate
+        run: |
+          echo "DIFF::results=${{ join(needs.*.result, ',') }}"
+      - name: Fail
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

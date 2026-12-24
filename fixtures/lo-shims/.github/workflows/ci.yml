@@ -1,0 +1,86 @@
+name: lo-shims
+on: push
+permissions: {contents: read}
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: {node-version: 22, cache: npm}
+      - run: |
+          npm ci
+          node -e "console.log('DIFF::ms=' + require('ms')('2h'))"
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.12"}
+      - run: |
+          pip install -q six==1.17.0
+          python -c "import six; print('DIFF::six=' + six.__version__)"
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod}
+      - run: |
+          go run . && go vet ./...
+  java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 21}
+      - run: |
+          javac Hi.java && java Hi
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with: {components: rustfmt}
+      - run: |
+          rustfmt --version | cut -c1-7 | sed "s/^/DIFF::fmt=/"
+  uv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+      - run: |
+          uv run --no-project --with six==1.17.0 python -c "import six; print('DIFF::six=' + six.__version__)"
+  cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p ~/.lo-data && date > ~/.lo-data/x
+      - uses: actions/cache@v4
+        with: {path: ~/.lo-cache, key: k1}
+      - run: |
+          mkdir -p ~/.lo-cache && echo 1 > ~/.lo-cache/f
+      - uses: actions/upload-artifact@v4
+        with: {name: a, path: README.md}

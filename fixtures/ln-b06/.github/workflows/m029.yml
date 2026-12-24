@@ -1,0 +1,48 @@
+name: actions m029
+on:
+  push:
+    paths-ignore:
+      - 'docs/**'
+jobs:
+  use:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: true
+      matrix:
+        profile: [dev, prod]
+    steps:
+      - uses: actions/checkout@v5.0.0
+      - name: Setup tool
+        id: tool
+        uses: ./.github/actions/setup
+        with:
+          profile: ${{ matrix.profile }}
+          tool-version: '1.10'
+      - name: Note
+        id: note
+        uses: ./.github/actions/note
+        with:
+          who: ${{ steps.tool.outputs.tool-path }}
+          count: 2
+      - name: Use tool
+        run: |
+          mytool --version
+          echo "DIFF::tool=${{ steps.tool.outputs.version }}"
+          echo "DIFF::note=${{ steps.note.outputs.message }}"
+          echo "DIFF::profile=$TOOL_PROFILE"
+      - name: Prod only
+        if: matrix.profile == 'prod' && steps.note.outputs.loud == 'true'
+        run: echo "DIFF::prod=yes"
+  after:
+    needs: use
+    if: success()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/note
+        with:
+          who: after
+          loud: false
+      - run: echo "DIFF::noted=$NOTED"

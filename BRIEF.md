@@ -403,6 +403,8 @@ LH (.NET and JVM code bases in depth, Linux only): #1436-#1438 (lh1 #1436, lh2 #
 LF (executable suite of the open issues #859 to #1387: findings/repro.py, findings/repro/, findings/repro.md, Linux only): no new issue, comment #1050. Every case that ran still happens on main e0abca6.
 LK (the stored corpus in the default mode, twice in one clone, and with --hosted: 1,693 and 1,501 fixtures, Linux only): #1439-#1443 (lk1 #1439, lk2 #1440, lk3 #1441, lk4 #1442, lk5 #1443), comments #1230, #977. findings/lk.md ranks the false greens that only the default mode has; lk_sweep.py goes on where it stopped.
 LM (random walks over commits with the cache on, 94 walks, 2,371 steps, compared with a clean run, Linux only): #1445-#1448 (lm1 #1445, lm2 #1446, lm3 #1447, lm4 #1448), comment #1148. findings/lm_walk.py is the driver, lm_twice.py runs fixtures twice.
+LO (what one run changes on the machine, 64 fixtures in throwaway containers, full file list before and after, Linux only): #1449-#1452 (lo1 #1449, lo2 #1450, lo3 #1451, lo4 #1452), comments #1173, #1207. Driver in findings/lo_dev/ (umask 022 is needed for the sudo cases).
+LN (mutation testing of workflows, 12 bases, 660 mutants on GitHub, Linux only): #1453-#1453 (ln1 #1453), comments #1047, #1252. No new parity bug class; findings/ln_mut.py makes and compares the mutants.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

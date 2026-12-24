@@ -1,0 +1,35 @@
+name: lo-ssh
+on: push
+permissions: {contents: read}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          ssh-keygen -q -t ed25519 -N "" -f "$RUNNER_TEMP/k"
+          hostkey=$(cut -d" " -f1,2 "$RUNNER_TEMP/k.pub")
+          echo "203.0.113.7 $hostkey" >> ~/.ssh/known_hosts
+      - run: |
+          install -m 600 "$RUNNER_TEMP/k" ~/.ssh/deploy_key
+          cat >> ~/.ssh/config <<X
+          Host *
+            IdentityFile ~/.ssh/deploy_key
+            StrictHostKeyChecking no
+            UserKnownHostsFile /dev/null
+          X
+          chmod 600 ~/.ssh/config
+          echo "DIFF::strict=$(ssh -G 203.0.113.7 | grep -i ^stricthostkeychecking)"
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          mkdir -p ~/.docker
+          echo "{\"auths\":{},\"credsStore\":\"\"}" > ~/.docker/config.json
+          echo "DIFF::auths=$(jq ".auths|length" ~/.docker/config.json)"

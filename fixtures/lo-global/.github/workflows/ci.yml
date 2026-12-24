@@ -1,0 +1,80 @@
+name: lo-global
+on: push
+permissions: {contents: read}
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          sudo npm install -g --silent is-ci-cli@2.2.0 cowsay@1.5.0
+          echo "DIFF::cowsay=$(npm ls -g --json | jq -r .dependencies.cowsay.version)"
+  corepack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          sudo corepack enable
+          command -v pnpm > /dev/null && echo "DIFF::pnpm=yes"
+  pip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          pip install -q --user --break-system-packages cowsay==5.0 six==1.16.0
+          python3 -c "import cowsay, six; print('DIFF::six=' + six.__version__)"
+  sudopip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          sudo pip install -q --break-system-packages idna==3.6
+          python3 -c "import idna; print('DIFF::idna=' + idna.__version__)"
+  gem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          sudo gem install --silent --no-document rake -v 13.1.0
+          gem list "^rake$" | grep -q 13.1.0 && echo "DIFF::rake=yes"
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          go env -w GOFLAGS=-mod=mod
+          go env -w GOPRIVATE=example.invalid
+          echo "DIFF::flags=$(go env GOFLAGS)"
+  rustup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          rustup toolchain install 1.80.0 --profile minimal --no-self-update > /dev/null 2>&1
+          rustup default 1.80.0 > /dev/null 2>&1
+          rustc --version | cut -d" " -f2 | sed "s/^/DIFF::rustc=/"
+  npmrc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          npm config set registry https://registry.npmjs.org/
+          npm config set fund false
+          npm config delete //npm.example.invalid/:_authToken
+          echo "DIFF::fund=$(npm config get fund)"
