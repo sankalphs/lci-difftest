@@ -1,0 +1,33 @@
+name: CI
+on: push
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { fixed: [false, true] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - if: matrix.fixed
+        run: sed -i 's/totl()/title()/' src/app/app.html
+      - run: npm run build
+      - if: success() || failure()
+        run: npm test -- --watch=false
+      - if: always()
+        run: |
+          echo "DIFF::st=$(git status --short | xargs)"
+          echo "DIFF::cache=$(ls -d .angular/cache 2>&1 | cut -c1-20)"
+          echo "DIFF::dist=$(ls dist/ng-app/browser 2>/dev/null | sed 's/-[A-Z0-9]*\././' | sort | xargs)"
+  testwatch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: sed -i 's/totl()/title()/' src/app/app.html; rm src/app/late.spec.ts
+      # no --watch=false: watch mode is off when CI is set
+      - run: timeout 100 npx ng test
