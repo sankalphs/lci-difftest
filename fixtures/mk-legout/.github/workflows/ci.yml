@@ -1,0 +1,18 @@
+name: ci
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      matrix: { include: [{ arch: amd64, secs: 40 }, { arch: arm64, secs: 1 }] }
+    outputs: { image: '${{ steps.b.outputs.image }}' }     # planted bug: one output for two legs
+    steps:
+      - id: b
+        run: sleep ${{ matrix.secs }}; echo "image=app-${{ matrix.arch }}" >> "$GITHUB_OUTPUT"
+  deploy-arm:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "DIFF::image=${{ needs.build.outputs.image }}"; [ '${{ needs.build.outputs.image }}' = app-arm64 ]

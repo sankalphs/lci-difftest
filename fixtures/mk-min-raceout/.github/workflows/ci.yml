@@ -1,0 +1,30 @@
+name: ci
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      matrix: { include: [{ arch: amd64, secs: 40 }, { arch: arm64, secs: 1 }] }    # the times stand for a slow and a fast build
+    outputs: { image: '${{ steps.b.outputs.image }}' }                 # planted bug: one output for two legs
+    steps:
+      - id: b
+        run: |
+          sleep ${{ matrix.secs }}; mkdir -p built; echo ${{ matrix.arch }} > built/arch
+          echo "image=app-${{ matrix.arch }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        with: { path: built, key: 'mk-min-raceout-${{ github.run_id }}' }    # planted bug: matrix.arch is not in the key
+  deploy-arm64:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "DIFF::image=${{ needs.build.outputs.image }}"; [ '${{ needs.build.outputs.image }}' = app-arm64 ]
+  test-amd64:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/cache/restore@v4
+        with: { path: built, key: 'mk-min-raceout-${{ github.run_id }}' }
+      - run: echo "DIFF::cached=$(cat built/arch)"; grep amd64 built/arch

@@ -1,0 +1,24 @@
+name: ci
+on: push
+jobs:
+  data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: { seed: '${{ steps.s.outputs.seed }}' }
+    steps:
+      - id: s
+        run: |
+          seed=$((41 + GITHUB_RUN_ATTEMPT))          # stands for $RANDOM: another seed each time that the job runs
+          echo "seed=$seed" >> "$GITHUB_OUTPUT"; echo "$seed" > data.txt
+      - uses: actions/upload-artifact@v5
+        with: { name: data, path: data.txt }
+  test:
+    needs: data
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { name: data, path: in }
+      - run: |
+          echo "DIFF::seed=${{ needs.data.outputs.seed }} $(cat in/data.txt)"
+          [ '${{ needs.data.outputs.seed }}' != 42 ]     # planted bug: the code fails for seed 42

@@ -1,0 +1,20 @@
+name: ci
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy: { fail-fast: false, matrix: { part: [core, flaky] } }
+    steps:
+      - run: mkdir -p lib && echo ${{ matrix.part }} > lib/name
+      - uses: actions/cache/save@v4
+        with: { path: lib, key: 'mk-keepcache-${{ matrix.part }}-${{ github.run_id }}' }
+      - run: '[ ${{ matrix.part }} = core ] || [ "$GITHUB_RUN_ATTEMPT" -ge 2 ]'       # fails in the first attempt
+  link:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/cache/restore@v4
+        with: { path: lib, key: 'mk-keepcache-core-${{ github.run_id }}', fail-on-cache-miss: true }
+      - run: echo "DIFF::lib=$(cat lib/name)"

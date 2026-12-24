@@ -1,0 +1,125 @@
+name: ci
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: { seed: '${{ steps.o.outputs.seed }}', at: '${{ steps.o.outputs.at }}' }
+    steps:
+      - id: o
+        run: |
+          s=$RANDOM$RANDOM; echo "$s" > seed.txt
+          echo "seed=$s" >> "$GITHUB_OUTPUT"; echo "at=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v5
+        with: { name: gen, path: seed.txt }
+      - uses: actions/cache/save@v4
+        with: { path: seed.txt, key: 'mk-rerun-${{ github.run_id }}' }
+  plain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: { r: '${{ steps.o.outputs.r }}' }
+    steps:
+      - id: o
+        run: echo "r=$RANDOM$RANDOM" >> "$GITHUB_OUTPUT"
+  flaky:
+    needs: [gen, plain]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: { at: '${{ steps.o.outputs.at }}', seed: '${{ needs.gen.outputs.seed }}', r: '${{ needs.plain.outputs.r }}' }
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { name: gen, path: in }
+      - id: c
+        uses: actions/cache/restore@v4
+        with: { path: seed.txt, key: 'mk-rerun-${{ github.run_id }}' }
+      - id: o
+        run: |
+          echo "at=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "attempt=$GITHUB_RUN_ATTEMPT" > report.txt
+          echo "DIFF::attempt=$GITHUB_RUN_ATTEMPT"
+          echo "DIFF::gen_at=${{ needs.gen.outputs.at }}"
+          echo "DIFF::same=$([ "$(cat in/seed.txt)" = '${{ needs.gen.outputs.seed }}' ] && echo yes || echo no)"
+          echo "DIFF::cache=${{ steps.c.outputs.cache-hit }}"
+          echo "SEED ${{ needs.gen.outputs.seed }} R ${{ needs.plain.outputs.r }}"
+      - uses: actions/upload-artifact@v5
+        with: { name: flaky-report, path: report.txt }
+      - run: '[ "$GITHUB_RUN_ATTEMPT" -ge 2 ]'
+  m:
+    needs: gen
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
+    outputs: { l1: '${{ steps.o.outputs.l1 }}', l2: '${{ steps.o.outputs.l2 }}', l3: '${{ steps.o.outputs.l3 }}' }
+    steps:
+      - id: o
+        run: |
+          echo "l${{ matrix.n }}=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          echo "n${{ matrix.n }}-at$GITHUB_RUN_ATTEMPT" > m${{ matrix.n }}.txt
+      - uses: actions/upload-artifact@v5
+        with: { name: 'm-${{ matrix.n }}', path: 'm${{ matrix.n }}.txt' }
+      - run: '[ ${{ matrix.n }} != 2 ] || [ "$GITHUB_RUN_ATTEMPT" -ge 2 ]'
+  ff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy: { max-parallel: 1, matrix: { n: [a, b, c] } }
+    steps:
+      - run: echo "DIFF::at=$GITHUB_RUN_ATTEMPT"; [ ${{ matrix.n }} != b ] || [ "$GITHUB_RUN_ATTEMPT" -ge 2 ]
+  sib:
+    needs: gen
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: { at: '${{ steps.o.outputs.at }}' }
+    steps:
+      - id: o
+        run: echo "at=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+  coe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    continue-on-error: true
+    outputs: { at: '${{ steps.o.outputs.at }}' }
+    steps:
+      - id: o
+        run: echo "at=$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"; [ "$GITHUB_RUN_ATTEMPT" -ge 2 ]
+  coe-after:
+    needs: coe
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "DIFF::coe=${{ needs.coe.result }}/${{ needs.coe.outputs.at }}"
+  second:
+    if: github.run_attempt == 2
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "DIFF::second=ran"
+  second-after:
+    needs: flaky
+    if: always() && github.run_attempt > 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "DIFF::flaky=${{ needs.flaky.result }}/${{ needs.flaky.outputs.at }}"
+  onfail:
+    needs: flaky
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "DIFF::onfail=${{ needs.flaky.result }}"
+  call:
+    uses: ./.github/workflows/called.yml
+  collect:
+    needs: [gen, plain, flaky, m, ff, sib, coe, call, second]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { path: all }
+      - run: |
+          for f in $(cd all && find . -type f ! -name seed.txt | sort); do k=$(echo $f | tr / . | sed 's/^\.\.//'); echo "DIFF::f.$k=$(cat all/$f)"; done
+          echo "DIFF::results=${{ join(needs.*.result, ' ') }}"
+          echo "DIFF::m=${{ needs.m.outputs.l1 }}/${{ needs.m.outputs.l2 }}/${{ needs.m.outputs.l3 }}"
+          echo "DIFF::at=gen${{ needs.gen.outputs.at }} flaky${{ needs.flaky.outputs.at }} sib${{ needs.sib.outputs.at }} coe${{ needs.coe.outputs.at }} call${{ needs.call.outputs.a }}${{ needs.call.outputs.b }}"
+          echo "DIFF::seedsame=${{ needs.gen.outputs.seed == needs.flaky.outputs.seed }} ${{ needs.plain.outputs.r == needs.flaky.outputs.r }}"
+          echo "SEED ${{ needs.gen.outputs.seed }} R ${{ needs.plain.outputs.r }}"

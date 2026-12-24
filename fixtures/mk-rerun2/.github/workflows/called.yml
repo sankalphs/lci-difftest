@@ -1,0 +1,23 @@
+name: called
+on:
+  workflow_call:
+    inputs: { v: { type: string, required: true } }
+    outputs: { out: { value: '${{ jobs.a.outputs.o }}-${{ jobs.b.outputs.o }}' } }
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: { o: '${{ steps.o.outputs.o }}' }
+    steps:
+      - id: o
+        run: echo "o=a${{ inputs.v }}$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: { o: '${{ steps.o.outputs.o }}' }
+    steps:
+      - id: o
+        run: |
+          echo "DIFF::a=${{ needs.a.outputs.o }}"; echo "o=b${{ inputs.v }}$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+          [ ${{ inputs.v }} = x ] || [ "$GITHUB_RUN_ATTEMPT" -ge 2 ]

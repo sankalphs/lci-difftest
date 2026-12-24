@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(orders NONE)
+enable_testing()
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME total COMMAND Python3::Interpreter -c "from orders import total; assert total([(2,3),(1,4)]) == 10" WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+add_test(NAME sync COMMAND Python3::Interpreter -c "from orders import sync; assert sync([1,2]) == 2" WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})

@@ -375,6 +375,7 @@ MI (linter, test and build caches, monorepo selection, migrations: about 60 tool
 MH (pairs of 74 workflow features in covering arrays, 38828 of 38828 pairs, and triples of ten features, Linux only): #1275-#1284 (mh1 #1275, mh2 #1282, mh3 #1283, mh4 #1284), comments #71, #741, #998, #1056. mh1 = mj1. Generators mh_gen*.py, comparison mh_cmp.py.
 MJ (unusual branch, file, workflow and artifact names and content, Linux only): #1275-#1281 (mj1 #1275, mj2 #1276, mj3 #1277, mj4 #1278, mj5 #1279, mj6 #1280, mj7 #1281), comments #270, #744, #909, #955. Generators in findings/mj_gen/ (names that Windows cannot hold).
 MM (several workflow files of one repository as one system, push events, Linux only): #1286-#1290 (mm1 #1286, mm2 #1287, mm3 #1288, mm4 #1289, mm5 #1290), comments #1099, #1199, #1225. About 110 invalid files with triggers that a push does not start in mm.md.
+MK (flaky, seeded and machine-dependent tests, retries, reruns, Linux only): #1291-#1301 (mk1 #1291, mk10 #1292, mk3 #1293, mk4 #1294, mk6 #1295, mk5 #1296, mk7 #1297, mk2 #1298, mk11 #1299, mk8 #1300, mk9 #1301), comments #1098, #1230. Main only: mk10. Fixture table in mk.md.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

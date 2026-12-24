@@ -1,0 +1,29 @@
+name: ci
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy: { matrix: { shard: [1, 2, 3, 4] } }
+    steps:
+      - run: echo "<coverage shard='${{ matrix.shard }}'/>" > coverage.xml
+      - uses: actions/upload-artifact@v5
+        with: { name: 'cov-a${{ matrix.shard }}', path: coverage.xml }
+      - uses: actions/upload-artifact@v5
+        with: { name: 'cov-b${{ matrix.shard }}', path: coverage.xml }
+      - uses: actions/upload-artifact@v5
+        with: { name: 'cov-c${{ matrix.shard }}', path: coverage.xml }
+  report:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:                    # planted bug: each artifact has a coverage.xml, so merge-multiple keeps one of them
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'cov-a*', merge-multiple: true, path: a }
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'cov-b*', merge-multiple: true, path: b }
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'cov-c*', merge-multiple: true, path: c }
+      - run: |
+          for d in a b c; do echo "DIFF::$d=$(cat $d/coverage.xml)"; done
+          cat a/coverage.xml b/coverage.xml c/coverage.xml | grep -c "shard='4'" | grep -qx 3
