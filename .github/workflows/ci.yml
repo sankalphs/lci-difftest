@@ -1,0 +1,25 @@
+name: aj-min-nss
+on: push
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: command -v certutil || { sudo apt-get update -q; sudo apt-get install -yq libnss3-tools; }
+      - name: trust the test CA          # the documented way for Chrome on Linux
+        run: |
+          mkdir -p ~/.pki/nssdb
+          certutil -d sql:$HOME/.pki/nssdb -L > /dev/null 2>&1 || certutil -d sql:$HOME/.pki/nssdb -N --empty-password
+          certutil -d sql:$HOME/.pki/nssdb -A -t C,, -n aj-test-ca -i ci/ca.pem
+      - run: &test |
+          node server.js &
+          curl -sk --retry 9 --retry-connrefused --retry-delay 1 https://localhost:8453/ > /dev/null
+          google-chrome --headless --disable-gpu --dump-dom https://localhost:8453/ 2> /dev/null | grep 'shop is open'
+  smoke:                                 # planted bug: does not trust the CA
+    needs: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: *test
