@@ -1,0 +1,23 @@
+name: nmjobs
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci
+      - run: echo 1.2.3 > version.txt && mkdir node_modules/generated && echo 'module.exports = 1' > node_modules/generated/index.js    # as "prisma generate" does
+      - uses: actions/upload-artifact@v4
+        with: {name: version, path: version.txt}
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: {name: version}
+      - run: npm ci
+      - run: echo "DIFF::generated=$(test -e node_modules/generated && echo there || echo missing)"
+      - run: node -e "require('generated')"             # the generate step is missing in this job
