@@ -1,0 +1,78 @@
+name: mono
+on: push
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    strategy:
+      fail-fast: false
+      matrix: {s: [full, shallow, merge, edit, notags]}
+    env: {S: "${{ matrix.s }}", NX_DAEMON: "false"}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22, package-manager-cache: false}
+      - run: sh hist.sh $S
+      - name: tools in the temp folder
+        run: |
+          mkdir -p "$RUNNER_TEMP/tl"; cd "$RUNNER_TEMP/tl"; echo '{}' > package.json
+          npm i --no-audit --no-fund --no-package-lock lerna@8.1.9 pnpm@9.15.4 @yarnpkg/cli-dist@4.6.0 | tail -1
+      - run: |
+          B="$RUNNER_TEMP/tl/node_modules/.bin"; Y="node $RUNNER_TEMP/tl/node_modules/@yarnpkg/cli-dist/bin/yarn.js"
+          export YARN_ENABLE_IMMUTABLE_INSTALLS=false YARN_NODE_LINKER=node-modules YARN_ENABLE_TELEMETRY=0 GIT_CONFIG_GLOBAL="$RUNNER_TEMP/$S.cfg"
+          cd "$RUNNER_TEMP/$S"
+          base=origin/main; [ $S = merge ] && base=HEAD^1
+          l() { local k=$1; shift; rc=0; o=$("$@" 2>$RUNNER_TEMP/e.log) || rc=$?; echo "DIFF::$k=$(echo "$o" | grep -v '^$' | sort | xargs) rc=$rc"; tail -3 $RUNNER_TEMP/e.log; }
+          l lerna_changed "$B/lerna" changed --loglevel error
+          l lerna_since "$B/lerna" ls --since $base --loglevel error
+          l lerna_since0 "$B/lerna" ls --since --loglevel error
+          l lerna_ex "$B/lerna" ls --since $base --exclude-dependents --loglevel error
+          l pnpm_dep "$B/pnpm" --filter "...[$base]" exec node -p 'require("./package.json").name'
+          l pnpm_only "$B/pnpm" --filter "[$base]" exec node -p 'require("./package.json").name'
+          l pnpm_ign "$B/pnpm" --filter "...[$base]" --changed-files-ignore-pattern='**/core/**' exec node -p 'require("./package.json").name'
+          rc=0; T=pnpm "$B/pnpm" --filter "...[$base]" test > p.log 2>&1 || rc=$?; echo "DIFF::pnpm_test=$rc"; grep -o 'DIFF::ran.*' p.log || true
+          rc=0; T=npm npm test -ws --if-present > n.log 2>&1 || rc=$?; echo "DIFF::npm_ws=$rc"; grep -o 'DIFF::ran.*' n.log || true
+          sed -i 's/"@m\/core":"1.0.0"/"@m\/core":"workspace:*"/' packages/web/package.json
+          rc=0; $Y install > y.log 2>&1 || rc=$?; echo "DIFF::yarn_install=$rc"
+          git checkout -q -- packages/web/package.json; git status --short | head
+          l yarn_list $Y workspaces list --since=$base --no-private
+          l yarn_foreach $Y workspaces foreach --since=$base -R --no-private exec true
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: {pk: "${{ steps.m.outputs.pk }}", none: "${{ steps.m.outputs.none }}"}
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: sh hist.sh full
+      - id: m
+        run: |
+          cd "$RUNNER_TEMP/full"
+          f=$(git diff --name-only origin/main...HEAD -- packages | cut -d/ -f2 | sort -u | jq -Rsc 'split("\n")[:-1]')
+          echo "pk=$f" >> "$GITHUB_OUTPUT"
+          echo "none=$(git diff --name-only HEAD HEAD | jq -Rsc 'split("\n")[:-1]')" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::pk=${{ steps.m.outputs.pk }}"
+  each:
+    needs: detect
+    if: needs.detect.outputs.pk != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy: {matrix: {p: "${{ fromJSON(needs.detect.outputs.pk) }}"}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: S=m T=each sh packages/${{ matrix.p }}/t.sh
+  nothing:
+    needs: detect
+    if: needs.detect.outputs.none != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy: {matrix: {p: "${{ fromJSON(needs.detect.outputs.none) }}"}}
+    steps:
+      - run: echo never
+  gate:
+    needs: [each, nothing]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "DIFF::gate=${{ needs.each.result }} ${{ needs.nothing.result }}"; test "${{ contains(needs.*.result, 'failure') }}" = false
