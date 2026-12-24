@@ -1,0 +1,11 @@
+on: push
+concurrency: {group: "mm-s-${{ github.sha }}", cancel-in-progress: true}
+jobs:
+  long: {runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: 'echo "DIFF::s1.long=start"; sleep 30; echo "DIFF::s1.long_end=yes"'}]}
+  clean: {needs: long, if: always(), runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: 'echo "DIFF::s1.clean=${{ needs.long.result }}"'}]}
+  onc: {needs: long, if: cancelled(), runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: 'echo "DIFF::s1.onc=ran"'}]}
+  notc: {needs: long, if: '!cancelled()', runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: 'echo "DIFF::s1.notc=ran"'}]}
+  onf: {needs: long, if: failure(), runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: 'echo "DIFF::s1.onf=ran"'}]}
+  dep: {needs: long, runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: 'echo "DIFF::s1.dep=ran"'}]}
+  ind: {if: always(), runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: 'echo "DIFF::s1.ind=start"; sleep 20; echo "DIFF::s1.ind_end=yes"'}]}
+  last: {needs: [clean, onc, dep], if: always(), runs-on: ubuntu-latest, timeout-minutes: 5, steps: [{run: 'echo "DIFF::s1.last=${{ needs.clean.result }} ${{ needs.onc.result }} ${{ needs.dep.result }}"'}]}
