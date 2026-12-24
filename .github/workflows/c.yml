@@ -1,0 +1,35 @@
+on:
+  workflow_call:
+    inputs:
+      n: {type: number, default: 0}
+      mode: {type: string, default: ok}
+    outputs:
+      big: {value: "${{ inputs.n }}"}
+      bigeq: {value: "${{ inputs.n == 12345678901234568 }}"}
+      gt: {value: "${{ toJSON('a > b & c') }}"}
+      nel: {value: "x${{ toJSON(jobs.a.outputs.nel) }}"}
+      hexs: {value: "${{ '0xFF' == 255 }}"}
+      sfold: {value: "${{ startsWith('ſx', 's') }}"}
+      num: {value: "${{ fromJSON('1e20') }}"}
+      frac: {value: "${{ fromJSON('0.1234567890123456789') }}"}
+      job: {value: "x${{ github.job }}${{ github.workspace }}${{ github.action }}"}
+      all: {value: "${{ toJSON(jobs.a.outputs) }}"}
+      res: {value: "${{ jobs.a.result }}-${{ jobs.b.result }}"}
+      dup: {value: "${{ fromJSON(jobs.a.outputs.cfg).env }}"}
+      lazy: {value: "${{ jobs.a.outputs.z == 'q' && fromJSON(jobs.a.outputs.z) || 'fine' }}"}
+      hex: {value: "${{ 0xFFFFFFFF }}"}
+      neg: {value: "${{ -0 }}"}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: {cfg: '{"env":"prod","ENV":"dev"}', html: '<b>', nel: "${{ steps.s.outputs.nel }}", z: ""}
+    steps: [{id: s, run: "printf 'nel=p\\u0085q\\n' >> $GITHUB_OUTPUT"}]
+  b:
+    needs: a
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - {if: "inputs.mode == 'fail'", run: exit 1}
+      - {if: "inputs.mode == 'cancel'", run: sleep 100}
+      - run: echo ok
