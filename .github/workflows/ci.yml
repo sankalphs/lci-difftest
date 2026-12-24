@@ -1,0 +1,33 @@
+name: ci
+on: push
+jobs:
+  fill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - id: c
+        uses: actions/cache@v4
+        with:
+          path: .deps
+          key: lb-${{ hashFiles('deps.lock') }}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: bash get.sh
+      - run: |
+          (cd .deps && sha256sum --quiet -c SUMS)
+          echo "DIFF::fill=$(cat .deps/name)"
+  use:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: fill
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: .deps
+          key: lb-${{ hashFiles('deps.lock') }}
+          fail-on-cache-miss: true
+      - run: |
+          (cd .deps && sha256sum --quiet -c SUMS)
+          echo "DIFF::files=$(ls .deps | wc -l)"
+          grep -qx abc .deps/name
