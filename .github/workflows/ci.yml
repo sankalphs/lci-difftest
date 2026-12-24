@@ -1,0 +1,106 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  e2e:
+    name: Job E2E
+    strategy: { fail-fast: false, matrix: { m: [p, q] } }
+    uses: ./.github/workflows/_c.yml
+    with: { who: "e2e-${{ matrix.m }}", bad: "no" }
+  lint:
+    name: J ${{ github.ref_type }} lint
+    needs: [e2e]
+    if: "github.event_name == 'pull_request'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { k: [a, b, c] } }
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "e2e=${{ needs.e2e.result }}/${{ needs.e2e.outputs.v }}" }
+      - id: o
+        run: echo "v=v-lint" >> "$GITHUB_OUTPUT"
+      - run: echo lint > "$GITHUB_WORKSPACE/f-lint-${{ matrix.k }}.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "lint-${{ matrix.k }}", path: "f-lint-${{ matrix.k }}.txt" }
+  report:
+    needs: [lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, max-parallel: 2, matrix: { k: [a, b], z: [1, 2], exclude: [{ k: a, z: 2 }], include: [{ k: c, extra: hi }] } }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "lint=${{ needs.lint.result }}/${{ needs.lint.outputs.v }}" }
+      - id: o
+        run: echo "v=v-report" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v5
+        with: { pattern: "lint*", path: "${{ github.workspace }}/in", merge-multiple: true }
+      - run: echo "DIFF::in=$(ls "$GITHUB_WORKSPACE/in" | sort | tr '\n' ' ')"
+      - run: echo report > "$GITHUB_WORKSPACE/f-report-${{ matrix.k }}-${{ matrix.z }}.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "report-${{ matrix.k }}-${{ matrix.z }}", path: "f-report-${{ matrix.k }}-${{ matrix.z }}.txt" }
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  pack:
+    needs: [report, e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "report=${{ needs.report.result }}/${{ needs.report.outputs.v }} e2e=${{ needs.e2e.result }}/${{ needs.e2e.outputs.v }}" }
+      - id: o
+        run: echo "v=v-pack" >> "$GITHUB_OUTPUT"
+  scan:
+    needs: [lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { k: "${{ fromJSON(needs.lint.outputs.v && '[1,2]' || '[9]') }}" } }
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "lint=${{ needs.lint.result }}/${{ needs.lint.outputs.v }}" }
+      - id: o
+        run: echo "v=v-scan" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v5
+        with: { pattern: "lint*", path: "${{ github.workspace }}/in", merge-multiple: true }
+      - run: echo "DIFF::in=$(ls "$GITHUB_WORKSPACE/in" | sort | tr '\n' ' ')"
+      - run: echo scan > "$GITHUB_WORKSPACE/f-scan-${{ matrix.k }}.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "scan-${{ matrix.k }}", path: "f-scan-${{ matrix.k }}.txt" }
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+  build:
+    needs: [e2e]
+    strategy: { fail-fast: false, matrix: { m: [p, q] } }
+    uses: ./.github/workflows/_c.yml
+    with: { who: "build-${{ matrix.m }}", bad: "no", up: "${{ needs.e2e.outputs.v }}" }
+  gate:
+    name: gate of ${{ github.event_name }}
+    needs: [lint]
+    strategy: { fail-fast: false, matrix: { m: [p, q] } }
+    uses: ./.github/workflows/_c.yml
+    with: { who: "gate-${{ matrix.m }}", bad: "no", up: "${{ needs.lint.outputs.v }}" }
+  test:
+    needs: [e2e]
+    if: "!failure() && !cancelled()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "e2e=${{ needs.e2e.result }}/${{ needs.e2e.outputs.v }}" }
+      - id: o
+        run: echo "v=v-test" >> "$GITHUB_OUTPUT"
+      - run: echo test > "$GITHUB_WORKSPACE/f-test.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "test", path: "f-test.txt" }
