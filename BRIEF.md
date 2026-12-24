@@ -421,6 +421,7 @@ AD (design decisions that no round had tested, about 80 ADRs; Linux only): #1503
 AB (repro suite: cases for #1388 to #1493 and 39 comments, 709 in all; Linux only): #1514-#1514 (ab1 #1514) (batch 14 breaks fetch-depth: 0 in shallow clones), comment #1445. A sweep over full clones cannot see that.
 AF (Android, media, desktop, machine learning; Linux only): #1515-#1522 (af1 #1515, af2 #1516, af3 #1517, af4 #1518, af5 #1519, af6 #1520, af7 #1521, af8 #1522), comments #1098, #1502. adb and ray stop act on the whole machine: look for processes of others first. Ray needs a short TMPDIR (socket path of at most 107 bytes).
 AG (sbt cache, Leiningen, git hook tools, signing, scanners, direnv; Linux only): #1523-#1525 (ag1 #1523, ag2 #1524, ag3 #1525), comments #1079, #1085, #1164, #1192, #1273, #1358. Mill, Clojure CLI, scala-cli and Coursier are not tested (Maven Central throttled the machine).
+AE (default mode, repeated runs and --hosted on main 0816af9d against e0abca6: 1581, 169 and 556 stored fixtures; Linux only): no new issue, comments #1044 (a refused run-name: now stops all files, main only) and #1313 (call outputs lose the sign of -0 again, main only). `findings/ae_sweep.py` is the driver.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
