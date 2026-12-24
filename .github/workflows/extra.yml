@@ -1,0 +1,74 @@
+name: extra
+on: [push, pull_request]
+concurrency: wf-extra-${{ github.ref }}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    defaults: { run: { working-directory: sub } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-deploy" >> "$GITHUB_OUTPUT"
+      - run: exit 3
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  e2e:
+    needs: [deploy]
+    if: "failure()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "deploy=${{ needs.deploy.result }}/${{ needs.deploy.outputs.v }}" }
+      - id: o
+        run: echo "v=v-e2e" >> "$GITHUB_OUTPUT"
+  gate:
+    uses: ./.github/workflows/_c.yml
+    with: { who: "gate-one", bad: "yes" }
+  build:
+    needs: [e2e]
+    if: "success() || failure()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { k: "${{ fromJSON(needs.e2e.outputs.v && '[1,2]' || '[9]') }}" } }
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "e2e=${{ needs.e2e.result }}/${{ needs.e2e.outputs.v }}" }
+      - id: o
+        run: echo "v=v-build" >> "$GITHUB_OUTPUT"
+      - run: echo build > "$GITHUB_WORKSPACE/f-build-${{ matrix.k }}.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "build-${{ matrix.k }}", path: "f-build-${{ matrix.k }}.txt" }
+  report:
+    needs: [gate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, max-parallel: 2, matrix: { k: [a, b], z: [1, 2], exclude: [{ k: a, z: 2 }], include: [{ k: c, extra: hi }] } }
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    defaults: { run: { working-directory: sub } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "gate=${{ needs.gate.result }}/${{ needs.gate.outputs.v }}" }
+      - id: o
+        run: echo "v=v-report" >> "$GITHUB_OUTPUT"
+      - run: echo report > "$GITHUB_WORKSPACE/f-report-${{ matrix.k }}-${{ matrix.z }}.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "report-${{ matrix.k }}-${{ matrix.z }}", path: "f-report-${{ matrix.k }}-${{ matrix.z }}.txt" }
+      - run: exit 5
+        continue-on-error: true
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
