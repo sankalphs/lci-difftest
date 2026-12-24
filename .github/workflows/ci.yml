@@ -1,0 +1,29 @@
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: a local mirror with a stand-in for node (a script that prints a version)
+        run: |
+          cd "$RUNNER_TEMP"; N=node-v20.99.9-linux-x64
+          mkdir -p $N/bin m/dist/v20.99.9
+          printf '#!/bin/sh\necho v20.99.9\n' > $N/bin/node; chmod +x $N/bin/node
+          tar czf m/dist/v20.99.9/$N.tar.gz $N
+          (cd m/dist/v20.99.9; sha256sum *.gz > SHASUMS256.txt)
+          echo '[{"version":"v20.99.9","date":"2026-01-01","files":["linux-x64"],"lts":false}]' > m/dist/index.json
+          cd m; nohup python3 -m http.server 8912 --bind 127.0.0.1 > /dev/null 2>&1 &
+          sleep 2
+      - uses: actions/setup-node@v4
+        with: {node-version: 20.99.9, mirror: "http://127.0.0.1:8912"}
+      - run: echo "DIFF::a=$(node --version)"
+  b:
+    needs: a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-node@v4
+        with: {node-version: 20}
+      - run: |
+          echo "DIFF::b_is_stand_in=$([ "$(node --version)" = v20.99.9 ] && echo yes || echo no)"
+          node -e 'console.log("DIFF::b_runs=" + (1 + 1))'
