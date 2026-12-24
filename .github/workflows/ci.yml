@@ -1,0 +1,25 @@
+name: lh-min-usersecrets
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 8.0.x }
+      - run: dotnet test tests
+  https:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 8.0.x }
+      - run: |
+          dotnet build app -o "$RUNNER_TEMP/app"
+      - run: |
+          Payment__ApiKey=x timeout 10 dotnet "$RUNNER_TEMP/app/app.dll" --urls https://localhost:18563 > "$RUNNER_TEMP/log" 2>&1 &
+          sleep 6
+          grep -m2 -E 'listening|certificate' "$RUNNER_TEMP/log"
+          curl -sfk https://localhost:18563/
