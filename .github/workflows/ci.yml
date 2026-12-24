@@ -1,0 +1,20 @@
+name: sqlx
+on: push
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env: {SQLX_OFFLINE: "true", CARGO_TERM_COLOR: never}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/target" CARGO_PROFILE_DEV_DEBUG=0
+          rc=0; cargo test -q > o.log 2>&1 || rc=$?; echo "DIFF::t1=$rc $(grep 'test result' o.log | head -1 | cut -c1-40)"
+          echo 'create table u (id int);' > migrations/2_u.sql       # cargo does not see a new file without a build.rs
+          rc=0; cargo test -q > o.log 2>&1 || rc=$?; echo "DIFF::t2=$rc $(grep 'test result' o.log | head -1 | cut -c1-40)"
+          touch src/lib.rs
+          rc=0; cargo test -q > o.log 2>&1 || rc=$?; echo "DIFF::t3=$rc $(grep 'test result' o.log | head -1 | cut -c1-40)"
+          cargo check --features bad 2>&1 | tee o.log; echo "DIFF::bad=$(grep -o 'there is no cached data for this query' o.log | head -1)"
+          grep -q 'could not compile' o.log && exit 1
+      - if: always()
+        run: rm -f migrations/2_u.sql o.log
