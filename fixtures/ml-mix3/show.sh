@@ -1,0 +1,2 @@
+#!/bin/sh
+for k in HOME CI GITHUB_ACTIONS GITHUB_REF GITHUB_REF_NAME RUNNER_TEMP RUNNER_OS GITHUB_JOB GITHUB_WORKSPACE home path PWD HOSTNAME TERM PYTHON_VERSION GITHUB_OUTPUT GITHUB_TOKEN INPUT_ARGS GITHUB_ACTION TMPDIR USER LANG RUNNER_TOOL_CACHE GITHUB_ACTION_PATH GITHUB_EVENT_NAME; do eval "v=\${$k-unset}"; case "$v" in *_runner_file_commands*|*file_commands*) v=file;; /tmp/claude*|/home/runner/work/_temp*) v=hosttemp;; esac; echo "DIFF::$1_$k=$v"; done

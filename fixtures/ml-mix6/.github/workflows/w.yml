@@ -1,0 +1,313 @@
+{
+ "on": "push",
+ "jobs": {
+  "cstop": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": {
+    "image": "alpine:3.20"
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "run": "echo x > /marker"
+    },
+    {
+     "id": "js",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "./js"
+    },
+    {
+     "id": "c",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "docker://docker:29-cli",
+     "with": {
+      "entrypoint": "sh",
+      "args": "-c \"docker stop -t 1 ${{ job.container.id }}\""
+     }
+    },
+    {
+     "id": "n",
+     "continue-on-error": true,
+     "if": "always()",
+     "run": "test -f /marker && echo \"DIFF::n=marker\" || echo \"DIFF::n=none\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::end=ran\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_js=${{ steps.js.outcome }}\"\necho \"DIFF::oc_c=${{ steps.c.outcome }}\"\necho \"DIFF::oc_n=${{ steps.n.outcome }}\""
+    }
+   ]
+  },
+  "crestart": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": {
+    "image": "alpine:3.20"
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "run": "echo x > /marker"
+    },
+    {
+     "id": "js",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "./js"
+    },
+    {
+     "id": "c",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "docker://docker:29-cli",
+     "with": {
+      "entrypoint": "sh",
+      "args": "-c \"docker restart -t 1 ${{ job.container.id }}\""
+     }
+    },
+    {
+     "id": "n",
+     "continue-on-error": true,
+     "if": "always()",
+     "run": "test -f /marker && echo \"DIFF::n=marker\" || echo \"DIFF::n=none\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::end=ran\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_js=${{ steps.js.outcome }}\"\necho \"DIFF::oc_c=${{ steps.c.outcome }}\"\necho \"DIFF::oc_n=${{ steps.n.outcome }}\""
+    }
+   ]
+  },
+  "crm": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": {
+    "image": "alpine:3.20"
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "run": "echo x > /marker"
+    },
+    {
+     "id": "js",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "./js"
+    },
+    {
+     "id": "c",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "docker://docker:29-cli",
+     "with": {
+      "entrypoint": "sh",
+      "args": "-c \"docker rm -f ${{ job.container.id }}\""
+     }
+    },
+    {
+     "id": "n",
+     "continue-on-error": true,
+     "if": "always()",
+     "run": "test -f /marker && echo \"DIFF::n=marker\" || echo \"DIFF::n=none\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::end=ran\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_js=${{ steps.js.outcome }}\"\necho \"DIFF::oc_c=${{ steps.c.outcome }}\"\necho \"DIFF::oc_n=${{ steps.n.outcome }}\""
+    }
+   ]
+  },
+  "svcstop": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "s": {
+     "image": "redis:7-alpine"
+    }
+   },
+   "steps": [
+    {
+     "run": "docker rm -f ${{ job.services.s.id }}"
+    },
+    {
+     "run": "echo \"DIFF::id=${{ job.services.s.id != null }}\""
+    }
+   ]
+  },
+  "netrm": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "s": {
+     "image": "redis:7-alpine"
+    }
+   },
+   "steps": [
+    {
+     "id": "n",
+     "continue-on-error": true,
+     "if": "always()",
+     "run": "docker network rm ${{ job.services.s.network }}"
+    },
+    {
+     "run": "docker run --rm --network ${{ job.services.s.network }} redis:7-alpine redis-cli -h s ping | sed s/^/DIFF::ping=/"
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_n=${{ steps.n.outcome }}\""
+    }
+   ]
+  },
+  "tmo": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "alpine:3.20",
+   "steps": [
+    {
+     "id": "t",
+     "continue-on-error": true,
+     "if": "always()",
+     "timeout-minutes": 0.05,
+     "run": "trap \"echo x > /term\" TERM INT; while :; do sleep 1; done"
+    },
+    {
+     "if": "always()",
+     "run": "sleep 1; echo \"DIFF::t=$(test -f /term && echo trapped) procs=$(ps | grep -c \"[w]hile\\|[_]temp/\")\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_t=${{ steps.t.outcome }}\""
+    }
+   ]
+  },
+  "dtmo": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "steps": [
+    {
+     "id": "t",
+     "continue-on-error": true,
+     "if": "always()",
+     "timeout-minutes": 0.05,
+     "uses": "docker://alpine:3.20",
+     "with": {
+      "args": "sleep 200"
+     }
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::left=$(docker ps -q --filter ancestor=alpine:3.20 --filter status=running | wc -l)\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_t=${{ steps.t.outcome }}\""
+    }
+   ]
+  },
+  "bg": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "alpine:3.20",
+   "steps": [
+    {
+     "run": "(sleep 200 &) ; nohup sleep 201 >/dev/null 2>&1 & echo \"DIFF::s=1\""
+    },
+    {
+     "run": "echo \"DIFF::bg=$(ps | grep -c \"[s]leep 20\")\""
+    }
+   ]
+  },
+  "dbg": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "steps": [
+    {
+     "id": "d",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "docker://alpine:3.20",
+     "with": {
+      "args": "sh -c \"(sleep 100 &); echo DIFF::d=ok; echo x > /tmp/f\""
+     }
+    },
+    {
+     "uses": "docker://alpine:3.20",
+     "with": {
+      "args": "sh -c \"ls /tmp; echo DIFF::fresh=$(ls /tmp | wc -l)\""
+     }
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_d=${{ steps.d.outcome }}\""
+    }
+   ]
+  },
+  "sig": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "debian:12-slim",
+   "steps": [
+    {
+     "id": "a",
+     "continue-on-error": true,
+     "if": "always()",
+     "run": "echo \"DIFF::pg=$(cat /proc/1/comm) tty=$(test -t 0 && echo y || echo n) in=$(timeout 2 cat | wc -c)\""
+    },
+    {
+     "id": "b",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "docker://alpine:3.20",
+     "with": {
+      "args": "sh -c \"test -t 1; echo DIFF::dt=$?; echo DIFF::one=$(cat /proc/1/comm)\""
+     }
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_a=${{ steps.a.outcome }}\"\necho \"DIFF::oc_b=${{ steps.b.outcome }}\""
+    }
+   ]
+  },
+  "dstdin": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "steps": [
+    {
+     "id": "b",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "docker://alpine:3.20",
+     "with": {
+      "entrypoint": "cat"
+     }
+    },
+    {
+     "run": "echo \"DIFF::z=ok\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_b=${{ steps.b.outcome }}\""
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,26 @@
+{
+ "on": "push",
+ "jobs": {
+  "optnum": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 4,
+   "services": {
+    "s": {
+     "image": "alpine:3.20",
+     "command": "tail -f /dev/null",
+     "options": 5
+    }
+   },
+   "steps": [
+    {
+     "if": "always()",
+     "env": {
+      "SV": "${{ toJSON(job.services) }}"
+     },
+     "shell": "python3 {0}",
+     "run": "import json,os,subprocess,sys\nfor n,i in json.loads(os.environ['SV']).items():\n    d=json.loads(subprocess.run(['docker','inspect',i['id']],capture_output=True,text=True).stdout or '[{}]')[0]\n    if not d: print('DIFF::%s=gone'%n); continue\n    c=d['Config'];h=d['HostConfig'];o={}\n    o['cmd']=c['Cmd'];o['ep']=c['Entrypoint'];o['img']=c['Image'];o['run']=d['State']['Running']\n    e=[x for x in c['Env'] if not x.startswith(('PATH=','CI=','GITHUB_ACTIONS='))]\n    if e:o['env']=sorted(e)\n    m=sorted([x['Type'],x.get('Name','') if len(x.get('Name',''))<60 else 'anon',x['Source'] if x['Type']=='bind' else '',x['Destination'],x['RW']] for x in d['Mounts'])\n    home=os.environ['RUNNER_TEMP']\n    if m:o['mnt']=m\n    if h.get('PortBindings'):o['pb']=sorted((k,[(y['HostIp'],y['HostPort']) for y in v]) for k,v in h['PortBindings'].items())\n    if i.get('ports'):o['ports']=sorted(i['ports'])\n    l={k:v for k,v in (c.get('Labels') or {}).items() if k.startswith('ml')}\n    if l:o['lab']=l\n    if c.get('Healthcheck'):o['hc']=c['Healthcheck'].get('Test')\n    if c.get('Tty'):o['tty']=1\n    if c.get('User'):o['user']=c['User']\n    if c.get('WorkingDir') not in ('','/'):o['wd']=c['WorkingDir']\n    print('DIFF::%s=%s'%(n,json.dumps(o)))"
+    }
+   ]
+  }
+ }
+}

@@ -1,0 +1,38 @@
+## Runs and what matched
+
+| Fixture | Run | Jobs | Content |
+|---|---|---|---|
+| ml-svc1 | 51490538785 | 7 | which fields accept null, blank, boolean, wrong types; `w.yml` of this fixture is not valid (my error), the `o-*.yml` files are |
+| ml-svc3, ml-svc4, ml-svc5 | 51490552338, 51490801067, 51490808303 | 103 | every field of a service, read back with `docker inspect`: about 150 values |
+| ml-exec1 | 51491190934 | 18 | env, working-directory, custom shells, GITHUB_ENV, GITHUB_PATH, DOCKER_* in a job container |
+| ml-act1 | 51491494485 | 12 | args, entrypoint, env and inputs of docker steps and docker actions |
+| ml-path1, ml-path2 | 51491880406, 51492134933 | 5 | host paths in step env, inputs, args, outputs, annotations, hashFiles |
+| ml-img1 | 51492128039 | 26 | images: user, entrypoint, no bash, no sh, HOME, digest, HEALTHCHECK, options |
+| ml-mix1, ml-mix2 | 51492822798, 51492936425 | 25 | numbers and expressions in fields, called workflow, owners of files, trimmed text |
+| ml-mix4 | 51493778443 | 7 | runner variables that a workflow sets, annotations per image, GITHUB_ENV |
+| ml-mix5 | 51494380974 | 20 | services that end or get unhealthy, `job` context, `defaults.run`, mounts |
+| ml-mix6 | 51496229271 | 11 | job container stopped, removed or restarted by a step; background processes; stdin. The last five jobs were run one by one with `lci run --job` |
+| ml-min-ctrtimeout | 51499385762 | 4 | job and step timeout in a container, with and without a `trap`: same result |
+| ml-min-ctrhome | 51497948230 | 6 | `HOME` in a job container: #1000 again |
+
+Matched: command and entrypoint quoting (all forms but the ones in issue 5), env values with quotes, line breaks, tabs, unicode and 20 kB, `options` with tabs, quotes and `$VAR`, `--network host`, `--rm`, `--pull never`, unknown flags, numbers as options, digest, `docker://` prefix in any letter case; odd names and values in the env of container and docker steps; about 30 working directories; most of 30 custom shells; PATH additions; precedence of `container.env`; images curl, git, redis, nginx, distroless debug, busybox, mailpit; `--user`, `--read-only`, `--init`; services that exit, fail or restart; health checks that fail, time out or are `none`; six services; service names in any letter case; owners of files that a container step makes.
+
+Modes: `--isolate` gives the default result in ml-svc3, ml-svc4, ml-svc5, ml-exec1, ml-act1, ml-path1, ml-path2, ml-img1 and the minimal fixtures, except for the text of the workspace path; the ml-mix fixtures ran in the default mode only. `--parallel 3` (ml-exec1, ml-img1, ml-mix4, ml-act1) has no difference. `--hosted` was tried on ml-min-ownimage and ml-min-optfold only.
+
+## Seen again, not reported
+
+`HOME` from the `env:` of a step, of the job or from GITHUB_ENV in a job container (#1000; the fixture `ml-min-ctrhome` shows that JavaScript actions and `job.env` are the same case, `container.env` and `options: -e HOME` are not affected), empty values in `container.env` (pu20), RUNNER_TEMP and RUNNER_TOOL_CACHE in docker steps, RUNNER_WORKSPACE in a job container (#994), GITHUB_ACTION_PATH of docker actions (pu16), a `"` in GITHUB_PATH (#1275), missing `/__e`.
+
+## Small differences, not filed
+
+- A checkout in an image without git: tracked files have mode 664 on GitHub (archive download), 644 in lci (ml-mix5, job `umask`).
+- `image: 'Dockerfile '` of a docker action is an image name on GitHub (ml-act1, one run); an env name with `=` in a service (`FOO=x: bar`) is `FOO=x=bar` on GitHub, `FOO=x` in lci (ml-svc5).
+- `$0` of a step with a custom `sh -c` form is `sh` on GitHub, `/bin/sh` in lci.
+- `ports: ['[::1]:18151:80']` works on GitHub and fails here; this machine may have no IPv6, so it is not verified.
+
+## Not verified
+
+- `ml-mix6`: the part with a JavaScript action does not run in lci, because `alpine:3.20` has no node (known: lci uses the node of the image). The posts after a stopped container are compared by the conclusion of the job only.
+- ml-path1 and ml-path2: the docker action `./dk` is refused by both (contexts in `runs.env` that are not allowed there, my error); ml-mix1 covers the arguments.
+- Images that need a registry other than Docker Hub and gcr.io, private images, ARM images, rootless docker, podman.
+- setup actions inside containers (see nt.md, pt.md).

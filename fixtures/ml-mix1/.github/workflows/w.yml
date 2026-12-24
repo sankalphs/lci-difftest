@@ -1,0 +1,375 @@
+{
+ "on": "push",
+ "jobs": {
+  "usr": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "id": "u",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "docker://curlimages/curl:8.11.0",
+     "with": {
+      "entrypoint": "sh",
+      "args": "/github/workspace/usr.sh"
+     }
+    },
+    {
+     "id": "u2",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "docker://curlimages/curl:8.11.0",
+     "with": {
+      "entrypoint": "sh",
+      "args": "-c \"umask; stat -c %a%u $GITHUB_OUTPUT /github/home /github/workspace | tr \\\"\\n\\\" \\\" \\\"\""
+     }
+    },
+    {
+     "run": "stat -c \"%a %U\" \"$GITHUB_OUTPUT\" \"$GITHUB_WORKSPACE\" \"$RUNNER_TEMP\" \"$RUNNER_TEMP/_github_home\" | tr \"\\n\" \";\" | sed \"s/^/DIFF::modes=/\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_u=${{ steps.u.outcome }}\"\necho \"DIFF::oc_u2=${{ steps.u2.outcome }}\""
+    }
+   ]
+  },
+  "home": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "alpine:3.20",
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "run": "echo t > ~/.mlrc; echo \"DIFF::h=$HOME\""
+    },
+    {
+     "uses": "docker://alpine:3.20",
+     "with": {
+      "args": "sh -c \"cat /github/home/.mlrc | sed s/^/DIFF::shared=/; touch /github/home/.back\""
+     }
+    },
+    {
+     "run": "test -f ~/.back && echo \"DIFF::back=yes\""
+    },
+    {
+     "id": "comp",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "./comp"
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_comp=${{ steps.comp.outcome }}\""
+    }
+   ]
+  },
+  "homeh": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "uses": "docker://alpine:3.20",
+     "with": {
+      "args": "touch /github/home/.back"
+     }
+    },
+    {
+     "run": "test -f ~/.back && echo \"DIFF::back=yes\" || echo \"DIFF::back=no\"; test -f \"$RUNNER_TEMP/_github_home/.back\" && echo \"DIFF::tmpback=yes\""
+    },
+    {
+     "id": "comp",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "./comp"
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_comp=${{ steps.comp.outcome }}\""
+    }
+   ]
+  },
+  "argp": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "id": "d",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "./dk",
+     "with": {
+      "a": "${{ github.workspace }}/a",
+      "b": "--x=${{ github.workspace }}/a",
+      "c": "${{ github.workspace }}/"
+     }
+    },
+    {
+     "run": "echo \"DIFF::o=${{ steps.d.outputs.o }}\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_d=${{ steps.d.outcome }}\""
+    }
+   ]
+  },
+  "argc": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "alpine:3.20",
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "id": "d",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "./dk",
+     "with": {
+      "a": "${{ github.workspace }}/a",
+      "b": "--x=${{ github.workspace }}/a",
+      "c": "${{ runner.temp }}/t"
+     }
+    },
+    {
+     "run": "echo \"DIFF::o=${{ steps.d.outputs.o }}\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_d=${{ steps.d.outcome }}\""
+    }
+   ]
+  },
+  "hostout": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "debian:12-slim",
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "id": "a",
+     "run": "touch \"$RUNNER_TEMP/f\"; echo \"p=$RUNNER_TEMP/f\" >> \"$GITHUB_OUTPUT\""
+    },
+    {
+     "id": "j1",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "./js",
+     "with": {
+      "p": "${{ steps.a.outputs.p }}"
+     }
+    },
+    {
+     "id": "j2",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "./js",
+     "with": {
+      "p": "${{ runner.temp }}/f"
+     }
+    },
+    {
+     "id": "j3",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "./js",
+     "with": {
+      "p": "src/../s.py"
+     }
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_a=${{ steps.a.outcome }}\"\necho \"DIFF::oc_j1=${{ steps.j1.outcome }}\"\necho \"DIFF::oc_j2=${{ steps.j2.outcome }}\"\necho \"DIFF::oc_j3=${{ steps.j3.outcome }}\""
+    }
+   ]
+  },
+  "clico": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "debian:12-slim",
+   "env": {
+    "DOCKER_HOST": "tcp://docker:2375"
+   },
+   "steps": [
+    {
+     "id": "c",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "id": "j",
+     "continue-on-error": true,
+     "if": "always()",
+     "run": "echo x"
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_c=${{ steps.c.outcome }}\"\necho \"DIFF::oc_j=${{ steps.j.outcome }}\""
+    }
+   ]
+  },
+  "optn": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": {
+    "image": "alpine:3.20",
+    "options": "--cpus ${{ matrix.c }} --init=${{ matrix.i }} --hostname ${{ matrix.h }}",
+    "env": {
+     "N": "${{ matrix.c }}",
+     "I": "${{ matrix.i }}"
+    }
+   },
+   "strategy": {
+    "matrix": {
+     "c": [
+      1.5
+     ],
+     "i": [
+      true
+     ],
+     "h": [
+      16
+     ]
+    }
+   },
+   "steps": [
+    {
+     "run": "echo \"DIFF::n=$N $I $(hostname) $(cat /proc/1/comm)\""
+    }
+   ]
+  },
+  "svcexp": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "strategy": {
+    "matrix": {
+     "t": [
+      300.0
+     ],
+     "e": [
+      "sleep"
+     ]
+    }
+   },
+   "services": {
+    "s": {
+     "image": "alpine:3.20",
+     "entrypoint": "${{ matrix.e }}",
+     "command": "${{ matrix.t }}"
+    }
+   },
+   "steps": [
+    {
+     "run": "docker inspect -f \"DIFF::cmd={{json .Config.Cmd}} {{json .Config.Entrypoint}}\" ${{ job.services.s.id }}"
+    }
+   ]
+  },
+  "svcempty": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "s": {
+     "image": "redis:7-alpine",
+     "entrypoint": "${{ matrix.e }}",
+     "command": "${{ matrix.t }}",
+     "options": "${{ matrix.o }}"
+    }
+   },
+   "steps": [
+    {
+     "run": "docker inspect -f \"DIFF::cmd={{json .Config.Cmd}} {{json .Config.Entrypoint}}\" ${{ job.services.s.id }}"
+    }
+   ]
+  },
+  "own1": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "alpine:3.20",
+   "steps": [
+    {
+     "run": "mkdir -p d && echo x > d/f && chmod 700 d && chown -R 12345 d; echo \"DIFF::a=$(stat -c %u d)\""
+    },
+    {
+     "uses": "docker://alpine:3.20",
+     "with": {
+      "args": "stat -c DIFF::b=%u%a d"
+     }
+    }
+   ]
+  },
+  "exit": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "alpine:3.20",
+   "steps": [
+    {
+     "id": "e1",
+     "continue-on-error": true,
+     "if": "always()",
+     "run": "kill -9 $$"
+    },
+    {
+     "id": "e2",
+     "continue-on-error": true,
+     "if": "always()",
+     "run": "exit 200"
+    },
+    {
+     "id": "e3",
+     "continue-on-error": true,
+     "if": "always()",
+     "run": "kill -15 1; sleep 1; echo \"DIFF::e3=alive\""
+    },
+    {
+     "id": "e4",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "docker://alpine:3.20",
+     "with": {
+      "args": "sh -c \"kill -9 $$\""
+     }
+    },
+    {
+     "id": "e5",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "docker://alpine:3.20",
+     "with": {
+      "args": "nosuchprog"
+     }
+    },
+    {
+     "id": "e6",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "docker://alpine:3.20",
+     "with": {
+      "entrypoint": "/etc/passwd"
+     }
+    },
+    {
+     "run": "echo \"DIFF::end=ok\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_e1=${{ steps.e1.outcome }}\"\necho \"DIFF::oc_e2=${{ steps.e2.outcome }}\"\necho \"DIFF::oc_e3=${{ steps.e3.outcome }}\"\necho \"DIFF::oc_e4=${{ steps.e4.outcome }}\"\necho \"DIFF::oc_e5=${{ steps.e5.outcome }}\"\necho \"DIFF::oc_e6=${{ steps.e6.outcome }}\""
+    }
+   ]
+  }
+ }
+}

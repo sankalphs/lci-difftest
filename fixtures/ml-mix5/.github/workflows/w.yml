@@ -1,0 +1,413 @@
+{
+ "on": "push",
+ "jobs": {
+  "die": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "s": {
+     "image": "alpine:3.20",
+     "command": "true",
+     "options": "--health-cmd true --health-interval 2s "
+    }
+   },
+   "steps": [
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::st=$(docker inspect -f \"{{.State.Status}} {{.State.ExitCode}}\" ${{ job.services.s.id }}) ${{ job.status }}\""
+    }
+   ]
+  },
+  "die1": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "s": {
+     "image": "alpine:3.20",
+     "command": "false",
+     "options": "--health-cmd true --health-interval 2s "
+    }
+   },
+   "steps": [
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::st=$(docker inspect -f \"{{.State.Status}} {{.State.ExitCode}}\" ${{ job.services.s.id }}) ${{ job.status }}\""
+    }
+   ]
+  },
+  "dieslow": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "s": {
+     "image": "alpine:3.20",
+     "command": "sh -c \"sleep 3; exit 4\"",
+     "options": "--health-cmd false --health-interval 1s --health-retries 30"
+    }
+   },
+   "steps": [
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::st=$(docker inspect -f \"{{.State.Status}} {{.State.ExitCode}}\" ${{ job.services.s.id }}) ${{ job.status }}\""
+    }
+   ]
+  },
+  "dienoh": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "s": {
+     "image": "alpine:3.20",
+     "command": "sh -c \"exit 5\""
+    }
+   },
+   "steps": [
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::st=$(docker inspect -f \"{{.State.Status}} {{.State.ExitCode}}\" ${{ job.services.s.id }}) ${{ job.status }}\""
+    }
+   ]
+  },
+  "dierestart": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "s": {
+     "image": "alpine:3.20",
+     "command": "sh -c \"sleep 1; exit 5\"",
+     "options": "--restart on-failure:2"
+    }
+   },
+   "steps": [
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::st=$(docker inspect -f \"{{.State.Status}} {{.State.ExitCode}}\" ${{ job.services.s.id }}) ${{ job.status }}\""
+    }
+   ]
+  },
+  "healthy1": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "s": {
+     "image": "alpine:3.20",
+     "command": "sleep 300",
+     "options": "--health-cmd \"test -f /ok || { touch /ok; false; }\" --health-interval 1s --health-retries 3"
+    }
+   },
+   "steps": [
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::st=$(docker inspect -f \"{{.State.Status}} {{.State.ExitCode}}\" ${{ job.services.s.id }}) ${{ job.status }}\""
+    }
+   ]
+  },
+  "healthto": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "s": {
+     "image": "alpine:3.20",
+     "command": "sleep 300",
+     "options": "--health-cmd \"sleep 5\" --health-interval 1s --health-timeout 1s --health-retries 2"
+    }
+   },
+   "steps": [
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::st=$(docker inspect -f \"{{.State.Status}} {{.State.ExitCode}}\" ${{ job.services.s.id }}) ${{ job.status }}\""
+    }
+   ]
+  },
+  "nohc": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "s": {
+     "image": "alpine:3.20",
+     "command": "sleep 300",
+     "options": "--health-cmd none"
+    }
+   },
+   "steps": [
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::st=$(docker inspect -f \"{{.State.Status}} {{.State.ExitCode}}\" ${{ job.services.s.id }}) ${{ job.status }}\""
+    }
+   ]
+  },
+  "healthexec": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "s": {
+     "image": "alpine:3.20",
+     "command": "sleep 300",
+     "options": "--health-cmd=nosuchprog --health-interval=1s --health-retries=2"
+    }
+   },
+   "steps": [
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::st=$(docker inspect -f \"{{.State.Status}} {{.State.ExitCode}}\" ${{ job.services.s.id }}) ${{ job.status }}\""
+    }
+   ]
+  },
+  "ctxh": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "services": {
+    "a": {
+     "image": "redis:7-alpine",
+     "ports": [
+      "6379",
+      "18181:6380/udp"
+     ]
+    },
+    "b": {
+     "image": "alpine:3.20",
+     "command": "sleep 300"
+    }
+   },
+   "steps": [
+    {
+     "env": {
+      "J": "${{ toJSON(job) }}"
+     },
+     "run": "echo \"$J\" | tr -d \" \\n\" | sed -E \"s/[0-9a-f]{64}/ID/g; s/github_network_[0-9a-f]+/NET/g; s/^/DIFF::job=/\"; echo"
+    },
+    {
+     "env": {
+      "J": "${{ toJSON(job.services) }}"
+     },
+     "run": "echo \"$J\" | tr -d \" \\n\" | sed -E \"s/[0-9a-f]{64}/ID/g; s/github_network_[0-9a-f]+/NET/g; s/^/DIFF::svc=/\"; echo"
+    }
+   ]
+  },
+  "ctxc": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": {
+    "image": "alpine:3.20",
+    "ports": [
+     80
+    ]
+   },
+   "services": {
+    "a": {
+     "image": "redis:7-alpine"
+    }
+   },
+   "steps": [
+    {
+     "env": {
+      "J": "${{ toJSON(job) }}"
+     },
+     "run": "echo \"$J\" | tr -d \" \\n\" | sed -E \"s/[0-9a-f]{64}/ID/g; s/github_network_[0-9a-f]+/NET/g; s/^/DIFF::job=/\"; echo"
+    },
+    {
+     "env": {
+      "J": "${{ toJSON(fromJSON('[]')) }}"
+     },
+     "run": "echo \"$J\" | tr -d \" \\n\" | sed -E \"s/[0-9a-f]{64}/ID/g; s/github_network_[0-9a-f]+/NET/g; s/^/DIFF::runner=/\"; echo"
+    },
+    {
+     "run": "echo \"DIFF::cid=$(test \"$(hostname)\" = \"$(echo ${{ job.container.id }} | cut -c1-12)\" && echo same)\""
+    }
+   ]
+  },
+  "defs": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "alpine:3.20",
+   "defaults": {
+    "run": {
+     "shell": "sh -e {0} ${{ github.workspace }}/x",
+     "working-directory": "${{ github.workspace }}/app/"
+    }
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "run": "echo \"DIFF::a1=$(echo \"$1\" | cut -d/ -f1-3) ${PWD##*/}\""
+    }
+   ]
+  },
+  "defh": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "defaults": {
+    "run": {
+     "shell": "sh -e {0} ${{ github.workspace }}/x",
+     "working-directory": "${{ github.workspace }}/app/"
+    }
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "run": "echo \"DIFF::a1=$(test \"$1\" = \"$GITHUB_WORKSPACE/x\" && echo ws) ${PWD##*/}\""
+    }
+   ]
+  },
+  "comp": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "alpine:3.20",
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "id": "c",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "./comp"
+    },
+    {
+     "run": "echo \"DIFF::co=${{ steps.c.outputs.o }}\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_c=${{ steps.c.outcome }}\""
+    }
+   ]
+  },
+  "many": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "alpine:3.20",
+   "services": {
+    "s1": {
+     "image": "alpine:3.20",
+     "command": "sleep 300"
+    },
+    "s2": {
+     "image": "alpine:3.20",
+     "command": "sleep 300"
+    },
+    "s3": {
+     "image": "alpine:3.20",
+     "command": "sleep 300"
+    },
+    "s4": {
+     "image": "alpine:3.20",
+     "command": "sleep 300"
+    },
+    "s5": {
+     "image": "alpine:3.20",
+     "command": "sleep 300"
+    },
+    "s6": {
+     "image": "alpine:3.20",
+     "command": "sleep 300"
+    }
+   },
+   "steps": [
+    {
+     "run": "n=0; for i in 1 2 3 4 5 6; do getent hosts s$i >/dev/null && n=$((n+1)); done; echo \"DIFF::n=$n\""
+    }
+   ]
+  },
+  "case": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "alpine:3.20",
+   "services": {
+    "MyDb": {
+     "image": "alpine:3.20",
+     "command": "sleep 300"
+    }
+   },
+   "steps": [
+    {
+     "run": "for h in MyDb mydb MYDB; do getent hosts $h >/dev/null && echo \"DIFF::h_$h=yes\" || echo \"DIFF::h_$h=no\"; done"
+    }
+   ]
+  },
+  "wtemp": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "alpine:3.20",
+   "steps": [
+    {
+     "id": "a",
+     "continue-on-error": true,
+     "if": "always()",
+     "working-directory": "${{ runner.temp }}",
+     "run": "echo \"DIFF::wt=$PWD\""
+    },
+    {
+     "id": "b",
+     "continue-on-error": true,
+     "if": "always()",
+     "working-directory": "/github/home",
+     "run": "echo \"DIFF::wh=$PWD\""
+    },
+    {
+     "id": "c",
+     "continue-on-error": true,
+     "if": "always()",
+     "working-directory": "/nosuch",
+     "run": "echo no"
+    },
+    {
+     "id": "d",
+     "continue-on-error": true,
+     "if": "always()",
+     "working-directory": "${{ runner.temp }}/new",
+     "run": "echo no"
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_a=${{ steps.a.outcome }}\"\necho \"DIFF::oc_b=${{ steps.b.outcome }}\"\necho \"DIFF::oc_c=${{ steps.c.outcome }}\"\necho \"DIFF::oc_d=${{ steps.d.outcome }}\""
+    }
+   ]
+  },
+  "umask": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "debian:12-slim",
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "run": "echo \"DIFF::um=$(ulimit -n >/dev/null; stat -c %a show.sh app) $(stat -c %a /github/home /github/workflow /__w /__w/_temp | tr \"\\n\" \" \")\""
+    }
+   ]
+  },
+  "mounts": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "container": "debian:12-slim",
+   "steps": [
+    {
+     "run": "cut -d\" \" -f2 /proc/mounts | grep -E \"^/(__|github|var/run)\" | sort | sed \"s#/__w/[^_].*#/__w/REPO#\" | tr \"\\n\" \" \" | sed \"s/^/DIFF::mnt=/\"; echo; echo \"DIFF::ls=$(ls -A / | tr \"\\n\" \" \")\"; ls -A /__w /__w/_temp /github; echo \"DIFF::node=$(ls /__e 2>/dev/null | tr \"\\n\" \" \")\""
+    }
+   ]
+  },
+  "dmounts": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "steps": [
+    {
+     "id": "d",
+     "continue-on-error": true,
+     "if": "always()",
+     "uses": "docker://debian:12-slim",
+     "with": {
+      "args": "sh -c \"cut -d\\\" \\\" -f2 /proc/mounts | grep -E \\\"^/(__|github|var/run)\\\" | sort | tr \\\"\\n\\\" \\\" \\\" | sed s/^/DIFF::mnt=/; echo; id -u; stat -c %a /github/home /github/workflow /github/workspace\""
+     }
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::oc_d=${{ steps.d.outcome }}\""
+    }
+   ]
+  }
+ }
+}
