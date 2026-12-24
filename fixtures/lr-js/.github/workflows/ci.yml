@@ -1,0 +1,112 @@
+name: lr-js
+on: push
+env: {TURBO_TELEMETRY_DISABLED: 1, DO_NOT_TRACK: 1, NO_COLOR: 1}
+jobs:
+  turbo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          npx turbo run test > log.txt 2>&1 || rc=$?
+          cat log.txt; grep -cE '^::(end)?group::' log.txt | sed 's/^/DIFF::turbo_groups=/' ; grep Cached: log.txt | tr -s ' ' | sed 's/^/DIFF::turbo1=/'
+          exit ${rc:-0}
+      - if: always()
+        env: {API_URL: x}
+        run: |        # strict env mode: the undeclared variable does not reach the task
+          npx turbo run test --filter=@lr/web --force | grep -E 'Tasks:|Failed:' | tr -s ' ' | sed 's/^/DIFF::turbo_strict=/'
+          npx turbo run test --filter=@lr/web --force --env-mode=loose | grep -E 'Tasks:|Failed:' | tr -s ' ' | sed 's/^/DIFF::turbo_loose=/'
+          npx turbo run test --filter=@lr/web --dry=json | node -e 'const d=JSON.parse(require("fs").readFileSync(0)); const t=d.tasks.find(t=>t.task==="test"); console.log("DIFF::turbo_hash="+t.hash+" "+t.envMode+" "+t.cache.status)'
+      - if: always()
+        run: |
+          npx turbo prune @lr/app --docker > /dev/null 2>&1 && (cd out/full && find . -type f | sort | tr '\n' ' ' | sed 's/^/DIFF::prune=/'); echo
+      - if: always()
+        run: echo "DIFF::dirty=$(git status --porcelain | tr '\n' ' ')"
+  nx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          npx nx run-many -t test > log.txt 2>&1 || rc=$?
+          cat log.txt; grep Cache: log.txt | tr -s ' ' | sed 's/^/DIFF::nx1=/'; grep -c '^::group' log.txt | sed 's/^/DIFF::nx_groups=/'
+          exit ${rc:-0}
+      - if: always()
+        run: npx nx run-many -t build | grep Cache | tr -s ' ' | sed 's/^/DIFF::nx2=/'
+      - if: always()
+        env: {NX_DAEMON: 'true'}
+        run: |
+          npx nx show projects --json | sed 's/^/DIFF::nx_projects=/'
+          npx nx daemon 2>&1 | grep -ciE 'running|is a' | sed 's/^/DIFF::nx_daemon=/'
+      - if: always()
+        env: {NX_DAEMON: 'true'}
+        run: npx nx daemon --stop > /dev/null; echo "DIFF::nx_stop=$?"
+  lage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: npx lage test --no-verbose 2>&1 | tee log.txt; rc=${PIPESTATUS[0]}; grep 'Tasks Count' log.txt | sed 's/^/DIFF::lage1=/'; exit $rc
+        shell: bash
+      - if: always()
+        run: npx lage build --no-verbose 2>&1 | grep 'Tasks Count' | sed 's/^/DIFF::lage2=/'
+      - if: always()
+        run: npx lage info test 2>/dev/null | node -e 'const d=JSON.parse(require("fs").readFileSync(0)); console.log("DIFF::lage_info="+d.packageTasks.map(t=>t.id).sort().join())'
+  wireit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: npm run w:test 2>&1 | tee log.txt; rc=${PIPESTATUS[0]}; grep -E 'Ran|failed' log.txt | sed 's/ in .*//;s/^/DIFF::wireit1=/'; exit $rc
+        shell: bash
+      - if: always()
+        run: npm run w:test 2>&1 | grep -E 'Ran' | sed 's/ in .*//;s/^/DIFF::wireit2=/' || true
+  moon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: npm ci --no-audit --no-fund
+      - run: npx moon run :mbuild :mtest > log.txt 2>&1 || rc=$?; cat log.txt; grep -E '^▮.*\(' log.txt | sed -E 's/\([0-9.]+m?s, /(/' | sort | tr '\n' ' ' | sed 's/^/DIFF::moon1=/'; echo; exit ${rc:-0}
+      - if: always()
+        run: npx moon ci :mbuild :mtest > log.txt 2>&1 || rc=$?; cat log.txt; grep -c '^::group' log.txt | sed 's/^/DIFF::moon_groups=/'; grep -E 'Tasks:' log.txt | sed 's/^/DIFF::moonci=/'; echo "DIFF::moonci_rc=${rc:-0}"
+      - if: always()
+        run: npx moon query projects --json 2>/dev/null | node -e 'const d=JSON.parse(require("fs").readFileSync(0)); console.log("DIFF::moon_projects="+d.projects.map(p=>p.id).sort().join())'
+  affected:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs: {nx: '${{ steps.a.outputs.nx }}', turbo: '${{ steps.a.outputs.turbo }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - id: a
+        run: |            # a clone with two commits of its own
+          git clone -q . "$RUNNER_TEMP/r" && ln -s "$PWD/node_modules" "$RUNNER_TEMP/r/node_modules" && cd "$RUNNER_TEMP/r"
+          git config user.name ci && git config user.email ci@example.invalid && git config --unset remote.origin.url || true
+          echo '// x' >> packages/web/test.js && git commit -qam "change web" && echo '// y' >> packages/lib/build.js && git commit -qam "change lib"
+          nx=$(npx nx show projects --affected --base=HEAD~1 --head=HEAD --json); echo "DIFF::nx_affected=$nx"
+          nx2=$(npx nx show projects --affected --base=HEAD~2 --head=HEAD --json | node -pe 'JSON.stringify(JSON.parse(require("fs").readFileSync(0)).sort())'); echo "DIFF::nx_affected2=$nx2"
+          t=$(TURBO_SCM_BASE=HEAD~1 npx turbo run test --affected --dry=json | node -pe 'JSON.stringify(JSON.parse(require("fs").readFileSync(0)).packages.sort())'); echo "DIFF::turbo_affected=$t"
+          echo "DIFF::turbo_event=$(npx turbo run test --affected --dry=json | node -pe 'JSON.stringify(JSON.parse(require("fs").readFileSync(0)).packages.sort())')"
+          echo "DIFF::lage_since=$(npx lage info test --since HEAD~1 2>/dev/null | node -pe 'JSON.parse(require("fs").readFileSync(0)).packageTasks.map(t=>t.id).sort().join()')"
+          echo "DIFF::moon_affected=$(npx moon query projects --affected 2>/dev/null | tr -s '\t ' ' ' | cut -d' ' -f1 | tr '\n' ' ')"
+          echo "DIFF::npm_ws=$(npm ls -ws --depth=0 --json 2>/dev/null | node -pe 'Object.keys(JSON.parse(require("fs").readFileSync(0)).dependencies).sort().join()')"
+          echo "nx=$nx2" >> "$GITHUB_OUTPUT"; echo "turbo=$t" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with: {name: mods, path: packages/*/package.json}
+  leg:
+    needs: affected
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix: {pkg: "${{ fromJSON(needs.affected.outputs.nx) }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: npx nx run ${{ matrix.pkg }}:test > log.txt 2>&1 || rc=$?; grep -E 'Successfully|Failed|failed' log.txt | head -1 | sed 's/^/DIFF::leg=/'; exit ${rc:-0}

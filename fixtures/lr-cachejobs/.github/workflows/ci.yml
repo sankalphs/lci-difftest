@@ -1,0 +1,66 @@
+name: lr-cachejobs
+on: push
+env: {TURBO_TELEMETRY_DISABLED: 1, DO_NOT_TRACK: 1, NO_COLOR: 1}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/cache@v4
+        with:
+          path: |
+            .nx
+            .turbo
+            .moon/cache
+            node_modules/.cache/lage
+            .wireit
+          key: tools-${{ github.run_id }}-${{ hashFiles('package-lock.json') }}
+      - run: |
+          npx nx run-many -t test | grep Cache: | tr -s ' ' | sed 's/^/DIFF::nx=/'
+          npx turbo run test | grep Cached: | tr -s ' ' | sed 's/^/DIFF::turbo=/'
+          npx lage test --no-verbose 2>&1 | grep 'Tasks Count' | sed 's/^/DIFF::lage=/'
+          npx moon run lib:mbuild app:mtest > log.txt 2>&1; grep Tasks: log.txt | tr -s ' ' | sed 's/^/DIFF::moon=/'
+          npm run w:test 2>&1 | grep Ran | sed 's/ in .*//;s/^/DIFF::wireit=/'
+          cat /etc/machine-id /var/lib/dbus/machine-id | sort | uniq -c
+      - uses: actions/upload-artifact@v4
+        with: {name: nx, path: .nx, include-hidden-files: true}
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env: {API_URL: http://x}      # packages/web/test.js fails with it; no tool knows that it is an input
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: |
+            .nx
+            .turbo
+            .moon/cache
+            node_modules/.cache/lage
+            .wireit
+          key: tools-${{ github.run_id }}-${{ hashFiles('package-lock.json') }}
+      - run: |
+          echo "DIFF::hit=${{ steps.c.outputs.cache-hit }}"
+          npx nx run-many -t test > log.txt 2>&1; echo "DIFF::nx_rc=$?"; cat log.txt; grep Cache: log.txt | tr -s ' ' | sed 's/^/DIFF::nx=/'; echo "DIFF::nx_unrecognized=$(grep -c Unrecognized log.txt)"
+          npx turbo run test > log.txt 2>&1; echo "DIFF::turbo_rc=$?"; grep Cached: log.txt | tr -s ' ' | sed 's/^/DIFF::turbo=/'
+          npx lage test --no-verbose > log.txt 2>&1; echo "DIFF::lage_rc=$?"; grep 'Tasks Count' log.txt | sed 's/^/DIFF::lage=/'
+          npx moon run lib:mbuild app:mtest > log.txt 2>&1; grep Tasks: log.txt | tr -s ' ' | sed 's/^/DIFF::moon=/'
+          npm run w:test 2>&1 | grep Ran | sed 's/ in .*//;s/^/DIFF::wireit=/'
+          cat /etc/machine-id /var/lib/dbus/machine-id | sort | uniq -c
+      - run: npx nx run-many -t test           # fails on a machine that does not have the result
+  shard:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env: {API_URL: http://x}
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with: {name: nx, path: .nx}
+      - run: npx nx run-many -t test

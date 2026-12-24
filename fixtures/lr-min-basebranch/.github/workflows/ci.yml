@@ -1,0 +1,17 @@
+name: lr-min-basebranch
+on: push
+env: {TURBO_TELEMETRY_DISABLED: 1, DO_NOT_TRACK: 1, NO_COLOR: 1}
+jobs:
+  affected:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        cmd: [nx affected -t test, turbo run test --affected, 'moon ci :mtest', lage test --since main]
+    steps:
+      - uses: actions/checkout@v5            # depth 1: no branch main
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          npx ${{ matrix.cmd }} > log.txt 2>&1 || rc=$?; cat log.txt
+          echo "DIFF::a_ran=$(grep -c 'test of a' log.txt) b_ran=$(grep -c 'test of b' log.txt)"; exit ${rc:-0}

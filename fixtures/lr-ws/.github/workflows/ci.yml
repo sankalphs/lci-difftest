@@ -1,0 +1,80 @@
+name: lr-ws
+on: push
+jobs:
+  changes:            # package list by a change against a base, made in a clone of its own
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs: {m: '${{ steps.m.outputs.m }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - id: m
+        run: |
+          git clone -q . "$RUNNER_TEMP/c" && cd "$RUNNER_TEMP/c" && git config user.name ci && git config user.email ci@example.invalid
+          echo '// x' >> js/core/index.js; echo '# x' >> py/app/test_app.py; echo '// x' >> go/core/core.go; git commit -qam x
+          m=$(git diff --name-only HEAD~1 | cut -d/ -f1,2 | sort -u | jq -Rcn '{include: [inputs | split("/") | {lang: .[0], pkg: .[1]}]}'); echo "DIFF::m=$m"; echo "m=$m" >> "$GITHUB_OUTPUT"
+          (cd js && npm install --package-lock-only --ignore-scripts --no-audit --no-fund > /dev/null 2>&1; npm query .workspace | jq -c '[.[].name]' | sed 's/^/DIFF::npm_query=/')
+          (cd js && npx -y pnpm@10.12.1 ls -r --depth -1 --json --filter '...[HEAD~1]' | jq -c '[.[].name]|sort' | sed 's/^/DIFF::pnpm_since=/')
+          (cd js && npx -y pnpm@10.12.1 -r --filter '...[HEAD~1]' --workspace-concurrency 1 exec pwd | sed 's#.*/##' | tr '\n' ' ' | sed 's/^/DIFF::pnpm_exec=/'); echo
+  leg:
+    needs: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.m) }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::leg=${{ matrix.lang }}/${{ matrix.pkg }} $(ls ${{ matrix.lang }}/${{ matrix.pkg }} | tr '\n' ' ')"
+  uv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q uv==0.9.18
+      - run: cd py && uv lock -q && uv sync -q --package lr-app && uv run -q --package lr-app python app/test_app.py
+      - run: cd py && uv tree --package lr-app --depth 1 2>/dev/null | sort | tr '\n' ' ' | sed 's/^/DIFF::uvtree=/'; echo; uv export --project py --no-hashes --no-header --package lr-app 2>/dev/null | grep -v '^ *#' | tr '\n' ' ' | sed 's/^/DIFF::uvexport=/'; echo
+      - run: git status --porcelain | tr '\n' ' ' | sed 's/^/DIFF::uvdirty=/'; echo; git diff --exit-code
+  cargo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: cd rs && cargo test -q -p lr-app 2>&1 | grep 'test result' | head -1 | sed 's/;.*finished.*//; s/^/DIFF::cargo=/'
+      - run: cd rs && cargo metadata --format-version 1 --no-deps | jq -c '[.packages[].name]|sort' | sed 's/^/DIFF::cargo_members=/'; cargo tree --manifest-path rs/Cargo.toml -p lr-app --prefix none | sed 's/ (.*//' | tr '\n' ' ' | sed 's/^/DIFF::cargo_tree=/'; echo
+      - run: cd rs && cargo build --locked -q && test -f Cargo.lock
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with: {go-version: '1.23.12', cache: false}
+      - run: cd go && go test ./core/... ./app/... | cut -f1,2 | tr '\n' ';' | tr '\t' ' ' | sed 's/^/DIFF::go=/'; echo; go env GOWORK | sed 's#.*/lci-difftest/##; s/^/DIFF::gowork=/'
+      - run: cd go/app && GOWORK=off go test ./...        # needs a replace or a release of core
+  js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: cd js && npm install --no-audit --no-fund > /dev/null 2>&1; npm test -ws --if-present 2>&1 | grep -E 'ok$' | sed 's/^/DIFF::npm_ws=/'
+      - run: cd js && npm run build -w core 2>&1 | grep -i missing | sed 's/^/DIFF::npm_missing=/'; npm run build -w core
+      - if: always()
+        run: git diff --exit-code && test -z "$(git status --porcelain)"
+  runners:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL https://github.com/casey/just/releases/download/1.36.0/just-1.36.0-x86_64-unknown-linux-musl.tar.gz | tar xz just
+          curl -fsSL https://github.com/go-task/task/releases/download/v3.40.0/task_linux_amd64.tar.gz | tar xz task
+      - run: make test | sed 's/^/DIFF::make_test=/'; make | tail -1 | sed 's/^/DIFF::make=/'; make | sed 's/^/DIFF::make2=/'
+      - run: |
+          $RUNNER_TEMP/just | sed 's/^/DIFF::just=/'; $RUNNER_TEMP/just fail || echo "DIFF::just_rc=$?"
+      - run: |
+          $RUNNER_TEMP/task test 2>&1 | grep -v '^task: \[' | tr '\n' ' ' | sed 's/^/DIFF::task=/'; echo; $RUNNER_TEMP/task gen 2>&1 | tr '\n' ' ' | sed 's/^/DIFF::task2=/'; echo; $RUNNER_TEMP/task fail 2>&1 | tail -1 | sed 's/^/DIFF::task_fail=/'; $RUNNER_TEMP/task fail
+      - if: always()
+        run: make check test && $RUNNER_TEMP/task --list-all --json | jq -c '[.tasks[].name]' | sed 's/^/DIFF::tasks=/'
