@@ -1,0 +1,34 @@
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          mkdir -p ./-cache d1 d2 d3
+          echo x > ./-cache/x.txt; echo x > 'd1/a\tb.txt'; echo x > "d2/$(printf 'a\nb.txt')"; echo x > d3/ab.txt
+      - uses: actions/cache/save@v4
+        with: {path: '-cache', key: 'dash-${{ github.run_id }}'}
+      - uses: actions/cache/save@v4
+        with: {path: 'd1/*', key: 'backslash-${{ github.run_id }}'}
+      - uses: actions/cache/save@v4
+        with: {path: 'd2/*', key: 'newline-${{ github.run_id }}'}
+      - uses: actions/cache/save@v4
+        with: {path: 'd3/*', key: 'control-${{ github.run_id }}'}
+      - id: dash
+        uses: actions/cache/restore@v4
+        with: {path: '-cache', key: 'dash-${{ github.run_id }}'}
+      - id: backslash
+        uses: actions/cache/restore@v4
+        with: {path: 'd1/*', key: 'backslash-${{ github.run_id }}'}
+      - id: newline
+        uses: actions/cache/restore@v4
+        with: {path: 'd2/*', key: 'newline-${{ github.run_id }}'}
+      - id: control
+        uses: actions/cache/restore@v4
+        with: {path: 'd3/*', key: 'control-${{ github.run_id }}'}
+      - run: |
+          echo 'DIFF::dash=${{ steps.dash.outputs.cache-hit }}'
+          echo 'DIFF::backslash=${{ steps.backslash.outputs.cache-hit }}'
+          echo 'DIFF::newline=${{ steps.newline.outputs.cache-hit }}'
+          echo 'DIFF::control=${{ steps.control.outputs.cache-hit }}'
