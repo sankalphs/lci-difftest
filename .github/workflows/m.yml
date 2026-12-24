@@ -1,0 +1,26 @@
+on: push
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - {uses: actions/checkout@v5, with: {path: a}}
+      - {uses: actions/checkout@v5, with: {path: b, sparse-checkout: d}}
+      - {uses: actions/checkout@v5, with: {path: c, fetch-depth: 0}}
+      - id: t
+        shell: python3 {0}
+        run: |
+          import os, time
+          n = time.time()
+          for r in 'abc':
+              o = os.popen('git -C %s ls-files' % r).read().split('\n')[:-1]
+              o = [f for f in o if os.path.lexists(r + '/' + f)]
+              t = [os.lstat(r + '/' + f).st_mtime for f in o]
+              print('DIFF::%s_new=%s' % (r, all(0 <= n - x < 120 for x in t)))
+              print('DIFF::%s_order=%s' % (r, all(x <= y for x, y in zip(t, t[1:]))))
+              print('DIFF::%s_files=%s' % (r, len(o)))
+              D = {os.path.dirname(f) for f in o}
+              print('DIFF::%s_dirs=%s' % (r, all(0 <= n - os.lstat(r + '/' + x).st_mtime < 120 for x in D)))
+              print('DIFF::%s_link=%s' % (r, [0 <= n - os.lstat(r + '/' + x).st_mtime < 120 for x in o if os.path.islink(r + '/' + x)]))
+              print('DIFF::%s_st=%s' % (r, os.popen('git -C %s status --porcelain' % r).read()))
+      - run: cd a && echo x >> d/f1 && rm z1 && mkdir n && echo > n/u && touch -d 2001-01-01 d/f2 e/g1 && chmod +x d/f3 && ln -sf f3 e/l
