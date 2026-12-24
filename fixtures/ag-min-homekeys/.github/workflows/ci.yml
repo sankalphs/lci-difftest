@@ -1,0 +1,28 @@
+name: ag-min-homekeys
+on: push
+jobs:
+  deploy:                         # correct: the key comes from a secret
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {AGE_KEY: "${{ secrets.AG_AGE_KEY }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh tools.sh
+      - run: |
+          mkdir -p ~/.config/sops/age
+          echo "$AGE_KEY" > ~/.config/sops/age/keys.txt
+  decrypt:                        # planted bug: this job has no key
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh tools.sh
+      - run: sops -d secrets.yaml
+  signature:                      # planted bug: gpg.ssh.allowedSignersFile is not set
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          git hash-object -t tree -w /dev/null
+          git verify-tag "$(git hash-object -t tag -w tag.txt)"
