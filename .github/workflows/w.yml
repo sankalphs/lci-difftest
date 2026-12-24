@@ -1,0 +1,24 @@
+on: push
+jobs:
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    container:
+      image: alpine:3.20
+      volumes: ['ml-a:/a:ro,z', 'ml-b:/b:ro']
+    steps:
+      - run: echo x > /a/f && echo "DIFF::ro_z=writable"
+      - run: "! touch /b/f && echo 'DIFF::ro=read-only'"
+  service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    services:
+      web: {image: 'alpine:3.20', volumes: ['ml-c:/conf:ro,z'], command: 'sh -c "chown -R nobody /conf && exec sleep 300"'}
+    steps:
+      - run: sleep 2; docker exec ${{ job.services.web.id }} true && echo "DIFF::service=running"
+  upper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    container: {image: 'alpine:3.20', volumes: ['ml-d:/d:RO']}
+    steps:
+      - run: "! touch /d/f && echo 'DIFF::upper=read-only'"
