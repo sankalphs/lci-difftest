@@ -1,0 +1,53 @@
+name: aj-front
+on: push
+jobs:
+  storybook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults: {run: {working-directory: storybook}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm install --no-audit --no-fund
+      - run: npx storybook build -o out --quiet
+      - run: echo "DIFF::stories=$(node -p 'Object.keys(JSON.parse(fs.readFileSync("out/index.json")).entries).join()')"
+      - run: cp broken.stories.js src/ && npx storybook build -o out2 --quiet      # planted: missing import
+  wdio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults: {run: {working-directory: wdio}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm install --no-audit --no-fund
+      - run: npx wdio run wdio.conf.js                                             # planted: wrong total
+  lhci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults: {run: {working-directory: lhci}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: npx -y @lhci/cli@0.15.1 autorun                                       # planted: image without alt
+      - if: always()
+        run: echo "DIFF::lhr=$(ls lhr | sed 's/.*report/report/' | sort | tr '\n' ' ')"
+  electron:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults: {run: {working-directory: eb}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm install --no-audit --no-fund
+      - run: npx electron-builder --dir --publish never
+      - run: xvfb-run -a dist/linux-unpacked/aj-desk --no-sandbox
+      - run: xvfb-run -a npx electron --no-sandbox . --strict                      # planted: exit 3
+  electron-sandbox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults: {run: {working-directory: eb}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm install --no-audit --no-fund
+      - run: xvfb-run -a npx electron .                                            # planted: needs --no-sandbox on the runner
+  tauri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: pkg-config --print-errors --exists 'webkit2gtk-4.1 >= 2.38'           # what wry's build script does

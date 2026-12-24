@@ -1,0 +1,40 @@
+name: aj-mobile
+on: push
+jobs:
+  expo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env: {EXPO_NO_TELEMETRY: '1', EXPO_OFFLINE: '1', EXPO_PUBLIC_API: ci}
+    defaults: {run: {working-directory: expo}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm install --no-audit --no-fund --legacy-peer-deps
+      - run: npx expo export --platform web
+      - run: echo "DIFF::api=$(grep -rhoE '"api "[^)]{0,30}|api ci' dist | head -1)"
+      - run: npx expo prebuild --platform android --no-install
+      - run: echo "DIFF::android=$(grep -rhE 'applicationId' android/app/build.gradle | tr -d ' ')"
+      - run: echo "import './gone';" >> index.js && npx expo export --platform web --clear     # planted
+  capacitor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults: {run: {working-directory: cap}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm install --no-audit --no-fund
+      - run: npx cap add android && npx cap sync android
+      - run: echo "DIFF::cap=$(cat android/app/src/main/assets/public/index.html)"
+      - run: rm -r www && npx cap copy android                                                # planted
+  angular:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: npx -y @angular/cli@20.3.0 new app --defaults --skip-git --skip-install
+      - run: echo "DIFF::ng=$(ls app/src/app | tr '\n' ' ') $(jq -c '.cli // {}' app/angular.json)"
+      - run: test -f app/src/app/app.scss                                                     # planted: the default is css
+  tauri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults: {run: {working-directory: tauri}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo check -q                                                                   # planted: no libwebkit2gtk-4.1-dev

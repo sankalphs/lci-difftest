@@ -1,0 +1,1 @@
+const fs=require('fs');require('https').createServer({key:fs.readFileSync(__dirname+'/ci/srv.key'),cert:fs.readFileSync(__dirname+'/ci/srv.pem')},(q,r)=>{r.setHeader('content-type','text/html');r.end('<h1>shop is open</h1>')}).listen(8453,'127.0.0.1')
