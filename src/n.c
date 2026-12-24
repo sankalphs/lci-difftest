@@ -1,2 +1,2 @@
 #include "n.h"
-int n(void) { return N; }
+int n(void) { int unused; return N; }
