@@ -1,0 +1,33 @@
+name: ci
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {fail-fast: false, matrix: {part: [api, web]}}
+    outputs: {api: '${{ steps.a.outputs.api }}', web: '${{ steps.a.outputs.web }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - run: '[ ! -e "$HOME/ly-fail" ] || [ ${{ matrix.part }} = api ]'
+      - {id: a, run: 'echo ${{ matrix.part }}=out >> "$GITHUB_OUTPUT"; mkdir -p dist; echo built > dist/app.txt'}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'app-${{ matrix.part }}', path: dist}
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {path: got}
+      - run: |
+          echo "DIFF::got=$(cd got && find . -type f | sort | tr '\n' ' ') ${{ needs.build.outputs.api }} ${{ needs.build.outputs.web }}"
+          cat got/app-api/app.txt got/app-web/app.txt
+  check:
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {matrix: {n: [1, 2]}}
+    steps:
+      - run: echo "DIFF::build${{ matrix.n }}=${{ needs.build.result }}"
