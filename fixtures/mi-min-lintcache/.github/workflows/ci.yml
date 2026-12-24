@@ -1,0 +1,27 @@
+name: lintcache
+on: push
+jobs:
+  rubocop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: gem install --no-document --install-dir "$RUNNER_TEMP/gems" rubocop:1.69.2
+      - env: {GEM_HOME: "${{ runner.temp }}/gems"}
+        run: |
+          rc=0; "$RUNNER_TEMP/gems/bin/rubocop" > out.log || rc=$?; cat out.log
+          echo "DIFF::rubocop=$(grep -c 'BlockForwarding' out.log)"
+          exit $rc
+  golangci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version: stable, cache: false}
+      - run: curl -sSfL https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-linux-amd64.tar.gz | tar xz -C "$RUNNER_TEMP" --strip-components=1
+      - working-directory: go
+        run: |
+          rc=0; "$RUNNER_TEMP/golangci-lint" run > ../go.log || rc=$?; cat ../go.log
+          echo "DIFF::golangci=$(grep -c '(goheader)' ../go.log)"
+          exit $rc

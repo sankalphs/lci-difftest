@@ -1,0 +1,42 @@
+name: lintconf
+on: push
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q ruff==0.8.4 mypy==1.14.0 black==24.10.0 pylint==3.3.3 yamllint==1.35.1
+      - run: |
+          t() { local k=$1; shift; rc=0; "$@" > o.log 2>&1 || rc=$?; tail -5 o.log; echo "DIFF::$k=$rc"; [ $rc = 0 ] || echo $k >> bad; }
+          t ruff ruff check app.py
+          t mypy mypy app.py
+          t black black --check app.py
+          t pylint pylint app.py
+          t yamllint yamllint long.yml
+          test ! -s bad
+      - if: always()
+        run: rm -f bad o.log
+  other:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22, package-manager-cache: false}
+      - uses: actions/setup-go@v6
+        with: {go-version: stable, cache: false}
+      - run: gem install --no-document --install-dir "$RUNNER_TEMP/gems" rubocop:1.69.2
+      - run: curl -sSfL https://github.com/golangci/golangci-lint/releases/download/v2.14.0/golangci-lint-2.14.0-linux-amd64.tar.gz | tar xz -C "$RUNNER_TEMP" --strip-components=1
+      - run: |
+          t() { local k=$1; shift; rc=0; "$@" > o.log 2>&1 || rc=$?; tail -5 o.log; echo "DIFF::$k=$rc"; [ $rc = 0 ] || echo $k >> bad; }
+          export GEM_HOME="$RUNNER_TEMP/gems"
+          t rubocop "$GEM_HOME/bin/rubocop" --cache false w.rb
+          t rustfmt rustfmt --check rs/main.rs
+          t golangci sh -c 'cd go && "$RUNNER_TEMP/golangci-lint" run'
+          t prettier npx --yes prettier@3.4.2 --check package.json
+          test ! -s bad
+      - if: always()
+        run: rm -f bad o.log

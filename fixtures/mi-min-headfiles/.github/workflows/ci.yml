@@ -1,0 +1,28 @@
+name: headfiles
+on: push
+jobs:
+  show:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          list=$(git show --name-only --format= HEAD | cut -d/ -f1 | grep -xE 'core|docs' | sort -u)
+          echo "DIFF::show=$(echo $list)"
+          for p in $list; do sh $p/test.sh; done
+  difftree:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          list=$(git diff-tree --no-commit-id --name-only -r HEAD | cut -d/ -f1 | sort -u)
+          echo "DIFF::difftree=$(echo $list)"
+          test -n "$list"
+  lastlog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::last=$(git log -1 --format=%s -- core)"; echo "DIFF::n=$(git log --oneline | wc -l)"
+      - run: git log --format=%an | sort -u > authors.txt; git blame -s docs/test.sh | cut -d' ' -f1 | sort -u | wc -l

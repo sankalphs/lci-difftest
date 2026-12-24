@@ -1,0 +1,38 @@
+name: lintphp
+on: push
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: composer install -q --no-interaction --prefer-dist
+      - run: |
+          rc=0; vendor/bin/phpstan analyse --no-progress -v > o.log 2>&1 || rc=$?; cat o.log; echo "DIFF::stan=$rc $(grep -oE 'Result cache [a-z ]+' o.log | paste -sd, )"
+          echo "DIFF::cachefiles=$(find .c -name 'resultCache.php' | wc -l)"
+          exit $rc
+      - uses: actions/cache/save@v4
+        with: {path: .c, key: "php-${{ github.run_id }}-${{ github.run_attempt }}"}
+  again:
+    needs: seed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {fail-fast: false, matrix: {change: [none, sig, level, remove, nocache]}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: composer install -q --no-interaction --prefer-dist
+      - if: matrix.change != 'nocache'
+        uses: actions/cache/restore@v4
+        with: {path: .c, key: "php-${{ github.run_id }}-${{ github.run_attempt }}"}
+      - run: |
+          case ${{ matrix.change }} in
+            sig) sed -i 's/int \$n)/string $n)/; s/\$n \* 2/2/' src/Core.php;;
+            level) sed -i 's/level: 6/level: 9/' phpstan.neon;;
+            remove) rm src/Core.php;;
+            nocache) sed -i 's/int \$n)/string $n)/; s/\$n \* 2/2/' src/Core.php;;
+          esac
+          rc=0; vendor/bin/phpstan analyse --no-progress --error-format=raw -v > o.log 2>&1 || rc=$?; cat o.log
+          echo "DIFF::stan=$rc $(grep -cE '\.php:[0-9]+:' o.log) $(grep -oE 'Result cache [a-z ]+' o.log | paste -sd, )"
+          exit $rc
+      - if: always()
+        run: git checkout -q -- src phpstan.neon

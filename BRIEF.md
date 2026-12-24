@@ -371,6 +371,7 @@ MD (regressions by reading the diff 5b2d0a9..e0abca6, Linux only): #1242-#1246. 
 MF (does lci point at the right error: 59 planted failures of about 40 tools, Linux only): #1247-#1252, comment on #1044. Score table in mf.md. Job, leg, step and exit code were right in all.
 MG (claims in the ADRs that no GitHub run had tested, Linux only): #1253-#1264 (mg12 #1253, mg1 #1254, mg2 #1255, mg3 #1256, mg4 #1257, mg5 #1258, mg6 #1259, mg7 #1260, mg8 #1261, mg9 #1262, mg10 #1263, mg11 #1264), comments #662, #914, #915, #944. About 40 claims with verdict and run in mg.md; ADR 0110, 0133, 0173 not tested.
 ME (release histories of 25 real small packages replayed with planted edits, 336 steps, Linux only): #1265-#1270 (me1 #1265, me2 #1266, me3 #1267, me5 #1268, me6 #1269, me4 #1270; me4 and me5 main only), comments #1230, #1192, #1128. Driver me_walk.py, table in me.md.
+MI (linter, test and build caches, monorepo selection, migrations: about 60 tool cases, Linux only): #1271-#1274 (mi1 #1271, mi2 #1272, mi3 #1273, mi4 #1274), comments #966, #1079, #1142, #1144, #1147. prisma, knex, flyway, liquibase, alembic, lerna, pnpm, jest and vitest selection done.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
