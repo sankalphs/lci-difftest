@@ -1,0 +1,113 @@
+name: ci
+on: push
+jobs:
+  second-step:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - { id: t1, run: bash flaky.sh a 2, continue-on-error: true }
+      - { id: t2, if: steps.t1.outcome == 'failure', run: bash flaky.sh a 2 }
+      - run: echo "DIFF::s=${{ steps.t1.outcome }}/${{ steps.t1.conclusion }} ${{ steps.t2.outcome }} ${{ job.status }}"
+  second-step-conclusion:                 # planted bug: conclusion is always success, so there is no retry
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - { id: t1, run: bash flaky.sh a 2, continue-on-error: true }
+      - { id: t2, if: steps.t1.conclusion == 'failure', run: bash flaky.sh a 2 }
+      - run: echo "DIFF::s=${{ steps.t1.conclusion }} [${{ steps.t2.outcome }}]"; [ "$(cat $RUNNER_TEMP/count-a)" = 2 ]
+  on-failure:                             # planted bug: the job stays red although the retry passes
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash flaky.sh a 2
+      - { id: again, if: failure(), run: bash flaky.sh a 2 }
+      - if: always()
+        run: echo "DIFF::s=${{ steps.again.outcome }} ${{ job.status }}"
+  loop-hides:                             # planted bug: the loop ends with success when all tries fail
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: for i in 1 2 3; do bash flaky.sh a 9 && break || echo "try $i failed"; done
+      - run: echo "DIFF::calls=$(cat $RUNNER_TEMP/count-a)"
+  loop-errexit:                           # planted bug: `set -e` ends the script at the first failure
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          for i in 1 2 3; do
+            bash flaky.sh a 2
+            [ $? = 0 ] && break
+          done
+      - if: always()
+        run: echo "DIFF::calls=$(cat $RUNNER_TEMP/count-a)"
+  loop-pipe:                              # no pipefail without `shell: bash`
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: until bash flaky.sh a 3 | tee log; do :; done; echo "DIFF::calls=$(cat $RUNNER_TEMP/count-a)"
+      - shell: bash
+        run: until bash flaky.sh b 3 | tee log; do :; done; echo "DIFF::callsb=$(cat $RUNNER_TEMP/count-b)"
+  composite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - { id: c, uses: ./.github/actions/try, with: { name: a, need: '3' } }
+      - run: echo "DIFF::tries=${{ steps.c.outputs.tries }} ${{ steps.c.outcome }}"
+      - { id: d, uses: ./.github/actions/try, with: { name: b, need: '4' }, continue-on-error: true }
+      - run: echo "DIFF::tries2=${{ steps.d.outputs.tries }} ${{ steps.d.outcome }}/${{ steps.d.conclusion }}"
+      - { id: e, if: steps.d.outcome == 'failure', uses: ./.github/actions/try, with: { name: b, need: '4' } }
+      - run: echo "DIFF::tries3=${{ steps.e.outputs.tries }}"
+  timeout-retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - { id: t1, run: 'bash flaky.sh a 2 || sleep 300', timeout-minutes: 0.1, continue-on-error: true }
+      - { id: t2, if: steps.t1.outcome != 'success', run: bash flaky.sh a 2, timeout-minutes: 1 }
+      - run: echo "DIFF::s=${{ steps.t1.outcome }}/${{ steps.t1.conclusion }} ${{ steps.t2.outcome }}"
+  background-retry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - { id: t1, run: bash flaky.sh a 2, background: true, continue-on-error: true }
+      - wait: t1
+      - { id: t2, if: steps.t1.outcome == 'failure', run: bash flaky.sh a 2 }
+      - run: echo "DIFF::s=${{ steps.t1.outcome }}/${{ steps.t1.conclusion }} ${{ steps.t2.outcome }}"
+  repeat:                                 # a matrix as repetition: one of the three fails
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy: { fail-fast: false, matrix: { attempt: [1, 2, 3] } }
+    outputs: { ok: '${{ steps.o.outputs.ok }}' }
+    steps:
+      - id: o
+        run: '[ ${{ strategy.job-index }} != 1 ]; echo "ok=${{ matrix.attempt }}" >> "$GITHUB_OUTPUT"'
+  repeat-try:                             # continue-on-error for all but the last
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    continue-on-error: ${{ matrix.attempt != 3 }}
+    strategy: { fail-fast: true, max-parallel: 1, matrix: { attempt: [1, 2, 3] } }
+    steps:
+      - run: '[ ${{ matrix.attempt }} = 3 ]'
+  any-passed:
+    needs: [repeat, repeat-try]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "DIFF::needs=${{ needs.repeat.result }} ${{ needs.repeat.outputs.ok }} ${{ needs.repeat-try.result }}"
+  retry-job:
+    needs: on-failure
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash flaky.sh a 1; echo "DIFF::r=${{ needs.on-failure.result }}"
