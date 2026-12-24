@@ -1,0 +1,24 @@
+name: ls-min-signconfig
+on: push
+jobs:
+  release:                      # the example of the README of the action
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |                  # a throwaway key in place of secrets.GPG_PRIVATE_KEY
+          mkdir -m 700 "$RUNNER_TEMP/k"
+          gpg --homedir "$RUNNER_TEMP/k" --batch -q --passphrase '' --quick-gen-key "ci <ci@example.invalid>" ed25519 sign never
+          { echo "GPG_KEY<<EOF"; gpg --homedir "$RUNNER_TEMP/k" --armor --export-secret-keys; echo EOF; } >> "$GITHUB_ENV"
+      - uses: crazy-max/ghaction-import-gpg@v6
+        with: {gpg_private_key: "${{ env.GPG_KEY }}", git_user_signingkey: true, git_commit_gpgsign: true}
+      - run: git commit-tree -S -m "signed" "HEAD^{tree}"
+  notes:                        # another job, without a key
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          git config user.name bot && git config user.email bot@example.invalid
+          git commit -q --allow-empty -m notes && git reset -q --soft HEAD~1
