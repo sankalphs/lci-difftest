@@ -1,0 +1,35 @@
+name: ci
+on: push
+permissions: {contents: read}
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy:
+      fail-fast: false
+      matrix: {c: [ws555, ws000, parent555, temp000, tempro, temp0dir, trackedro, tracked444, untracked000, noexecbit, gitobj, gitidx, githead, actro, setgid, home000]}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::state=$(find . -path ./.git -prune -o -printf '%P:%m\n' | sort | tr '\n' ' ')"
+          echo "DIFF::head=$(git rev-parse HEAD | cut -c1-0)$(cat src/in/a.txt) $(git status --short | wc -l) temp=$(ls -A "$RUNNER_TEMP" | grep -vcE '\.sh$|^_|^lci') up=$(ls -A .. | wc -l)"
+      - uses: ./act
+      - run: |
+          case ${{ matrix.c }} in
+            ws555) chmod 555 .;;
+            ws000) chmod 000 .;;
+            parent555) mkdir ../side; echo 1 > ../side/f; chmod 555 ../side; chmod 555 ..;;
+            temp000) chmod 000 "$RUNNER_TEMP";;
+            tempro) mkdir -p "$RUNNER_TEMP/m/x"; echo 1 > "$RUNNER_TEMP/m/x/f"; chmod -R a-w "$RUNNER_TEMP/m";;
+            temp0dir) mkdir -p "$RUNNER_TEMP/m/x"; echo 1 > "$RUNNER_TEMP/m/x/f"; chmod 000 "$RUNNER_TEMP/m/x" "$RUNNER_TEMP/m";;
+            trackedro) chmod 555 src/in;;
+            tracked444) chmod 444 src/in/a.txt README.md;;
+            untracked000) mkdir gen; echo 1 > gen/f; chmod 000 gen;;
+            noexecbit) chmod 666 x.sh; chmod 777 README.md src;;
+            gitobj) chmod -R a-w .git/objects;;
+            gitidx) chmod 000 .git/index .git/config;;
+            githead) chmod 000 .git/HEAD;;
+            actro) chmod -R a-w act;;
+            setgid) chmod 2777 src src/in; chmod 1777 .;;
+            home000) mkdir -p "$TMPDIR/q" 2>/dev/null && chmod 000 "$TMPDIR/q"; true;;
+          esac

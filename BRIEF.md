@@ -392,6 +392,7 @@ LA (audit of the 517 open campaign issues #859-#1376 against the source of e0abc
 MZ (the program that starts lci must not matter: npm, node --test, nox, tox, just, hooks, venvs, cron, no terminal, signals, Linux only): #1384-#1386 (mz1 #1384, mz2 #1385, mz3 #1386), comments #1073, #1092, #1098, #1137, #1141, #1252, #1357, #1358.
 MX (parallel and sequential legs must agree: 21 random workflows, about 1,650 legs compared with GitHub, two runs at once, 12 package managers, Linux only): #1387-#1387 (mx1 #1387), comment #949.
 LB (crash consistency: 844 kills in 353 random sequences, simulated power cuts on ext4, full disk, 1,092 damaged state files, Linux only): #1388-#1393 (lb1 #1388, lb2 #1389, lb3 #1390, lb4 #1391, lb5 #1392, lb6 #1393), comments #1063, #1086. Tools: findings/lb_crash.py, lb_damage.py.
+LD (lci run by a normal user, uid 61999, in place of root: 57 fixtures with 400 runs, 181 small fixtures; sudo accidents, umask, noexec, Linux only): #1394-#1402 (ld1 #1394, ld2 #1395, ld3 #1396, ld4 #1397, ld5 #1398, ld6 #1399, ld7 #1400, ld8 #1401, ld9 #1402), comments #1031, #1299, #1355. findings/ld.md lists the issues that depend on root.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
