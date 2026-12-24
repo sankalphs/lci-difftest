@@ -1,0 +1,54 @@
+name: ci
+on: push
+jobs:
+  libs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy: { fail-fast: false, matrix: { n: [1, 2, 3] } }
+    outputs: { l1: '${{ steps.o.outputs.l1 }}', l2: '${{ steps.o.outputs.l2 }}', l3: '${{ steps.o.outputs.l3 }}' }
+    steps:
+      - id: o
+        run: |
+          mkdir -p c${{ matrix.n }}; echo "lib${{ matrix.n }}-at$GITHUB_RUN_ATTEMPT" | tee c${{ matrix.n }}/f lib${{ matrix.n }}.txt
+          echo "l${{ matrix.n }}=at$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/save@v4
+        with: { path: 'c${{ matrix.n }}', key: 'mk-rr2-${{ matrix.n }}-${{ github.run_id }}' }
+      - uses: actions/upload-artifact@v5
+        with: { name: 'lib${{ matrix.n }}', path: 'lib${{ matrix.n }}.txt' }
+      - run: '[ ${{ matrix.n }} != 2 ] || [ "$GITHUB_RUN_ATTEMPT" -ge 3 ]'
+  link:
+    needs: libs
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/cache/restore@v4
+        with: { path: c1, key: 'mk-rr2-1-${{ github.run_id }}', fail-on-cache-miss: true }
+      - uses: actions/cache/restore@v4
+        with: { path: c2, key: 'mk-rr2-2-${{ github.run_id }}', fail-on-cache-miss: true }
+      - run: echo "DIFF::cached=$(cat c1/f) $(cat c2/f)"
+      - uses: actions/download-artifact@v5
+        with: { path: all }
+      - run: echo "DIFF::art=$(cat all/lib1/lib1.txt) $(ls all | tr '\n' ' ')"
+      - run: echo "DIFF::outs=${{ needs.libs.outputs.l1 }} ${{ needs.libs.outputs.l2 }} ${{ needs.libs.outputs.l3 }}"
+  resume:                              # saves its state when it fails and goes on from it in the next attempt
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - id: c
+        uses: actions/cache/restore@v4
+        with: { path: c9, key: 'mk-rr2-state-${{ github.run_id }}' }
+      - run: echo "DIFF::hit=${{ steps.c.outputs.cache-hit }}"; mkdir -p c9; echo failed-test > c9/list; [ "$GITHUB_RUN_ATTEMPT" -ge 2 ]
+      - if: failure()
+        uses: actions/cache/save@v4
+        with: { path: c9, key: 'mk-rr2-state-${{ github.run_id }}' }
+  call:
+    strategy: { fail-fast: false, matrix: { v: [x, y] } }
+    uses: ./.github/workflows/called.yml
+    with: { v: '${{ matrix.v }}' }
+  after-call:
+    needs: call
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "DIFF::call=${{ needs.call.result }} ${{ needs.call.outputs.out }}"
