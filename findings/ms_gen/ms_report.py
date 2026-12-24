@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Verdict per catalogue entry -> findings/ms_verdicts.json, the verdicts in ms_catalogue.json, and the table part of findings/ms.md."""
-import collections, json, re, sys
+import collections, json, os, re, sys
 F = os.environ['ROOT'] + '/findings/'; O = os.environ['ROOT'] + '/out/'
 R = os.environ['DT'] + '/res/'
 M = ('default', 'isolate', 'hosted')
