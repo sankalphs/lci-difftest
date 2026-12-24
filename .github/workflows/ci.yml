@@ -1,0 +1,30 @@
+name: ci
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p dist
+          cp src/*.txt dist/
+          for i in $(seq 40); do echo "$i" > "dist/n$i.txt"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: build
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: got
+      - run: |
+          echo "DIFF::files=$(ls got | wc -l)"
+          echo "DIFF::b=$(cat got/b.txt)"
+          cat got/a.txt got/b.txt | tr -d '\n' | grep -qx onetwo
