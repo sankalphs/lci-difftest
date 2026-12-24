@@ -1,0 +1,47 @@
+on: push
+jobs:
+  redpanda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      redpanda:
+        image: redpandadata/redpanda:v24.2.7
+        command: >-
+          redpanda start --mode dev-container --smp 1 --memory 512M --overprovisioned
+          --kafka-addr internal://0.0.0.0:9092,external://0.0.0.0:19092
+          --advertise-kafka-addr internal://redpanda:9092,external://localhost:19092
+        ports: ['19092:19092', '9644']
+        options: --hostname redpanda --health-cmd "rpk cluster health | grep -E 'Healthy:.+true'" --health-interval 2s --health-retries 30
+    steps:
+      - run: |
+          R='docker exec -i ${{ job.services.redpanda.id }} rpk'
+          $R topic create orders -p 3 | tail -1 | tr -s ' ' | sed 's/^/DIFF::create=/'
+          printf 'a\nb\nc\n' | $R topic produce orders -f '%v\n' >/dev/null
+          echo "DIFF::n=$($R topic consume orders -n 3 -f '%v\n' | sort | tr '\n' ' ')"
+          echo "DIFF::net=$(docker run --rm --network ${{ job.services.redpanda.network }} --entrypoint rpk redpandadata/redpanda:v24.2.7 topic list -X brokers=redpanda:9092 | tail -1 | tr -s ' ')"
+          echo "DIFF::admin=$(curl --noproxy '*' -s localhost:${{ job.services.redpanda.ports['9644'] }}/v1/status/ready)"
+      - {name: planted, run: 'docker exec ${{ job.services.redpanda.id }} rpk topic describe missing 2>&1 | grep -v UNKNOWN_TOPIC'}
+  dynamodb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    services:
+      ddb: {image: 'amazon/dynamodb-local:latest', command: -jar DynamoDBLocal.jar -inMemory -sharedDb, ports: ['8000:8000'], options: --workdir /home/dynamodblocal --user root}
+    steps:
+      - run: |
+          for i in $(seq 40); do curl --noproxy '*' -s localhost:8000 >/dev/null && break; sleep .5; done
+          d() { curl --noproxy '*' -s localhost:8000 -H 'Content-Type: application/x-amz-json-1.0' -H "X-Amz-Target: DynamoDB_20120810.$1" -H 'Authorization: AWS4-HMAC-SHA256 Credential=x/20260101/us-east-1/dynamodb/aws4_request, SignedHeaders=host, Signature=x' -d "$2"; }
+          d CreateTable '{"TableName":"t","AttributeDefinitions":[{"AttributeName":"id","AttributeType":"S"}],"KeySchema":[{"AttributeName":"id","KeyType":"HASH"}],"BillingMode":"PAY_PER_REQUEST"}' >/dev/null
+          echo "DIFF::list=$(d ListTables '{}')"
+          d PutItem '{"TableName":"t","Item":{"pk":{"S":"1"}}}' | grep -o ValidationException | sed 's/^/DIFF::err=/'
+          d GetItem '{"TableName":"t","Key":{"id":{"S":"1"}}}' | grep Item   # planted
+  cockroach:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      crdb: {image: 'cockroachdb/cockroach:v24.2.4', command: 'start-single-node --insecure --store=type=mem,size=256MiB', ports: ['26257:26257', '8080'], options: '--health-cmd "curl -sf http://localhost:8080/health?ready=1" --health-interval 2s --health-retries 30'}
+    steps:
+      - run: |
+          S='docker exec ${{ job.services.crdb.id }} ./cockroach sql --insecure --format=csv -e'
+          $S 'create database app; create table app.t (id int primary key, s string); insert into app.t values (1, $$a$$)' >/dev/null
+          echo "DIFF::n=$($S 'select count(*) from app.t' | tail -1)"
+          $S "insert into app.t values (1, 'b')"   # planted: duplicate key
