@@ -1,0 +1,61 @@
+# Legs that race on GitHub too: one cache key, one artifact name, one job output, one concurrency group.
+name: mx-race
+on: push
+jobs:
+  cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {fail-fast: false, matrix: {leg: [1, 2, 3]}}
+    outputs: {who: '${{ steps.o.outputs.who }}'}
+    steps:
+      - run: mkdir -p d && echo ${{ matrix.leg }} > d/f && echo ${{ matrix.leg }} > d/only-${{ matrix.leg }}
+      - uses: actions/cache/save@v4
+        id: s
+        with: {path: d, key: 'mx-race-${{ github.run_id }}'}
+      - run: echo "DIFF::save=${{ steps.s.outcome }}"
+      - {id: o, run: 'echo "who=${{ matrix.leg }}" >> "$GITHUB_OUTPUT"'}
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {fail-fast: false, matrix: {leg: [1, 2, 3]}}
+    steps:
+      - uses: actions/cache@v4
+        with: {path: d, key: 'mx-race2-${{ github.run_id }}'}
+      - run: mkdir -p d && echo ${{ matrix.leg }} >> d/f; sleep 4
+  overwrite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {fail-fast: false, matrix: {leg: [1, 2, 3]}}
+    steps:
+      - run: mkdir -p d && echo ${{ matrix.leg }} > d/f && echo ${{ matrix.leg }} > d/only-${{ matrix.leg }}
+      - uses: actions/upload-artifact@v4
+        id: u
+        continue-on-error: true
+        with: {name: race, path: d, overwrite: true}
+      - run: echo "DIFF::up=${{ steps.u.outcome }}"
+  read:
+    needs: [cache, post, overwrite]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache/restore@v4
+        id: c
+        with: {path: d, key: 'mx-race-${{ github.run_id }}'}
+      - run: |
+          echo "RACE::cache=${{ steps.c.outputs.cache-hit }} f=$(cat d/f) files=$(ls d | tr '\n' ' ') who=${{ needs.cache.outputs.who }}"
+          echo "DIFF::cache-one=$([ -e "d/only-$(cat d/f)" ] && ls d | wc -l)"
+          echo "DIFF::results=${{ needs.cache.result }} ${{ needs.post.result }}"
+          rm -r d
+      - uses: actions/cache/restore@v4
+        id: c2
+        with: {path: d, key: 'mx-race2-${{ github.run_id }}'}
+      - run: |
+          echo "RACE::post=${{ steps.c2.outputs.cache-hit }} f=$(cat d/f | tr '\n' ' ')"
+          echo "DIFF::post-lines=$(wc -l < d/f)"
+          rm -r d
+      - uses: actions/download-artifact@v5
+        with: {name: race, path: d}
+      - run: |
+          echo "RACE::artifact f=$(cat d/f) files=$(ls d | tr '\n' ' ')"
+          echo "DIFF::artifact-one=$([ -e "d/only-$(cat d/f)" ] && ls d | wc -l)"
