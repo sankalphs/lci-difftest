@@ -1,0 +1,29 @@
+on:
+  workflow_call:
+    inputs: {s: {type: string}, t: {type: string}}
+    outputs:
+      raw: {value: '${{ jobs.j.outputs.o }}'}
+      js: {value: '${{ toJSON(jobs.j.outputs.o) }}'}
+      al: {value: "${{ fromJSON(jobs.j.outputs.o || '\"d\"') }}"}
+      ca: {value: "${{ case(jobs.j.result == 'success', 'S', jobs.j.result == 'failure', 'F', 'other') }}"}
+      sk: {value: "${{ jobs.k.result }}/${{ jobs.k.outputs.o }}/${{ inputs.t }}"}
+      fm: {value: "${{ format('{0}|{1}', jobs.j.outputs.none, github.event_name) }}"}
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {o: '${{ steps.s.outputs.o }}'}
+    steps:
+      - id: s
+        env: {S: '${{ inputs.s }}', T: '${{ inputs.t }}'}
+        run: |
+          echo "DIFF::s=$(echo "$S" | tr -d '\n ')"; echo "DIFF::t=$T"
+          echo 'o="<v&w>\u00e9"' >> $GITHUB_OUTPUT
+      - if: inputs.t == 'fail'
+        run: exit 1
+  k:
+    needs: j
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {o: x}
+    steps: [{run: 'true'}]

@@ -1,0 +1,51 @@
+name: lp-srv
+on: push
+permissions: {contents: read}
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {j: '{"a":[1,2],"b":"<x&y>"} rest', bad: 'nojson', e: ''}
+    steps: [{run: 'true'}]
+  if1: # an argument that fails is not reached behind || and &&
+    needs: p
+    if: ${{ startsWith(github.ref, 'refs/heads/') || contains(fromJSON(needs.p.outputs.bad), 'x') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{run: 'echo "DIFF::if1=ran"'}]
+  if2:
+    needs: p
+    if: ${{ always() && !contains(needs.*.result, 'failure') && format('{0}', failure()) == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{run: 'echo "DIFF::if2=ran"'}]
+  if3:
+    needs: p
+    if: ${{ case(github.event_name == 'push', 'y', github.event_name == 'x', needs.p.outputs.none, 'n') == 'y' && contains(github, 'x') == false && startsWith(needs, 'O') == false && endsWith(needs.p.outputs.none, '') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{run: 'echo "DIFF::if3=ran"'}]
+  mx:
+    needs: p
+    strategy: {matrix: {v: '${{ fromJSON(needs.p.outputs.j).a }}'}}
+    name: mx ${{ matrix.v }} ${{ format('{0} {1}', fromJSON(needs.p.outputs.j).b, needs.p.outputs.none) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {T: "${{ contains('ab', matrix.v) || 'no' }}"}
+    steps: [{run: 'echo "DIFF::mx${{ matrix.v }}=$T"'}]
+  call:
+    needs: p
+    uses: ./.github/workflows/c.yml
+    with: {s: "${{ toJSON(fromJSON(needs.p.outputs.j)) }}", t: "${{ format('{0}', fromJSON('[1]')) }}"}
+  callfail:
+    needs: p
+    uses: ./.github/workflows/c.yml
+    with: {s: '"<"', t: fail}
+  after:
+    needs: [call, callfail, p]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: {N: '${{ toJSON(needs) }}'}
+        run: echo "DIFF::needs=$(echo "$N" | jq -Sc 'map_values([.result,.outputs])')"
