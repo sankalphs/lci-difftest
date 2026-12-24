@@ -1,0 +1,24 @@
+name: lp-min-ctlname
+on: push
+permissions: {contents: read}
+jobs:
+  j:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {matrix: {os: [linux]}}
+    steps:
+      - {id: build, background: true, continue-on-error: true, run: 'echo "log=build.log" >> "$GITHUB_OUTPUT"; exit 3'}
+      - run: echo "other work"
+      - {name: 'build ${{ matrix.none }}', wait: build}
+      - run: echo "DIFF::outcome=${{ steps.build.outcome }}"
+      - if: steps.build.outcome == 'failure'
+        run: echo "DIFF::report=the build failed, see ${{ steps.build.outputs.log }}"
+      - {id: test, background: true, continue-on-error: true, run: 'exit 4'}
+      - {name: 'test', wait: test}
+      - {id: lint, background: true, continue-on-error: true, run: 'exit 5'}
+      - {name: "${{ 'lint' }}", wait: lint}
+      - {id: x, background: true, continue-on-error: true, run: 'exit 6'}
+      - {name: 'x ${{ matrix.os }}', wait: x}
+      - run: echo "DIFF::t=${{ steps.test.outcome }} l=${{ steps.lint.outcome }} x=${{ steps.x.outcome }}"
+      - env: {S: '${{ toJSON(steps) }}'}
+        run: echo "DIFF::keys=$(echo "$S" | jq -c 'keys')"
