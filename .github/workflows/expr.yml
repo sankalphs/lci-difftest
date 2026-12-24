@@ -1,0 +1,226 @@
+on: push
+jobs:
+  # exq01: Typo in a property: `github.evnt_name`
+  exq01:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq01.v=[${{ github.evnt_name }}]"
+  # exq02: Typo in a step id: `steps.biuld`
+  exq02:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: build
+        run: echo "v=1" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::exq02.v=[${{ steps.biuld.outputs.v }}]"
+  # exq03: Job output not declared in `outputs:`
+  exq03a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: echo "v=1" >> "$GITHUB_OUTPUT"
+  exq03b:
+    needs: exq03a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq03.v=[${{ needs.exq03a.outputs.v }}]"
+  # exq04: `needs.a` read by a job that needs only `b`
+  exq04a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {v: "1"}
+    steps:
+      - run: echo hi
+  exq04b:
+    needs: exq04a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo hi
+  exq04c:
+    needs: exq04b
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq04.v=[${{ needs.exq04a.outputs.v }}]"
+  # exq05: A step of another job: `steps.s`
+  exq05a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: echo "v=1" >> "$GITHUB_OUTPUT"
+  exq05b:
+    needs: exq05a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq05.v=[${{ steps.s.outputs.v }}]"
+  # exq06: Boolean input compared with 'true'
+  exq06:
+    uses: ./.github/workflows/_bool.yml
+    with:
+      flag: true
+  # exq07: Output 'false' as a condition: a text is true
+  exq07:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: echo "changed=false" >> "$GITHUB_OUTPUT"
+      - if: steps.s.outputs.changed
+        run: echo "DIFF::exq07.ran=yes"
+  # exq08: `github.ref == 'main'`
+  exq08:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: github.ref == 'fx/ms-cat-main'
+        run: echo "DIFF::exq08.a=yes"
+      - if: github.ref_name == 'fx/ms-cat-main'
+        run: echo "DIFF::exq08.b=yes"
+  # exq09: `cond && '' || 'default'`: empty middle value
+  exq09:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq09.v=${{ true && '' || 'default' }} ${{ true && 0 || 5 }} ${{ true && false || 'x' }}"
+  # exq10: `fromJSON` of an empty output
+  exq10:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: "true"
+      - run: echo "${{ fromJSON(steps.s.outputs.m).x }}"
+  # exq11: `fromJSON` of text with single quotes
+  exq11:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: echo "m={'a':1}" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::exq11.v=${{ fromJSON(steps.s.outputs.m).a }}"
+  # exq12: `hashFiles` of a name that is not there
+  exq12:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::exq12.v=[${{ hashFiles('**/package-lok.json') }}]"
+  # exq13: `hashFiles` before checkout
+  exq13:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq13.v=[${{ hashFiles('app.txt') }}]"
+  # exq14: `env.HOME`, `env.PATH`: only variables of `env:`
+  exq14:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq14.v=[${{ env.HOME }}][${{ env.GITHUB_SHA }}][${{ env.CI }}]"
+  # exq15: `vars.X` that is not set
+  exq15:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq15.v=[${{ vars.MS_NOT_SET }}]"
+  # exq16: `outcome` against `conclusion` with continue-on-error
+  exq16:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        continue-on-error: true
+        run: exit 1
+      - run: echo "DIFF::exq16.v=${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}"
+  # exq17: `steps.s.outcome == 'failed'`
+  exq17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        continue-on-error: true
+        run: exit 1
+      - if: steps.s.outcome == 'failed'
+        run: echo "DIFF::exq17.ran=yes"
+  # exq18: Pull request number on push
+  exq18:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq18.v=[${{ github.event.pull_request.number }}][${{ github.head_ref }}][${{ github.base_ref }}]"
+  # exq19: A value with a quote put into the script
+  exq19:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: echo "t=it's done" >> "$GITHUB_OUTPUT"
+      - run: echo ${{ steps.s.outputs.t }}
+  # exq20: A value with a backtick and `$` put into the script
+  exq20:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: echo 't=cost $HOME_X `echo sub`' >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::exq20.v=${{ steps.s.outputs.t }}"
+  # exq21: `inputs.x` on a push event
+  exq21:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq21.v=[${{ inputs.deploy }}][${{ !inputs.skip }}][${{ inputs.skip == false }}][${{ inputs.skip != true }}]"
+  # exq22: `contains` with a text in place of a list
+  exq22:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq22.v=${{ contains('main,dev-old', 'dev') }} ${{ contains(fromJSON('["dev-old"]'), 'dev') }}"
+  # exq23: A job output that is `steps.x` without braces
+  exq23:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: echo "v=1" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::exq23.v=$V"
+        env:
+          V: steps.s.outputs.v
+  # exq24: `cache-hit != true`: text against Boolean
+  exq24:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: echo "hit=true" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::exq24.v=${{ steps.s.outputs.hit == true }} ${{ steps.s.outputs.hit != true }} ${{ !steps.s.outputs.hit }}"
+  # exq25: `toJSON(...)` in double quotes of the shell
+  exq25:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq25.v=${{ toJSON(fromJSON('{"a":"b c"}')) }}" | tr -d '\n'; echo
+  # exq26: `github.event_name == 'push' && github.event.inputs.env`
+  exq26:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq26.v=[${{ github.event.inputs.env || 'staging' }}][${{ github.event.head_commit.id == github.sha }}]"
+  # exq27: `matrix.x` in a job without a matrix
+  exq27:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq27.v=[${{ matrix.os }}]"
+  # exq28: Order of versions: `'3.10' > '3.9'`
+  exq28:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::exq28.v=${{ '3.10' > '3.9' }} ${{ 10 > '9' }}"
