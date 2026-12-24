@@ -1,0 +1,29 @@
+name: ci
+on: push
+permissions: {contents: read}
+defaults: {run: {shell: bash}}
+jobs:
+  who:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          echo "DIFF::uid0=$([ "$(id -u)" = 0 ] && echo yes || echo no)"; id
+          echo "DIFF::sudo=$(sudo -n id -u 2>&1 | tail -1)"
+          echo "DIFF::umask=$(umask)"
+          echo "DIFF::portstart=$(cat /proc/sys/net/ipv4/ip_unprivileged_port_start)"
+          echo "DIFF::p80=$(python3 -c 'import socket;socket.create_server(("127.0.0.1",80));print("ok")' 2>&1 | tail -1 | cut -d: -f1)"
+          find / -xdev -maxdepth 4 -type d -writable -not -path '/home/*' -not -path '/proc/*' -not -path '/tmp/*' 2>/dev/null | head -80 || true
+          for d in /usr/local/bin /usr/local/lib /usr/local/share /usr/local/lib/node_modules /usr/local/include /opt /opt/hostedtoolcache /usr/share /usr/share/keyrings /etc /etc/hosts /etc/apt/sources.list.d /var/lib/gems /var/www /srv /mnt /usr/lib /usr/lib/python3/dist-packages; do echo "DIFF::w $d=$([ -w $d ] && echo w || { [ -e $d ] && echo - || echo none; })"; done
+          echo "DIFF::chown=$(touch f; chown root f 2>&1 | sed 's/.*: //')"
+          echo "DIFF::chgrp=$(chgrp $(id -G | tr ' ' '\n' | tail -1) f 2>&1 | sed 's/.*: //')"
+          echo "DIFF::userns=$(unshare -Ur id -u 2>&1 | tail -1 | sed 's/.*: //')"
+          echo "DIFF::setcap=$(cp /bin/true t; /usr/sbin/setcap cap_net_bind_service+ep t 2>&1 | tail -1)"
+          echo "DIFF::nice=$(nice -n -5 nice 2>&1 | tail -1)"
+          echo "DIFF::nofile=$(ulimit -n 100000 2>&1 | sed 's/.*: //')"
+          echo "DIFF::dmesg=$(dmesg > /dev/null 2>&1; echo $?)"
+          echo "DIFF::kvm=$([ -w /dev/kvm ] && echo w)"
+          echo "DIFF::crontab=$(crontab -l 2>&1 | tail -1)"
+          echo "DIFF::getent=$(getent passwd "$(id -u)" | wc -l)"
+          echo "DIFF::perf=$(cat /proc/sys/kernel/perf_event_paranoid) $(cat /proc/sys/kernel/yama/ptrace_scope)"
+          echo "DIFF::home=$(stat -c %a "$HOME")"
