@@ -1,0 +1,203 @@
+name: ci
+on: push
+jobs:
+  order:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act
+        id: p
+        with: { name: p }
+      - uses: ./act
+        id: q
+        env: { E1: one }
+        with: { name: q, status: 'x${{ job.status }}' }
+      - uses: ./act
+        with: { name: r, fail: post }
+      - uses: ./act
+        continue-on-error: true
+        with: { name: s, fail: 'main,post' }
+      - uses: ./iffail
+        with: { name: f1 }
+      - uses: ./ifok
+        with: { name: f2 }
+      - uses: ./act
+        if: false
+        with: { name: never }
+      - run: echo "DIFF::outs=${{ steps.p.outputs.out }} ${{ steps.q.outputs.out }}"; echo LATE=main >> $GITHUB_ENV
+  ifs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { v: [1, 2] } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act
+        id: p
+        with: { name: p }
+      - uses: ./ifenv
+        id: e1
+        with: { name: e1 }
+      - uses: ./ifsteps
+        id: s1
+        with: { name: s1 }
+      - uses: ./ifin
+        id: in1
+        with: { name: in1 }
+      - uses: ./ifin
+        id: in2
+        with: { name: in2 }
+      - uses: ./ifcancel
+        id: c1
+        with: { name: c1 }
+      - uses: ./ifhash
+        id: h1
+        with: { name: h1 }
+      - uses: ./ifrunner
+        id: r1
+        with: { name: r1 }
+      - uses: ./iffalse
+        id: f1
+        with: { name: f1 }
+      - uses: ./ifbool
+        id: f2
+        with: { name: f2 }
+      - uses: ./ifmatrix
+        id: m1
+        with: { name: m1 }
+      - uses: ./iffail
+        id: ff
+        with: { name: ff }
+      - uses: ./ifok
+        id: fo
+        with: { name: fo }
+      - id: x
+        run: echo WANT=yes >> $GITHUB_ENV; exit $(( ${{ matrix.v }} - 1 ))
+  pres:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./pre
+        with: { name: pre1 }
+      - uses: ./prebad
+        with: { name: pre2 }
+  nopost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act
+        with: { name: n1 }
+      - uses: ./nopost
+        with: { name: n2 }
+      - run: echo "DIFF::reached=1"
+  iferr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./iferr
+        with: { name: n1 }
+      - run: echo "DIFF::reached=1"
+  ifsecret:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./ifsecret
+        with: { name: n1 }
+      - run: echo "DIFF::reached=1"
+  w-gone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act
+        with: { name: a }
+      - uses: ./comp
+        with: { name: b }
+      - run: |
+          mv act act2
+  w-gonedist:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act
+        with: { name: a }
+      - uses: ./comp
+        with: { name: b }
+      - run: |
+          mv act/dist act/d2
+  w-gonescript:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act
+        with: { name: a }
+      - uses: ./comp
+        with: { name: b }
+      - run: |
+          mv act/dist/post.js act/dist/p.js
+  w-renamed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act
+        with: { name: a }
+      - uses: ./comp
+        with: { name: b }
+      - run: |
+          mv act/action.yml act/action.yaml
+  w-nowpost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act
+        with: { name: a }
+      - uses: ./comp
+        with: { name: b }
+      - run: |
+          sed -i 's/post: .*/post: dist\/other.js/' act/action.yml; echo 'console.log("DIFF::other=ran")' > act/dist/other.js
+  w-orphan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./act
+        with: { name: a }
+      - uses: ./comp
+        with: { name: b }
+      - run: |
+          git checkout -q --orphan gh-pages && git rm -rfq . && ls
+  compgone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./comp
+        id: c
+        with: { name: b }
+      - run: echo "DIFF::o=${{ steps.c.outputs.out }}"; mv comp comp2
+  comp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./comp
+        id: c1
+        env: { E1: caller }
+        with: { name: c1 }
+      - uses: ./act
+        with: { name: between }
+      - uses: ./comp
+        id: c2
+        continue-on-error: true
+        with: { name: c2, fail: 'main,post' }
+      - run: echo "DIFF::outs=${{ steps.c1.outputs.out }}|${{ steps.c2.outputs.out }}|${{ steps.c2.outcome }}|${{ steps.c2.conclusion }}"
+      - uses: ./comp
+        with: { name: c3, fail: post }
