@@ -1,0 +1,70 @@
+name: shell release m020
+on:
+  push:
+    branches: ['fx/**', '!fx/wip-**']
+env:
+  NAME: tool
+  VERSION: 0.9
+  STRICT: true
+  GREETING: hello world
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERSION: "1.0"
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      notes: ${{ steps.meta.outputs.notes }}
+      is-release: ${{ steps.meta.outputs.is-release }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Meta
+        id: meta
+        run: |
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$STRICT" = "true" ]; then
+            echo "is-release=false" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "notes<<EOF"
+            cat NOTES.md
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Export
+        run: |
+          echo "ARCHIVE=$NAME-$VERSION.tar" >> "$GITHUB_ENV"
+          echo "$PWD/ci" >> "$GITHUB_PATH"
+      - name: Pack
+        run: |-
+          tar -cf "$ARCHIVE" pkg
+          helper.sh "$ARCHIVE"
+      - name: Pipe
+        shell: bash
+        run: tar -tf "$ARCHIVE" | grep -q pkg/data.txt
+      - name: Quoting
+        run: echo "DIFF::greeting=${{ env.GREETING }}/${GREETING%% *}"
+      - name: Folded
+        run: >-
+          test -f pkg/data.txt &&
+          echo "DIFF::folded=ok"
+  release:
+    needs: prepare
+    if: ${{ needs.prepare.outputs.is-release == 'false' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Notes
+        env:
+          NOTES: ${{ needs.prepare.outputs.notes }}
+        run: |
+          echo "$NOTES" >> "$GITHUB_STEP_SUMMARY"
+          echo "DIFF::notes=$(echo "$NOTES" | wc -l)"
+          echo "DIFF::version=${{ needs.prepare.outputs.version }}"
+      - name: Branch
+        if: startsWith(github.ref, 'refs/heads/') && github.ref_name != 'main'
+        run: echo "::notice title=Branch::not on main"
+      - name: Old shell
+        shell: sh
+        run: |
+          [ "${{ env.NAME }}" = tool ] && echo "DIFF::sh=ok"
