@@ -1,0 +1,3834 @@
+name: co1
+on: push
+permissions:
+  contents: read
+env:
+  FX: mo-co1
+jobs:
+  j0:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - id: c0_0
+        name: c0_0
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: ""
+          ref: "${{ github.sha }}"
+          path: "a/b/"
+          fetch-tags: true
+          filter: "blob:none"
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: false
+          clean: "TRUE"
+          submodules: ""
+          persist-credentials: "False"
+          github-server-url: ""
+          token: "${{ github.token }}"
+          SHOW-PROGRESS: true
+      - name: p c0_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c0_0.outputs) }}
+          C: ${{ steps.c0_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c0_0 a/b
+      - name: pre c0_1
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c0_1
+        name: c0_1
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: "a/b/c"
+          ref: "${{ github.ref }}"
+          path: "${{ github.workspace }}"
+          fetch-depth: " 1 "
+          fetch-tags: "yes"
+          filter: "tree:0"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: false
+          persist-credentials: ""
+          set-safe-directory: ""
+          show-progress: "nope"
+      - name: p c0_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c0_1.outputs) }}
+          C: ${{ steps.c0_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c0_1 .
+      - name: pre c0_2
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c0_2
+        name: c0_2
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          ref: ""
+          path: "."
+          fetch-depth: "abc"
+          fetch-tags: "TRUE"
+          filter: ""
+          sparse-checkout: "src"
+          clean: true
+          submodules: "Recursive"
+          persist-credentials: false
+          set-safe-directory: true
+          show-progress: false
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c0_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c0_2.outputs) }}
+          C: ${{ steps.c0_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c0_2 .
+      - name: pre c0_3
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c0_3
+        name: c0_3
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: " ${{ github.sha }} "
+          path: "sub"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: true
+          clean: ""
+          submodules: false
+          set-safe-directory: false
+          show-progress: false
+          github-server-url: "https://github.com/"
+          Fetch-Depth: 1
+      - name: p c0_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c0_3.outputs) }}
+          C: ${{ steps.c0_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c0_3 sub
+      - name: pre c0_4
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c0_4
+        name: c0_4
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: "${{ github.repository }}"
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: "${{ null }}"
+          fetch-tags: false
+          sparse-checkout-cone-mode: ""
+          submodules: true
+          persist-credentials: true
+          show-progress: "nope"
+          github-server-url: "https://github.com/"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c0_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c0_4.outputs) }}
+          C: ${{ steps.c0_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c0_4 abs
+      - id: c0_5
+        name: c0_5
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "${{ github.repository }}"
+          ref: "fx/mo-co1"
+          path: "./dot"
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: "TRUE"
+          filter: ""
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: ""
+          set-safe-directory: true
+          github-server-url: ""
+      - name: p c0_5
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c0_5.outputs) }}
+          C: ${{ steps.c0_5.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c0_5 dot
+      - name: pre c0_6
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c0_6
+        name: c0_6
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: "refs/heads/fx/mo-co1"
+          fetch-depth: 1
+          fetch-tags: false
+          filter: "blob:none"
+          sparse-checkout-cone-mode: true
+          clean: "TRUE"
+          submodules: "Recursive"
+          persist-credentials: false
+          set-safe-directory: false
+          SHOW-PROGRESS: true
+      - name: p c0_6
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c0_6.outputs) }}
+          C: ${{ steps.c0_6.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c0_6 .
+      - name: pre c0_7
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c0_7
+        name: c0_7
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: ""
+          ref: "refs/heads/fx/mo-co1"
+          path: ""
+          filter: "tree:0"
+          sparse-checkout: ""
+          clean: true
+          submodules: true
+          persist-credentials: true
+          set-safe-directory: ""
+          show-progress: "nope"
+          github-server-url: "https://github.com"
+          Fetch-Depth: 1
+      - name: p c0_7
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c0_7.outputs) }}
+          C: ${{ steps.c0_7.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c0_7 .
+      - name: pre c0_8
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c0_8
+        name: c0_8
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "SankalphS/LCI-difftest"
+          path: "a/b/"
+          fetch-depth: "2"
+          fetch-tags: "yes"
+          filter: ""
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: false
+          submodules: false
+          persist-credentials: "False"
+          set-safe-directory: false
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c0_8
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c0_8.outputs) }}
+          C: ${{ steps.c0_8.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c0_8 a/b
+      - name: pre c0_9
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c0_9
+        name: c0_9
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: ""
+          path: "/tmp/mo-x"
+          fetch-depth: "1.9"
+          fetch-tags: true
+          filter: "tree:0"
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: false
+          clean: ""
+          submodules: ""
+          persist-credentials: true
+          show-progress: false
+      - name: p c0_9
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c0_9.outputs) }}
+          C: ${{ steps.c0_9.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c0_9 /tmp/mo-x
+  j1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - id: c1_0
+        name: c1_0
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: "nope"
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: "-1"
+          fetch-tags: "yes"
+          sparse-checkout: "src"
+          clean: ""
+          submodules: false
+          persist-credentials: ""
+          set-safe-directory: ""
+          github-server-url: ""
+          token: "${{ github.token }}"
+          SHOW-PROGRESS: true
+      - name: p c1_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c1_0.outputs) }}
+          C: ${{ steps.c1_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c1_0 abs
+      - name: pre c1_1
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c1_1
+        name: c1_1
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "${{ github.repository }}"
+          ref: "${{ github.sha }}"
+          path: "."
+          fetch-depth: "-1"
+          fetch-tags: "yes"
+          filter: "blob:none"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: true
+          clean: "TRUE"
+          submodules: true
+          persist-credentials: ""
+          set-safe-directory: true
+          show-progress: false
+          github-server-url: "https://github.com/"
+      - name: p c1_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c1_1.outputs) }}
+          C: ${{ steps.c1_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c1_1 .
+      - id: c1_2
+        name: c1_2
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          ref: "fx/mo-co1"
+          path: "/tmp/mo-x"
+          fetch-depth: "1.9"
+          filter: "tree:0"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: true
+          clean: false
+          submodules: "Recursive"
+          persist-credentials: "False"
+          set-safe-directory: ""
+          show-progress: "nope"
+          github-server-url: "https://github.com/"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c1_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c1_2.outputs) }}
+          C: ${{ steps.c1_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c1_2 /tmp/mo-x
+      - name: pre c1_3
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c1_3
+        name: c1_3
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: "${{ github.repository }}"
+          ref: " ${{ github.sha }} "
+          fetch-depth: " 1 "
+          fetch-tags: true
+          filter: ""
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: false
+          clean: ""
+          submodules: false
+          set-safe-directory: true
+          show-progress: "nope"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c1_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c1_3.outputs) }}
+          C: ${{ steps.c1_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c1_3 .
+      - name: pre c1_4
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c1_4
+        name: c1_4
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: ""
+          ref: "HEAD"
+          path: "./dot"
+          fetch-depth: 1
+          fetch-tags: true
+          sparse-checkout-cone-mode: "FALSE"
+          clean: false
+          persist-credentials: false
+          show-progress: false
+          github-server-url: "https://github.com/"
+          token: "${{ github.token }}"
+      - name: p c1_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c1_4.outputs) }}
+          C: ${{ steps.c1_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c1_4 dot
+      - name: pre c1_5
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c1_5
+        name: c1_5
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "REFS/heads/fx/mo-co1"
+          path: "sub"
+          fetch-depth: "abc"
+          fetch-tags: false
+          filter: "blob:none"
+          sparse-checkout-cone-mode: ""
+          clean: "TRUE"
+          submodules: ""
+          persist-credentials: ""
+          set-safe-directory: ""
+          show-progress: "nope"
+          github-server-url: "https://github.com"
+          nosuch-input: "x"
+      - name: p c1_5
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c1_5.outputs) }}
+          C: ${{ steps.c1_5.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c1_5 sub
+      - name: pre c1_6
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c1_6
+        name: c1_6
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "${{ github.ref }}"
+          path: ""
+          fetch-depth: "${{ null }}"
+          fetch-tags: false
+          filter: "tree:0"
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: ""
+          submodules: false
+          persist-credentials: false
+          set-safe-directory: false
+          show-progress: false
+          github-server-url: ""
+          token: ""
+      - name: p c1_6
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c1_6.outputs) }}
+          C: ${{ steps.c1_6.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c1_6 .
+      - name: pre c1_7
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c1_7
+        name: c1_7
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: ""
+          ref: "nope"
+          fetch-depth: "2"
+          filter: "blob:none"
+          sparse-checkout: "src\ndocs/deep\n"
+          clean: true
+          submodules: ""
+          persist-credentials: "False"
+          show-progress: false
+      - name: p c1_7
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c1_7.outputs) }}
+          C: ${{ steps.c1_7.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c1_7 .
+      - name: pre c1_8
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c1_8
+        name: c1_8
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: ""
+          ref: "${{ github.ref }}"
+          path: "${{ github.workspace }}"
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: "TRUE"
+          filter: ""
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: true
+          clean: true
+          submodules: ""
+          persist-credentials: true
+          set-safe-directory: false
+          github-server-url: "https://github.com/"
+          SHOW-PROGRESS: true
+      - name: p c1_8
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c1_8.outputs) }}
+          C: ${{ steps.c1_8.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c1_8 .
+      - name: pre c1_9
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c1_9
+        name: c1_9
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          ref: "fx/mo-co1"
+          path: "${{ github.workspace }}"
+          fetch-tags: "yes"
+          filter: "blob:none"
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: "FALSE"
+          submodules: "Recursive"
+          show-progress: false
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          Fetch-Depth: 1
+      - name: p c1_9
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c1_9.outputs) }}
+          C: ${{ steps.c1_9.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c1_9 .
+  j2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - id: c2_0
+        name: c2_0
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: "${{ github.repository }}"
+          ref: ""
+          path: "../out"
+          fetch-depth: "abc"
+          fetch-tags: false
+          filter: "tree:0"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: false
+          submodules: true
+          persist-credentials: "False"
+          set-safe-directory: true
+          github-server-url: ""
+          SHOW-PROGRESS: true
+      - name: p c2_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c2_0.outputs) }}
+          C: ${{ steps.c2_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c2_0 ../out
+      - name: pre c2_1
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c2_1
+        name: c2_1
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: "${{ github.repository }}"
+          ref: "${{ github.sha }}"
+          path: "a/b/"
+          fetch-depth: 1
+          clean: true
+          persist-credentials: false
+          set-safe-directory: true
+          show-progress: "nope"
+          github-server-url: ""
+          nosuch-input: "x"
+      - name: p c2_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c2_1.outputs) }}
+          C: ${{ steps.c2_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c2_1 a/b
+      - id: c2_2
+        name: c2_2
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          ref: " ${{ github.sha }} "
+          path: "sub"
+          fetch-depth: "${{ null }}"
+          fetch-tags: true
+          filter: ""
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: false
+          submodules: "Recursive"
+          persist-credentials: ""
+          set-safe-directory: ""
+          github-server-url: "https://github.com"
+      - name: p c2_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c2_2.outputs) }}
+          C: ${{ steps.c2_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c2_2 sub
+      - id: c2_3
+        name: c2_3
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: "nonsense"
+          ref: "refs/heads/fx/mo-co1"
+          path: ""
+          fetch-depth: "2"
+          fetch-tags: "TRUE"
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: false
+          clean: "TRUE"
+          persist-credentials: "False"
+          set-safe-directory: false
+          show-progress: false
+          github-server-url: "https://github.com/"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c2_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c2_3.outputs) }}
+          C: ${{ steps.c2_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c2_3 .
+      - name: pre c2_4
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c2_4
+        name: c2_4
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: "SankalphS/LCI-difftest"
+          path: "./dot"
+          fetch-depth: "-1"
+          fetch-tags: "TRUE"
+          filter: "tree:0"
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: ""
+          clean: true
+          submodules: true
+          set-safe-directory: ""
+          show-progress: "nope"
+          nosuch-input: "x"
+      - name: p c2_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c2_4.outputs) }}
+          C: ${{ steps.c2_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c2_4 dot
+      - name: pre c2_5
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c2_5
+        name: c2_5
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: ""
+          ref: "fx/mo-co1"
+          path: "."
+          fetch-depth: "1.9"
+          fetch-tags: false
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: ""
+          clean: ""
+          set-safe-directory: false
+          github-server-url: "https://github.com"
+          SHOW-PROGRESS: true
+      - name: p c2_5
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c2_5.outputs) }}
+          C: ${{ steps.c2_5.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c2_5 .
+      - id: c2_6
+        name: c2_6
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "${{ github.repository }}"
+          ref: "${{ github.ref }}"
+          path: "${{ github.workspace }}/abs"
+          filter: ""
+          sparse-checkout-cone-mode: false
+          clean: "TRUE"
+          submodules: ""
+          persist-credentials: false
+          set-safe-directory: true
+          token: "${{ github.token }}"
+          Fetch-Depth: 1
+      - name: p c2_6
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c2_6.outputs) }}
+          C: ${{ steps.c2_6.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c2_6 abs
+      - name: pre c2_7
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c2_7
+        name: c2_7
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: ""
+          ref: ""
+          path: "./dot"
+          fetch-depth: " 1 "
+          fetch-tags: "TRUE"
+          filter: "blob:none"
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: true
+          submodules: false
+          persist-credentials: ""
+          set-safe-directory: false
+          github-server-url: "https://github.com/"
+          token: "${{ github.token }}"
+          SHOW-PROGRESS: true
+      - name: p c2_7
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c2_7.outputs) }}
+          C: ${{ steps.c2_7.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c2_7 dot
+      - name: pre c2_8
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c2_8
+        name: c2_8
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "${{ github.sha }}"
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: "TRUE"
+          filter: "blob:none"
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: "FALSE"
+          clean: false
+          submodules: "Recursive"
+          persist-credentials: true
+          set-safe-directory: false
+          show-progress: false
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+      - name: p c2_8
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c2_8.outputs) }}
+          C: ${{ steps.c2_8.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c2_8 abs
+      - name: pre c2_9
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c2_9
+        name: c2_9
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          ref: "REFS/heads/fx/mo-co1"
+          path: "sub"
+          fetch-depth: "2"
+          fetch-tags: "yes"
+          filter: "tree:0"
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: true
+          clean: true
+          persist-credentials: true
+          set-safe-directory: true
+          github-server-url: ""
+          token: "${{ github.token }}"
+          SHOW-PROGRESS: true
+      - name: p c2_9
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c2_9.outputs) }}
+          C: ${{ steps.c2_9.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c2_9 sub
+  j3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - name: pre c3_0
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c3_0
+        name: c3_0
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          ref: "${{ github.sha }}"
+          path: "a/b/"
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: false
+          filter: "tree:0"
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: false
+          clean: ""
+          submodules: true
+          persist-credentials: false
+          set-safe-directory: ""
+          show-progress: false
+          nosuch-input: "x"
+      - name: p c3_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c3_0.outputs) }}
+          C: ${{ steps.c3_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c3_0 a/b
+      - name: pre c3_1
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c3_1
+        name: c3_1
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "HEAD"
+          path: ""
+          fetch-depth: "${{ null }}"
+          fetch-tags: "yes"
+          filter: "blob:none"
+          sparse-checkout: "src\ndocs/deep\n"
+          clean: "TRUE"
+          submodules: ""
+          set-safe-directory: true
+          SHOW-PROGRESS: true
+      - name: p c3_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c3_1.outputs) }}
+          C: ${{ steps.c3_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c3_1 .
+      - id: c3_2
+        name: c3_2
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "refs/heads/fx/mo-co1"
+          path: "."
+          fetch-depth: " 1 "
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: true
+          submodules: ""
+          persist-credentials: ""
+          show-progress: "nope"
+          github-server-url: ""
+      - name: p c3_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c3_2.outputs) }}
+          C: ${{ steps.c3_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c3_2 .
+      - name: pre c3_3
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c3_3
+        name: c3_3
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: "${{ github.repository }}"
+          ref: "REFS/heads/fx/mo-co1"
+          path: "${{ github.workspace }}"
+          fetch-depth: "-1"
+          fetch-tags: true
+          filter: ""
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: ""
+          clean: false
+          submodules: "Recursive"
+          persist-credentials: "False"
+          set-safe-directory: false
+          show-progress: false
+          github-server-url: "https://github.com"
+      - name: p c3_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c3_3.outputs) }}
+          C: ${{ steps.c3_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c3_3 .
+      - name: pre c3_4
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c3_4
+        name: c3_4
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: ""
+          ref: "refs/heads/fx/mo-co1"
+          path: "${{ github.workspace }}"
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: "yes"
+          sparse-checkout-cone-mode: ""
+          clean: "TRUE"
+          submodules: false
+          persist-credentials: false
+          set-safe-directory: true
+          show-progress: "nope"
+          nosuch-input: "x"
+      - name: p c3_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c3_4.outputs) }}
+          C: ${{ steps.c3_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c3_4 .
+      - name: pre c3_5
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c3_5
+        name: c3_5
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: ""
+          ref: " ${{ github.sha }} "
+          path: ""
+          fetch-depth: "1.9"
+          fetch-tags: "TRUE"
+          filter: "blob:none"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: ""
+          submodules: "Recursive"
+          persist-credentials: "False"
+          show-progress: "nope"
+          github-server-url: ""
+          token: "${{ github.token }}"
+      - name: p c3_5
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c3_5.outputs) }}
+          C: ${{ steps.c3_5.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c3_5 .
+      - name: pre c3_6
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c3_6
+        name: c3_6
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: " 1 "
+          fetch-tags: true
+          filter: "tree:0"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: true
+          clean: "TRUE"
+          submodules: "Recursive"
+          persist-credentials: false
+          set-safe-directory: true
+          show-progress: false
+          github-server-url: "https://github.com"
+      - name: p c3_6
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c3_6.outputs) }}
+          C: ${{ steps.c3_6.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c3_6 abs
+      - name: pre c3_7
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c3_7
+        name: c3_7
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "fx/mo-co1"
+          path: "."
+          fetch-depth: "2"
+          fetch-tags: true
+          filter: "tree:0"
+          submodules: true
+          set-safe-directory: false
+          show-progress: "nope"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c3_7
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c3_7.outputs) }}
+          C: ${{ steps.c3_7.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c3_7 .
+      - id: c3_8
+        name: c3_8
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: " ${{ github.sha }} "
+          fetch-depth: 1
+          fetch-tags: "yes"
+          filter: "tree:0"
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: ""
+          clean: false
+          persist-credentials: true
+          set-safe-directory: ""
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c3_8
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c3_8.outputs) }}
+          C: ${{ steps.c3_8.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c3_8 .
+      - name: pre c3_9
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c3_9
+        name: c3_9
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          ref: ""
+          fetch-tags: "TRUE"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: ""
+          clean: false
+          persist-credentials: ""
+          set-safe-directory: ""
+          show-progress: false
+          github-server-url: ""
+          token: "${{ github.token }}"
+          Fetch-Depth: 1
+      - name: p c3_9
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c3_9.outputs) }}
+          C: ${{ steps.c3_9.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c3_9 .
+  j4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - id: c4_0
+        name: c4_0
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          repository: ""
+          path: "${{ github.workspace }}"
+          fetch-depth: "abc"
+          filter: "blob:none"
+          sparse-checkout: ""
+          clean: ""
+          submodules: false
+          persist-credentials: true
+          github-server-url: "https://github.com/"
+          SHOW-PROGRESS: true
+      - name: p c4_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c4_0.outputs) }}
+          C: ${{ steps.c4_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c4_0 .
+      - name: pre c4_1
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c4_1
+        name: c4_1
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "nonsense"
+          ref: "${{ github.ref }}"
+          path: "sub"
+          fetch-depth: "1.9"
+          fetch-tags: false
+          filter: ""
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          clean: false
+          submodules: true
+          persist-credentials: false
+          show-progress: "nope"
+      - name: p c4_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c4_1.outputs) }}
+          C: ${{ steps.c4_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c4_1 sub
+      - name: pre c4_2
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c4_2
+        name: c4_2
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          path: "."
+          fetch-tags: false
+          filter: "blob:none"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: false
+          clean: false
+          submodules: ""
+          persist-credentials: ""
+          set-safe-directory: ""
+          show-progress: false
+          github-server-url: ""
+          token: "${{ github.token }}"
+          Fetch-Depth: 1
+      - name: p c4_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c4_2.outputs) }}
+          C: ${{ steps.c4_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c4_2 .
+      - name: pre c4_3
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c4_3
+        name: c4_3
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: "${{ github.repository }}"
+          ref: "nope"
+          path: "./dot"
+          fetch-depth: "1.9"
+          fetch-tags: "yes"
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: false
+          clean: "TRUE"
+          submodules: "Recursive"
+          persist-credentials: true
+          set-safe-directory: true
+          show-progress: "nope"
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c4_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c4_3.outputs) }}
+          C: ${{ steps.c4_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c4_3 dot
+      - name: pre c4_4
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c4_4
+        name: c4_4
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: "${{ github.repository }}"
+          ref: " ${{ github.sha }} "
+          path: "/tmp/mo-x"
+          fetch-depth: "2"
+          fetch-tags: false
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          clean: true
+          submodules: true
+          persist-credentials: false
+          set-safe-directory: ""
+          github-server-url: "https://github.com"
+          SHOW-PROGRESS: true
+      - name: p c4_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c4_4.outputs) }}
+          C: ${{ steps.c4_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c4_4 /tmp/mo-x
+      - name: pre c4_5
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c4_5
+        name: c4_5
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: "a/b/c"
+          ref: "${{ github.ref }}"
+          path: "a/b/"
+          fetch-depth: "abc"
+          fetch-tags: true
+          filter: "blob:none"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: true
+          submodules: "Recursive"
+          set-safe-directory: true
+          github-server-url: "https://github.com/"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c4_5
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c4_5.outputs) }}
+          C: ${{ steps.c4_5.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c4_5 a/b
+      - name: pre c4_6
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c4_6
+        name: c4_6
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          repository: ""
+          ref: "REFS/heads/fx/mo-co1"
+          fetch-depth: "-1"
+          filter: "tree:0"
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: "FALSE"
+          submodules: ""
+          persist-credentials: false
+          show-progress: "nope"
+          token: "${{ github.token }}"
+      - name: p c4_6
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c4_6.outputs) }}
+          C: ${{ steps.c4_6.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c4_6 .
+      - name: pre c4_7
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c4_7
+        name: c4_7
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: "a/b/c"
+          ref: "fx/mo-co1"
+          path: "sub"
+          fetch-depth: 1
+          fetch-tags: "TRUE"
+          filter: ""
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: false
+          clean: true
+          submodules: false
+          persist-credentials: "False"
+          show-progress: false
+          github-server-url: ""
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c4_7
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c4_7.outputs) }}
+          C: ${{ steps.c4_7.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c4_7 sub
+      - name: pre c4_8
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c4_8
+        name: c4_8
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          repository: "${{ github.repository }}"
+          ref: "refs/heads/fx/mo-co1"
+          path: ""
+          fetch-depth: "${{ null }}"
+          fetch-tags: true
+          filter: ""
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: true
+          clean: false
+          submodules: true
+          set-safe-directory: true
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c4_8
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c4_8.outputs) }}
+          C: ${{ steps.c4_8.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c4_8 .
+      - name: pre c4_9
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c4_9
+        name: c4_9
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: ""
+          ref: ""
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: "abc"
+          fetch-tags: "yes"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: false
+          clean: true
+          set-safe-directory: false
+          show-progress: "nope"
+          token: "${{ github.token }}"
+      - name: p c4_9
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c4_9.outputs) }}
+          C: ${{ steps.c4_9.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c4_9 abs
+  j5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - id: c5_0
+        name: c5_0
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "${{ github.sha }}"
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: "2"
+          fetch-tags: false
+          filter: ""
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: ""
+          submodules: "Recursive"
+          persist-credentials: "False"
+          set-safe-directory: false
+          token: "${{ github.token }}"
+          SHOW-PROGRESS: true
+      - name: p c5_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c5_0.outputs) }}
+          C: ${{ steps.c5_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c5_0 abs
+      - name: pre c5_1
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c5_1
+        name: c5_1
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          ref: "HEAD"
+          path: "a/b/"
+          fetch-depth: " 1 "
+          filter: ""
+          sparse-checkout-cone-mode: ""
+          clean: true
+          submodules: true
+          persist-credentials: true
+          set-safe-directory: ""
+          show-progress: "nope"
+          github-server-url: ""
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c5_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c5_1.outputs) }}
+          C: ${{ steps.c5_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c5_1 a/b
+      - name: pre c5_2
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c5_2
+        name: c5_2
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: ""
+          ref: ""
+          path: "${{ github.workspace }}"
+          fetch-depth: "${{ null }}"
+          filter: "blob:none"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: "TRUE"
+          persist-credentials: "False"
+          set-safe-directory: ""
+          show-progress: false
+          github-server-url: ""
+          token: "${{ github.token }}"
+      - name: p c5_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c5_2.outputs) }}
+          C: ${{ steps.c5_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c5_2 .
+      - name: pre c5_3
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c5_3
+        name: c5_3
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: "nonsense"
+          ref: "fx/mo-co1"
+          path: "./dot"
+          fetch-depth: "${{ null }}"
+          filter: "tree:0"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: ""
+          submodules: ""
+          persist-credentials: true
+          set-safe-directory: ""
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          SHOW-PROGRESS: true
+      - name: p c5_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c5_3.outputs) }}
+          C: ${{ steps.c5_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c5_3 dot
+      - name: pre c5_4
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c5_4
+        name: c5_4
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          repository: ""
+          ref: "fx/mo-co1"
+          path: "/tmp/mo-x"
+          fetch-depth: "-1"
+          fetch-tags: "yes"
+          filter: ""
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: false
+          clean: "TRUE"
+          persist-credentials: ""
+          set-safe-directory: false
+          github-server-url: ""
+      - name: p c5_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c5_4.outputs) }}
+          C: ${{ steps.c5_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c5_4 /tmp/mo-x
+      - name: pre c5_5
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c5_5
+        name: c5_5
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          ref: "${{ github.ref }}"
+          path: "../out"
+          fetch-depth: "-1"
+          fetch-tags: "TRUE"
+          sparse-checkout-cone-mode: true
+          clean: ""
+          submodules: false
+          persist-credentials: true
+          show-progress: "nope"
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+      - name: p c5_5
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c5_5.outputs) }}
+          C: ${{ steps.c5_5.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c5_5 ../out
+      - id: c5_6
+        name: c5_6
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "${{ github.repository }}"
+          path: "sub"
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: true
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: true
+          persist-credentials: "False"
+          show-progress: false
+          github-server-url: ""
+          nosuch-input: "x"
+      - name: p c5_6
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c5_6.outputs) }}
+          C: ${{ steps.c5_6.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c5_6 sub
+      - name: pre c5_7
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c5_7
+        name: c5_7
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: ""
+          path: ""
+          fetch-depth: 1
+          filter: "blob:none"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: ""
+          clean: ""
+          submodules: true
+          persist-credentials: ""
+          set-safe-directory: false
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          SHOW-PROGRESS: true
+      - name: p c5_7
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c5_7.outputs) }}
+          C: ${{ steps.c5_7.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c5_7 .
+      - name: pre c5_8
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c5_8
+        name: c5_8
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: ""
+          ref: "${{ github.sha }}"
+          path: "./dot"
+          fetch-tags: false
+          filter: ""
+          clean: "TRUE"
+          submodules: false
+          set-safe-directory: true
+          show-progress: "nope"
+          Fetch-Depth: 1
+      - name: p c5_8
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c5_8.outputs) }}
+          C: ${{ steps.c5_8.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c5_8 dot
+      - name: pre c5_9
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c5_9
+        name: c5_9
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          ref: "${{ github.ref }}"
+          path: "."
+          fetch-depth: 1
+          fetch-tags: "yes"
+          filter: ""
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: true
+          submodules: false
+          persist-credentials: "False"
+          show-progress: "nope"
+          github-server-url: ""
+      - name: p c5_9
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c5_9.outputs) }}
+          C: ${{ steps.c5_9.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c5_9 .
+  j6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - name: pre c6_0
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c6_0
+        name: c6_0
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "nope"
+          path: "${{ github.workspace }}"
+          fetch-depth: 1
+          fetch-tags: false
+          filter: ""
+          sparse-checkout-cone-mode: true
+          clean: false
+          submodules: true
+          set-safe-directory: false
+          github-server-url: "https://github.com/"
+      - name: p c6_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c6_0.outputs) }}
+          C: ${{ steps.c6_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c6_0 .
+      - name: pre c6_1
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c6_1
+        name: c6_1
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: " ${{ github.sha }} "
+          path: "."
+          fetch-depth: "${{ null }}"
+          fetch-tags: "TRUE"
+          filter: "tree:0"
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: false
+          clean: false
+          submodules: ""
+          persist-credentials: true
+          set-safe-directory: ""
+          github-server-url: "https://github.com/"
+      - name: p c6_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c6_1.outputs) }}
+          C: ${{ steps.c6_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c6_1 .
+      - name: pre c6_2
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c6_2
+        name: c6_2
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "${{ github.ref }}"
+          fetch-depth: "1.9"
+          fetch-tags: "yes"
+          filter: "blob:none"
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: true
+          submodules: "Recursive"
+          persist-credentials: false
+          set-safe-directory: true
+          show-progress: "nope"
+          github-server-url: "https://github.com/"
+      - name: p c6_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c6_2.outputs) }}
+          C: ${{ steps.c6_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c6_2 .
+      - id: c6_3
+        name: c6_3
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: ""
+          ref: "refs/heads/fx/mo-co1"
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: " 1 "
+          fetch-tags: false
+          filter: ""
+          sparse-checkout: "src\ndocs/deep\n"
+          submodules: ""
+          persist-credentials: "False"
+          show-progress: false
+          github-server-url: "https://github.com/"
+          nosuch-input: "x"
+      - name: p c6_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c6_3.outputs) }}
+          C: ${{ steps.c6_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c6_3 abs
+      - name: pre c6_4
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c6_4
+        name: c6_4
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          ref: "nope"
+          path: "./dot"
+          fetch-tags: true
+          filter: "tree:0"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: ""
+          persist-credentials: "False"
+          set-safe-directory: ""
+          github-server-url: ""
+          token: "${{ github.token }}"
+          Fetch-Depth: 1
+      - name: p c6_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c6_4.outputs) }}
+          C: ${{ steps.c6_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c6_4 dot
+      - name: pre c6_5
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c6_5
+        name: c6_5
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          repository: "nonsense"
+          ref: " ${{ github.sha }} "
+          path: "a/b/"
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: "yes"
+          filter: "blob:none"
+          sparse-checkout-cone-mode: ""
+          submodules: "Recursive"
+          persist-credentials: ""
+          set-safe-directory: true
+          show-progress: "nope"
+          github-server-url: ""
+          token: "${{ github.token }}"
+      - name: p c6_5
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c6_5.outputs) }}
+          C: ${{ steps.c6_5.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c6_5 a/b
+      - name: pre c6_6
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c6_6
+        name: c6_6
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: ""
+          ref: "${{ github.sha }}"
+          path: "${{ github.workspace }}"
+          fetch-depth: "1.9"
+          filter: "blob:none"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: false
+          clean: true
+          submodules: false
+          persist-credentials: ""
+          set-safe-directory: ""
+          show-progress: "nope"
+          github-server-url: "https://github.com"
+          token: ""
+          nosuch-input: "x"
+      - name: p c6_6
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c6_6.outputs) }}
+          C: ${{ steps.c6_6.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c6_6 .
+      - name: pre c6_7
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c6_7
+        name: c6_7
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "${{ github.repository }}"
+          ref: "refs/heads/fx/mo-co1"
+          path: "a/b/"
+          fetch-depth: "-1"
+          fetch-tags: "TRUE"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: ""
+          submodules: "Recursive"
+          persist-credentials: "False"
+          token: ""
+          SHOW-PROGRESS: true
+      - name: p c6_7
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c6_7.outputs) }}
+          C: ${{ steps.c6_7.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c6_7 a/b
+      - name: pre c6_8
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c6_8
+        name: c6_8
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: ""
+          ref: " ${{ github.sha }} "
+          path: "../out"
+          fetch-depth: "${{ 5 }}"
+          filter: "blob:none"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          clean: "TRUE"
+          submodules: "Recursive"
+          set-safe-directory: ""
+          show-progress: false
+          github-server-url: "https://github.com/"
+          nosuch-input: "x"
+      - name: p c6_8
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c6_8.outputs) }}
+          C: ${{ steps.c6_8.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c6_8 ../out
+      - name: pre c6_9
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c6_9
+        name: c6_9
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "nonsense"
+          ref: "${{ github.sha }}"
+          fetch-depth: "abc"
+          fetch-tags: true
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: true
+          clean: true
+          submodules: false
+          show-progress: false
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+      - name: p c6_9
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c6_9.outputs) }}
+          C: ${{ steps.c6_9.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c6_9 .
+  j7:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - id: c7_0
+        name: c7_0
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          ref: "fx/mo-co1"
+          fetch-depth: " 1 "
+          fetch-tags: "yes"
+          filter: ""
+          sparse-checkout: "src"
+          clean: false
+          submodules: true
+          set-safe-directory: true
+          show-progress: false
+          github-server-url: "https://github.com/"
+          token: ""
+          nosuch-input: "x"
+      - name: p c7_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c7_0.outputs) }}
+          C: ${{ steps.c7_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c7_0 .
+      - id: c7_1
+        name: c7_1
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "${{ github.repository }}"
+          ref: "HEAD"
+          path: "${{ github.workspace }}"
+          fetch-depth: "2"
+          fetch-tags: "TRUE"
+          filter: "tree:0"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: true
+          clean: ""
+          submodules: false
+          persist-credentials: ""
+          set-safe-directory: false
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c7_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c7_1.outputs) }}
+          C: ${{ steps.c7_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c7_1 .
+      - name: pre c7_2
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c7_2
+        name: c7_2
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "fx/mo-co1"
+          path: ""
+          fetch-depth: "abc"
+          fetch-tags: "yes"
+          filter: ""
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: true
+          clean: "TRUE"
+          submodules: false
+          persist-credentials: false
+          set-safe-directory: true
+          github-server-url: "https://github.com/"
+          token: "${{ github.token }}"
+          SHOW-PROGRESS: true
+      - name: p c7_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c7_2.outputs) }}
+          C: ${{ steps.c7_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c7_2 .
+      - name: pre c7_3
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c7_3
+        name: c7_3
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "a/b/c"
+          ref: ""
+          path: "sub"
+          fetch-depth: "-1"
+          fetch-tags: false
+          sparse-checkout: "src"
+          clean: ""
+          submodules: true
+          persist-credentials: true
+          set-safe-directory: false
+          github-server-url: "https://github.com"
+          SHOW-PROGRESS: true
+      - name: p c7_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c7_3.outputs) }}
+          C: ${{ steps.c7_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c7_3 sub
+      - id: c7_4
+        name: c7_4
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: "nonsense"
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: 1
+          fetch-tags: true
+          filter: "tree:0"
+          sparse-checkout: ""
+          clean: false
+          submodules: ""
+          persist-credentials: ""
+          set-safe-directory: true
+          show-progress: "nope"
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+      - name: p c7_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c7_4.outputs) }}
+          C: ${{ steps.c7_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c7_4 abs
+      - name: pre c7_5
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c7_5
+        name: c7_5
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "nonsense"
+          ref: " ${{ github.sha }} "
+          path: "${{ github.workspace }}"
+          fetch-depth: "-1"
+          fetch-tags: "TRUE"
+          filter: "tree:0"
+          sparse-checkout: "src"
+          clean: false
+          submodules: false
+          persist-credentials: ""
+          github-server-url: "https://github.com"
+          SHOW-PROGRESS: true
+      - name: p c7_5
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c7_5.outputs) }}
+          C: ${{ steps.c7_5.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c7_5 .
+      - name: pre c7_6
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c7_6
+        name: c7_6
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: "nonsense"
+          ref: ""
+          path: "a/b/"
+          filter: "tree:0"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: false
+          clean: "TRUE"
+          submodules: ""
+          persist-credentials: true
+          set-safe-directory: ""
+          github-server-url: "https://github.com/"
+          Fetch-Depth: 1
+      - name: p c7_6
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c7_6.outputs) }}
+          C: ${{ steps.c7_6.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c7_6 a/b
+      - id: c7_7
+        name: c7_7
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          repository: "a/b/c"
+          path: ""
+          fetch-depth: "1.9"
+          filter: ""
+          sparse-checkout-cone-mode: ""
+          clean: "TRUE"
+          submodules: ""
+          persist-credentials: false
+          set-safe-directory: true
+          show-progress: false
+          github-server-url: ""
+          token: "${{ github.token }}"
+      - name: p c7_7
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c7_7.outputs) }}
+          C: ${{ steps.c7_7.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c7_7 .
+      - name: pre c7_8
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c7_8
+        name: c7_8
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          repository: ""
+          ref: ""
+          path: "sub"
+          fetch-tags: true
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: true
+          clean: "TRUE"
+          persist-credentials: true
+          set-safe-directory: false
+          github-server-url: "https://github.com/"
+          token: ""
+          Fetch-Depth: 1
+      - name: p c7_8
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c7_8.outputs) }}
+          C: ${{ steps.c7_8.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c7_8 sub
+      - id: c7_9
+        name: c7_9
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: ""
+          ref: ""
+          path: "./dot"
+          fetch-depth: "2"
+          fetch-tags: "TRUE"
+          sparse-checkout-cone-mode: ""
+          clean: false
+          persist-credentials: "False"
+          set-safe-directory: ""
+          github-server-url: ""
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c7_9
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c7_9.outputs) }}
+          C: ${{ steps.c7_9.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c7_9 dot
+  j8:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - name: pre c8_0
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c8_0
+        name: c8_0
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "a/b/c"
+          ref: "${{ github.sha }}"
+          fetch-depth: "${{ null }}"
+          fetch-tags: false
+          filter: "tree:0"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: true
+          clean: true
+          submodules: ""
+          set-safe-directory: ""
+          show-progress: "nope"
+          github-server-url: "https://github.com"
+          nosuch-input: "x"
+      - name: p c8_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c8_0.outputs) }}
+          C: ${{ steps.c8_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c8_0 .
+      - name: pre c8_1
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c8_1
+        name: c8_1
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: ""
+          ref: "refs/heads/fx/mo-co1"
+          path: "./dot"
+          fetch-depth: "abc"
+          filter: "blob:none"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: true
+          clean: true
+          submodules: ""
+          persist-credentials: true
+          set-safe-directory: true
+          show-progress: "nope"
+          github-server-url: "https://github.com/"
+          nosuch-input: "x"
+      - name: p c8_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c8_1.outputs) }}
+          C: ${{ steps.c8_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c8_1 dot
+      - name: pre c8_2
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c8_2
+        name: c8_2
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "refs/heads/fx/mo-co1"
+          path: "../out"
+          fetch-tags: true
+          filter: ""
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: ""
+          clean: true
+          persist-credentials: ""
+          set-safe-directory: false
+          show-progress: "nope"
+          Fetch-Depth: 1
+      - name: p c8_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c8_2.outputs) }}
+          C: ${{ steps.c8_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c8_2 ../out
+      - id: c8_3
+        name: c8_3
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: "a/b/c"
+          ref: " ${{ github.sha }} "
+          path: "${{ github.workspace }}/abs"
+          filter: "blob:none"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: ""
+          set-safe-directory: true
+          show-progress: false
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          Fetch-Depth: 1
+      - name: p c8_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c8_3.outputs) }}
+          C: ${{ steps.c8_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c8_3 abs
+      - id: c8_4
+        name: c8_4
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "a/b/c"
+          ref: ""
+          path: "."
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: "TRUE"
+          filter: ""
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: ""
+          clean: false
+          submodules: true
+          persist-credentials: ""
+          github-server-url: "https://github.com/"
+          token: "${{ github.token }}"
+      - name: p c8_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c8_4.outputs) }}
+          C: ${{ steps.c8_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c8_4 .
+      - name: pre c8_5
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c8_5
+        name: c8_5
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "${{ github.repository }}"
+          ref: "${{ github.sha }}"
+          path: "../out"
+          fetch-depth: " 1 "
+          fetch-tags: "yes"
+          filter: "blob:none"
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: false
+          submodules: ""
+          persist-credentials: false
+          set-safe-directory: ""
+          show-progress: "nope"
+          github-server-url: "https://github.com"
+      - name: p c8_5
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c8_5.outputs) }}
+          C: ${{ steps.c8_5.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c8_5 ../out
+      - name: pre c8_6
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c8_6
+        name: c8_6
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          ref: "fx/mo-co1"
+          path: "../out"
+          fetch-depth: "${{ null }}"
+          fetch-tags: false
+          filter: "tree:0"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: ""
+          submodules: "Recursive"
+          persist-credentials: ""
+          github-server-url: "https://github.com/"
+          nosuch-input: "x"
+      - name: p c8_6
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c8_6.outputs) }}
+          C: ${{ steps.c8_6.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c8_6 ../out
+      - id: c8_7
+        name: c8_7
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: "a/b/c"
+          ref: "${{ github.ref }}"
+          path: "./dot"
+          fetch-depth: "2"
+          fetch-tags: "yes"
+          filter: "tree:0"
+          sparse-checkout-cone-mode: ""
+          clean: "TRUE"
+          submodules: true
+          persist-credentials: false
+          set-safe-directory: true
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+      - name: p c8_7
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c8_7.outputs) }}
+          C: ${{ steps.c8_7.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c8_7 dot
+      - name: pre c8_8
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c8_8
+        name: c8_8
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          ref: "HEAD"
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: false
+          filter: "tree:0"
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: false
+          submodules: "Recursive"
+          persist-credentials: "False"
+          SHOW-PROGRESS: true
+      - name: p c8_8
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c8_8.outputs) }}
+          C: ${{ steps.c8_8.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c8_8 .
+      - name: pre c8_9
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c8_9
+        name: c8_9
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          ref: " ${{ github.sha }} "
+          path: "./dot"
+          fetch-depth: "abc"
+          filter: ""
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: ""
+          clean: "TRUE"
+          submodules: ""
+          persist-credentials: ""
+          set-safe-directory: true
+          show-progress: false
+          github-server-url: "https://github.com"
+          token: ""
+          nosuch-input: "x"
+      - name: p c8_9
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c8_9.outputs) }}
+          C: ${{ steps.c8_9.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c8_9 dot
+  j9:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - name: pre c9_0
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c9_0
+        name: c9_0
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: ""
+          ref: "${{ github.ref }}"
+          path: "/tmp/mo-x"
+          fetch-tags: "TRUE"
+          filter: "blob:none"
+          sparse-checkout-cone-mode: "FALSE"
+          submodules: false
+          set-safe-directory: true
+          show-progress: "nope"
+          github-server-url: ""
+          Fetch-Depth: 1
+      - name: p c9_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c9_0.outputs) }}
+          C: ${{ steps.c9_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c9_0 /tmp/mo-x
+      - name: pre c9_1
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c9_1
+        name: c9_1
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "nope"
+          path: "sub"
+          fetch-depth: " 1 "
+          fetch-tags: "TRUE"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: true
+          submodules: "Recursive"
+          persist-credentials: false
+          set-safe-directory: true
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c9_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c9_1.outputs) }}
+          C: ${{ steps.c9_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c9_1 sub
+      - id: c9_2
+        name: c9_2
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "${{ github.repository }}"
+          ref: "REFS/heads/fx/mo-co1"
+          path: "a/b/"
+          fetch-depth: "1.9"
+          fetch-tags: "TRUE"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: false
+          clean: ""
+          submodules: false
+          set-safe-directory: ""
+          show-progress: "nope"
+          github-server-url: "https://github.com/"
+      - name: p c9_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c9_2.outputs) }}
+          C: ${{ steps.c9_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c9_2 a/b
+      - id: c9_3
+        name: c9_3
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: "${{ github.repository }}"
+          ref: "HEAD"
+          path: "sub"
+          fetch-tags: false
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: ""
+          clean: "TRUE"
+          submodules: ""
+          persist-credentials: ""
+          Fetch-Depth: 1
+      - name: p c9_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c9_3.outputs) }}
+          C: ${{ steps.c9_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c9_3 sub
+      - id: c9_4
+        name: c9_4
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "a/b/c"
+          ref: "refs/heads/fx/mo-co1"
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: "1.9"
+          fetch-tags: true
+          filter: "tree:0"
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: ""
+          clean: false
+          submodules: false
+          set-safe-directory: false
+          github-server-url: "https://github.com"
+      - name: p c9_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c9_4.outputs) }}
+          C: ${{ steps.c9_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c9_4 abs
+      - name: pre c9_5
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c9_5
+        name: c9_5
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          ref: "REFS/heads/fx/mo-co1"
+          path: ""
+          fetch-depth: " 1 "
+          fetch-tags: false
+          filter: ""
+          sparse-checkout: ""
+          clean: false
+          submodules: true
+          persist-credentials: true
+          show-progress: false
+          github-server-url: ""
+      - name: p c9_5
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c9_5.outputs) }}
+          C: ${{ steps.c9_5.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c9_5 .
+      - name: pre c9_6
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c9_6
+        name: c9_6
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          ref: "REFS/heads/fx/mo-co1"
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: "TRUE"
+          filter: "tree:0"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: true
+          persist-credentials: false
+          github-server-url: ""
+          SHOW-PROGRESS: true
+      - name: p c9_6
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c9_6.outputs) }}
+          C: ${{ steps.c9_6.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c9_6 abs
+      - name: pre c9_7
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c9_7
+        name: c9_7
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "REFS/heads/fx/mo-co1"
+          path: "."
+          fetch-tags: true
+          filter: ""
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          clean: false
+          persist-credentials: false
+          set-safe-directory: false
+          show-progress: false
+          github-server-url: "https://github.com/"
+          Fetch-Depth: 1
+      - name: p c9_7
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c9_7.outputs) }}
+          C: ${{ steps.c9_7.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c9_7 .
+      - name: pre c9_8
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c9_8
+        name: c9_8
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: ""
+          ref: "refs/heads/fx/mo-co1"
+          path: "/tmp/mo-x"
+          fetch-depth: "${{ null }}"
+          fetch-tags: "TRUE"
+          filter: "blob:none"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: ""
+          clean: true
+          submodules: false
+          set-safe-directory: ""
+          show-progress: "nope"
+          github-server-url: "https://github.com/"
+      - name: p c9_8
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c9_8.outputs) }}
+          C: ${{ steps.c9_8.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c9_8 /tmp/mo-x
+      - name: pre c9_9
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c9_9
+        name: c9_9
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: "${{ github.repository }}"
+          ref: "HEAD"
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: "abc"
+          fetch-tags: false
+          filter: "blob:none"
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: false
+          clean: "TRUE"
+          submodules: false
+          persist-credentials: ""
+          set-safe-directory: false
+          show-progress: "nope"
+          github-server-url: ""
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c9_9
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c9_9.outputs) }}
+          C: ${{ steps.c9_9.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c9_9 abs
+  j10:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - id: c10_0
+        name: c10_0
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          ref: "${{ github.sha }}"
+          path: ""
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: "yes"
+          filter: ""
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: true
+          clean: "TRUE"
+          submodules: ""
+          persist-credentials: ""
+          set-safe-directory: ""
+          show-progress: false
+          github-server-url: ""
+      - name: p c10_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c10_0.outputs) }}
+          C: ${{ steps.c10_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c10_0 .
+      - id: c10_1
+        name: c10_1
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "${{ github.sha }}"
+          path: "sub"
+          fetch-tags: "TRUE"
+          filter: "tree:0"
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: true
+          submodules: ""
+          persist-credentials: ""
+          show-progress: false
+          github-server-url: ""
+          nosuch-input: "x"
+      - name: p c10_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c10_1.outputs) }}
+          C: ${{ steps.c10_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c10_1 sub
+      - name: pre c10_2
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c10_2
+        name: c10_2
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: ""
+          ref: "HEAD"
+          path: "."
+          fetch-depth: "-1"
+          fetch-tags: "TRUE"
+          filter: "blob:none"
+          sparse-checkout: "src"
+          submodules: false
+          persist-credentials: ""
+          github-server-url: "https://github.com/"
+          nosuch-input: "x"
+      - name: p c10_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c10_2.outputs) }}
+          C: ${{ steps.c10_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c10_2 .
+      - id: c10_3
+        name: c10_3
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: ""
+          ref: "${{ github.sha }}"
+          path: "/tmp/mo-x"
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: "TRUE"
+          filter: "tree:0"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: true
+          clean: false
+          submodules: ""
+          persist-credentials: "False"
+          set-safe-directory: true
+          show-progress: "nope"
+          github-server-url: ""
+      - name: p c10_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c10_3.outputs) }}
+          C: ${{ steps.c10_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c10_3 /tmp/mo-x
+      - name: pre c10_4
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c10_4
+        name: c10_4
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          ref: "REFS/heads/fx/mo-co1"
+          path: "./dot"
+          fetch-depth: 1
+          fetch-tags: "TRUE"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: "TRUE"
+          submodules: false
+          persist-credentials: "False"
+          set-safe-directory: ""
+          show-progress: false
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          nosuch-input: "x"
+      - name: p c10_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c10_4.outputs) }}
+          C: ${{ steps.c10_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c10_4 dot
+      - id: c10_5
+        name: c10_5
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: ""
+          ref: "fx/mo-co1"
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: "2"
+          fetch-tags: true
+          sparse-checkout-cone-mode: true
+          clean: true
+          submodules: ""
+          persist-credentials: "False"
+          set-safe-directory: false
+          github-server-url: "https://github.com/"
+          token: ""
+          nosuch-input: "x"
+      - name: p c10_5
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c10_5.outputs) }}
+          C: ${{ steps.c10_5.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c10_5 abs
+      - name: pre c10_6
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c10_6
+        name: c10_6
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: "${{ github.repository }}"
+          path: "/tmp/mo-x"
+          fetch-depth: " 1 "
+          filter: ""
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: true
+          submodules: true
+          persist-credentials: ""
+          set-safe-directory: false
+          github-server-url: "https://github.com"
+          token: "${{ github.token }}"
+          SHOW-PROGRESS: true
+      - name: p c10_6
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c10_6.outputs) }}
+          C: ${{ steps.c10_6.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c10_6 /tmp/mo-x
+      - id: c10_7
+        name: c10_7
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: ""
+          path: "../out"
+          fetch-depth: "1.9"
+          fetch-tags: false
+          filter: "tree:0"
+          clean: ""
+          submodules: false
+          persist-credentials: false
+          set-safe-directory: ""
+          SHOW-PROGRESS: true
+      - name: p c10_7
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c10_7.outputs) }}
+          C: ${{ steps.c10_7.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c10_7 ../out
+      - name: pre c10_8
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c10_8
+        name: c10_8
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          path: "."
+          fetch-depth: 1
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: false
+          submodules: false
+          persist-credentials: true
+          set-safe-directory: ""
+          github-server-url: ""
+          token: ""
+          SHOW-PROGRESS: true
+      - name: p c10_8
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c10_8.outputs) }}
+          C: ${{ steps.c10_8.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c10_8 .
+      - name: pre c10_9
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c10_9
+        name: c10_9
+        continue-on-error: true
+        uses: actions/checkout@v7
+        with:
+          repository: "${{ github.repository }}"
+          ref: "nope"
+          path: ""
+          fetch-depth: "abc"
+          fetch-tags: "yes"
+          filter: "tree:0"
+          clean: true
+          submodules: ""
+          persist-credentials: "False"
+          set-safe-directory: true
+      - name: p c10_9
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c10_9.outputs) }}
+          C: ${{ steps.c10_9.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c10_9 .
+  j11:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - name: pre c11_0
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c11_0
+        name: c11_0
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: ""
+          path: "/tmp/mo-x"
+          fetch-depth: "abc"
+          fetch-tags: true
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: true
+          clean: true
+          submodules: false
+          persist-credentials: false
+          set-safe-directory: ""
+          show-progress: false
+      - name: p c11_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c11_0.outputs) }}
+          C: ${{ steps.c11_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c11_0 /tmp/mo-x
+      - name: pre c11_1
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c11_1
+        name: c11_1
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: "nope"
+          path: "a/b/"
+          fetch-depth: "${{ null }}"
+          fetch-tags: false
+          filter: ""
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: true
+          clean: "TRUE"
+          submodules: "Recursive"
+          set-safe-directory: true
+          show-progress: "nope"
+          github-server-url: "https://github.com"
+      - name: p c11_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c11_1.outputs) }}
+          C: ${{ steps.c11_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c11_1 a/b
+      - name: pre c11_2
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c11_2
+        name: c11_2
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "nonsense"
+          ref: "${{ github.ref }}"
+          path: "."
+          fetch-tags: "TRUE"
+          filter: "tree:0"
+          sparse-checkout: "src\ndocs/deep\n"
+          clean: "TRUE"
+          submodules: false
+          persist-credentials: true
+          show-progress: "nope"
+          github-server-url: ""
+      - name: p c11_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c11_2.outputs) }}
+          C: ${{ steps.c11_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c11_2 .
+      - name: pre c11_3
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c11_3
+        name: c11_3
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          ref: "nope"
+          path: "."
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: "TRUE"
+          filter: "blob:none"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: ""
+          persist-credentials: false
+          show-progress: "nope"
+          github-server-url: "https://github.com"
+      - name: p c11_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c11_3.outputs) }}
+          C: ${{ steps.c11_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c11_3 .
+      - name: pre c11_4
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c11_4
+        name: c11_4
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          repository: "${{ github.repository }}"
+          fetch-depth: "1.9"
+          fetch-tags: true
+          filter: "tree:0"
+          sparse-checkout-cone-mode: true
+          clean: false
+          submodules: ""
+          persist-credentials: false
+          set-safe-directory: true
+          github-server-url: ""
+          SHOW-PROGRESS: true
+      - name: p c11_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c11_4.outputs) }}
+          C: ${{ steps.c11_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c11_4 .
+      - name: pre c11_5
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c11_5
+        name: c11_5
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: ""
+          ref: " ${{ github.sha }} "
+          path: "/tmp/mo-x"
+          fetch-depth: 1
+          fetch-tags: true
+          filter: ""
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: "TRUE"
+          submodules: "Recursive"
+          persist-credentials: true
+          set-safe-directory: false
+      - name: p c11_5
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c11_5.outputs) }}
+          C: ${{ steps.c11_5.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c11_5 /tmp/mo-x
+      - name: pre c11_6
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c11_6
+        name: c11_6
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: "${{ github.repository }}"
+          ref: "fx/mo-co1"
+          path: "a/b/"
+          fetch-depth: 1
+          fetch-tags: "TRUE"
+          filter: "blob:none"
+          sparse-checkout-cone-mode: ""
+          clean: ""
+          submodules: "Recursive"
+          persist-credentials: false
+          set-safe-directory: false
+          github-server-url: "https://github.com/"
+      - name: p c11_6
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c11_6.outputs) }}
+          C: ${{ steps.c11_6.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c11_6 a/b
+      - id: c11_7
+        name: c11_7
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: ""
+          ref: "refs/heads/fx/mo-co1"
+          path: "../out"
+          fetch-depth: 1
+          fetch-tags: "TRUE"
+          filter: "tree:0"
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: ""
+          submodules: "Recursive"
+          persist-credentials: ""
+          set-safe-directory: ""
+          github-server-url: "https://github.com/"
+          nosuch-input: "x"
+      - name: p c11_7
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c11_7.outputs) }}
+          C: ${{ steps.c11_7.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c11_7 ../out
+      - name: pre c11_8
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; (cd "$d"; echo z >> README.md; echo n > new.txt; mkdir -p build; echo l > build/x.log; git checkout -q -b local-b 2>/dev/null; git tag loc 2>/dev/null; git config my.key v; true); done
+      - id: c11_8
+        name: c11_8
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: ""
+          path: ""
+          fetch-depth: "-1"
+          fetch-tags: "yes"
+          filter: ""
+          sparse-checkout: "src\ndocs/deep\n"
+          sparse-checkout-cone-mode: false
+          clean: true
+          persist-credentials: false
+          set-safe-directory: true
+          show-progress: "nope"
+          github-server-url: ""
+      - name: p c11_8
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c11_8.outputs) }}
+          C: ${{ steps.c11_8.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c11_8 .
+      - name: pre c11_9
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c11_9
+        name: c11_9
+        continue-on-error: true
+        uses: actions/checkout@v6
+        with:
+          repository: "${{ github.repository }}"
+          ref: "refs/heads/fx/mo-co1"
+          path: "../out"
+          fetch-depth: "2"
+          fetch-tags: true
+          filter: "blob:none"
+          sparse-checkout: "/src/*.txt\n!/src/b.txt"
+          sparse-checkout-cone-mode: "FALSE"
+          clean: ""
+          submodules: ""
+          persist-credentials: ""
+          nosuch-input: "x"
+      - name: p c11_9
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c11_9.outputs) }}
+          C: ${{ steps.c11_9.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c11_9 ../out
+  j12:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: boot
+        if: always()
+        run: |
+          cat > "$RUNNER_TEMP/p.sh" <<'XEOF'
+          id=$1; d=${2:-.}
+          say() { echo "DIFF::$id.$1=$2"; }
+          nz() { sed -e "s#${GITHUB_WORKSPACE}#WS#g" -e "s#${RUNNER_TEMP}#T#g" -e "s#$HOME#H#g" -e 's#[0-9a-f]\{8\}-[0-9a-f-]\{27\}#UUID#g'; }
+          say outcome "$C"
+          say out "$(jq -cS . <<<"$O" | nz)"
+          cd "$GITHUB_WORKSPACE"
+          say top "$(ls -A | sort | tr '\n' ' ')"
+          cd "$d" 2>/dev/null || { say nodir 1; exit 0; }
+          [ -e .git ] || { say nogit 1; exit 0; }
+          say head "$(git symbolic-ref -q HEAD || echo detached)"
+          say sha "$([ "$(git rev-parse HEAD 2>/dev/null)" = "$GITHUB_SHA" ] && echo tested || echo other)"
+          say shallow "$(git rev-parse --is-shallow-repository)"
+          say remote "$(git remote -v | nz | tr '\n\t' '; ')"
+          say files "$(git ls-files -t 2>/dev/null | sort | tr '\n' ' ')"
+          say disk "$(find . -path ./.git -prune -o -type f -print | sort | tr '\n' ' ')"
+          say status "$(git status --porcelain=v2 --branch --ignored | grep -v branch.oid | nz | tr '\n' ';')"
+          say refs "$(git for-each-ref --format='%(refname)' | grep -E "fx/$FX\$|refs/heads|HEAD|detached" | sort | tr '\n' ' ')"
+          n=$(git for-each-ref refs/remotes | wc -l); say nref "$([ $n -gt 1 ] && echo many || echo $n)"
+          n=$(git tag | wc -l); say ntag "$([ $n -gt 1 ] && echo many || echo $n)"
+          say config "$(git config --local --list | grep -viE '^core\.|^extensions\.' | sed -E 's/(extraheader=).*/\1X/I' | nz | sort | tr '\n' ';')"
+          say core "$(git config --local --list | grep -iE '^core\.|^extensions\.' | nz | sort | tr '\n' ';')"
+          say sparse "$(cat .git/info/sparse-checkout 2>/dev/null | tr '\n' ',')"
+          say glob "$(git config --global --list 2>/dev/null | grep -v '^user\.' | nz | sort | tr '\n' ';')"
+          say mode "$(stat -c %a . src/run.sh 2>/dev/null | tr '\n' ' ')"
+          XEOF
+      - name: pre c12_0
+        if: always()
+        run: |
+          for d in . sub a/b dot abs; do [ -e "$d/.git" ] || continue; touch "$d/.git/index.lock" "$d/.git/shallow.lock"; mkdir -p "$d/junk/.git"; echo j > "$d/junk/f"; done
+      - id: c12_0
+        name: c12_0
+        continue-on-error: true
+        uses: actions/checkout@v5
+        with:
+          repository: "SankalphS/LCI-difftest"
+          ref: "refs/heads/fx/mo-co1"
+          path: "sub"
+          fetch-depth: "-1"
+          filter: ""
+          sparse-checkout: ""
+          sparse-checkout-cone-mode: false
+          clean: ""
+          submodules: false
+          persist-credentials: "False"
+          set-safe-directory: true
+          show-progress: "nope"
+      - name: p c12_0
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c12_0.outputs) }}
+          C: ${{ steps.c12_0.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c12_0 sub
+      - id: c12_1
+        name: c12_1
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          repository: ""
+          ref: " ${{ github.sha }} "
+          path: "a/b/"
+          fetch-depth: "${{ 5 }}"
+          fetch-tags: "TRUE"
+          sparse-checkout: ""
+          clean: "TRUE"
+          submodules: false
+          persist-credentials: ""
+          show-progress: false
+          github-server-url: ""
+          token: ""
+          nosuch-input: "x"
+      - name: p c12_1
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c12_1.outputs) }}
+          C: ${{ steps.c12_1.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c12_1 a/b
+      - name: pre c12_2
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c12_2
+        name: c12_2
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          ref: "REFS/heads/fx/mo-co1"
+          path: "./dot"
+          fetch-depth: "${{ null }}"
+          fetch-tags: "TRUE"
+          filter: "tree:0"
+          sparse-checkout: "src\ndocs/deep\n"
+          clean: true
+          persist-credentials: "False"
+          set-safe-directory: false
+          show-progress: "nope"
+          token: "${{ github.token }}"
+      - name: p c12_2
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c12_2.outputs) }}
+          C: ${{ steps.c12_2.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c12_2 dot
+      - name: pre c12_3
+        if: always()
+        run: |
+          find "$GITHUB_WORKSPACE" -mindepth 1 -delete; rm -f ~/.gitconfig
+      - id: c12_3
+        name: c12_3
+        continue-on-error: true
+        uses: actions/checkout@v4.1.7
+        with:
+          repository: ""
+          ref: "HEAD"
+          path: "${{ github.workspace }}/abs"
+          fetch-depth: "1.9"
+          fetch-tags: true
+          filter: ""
+          sparse-checkout: "src"
+          sparse-checkout-cone-mode: false
+          clean: true
+          submodules: "Recursive"
+          persist-credentials: ""
+          github-server-url: "https://github.com/"
+          token: "${{ github.token }}"
+          SHOW-PROGRESS: true
+      - name: p c12_3
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c12_3.outputs) }}
+          C: ${{ steps.c12_3.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c12_3 abs
+      - id: c12_4
+        name: c12_4
+        continue-on-error: true
+        uses: actions/checkout@v3
+        with:
+          repository: "nonsense"
+          ref: "refs/heads/fx/mo-co1"
+          path: "./dot"
+          fetch-depth: " 1 "
+          filter: "tree:0"
+          sparse-checkout-cone-mode: true
+          clean: true
+          persist-credentials: "False"
+          set-safe-directory: ""
+          show-progress: "nope"
+          github-server-url: "https://github.com/"
+      - name: p c12_4
+        if: always()
+        env:
+          O: ${{ toJSON(steps.c12_4.outputs) }}
+          C: ${{ steps.c12_4.outcome }}
+        run: |
+          bash "$RUNNER_TEMP/p.sh" c12_4 dot
