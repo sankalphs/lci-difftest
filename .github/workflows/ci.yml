@@ -1,0 +1,30 @@
+name: lo-procs
+on: push
+permissions: {contents: read}
+jobs:
+  pattern:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - run: |
+          python3 -m http.server 18431 --bind 127.0.0.1 > /dev/null 2>&1 &
+          sleep 1
+          curl -sf http://127.0.0.1:18431/ > /dev/null && echo "DIFF::up=yes"
+      - run: |
+          pkill -f "http.server" || true
+          sleep 1
+          curl -s http://127.0.0.1:18431/ > /dev/null || echo "DIFF::stopped=yes"
+  services:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          sudo systemctl stop mysql.service || true
+          sudo systemctl disable --now docker.service docker.socket || true
+          sudo systemctl start docker.service || true
+          echo "DIFF::done=yes"
