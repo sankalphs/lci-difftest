@@ -1,0 +1,27 @@
+name: Go
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version-file: go.mod }
+      - run: go build -v ./...
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go test -race -count=5 ./...
+      - if: always()
+        run: test -z "$(gofmt -l .)"
+      - if: always()
+        run: go mod tidy && git diff --exit-code go.mod
+      - if: always()
+        run: go generate ./... && git diff --exit-code
+      - if: always()
+        run: |
+          go build -trimpath -ldflags "-s -w -X main.version=$GITHUB_REF_NAME" -o $RUNNER_TEMP/mr-shop ./cmd/server
+          PORT=8717 $RUNNER_TEMP/mr-shop &
+          for i in $(seq 1 40); do curl -sf localhost:8717/health && break; sleep 0.25; done; echo
+          echo "DIFF::health=$(curl -s localhost:8717/health)"
+          echo "DIFF::vcs=$(go version -m $RUNNER_TEMP/mr-shop | grep -E 'vcs.modified|mod' | xargs)"
+          rm $RUNNER_TEMP/mr-shop
