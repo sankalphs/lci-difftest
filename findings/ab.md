@@ -214,3 +214,12 @@
 
 ## Filing (orchestrator)
 - #1514-#1514 (ab1 #1514). Comment #1445. The suite: 143 new cases, reviewed.
+
+## 7. Full run with the new `repro.py` on 0816af9d (added by the orchestrator)
+
+708 cases, `--jobs 2`, on a busy machine: 590 `still`, 64 `fixed`, 50 `not-run`, 4 `unclear`. All older cases keep the verdict of the run before, except:
+
+- #894, #895, #898: `still` now (they were tied to one Rust version).
+- #1080 and #1099 say `fixed`, which is wrong: #1080 needs the first job to end within 8 seconds, #1099 looks at two of four legs and another one failed. Child AI corrects the cases.
+- #1191 was `unclear` once and `still` on the repeat; #1212 reaches its time limit on a busy machine.
+- #1121, #1121-c1 and #1485 to #1487 are about an upgrade and need `--old-lci`.
