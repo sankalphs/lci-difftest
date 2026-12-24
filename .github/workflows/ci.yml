@@ -1,0 +1,38 @@
+name: ci
+on: push
+jobs:
+  first:
+    if: github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo one > one.txt
+      - uses: actions/upload-artifact@v5
+        with: { name: only-first, path: one.txt }
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "at$GITHUB_RUN_ATTEMPT" > r.txt; echo "DIFF::attempt=$GITHUB_RUN_ATTEMPT"
+      - uses: actions/upload-artifact@v5
+        with: { name: 'report-${{ github.run_attempt }}', path: r.txt }
+      - uses: actions/upload-artifact@v5
+        with: { name: fixed, path: r.txt }
+  collect:                          # counts the reports: one per run is right
+    needs: [first, report]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { path: all }
+      - run: echo "DIFF::all=$(ls all | tr '\n' ' ')$(cat all/fixed/r.txt)"
+      - run: '[ $(ls -d all/report-* | wc -l) = 1 ]'
+  state:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - id: c
+        uses: actions/cache@v4
+        with: { path: state, key: 'mk-rerunall-${{ github.run_id }}' }
+      - run: echo "DIFF::hit=${{ steps.c.outputs.cache-hit }}"; mkdir -p state; [ ! -f state/s ] || { cat state/s; exit 1; }; echo "at$GITHUB_RUN_ATTEMPT" > state/s
