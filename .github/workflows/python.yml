@@ -1,0 +1,40 @@
+name: Python application
+on: push
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: { python: ['3.12', '3.13'], install: ['-e .[dev]', '.[dev]'] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '${{ matrix.python }}', cache: pip, cache-dependency-path: pyproject.toml }
+      - run: pip install -q ${{ matrix.install }}
+      - run: ruff check --output-format=github .
+      - run: python -m pytest -p no:randomly -q
+        id: t1
+        continue-on-error: true
+      - run: echo '-' > "$(python -c 'import shop,os;print(os.path.dirname(shop.__file__))')/templates/footer.local.html"
+      - run: python -m pytest -p no:randomly -q --junitxml=r.xml
+      - if: always()
+        run: |
+          echo "DIFF::t1=${{ steps.t1.outcome }}"
+          echo "DIFF::r=$(grep -o 'errors="[0-9]*" failures="[0-9]*" skipped="[0-9]*" tests="[0-9]*"' r.xml)"
+          echo "DIFF::st=$(git status --short | xargs)"
+  wheel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13' }
+      - run: pip install -q build && python -m build --wheel && unzip -l dist/*.whl | awk '{print $4}' | grep '^shop/' | sort | sed 's/^/FILE /'
+      - run: |
+          pip install -q dist/*.whl
+          cd "$RUNNER_TEMP"
+          python -m flask --app shop run --port 5317 & 
+          for i in $(seq 1 40); do curl -s -o /dev/null localhost:5317/items && break; sleep 0.5; done
+          echo "DIFF::codes=$(curl -s -o /dev/null -w '%{http_code}' localhost:5317/) $(curl -s -o /dev/null -w '%{http_code}' localhost:5317/items)"
