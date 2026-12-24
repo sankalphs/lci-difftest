@@ -1,0 +1,112 @@
+name: place
+on: push
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ['ubuntu 22/x', "o'brien"]
+        db: [pg, my]
+    steps:
+      - run: echo "leg ${{ matrix.os }} ${{ matrix.db }}"
+      - name: test "${{ matrix.os }}" / it's $HOME
+        run: |
+          echo "FAIL db=${{ matrix.db }}"
+          test "${{ matrix.db }}" != my
+  called:
+    uses: ./.github/workflows/lib.yml
+    with: {target: eu}
+  calledenv:
+    uses: ./.github/workflows/libenv.yml
+  calledmatrix:
+    strategy:
+      fail-fast: false
+      matrix: {t: [eu, us]}
+    uses: ./.github/workflows/lib.yml
+    with: {target: '${{ matrix.t }}'}
+  post:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/post
+      - run: echo work ok
+  noise:
+    runs-on: ubuntu-latest
+    steps:
+      - name: unit
+        run: |
+          echo "FAIL: test_login: expected 1, got 2"
+          exit 3
+      - name: report
+        if: always()
+        run: for i in $(seq 200); do echo "report line $i"; done
+      - name: upload
+        if: always()
+        run: |
+          echo "upload: no such bucket"
+          exit 9
+  coe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: flaky
+        continue-on-error: true
+        run: |
+          echo "flaky failed"
+          exit 1
+      - name: real
+        run: |
+          echo "real cause"
+          exit 4
+  jobtimeout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo quick
+      - name: hang
+        run: |
+          echo "connecting to db.internal"
+          sleep 300
+      - if: always()
+        run: echo cleanup
+  steptimeout:
+    runs-on: ubuntu-latest
+    steps:
+      - name: hang
+        timeout-minutes: 1
+        run: |
+          echo "waiting for port 5432"
+          sleep 300
+  envbad:
+    runs-on: ubuntu-latest
+    env:
+      OK: '1'
+      BAD: ${{ fromJSON('{') }}
+    steps:
+      - run: echo never
+  output:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ fromJSON(steps.a.outputs.j).x }}
+    steps:
+      - id: a
+        run: echo "j={bad" >> "$GITHUB_OUTPUT"
+  failfast:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix: {n: [1, 2]}
+    steps:
+      - run: |
+          echo "n=${{ matrix.n }}"
+          if [ ${{ matrix.n }} = 1 ]; then echo "leg 1 broke"; exit 5; fi
+          sleep 25
+  nested:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/nest
+  blocked:
+    needs: [noise, coe]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo never
