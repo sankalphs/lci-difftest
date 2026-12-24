@@ -1,0 +1,22 @@
+name: ci
+on: push
+permissions: {contents: read}
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - {uses: actions/setup-java@v5, with: {distribution: temurin, java-version: 21}}
+      - {uses: actions/setup-go@v6, with: {go-version: stable, cache: false}}
+      - {uses: actions/setup-node@v5, with: {node-version: 22}}
+      - {uses: actions/setup-python@v6, with: {python-version: '3.12'}}
+      - run: |
+          w() { [ -w "$1" ] && echo w || echo -; }
+          echo "DIFF::cacerts=$(w "$JAVA_HOME/lib/security/cacerts")"
+          echo "DIFF::goroot=$(w "$(go env GOROOT)/src")"
+          echo "DIFF::npm=$(w "$(npm root -g)")"
+          echo "DIFF::site=$(w "$(python -c 'import site;print(site.getsitepackages()[0])')")"
+          keytool -genkeypair -alias lx -dname CN=lx -keyalg RSA -keystore t.jks -storepass changeit -keypass changeit 2>/dev/null
+          keytool -exportcert -alias lx -keystore t.jks -storepass changeit -file ca.crt 2>/dev/null
+      - {id: k, continue-on-error: true, run: keytool -importcert -noprompt -alias lx -file ca.crt -keystore "$JAVA_HOME/lib/security/cacerts" -storepass changeit}
+      - run: echo "DIFF::import=${{ steps.k.outcome }}"
