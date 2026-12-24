@@ -1,0 +1,39 @@
+name: ac-min-devhome
+on: push
+jobs:
+  conan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q conan==2.24.0
+      - run: conan profile detect --force
+      - run: conan create lib -nr --build=missing
+  conan-config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q conan==2.24.0
+      - run: conan config install ci-config
+      - run: conan create lib -nr -pr:a ci --build=missing
+  arduino:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: curl -fsSL https://github.com/arduino/arduino-cli/releases/download/v1.1.1/arduino-cli_1.1.1_Linux_64bit.tar.gz | tar xz -C "$RUNNER_TEMP" arduino-cli
+      - run: |
+          "$RUNNER_TEMP/arduino-cli" config init --overwrite
+          "$RUNNER_TEMP/arduino-cli" config add board_manager.additional_urls https://example.invalid/package_ci_index.json
+  ccache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: curl -fsSL https://github.com/ccache/ccache/releases/download/v4.10.2/ccache-4.10.2-linux-x86_64.tar.xz | tar xJ -C "$RUNNER_TEMP" --strip-components=1
+      - run: |
+          "$RUNNER_TEMP/ccache" --max-size=200M
+          echo 'int main(void) { return 0; }' > a.c && "$RUNNER_TEMP/ccache" gcc -c a.c
