@@ -1,0 +1,33 @@
+name: w
+on: push
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    outputs:
+      id: ${{ steps.u.outputs.artifact-id }}
+    steps:
+      - run: echo 1 > a.txt
+      - id: u
+        uses: actions/upload-artifact@v4
+        with: {name: a, path: a.txt, retention-days: 100}
+  down:
+    needs: up
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          artifact-ids: ${{ needs.up.outputs.id }},999999999
+      - run: echo "DIFF::down=$(cat a.txt)"
+  save_always:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir d && echo 1 > d/f
+      - uses: actions/cache@v4
+        with: {path: d, key: "lc-${{ github.run_id }}", save-always: true}
+  gofile:
+    runs-on: ubuntu-latest
+    steps:
+      - run: printf 'module x\n\ngo 1.24\n' > go.mod
+      - uses: actions/setup-go@v6
+        with: {go-version: '1.24', go-version-file: go.mod, cache: false}
+      - run: echo "DIFF::go=$(go env GOVERSION | cut -c1-6)"
