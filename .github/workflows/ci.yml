@@ -1,0 +1,38 @@
+name: ci
+on: push
+env:
+  KEY: v1-${{ github.sha }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - id: c
+        uses: actions/cache@v4
+        with:
+          path: pkgs/*/
+          key: ${{ env.KEY }}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p pkgs/a pkgs/b
+          echo data > pkgs/a/lib.js
+          ln pkgs/a/lib.js pkgs/b/lib.js
+          ln -s nowhere pkgs/b/dead
+          echo "job build only" > pkgs/build.lock
+  use:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: pkgs/*/
+          key: ${{ env.KEY }}
+          fail-on-cache-miss: true
+      - run: |
+          echo "DIFF::files=$(find pkgs ! -type d | sort | tr '\n' ' ')"
+          echo "DIFF::names=$(stat -c %h pkgs/a/lib.js)"
+          cat pkgs/a/lib.js pkgs/b/lib.js
+          if [ -e pkgs/build.lock ]; then echo "pkgs/build.lock is there: another build runs"; exit 1; fi
