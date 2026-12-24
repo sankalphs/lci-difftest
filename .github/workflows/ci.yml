@@ -1,0 +1,70 @@
+name: ls-deps
+on: push
+permissions: {contents: read}
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22}
+      - run: npm ci --no-fund
+      - run: |
+          set +e
+          npm audit --omit=dev --audit-level=high; echo "DIFF::audit_exit=$?"
+          echo "DIFF::audit=$(npm audit --omit=dev --json | jq -c '.metadata.vulnerabilities')"
+          npx license-checker --production --onlyAllow 'MIT' --excludePackages 'ls-deps@1.0.0'; echo "DIFF::lic_exit=$?"
+          echo "DIFF::lic=$(npx license-checker --json | jq -c 'keys|length')"
+          npm sbom --sbom-format cyclonedx --omit dev | jq -r '"DIFF::sbom=" + ([.components[]|.name+"@"+.version]|sort|join(","))'
+      - name: commit message of HEAD
+        run: |
+          set +e
+          npx commitlint --last; echo "DIFF::commitlint_last=$?"
+          npx commitlint --from HEAD~1 --to HEAD; echo "DIFF::commitlint_from=$?"
+          git log -1 --format=%B | grep -q '^Signed-off-by: '; echo "DIFF::dco=$?"
+          echo "${{ github.event.head_commit.message }}" | npx commitlint; echo "DIFF::commitlint_event=$?"
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix: {py: ['3.11', '3.13']}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '${{ matrix.py }}'}
+      - run: echo "DIFF::seed=$(pip list --format=json | jq -c '[.[].name]|sort')"
+      - run: pip install -q -r requirements.txt pip-audit==2.9.0 pip-licenses==5.0.0
+      - run: |
+          set +e
+          pip-audit -r requirements.txt -f json -o "$RUNNER_TEMP/r.json"; echo "DIFF::pa_req_exit=$?"
+          echo "DIFF::pa_req=$(jq -c '[.dependencies[]|select(.vulns|length>0)|.name]|sort' "$RUNNER_TEMP/r.json")"
+          pip-audit -f json -o "$RUNNER_TEMP/e.json"; echo "DIFF::pa_env_exit=$?"
+          echo "DIFF::pa_env=$(jq -c '[.dependencies[]|select(.vulns|length>0)|.name]|sort' "$RUNNER_TEMP/e.json")"
+          pip-licenses --with-system --format=json | jq -r '"DIFF::lic=" + ([.[].Name]|map(ascii_downcase)|sort|join(","))'
+          pip-licenses --allow-only 'MIT License' > /dev/null; echo "DIFF::lic_exit=$?"
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod, cache: false}
+      - run: GOBIN="$RUNNER_TEMP/bin" go install github.com/google/go-licenses@v1.6.0
+      - run: |
+          set +e
+          "$RUNNER_TEMP/bin/go-licenses" check ./... --disallowed_types=forbidden,restricted; echo "DIFF::golic=$?"
+          "$RUNNER_TEMP/bin/go-licenses" report ./... 2>/dev/null | cut -d, -f1,3 | sort | sed 's/^/x /'
+  repro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          export SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+          echo "DIFF::epoch=$SOURCE_DATE_EPOCH"
+          tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner -cf - lib package.json | sha256sum | sed 's/^/DIFF::tar=/; s/ .*//'
+          git archive HEAD | sha256sum | sed 's/^/DIFF::archive=/; s/ .*//'
+          echo "DIFF::modes=$(stat -c %a lib lib/a.js package.json | paste -sd,)"
+          echo "DIFF::date=$(date -d "@$SOURCE_DATE_EPOCH" +%Z)"
+          echo "DIFF::ls=$(ls -A | paste -sd,)"
