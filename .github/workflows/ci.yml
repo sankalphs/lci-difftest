@@ -1,0 +1,111 @@
+name: lr-bazel
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/bazel
+      - run: bazel test //... > log.txt 2>&1 || rc=$?; cat log.txt; grep -E '^(//|Executed)' log.txt | sed -E 's/ in [0-9.]+s//' | tr -s ' ' | sort | tr '\n' ';' | sed 's/^/DIFF::test=/'; echo; grep -c $'\x1b' log.txt | sed 's/^/DIFF::esc=/'; exit ${rc:-0}
+      - if: always()
+        run: |
+          echo "DIFF::stamp=$(tr '\n' ';' < bazel-bin/gen/stamp.txt)"
+          bazel info server_pid 2>/dev/null > pid1
+      - if: always()
+        env: {API_URL: http://x}
+        run: |
+          bazel test //web:web_test 2>&1 | grep -E '^//web' | sed -E 's/ in [0-9.]+s//' | tr -s ' ' | sed 's/^/DIFF::web_env=/'
+          bazel info server_pid 2>/dev/null > pid2; cmp pid1 pid2; echo "DIFF::same_server=$?"
+          echo "DIFF::dirty=$(git status --porcelain | tr '\n' ';')"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testlogs
+          path: |
+            bazel-testlogs/
+            !bazel-testlogs/**/test.cache_status
+            bazel-bin/lib/greet.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: globs, path: 'bazel-testlogs/**/test.xml'}
+      - if: always()
+        run: echo "DIFF::hash=${{ hashFiles('bazel-bin/lib/greet.sh') != '' }} ${{ hashFiles('**/greet.sh') != '' }} ${{ hashFiles('bazel-testlogs/**/test.xml') != '' }}"
+  logs:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v4
+      - run: |
+          echo "DIFF::files=$(find . -type f -printf '%P %m\n' | sort | tr '\n' ';')"
+          echo "DIFF::server_from_other_job=$(pgrep -fc "bazel.lci-difftest." || true)"
+  disk1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/bazel
+      - id: c
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/lr-bazel-disk
+          key: disk-${{ github.run_id }}-${{ hashFiles('**/BUILD', 'WORKSPACE') }}
+          restore-keys: disk-${{ github.run_id }}-
+      - run: |
+          echo "DIFF::disk1_hit=${{ steps.c.outputs.cache-hit }}"
+          bazel test --disk_cache="$HOME"/.cache/lr-bazel-disk //... 2>&1 | grep -E '^(INFO: [0-9]+ process|Executed)' | sed 's/^/DIFF::disk1=/' | tail -1
+  disk2:
+    needs: disk1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/bazel
+      - run: echo '# another key' >> web/BUILD
+      - id: c
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/lr-bazel-disk
+          key: disk-${{ github.run_id }}-${{ hashFiles('**/BUILD', 'WORKSPACE') }}
+          restore-keys: disk-${{ github.run_id }}-
+      - run: |
+          echo "DIFF::disk2_hit=${{ steps.c.outputs.cache-hit }}"
+          bazel test --disk_cache="$HOME"/.cache/lr-bazel-disk //... 2>&1 | grep -E '^(INFO: [0-9]+ process|Executed)' | sed 's/^/DIFF::disk2=/' | tail -1
+  remote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/bazel
+      - run: python3 tools/cache_server.py 18741 "$RUNNER_TEMP/rc" > /dev/null 2>&1 &
+      - run: |
+          curl -s --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:18741/x > /dev/null
+          bazel --output_base="$RUNNER_TEMP/o1" test --remote_cache=http://127.0.0.1:18741 //... 2>&1 | grep -E '^Executed' | sed 's/^/DIFF::remote1=/'
+          bazel --output_base="$RUNNER_TEMP/o1" shutdown
+          bazel --output_base="$RUNNER_TEMP/o2" test --remote_cache=http://127.0.0.1:18741 //... 2>&1 | grep -E '^Executed' | sed 's/^/DIFF::remote2=/'
+  affected:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs: {t: '${{ steps.q.outputs.t }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/bazel
+      - id: q
+        run: |
+          t=$(bazel query --noshow_progress --keep_going 'kind(".*_test", rdeps(//..., set(gen/BUILD)))' 2>/dev/null | sort | jq -Rcn '[inputs]')
+          echo "DIFF::targets=$t"; echo "t=$t" >> "$GITHUB_OUTPUT"
+          bazel query --noshow_progress 'rdeps(//..., //gen)' --output=label_kind 2>/dev/null | sort | tr '\n' ';' | sed 's/^/DIFF::rdeps=/'
+  leg:
+    needs: affected
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix: {target: "${{ fromJSON(needs.affected.outputs.t) }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/bazel
+      - run: bazel test ${{ matrix.target }} 2>&1 | tee log.txt; rc=${PIPESTATUS[0]}; grep -E '^Executed' log.txt | sed 's/^/DIFF::leg=/'; exit $rc
+        shell: bash
