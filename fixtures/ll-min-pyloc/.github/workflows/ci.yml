@@ -1,0 +1,37 @@
+name: ll-min-pyloc
+on: push
+jobs:
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - uses: actions/cache@v5
+        id: c
+        with:
+          path: ${{ env.pythonLocation }}
+          key: ll-${{ env.pythonLocation }}-${{ hashFiles('requirements.txt') }}-${{ github.run_id }}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: pip install -r requirements.txt
+  test:
+    needs: deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - uses: actions/cache@v5
+        id: c
+        with:
+          path: ${{ env.pythonLocation }}
+          key: ll-${{ env.pythonLocation }}-${{ hashFiles('requirements.txt') }}-${{ github.run_id }}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: pip install -r requirements.txt
+      - run: |
+          echo "DIFF::hit=${{ steps.c.outputs.cache-hit }}"
+          python -c "import tomli_w; print('DIFF::import=ok')"
+          tomlkit=$(command -v pyproject-build || true); echo "DIFF::script=$(test -n "$tomlkit" && echo yes || echo no)"
+          pyproject-build --version
