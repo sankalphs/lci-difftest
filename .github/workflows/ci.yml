@@ -1,0 +1,140 @@
+name: ci
+on: [push, pull_request]
+concurrency: wf-ci-${{ github.ref }}
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    concurrency: grp-report
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-report" >> "$GITHUB_OUTPUT"
+      - run: mkdir -p "$GITHUB_WORKSPACE/c" && echo report > "$GITHUB_WORKSPACE/c/x"
+      - uses: actions/cache/save@v4
+        with: { path: c, key: "mq-report-${{ github.run_id }}-${{ github.workflow }}" }
+  deploy:
+    needs: [report]
+    if: "always()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "report=${{ needs.report.result }}/${{ needs.report.outputs.v }}" }
+      - id: o
+        run: echo "v=v-deploy" >> "$GITHUB_OUTPUT"
+      - run: echo deploy > "$GITHUB_WORKSPACE/f-deploy.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "deploy", path: "f-deploy.txt" }
+  scan:
+    needs: [deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "deploy=${{ needs.deploy.result }}/${{ needs.deploy.outputs.v }}" }
+      - id: o
+        run: echo "v=v-scan" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v5
+        with: { pattern: "deploy*", path: "${{ github.workspace }}/in", merge-multiple: true }
+      - run: echo "DIFF::in=$(ls "$GITHUB_WORKSPACE/in" | sort | tr '\n' ' ')"
+      - run: mkdir -p "$GITHUB_WORKSPACE/c" && echo scan > "$GITHUB_WORKSPACE/c/x"
+      - uses: actions/cache/save@v4
+        with: { path: c, key: "mq-scan-${{ github.run_id }}-${{ github.workflow }}" }
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  build:
+    needs: [scan, report, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "scan=${{ needs.scan.result }}/${{ needs.scan.outputs.v }} report=${{ needs.report.result }}/${{ needs.report.outputs.v }} deploy=${{ needs.deploy.result }}/${{ needs.deploy.outputs.v }}" }
+      - id: o
+        run: echo "v=v-build" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v5
+        with: { pattern: "deploy*", path: "${{ github.workspace }}/in", merge-multiple: true }
+      - run: echo "DIFF::in=$(ls "$GITHUB_WORKSPACE/in" | sort | tr '\n' ' ')"
+      - run: echo build > "$GITHUB_WORKSPACE/f-build.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "build", path: "f-build.txt" }
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  gate:
+    needs: [build]
+    if: "github.event_name == 'pull_request'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { k: [a, b, c] } }
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "build=${{ needs.build.result }}/${{ needs.build.outputs.v }}" }
+      - id: o
+        run: echo "v=v-gate" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v5
+        with: { pattern: "build*", path: "${{ github.workspace }}/in", merge-multiple: true }
+      - run: echo "DIFF::in=$(ls "$GITHUB_WORKSPACE/in" | sort | tr '\n' ' ')"
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  test:
+    needs: [report, build]
+    if: "always()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "report=${{ needs.report.result }}/${{ needs.report.outputs.v }} build=${{ needs.build.result }}/${{ needs.build.outputs.v }}" }
+      - id: o
+        run: echo "v=v-test" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v5
+        with: { pattern: "build*", path: "${{ github.workspace }}/in", merge-multiple: true }
+      - run: echo "DIFF::in=$(ls "$GITHUB_WORKSPACE/in" | sort | tr '\n' ' ')"
+      - run: exit 3
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  docs:
+    needs: [build, gate, deploy]
+    if: "always() && needs.build.outputs.v == 'v-build'"
+    strategy: { fail-fast: false, matrix: { m: [p, q] } }
+    uses: ./.github/workflows/_c.yml
+    with: { who: "docs-${{ matrix.m }}", bad: "no", up: "${{ needs.build.outputs.v }}" }
+  e2e:
+    name: Job E2E
+    needs: [docs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { k: [a, b, c] } }
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "docs=${{ needs.docs.result }}/${{ needs.docs.outputs.v }}" }
+      - id: o
+        run: echo "v=v-e2e" >> "$GITHUB_OUTPUT"
+      - run: echo e2e > "$GITHUB_WORKSPACE/f-e2e-${{ matrix.k }}.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "e2e-${{ matrix.k }}", path: "f-e2e-${{ matrix.k }}.txt" }
+      - run: mkdir -p "$GITHUB_WORKSPACE/c" && echo e2e > "$GITHUB_WORKSPACE/c/x"
+      - uses: actions/cache/save@v4
+        with: { path: c, key: "mq-e2e-${{ matrix.k }}-${{ github.run_id }}-${{ github.workflow }}" }
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
