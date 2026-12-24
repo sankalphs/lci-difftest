@@ -1,0 +1,37 @@
+name: CI
+on: push
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: echo "DIFF::nuxt=$(ls -d .nuxt)"
+      - run: npm run typecheck
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+  serve:
+    runs-on: ubuntu-latest
+    env: { NUXT_PUBLIC_SHOP: Corner }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: sed -i 's#utils/Greet#utils/greet#' server/api/hello.ts
+      - run: npm run build
+      - run: |
+          PORT=3207 node .output/server/index.mjs &
+          for i in $(seq 1 40); do curl -sf http://localhost:3207/api/hello && break; sleep 0.5; done
+          echo
+      - run: |
+          echo "DIFF::h1=$(curl -s http://localhost:3207/ | grep -o '<h1>[^/]*</h1>')"
+          echo "DIFF::st=$(git status --short | xargs)"
