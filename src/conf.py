@@ -5,4 +5,4 @@ from packaging.version import Version
 
 def load(text):
     cfg = IniConfig('x', data=text)
-    return str(Version(cfg['a']['v']))
+    return Version(cfg['a']['v'])
