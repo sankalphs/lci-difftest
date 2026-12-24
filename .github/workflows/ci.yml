@@ -1,0 +1,29 @@
+name: am-min-cron
+on: push
+jobs:
+  clone:                     # correct: background maintenance for a big repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Safety of this fixture
+        run: test "$(id -un)" = runner || test -f /.am-throwaway
+      - uses: actions/checkout@v4
+      - name: cron for this test, when the machine has none
+        run: command -v crontab || { sudo apt-get update -qq; sudo apt-get install -y -qq cron > /dev/null; }
+      - run: |
+          git maintenance start --scheduler=crontab
+          echo "DIFF::lines=$(crontab -l | grep -c maintenance)"
+  installer:                 # correct: tests the installer of a cron job
+    needs: clone
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Safety of this fixture
+        run: test "$(id -un)" = runner || test -f /.am-throwaway
+      - name: cron for this test, when the machine has none
+        run: command -v crontab || { sudo apt-get update -qq; sudo apt-get install -y -qq cron > /dev/null; }
+      - run: |
+          echo "0 3 * * * /opt/app/clean" | crontab -
+          crontab -l | grep /opt/app/clean
+      - if: always()
+        run: crontab -r
