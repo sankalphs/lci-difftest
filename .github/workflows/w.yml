@@ -1,0 +1,30 @@
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    services:
+      redis: {image: 'redis:7-alpine', ports: ['18191:6379']}
+    env: {SVC: redis, J: job}
+    steps:
+      - uses: actions/checkout@v5
+      - env: {JOB: '${{ toJSON(job) }}'}               # connection data for a test script
+        run: echo "DIFF::tojson_job=$(echo "$JOB" | python3 -c 'import json,sys;s=json.load(sys.stdin)["services"]["redis"];print(sorted(s),s.get("ports"))')"
+      - env:
+          A: ${{ toJSON(job.services) != '{}' && fromJSON(toJSON(job.services)).redis.ports['6379'] }}
+          B: ${{ job['services'].redis.ports['6379'] }}
+          C: ${{ job.services[env.SVC].ports['6379'] }}
+          D: ${{ job.services[format('{0}is', 'red')].ports[6379] }}
+          E: ${{ join(job.services.*.network) != '' }}
+          F: ${{ join(job.services.*.ports.*, ',') }}
+          G: ${{ fromJSON(toJSON(job)).services.redis.ports['6379'] }}
+          H: ${{ (job).services.redis.ports['6379'] }}
+          I: ${{ join(job.*.redis.ports.*, ',') }}
+          K: ${{ (job.services || job).redis.ports['6379'] }}
+          L: ${{ JOB.Services.REDIS.Ports['6379'] }}
+          M: ${{ toJSON(job.services.redis.ports) != 'null' }}
+          N: ${{ contains(toJSON(job.*), '18191') }}
+          O: ${{ job.services.redis['ports']['6379'] }}
+        run: |
+          for k in A B C D E F G H I K L M N O; do eval "echo \"DIFF::$k=\$$k\""; done
+      - uses: ./c
