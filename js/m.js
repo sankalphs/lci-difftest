@@ -1,0 +1,1 @@
+const fs=require('fs');console.log('DIFF::'+(process.env.STATE_a?'post':'main')+'='+(fs.existsSync('/marker')?'same container':'no marker'));if(!process.env.STATE_a)fs.appendFileSync(process.env.GITHUB_STATE,'a=1\n');
