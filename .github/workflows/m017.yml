@@ -1,0 +1,81 @@
+name: conditions m017
+on:
+  push:
+    branches-ignore:
+      - 'release/**'
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        type: boolean
+        default: true
+concurrency:
+  group: cond-m017
+  cancel-in-progress: false
+env:
+  DEPLOY: 'true'
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+      flaky: ${{ steps.flaky.outcome }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Diff
+        id: diff
+        run: echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Flaky
+        id: flaky
+        continue-on-error: true
+        run: sh scripts/flaky.sh
+      - name: On failure
+        if: failure()
+        run: echo "DIFF::onfailure=ran"
+      - name: Flaky failed
+        if: steps.flaky.outcome == 'failure' && steps.flaky.conclusion == 'success'
+        run: echo "DIFF::flaky=tolerated"
+      - name: Clean up
+        if: always()
+        run: echo "DIFF::cleanup=ran"
+  slow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - name: Fails
+        run: exit 4
+      - name: Not reached
+        run: echo "DIFF::notreached=ran"
+      - name: Collect
+        if: failure() && !cancelled()
+        run: echo "DIFF::collect=ran"
+  deploy:
+    needs: [check, slow]
+    if: needs.check.outputs.changed == 'true' && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Deploy
+        if: env.DEPLOY == 'true' && github.event_name != 'pull_request'
+        run: echo "DIFF::deploy=ran"
+      - name: Dry run
+        if: ${{ inputs.dry-run }}
+        run: echo "DIFF::dry=ran"
+  rollback:
+    needs: [deploy]
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::rollback=ran"
+  notify:
+    needs: [check, slow, deploy, rollback]
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Notify
+        run: |
+          echo "DIFF::results=${{ needs.check.result }},${{ needs.slow.result }},${{ needs.deploy.result }},${{ needs.rollback.result }}"
+          echo "DIFF::flaky=${{ needs.check.outputs.flaky }}"
