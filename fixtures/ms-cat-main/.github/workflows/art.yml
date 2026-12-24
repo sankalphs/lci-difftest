@@ -1,0 +1,285 @@
+on: push
+jobs:
+  # art01: A wrong upload path: only a warning, the download fails
+  art01a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: mkdir build && echo 1 > build/a.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: art01
+          path: biuld/
+  art01b:
+    needs: art01a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: art01
+  # art02: Hidden files are left out
+  art02a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: mkdir -p o/.next && echo 1 > o/.next/a && echo 1 > o/b && echo 1 > o/.env
+      - uses: actions/upload-artifact@v4
+        with:
+          name: art02
+          path: o
+  art02b:
+    needs: art02a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: art02
+      - run: echo "DIFF::art02.v=$(find . -type f | sort | xargs)"
+      - run: cat .env
+  # art03: One artifact name used two times in a job
+  art03:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo 1 > a; echo 2 > b
+      - uses: actions/upload-artifact@v4
+        with:
+          name: art03
+          path: a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: art03
+          path: b
+  # art04: `upload-artifact@v3`
+  art04:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo 1 > a
+      - uses: actions/upload-artifact@v3
+        with:
+          name: art04
+          path: a
+  # art05: `actions/cache@v2`
+  art05:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache@v2
+        with:
+          path: x
+          key: art05
+  # art06: Branch name with a slash in the artifact name
+  art06:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo 1 > a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ github.ref_name }}
+          path: a
+  # art07: Exec bit is lost in an artifact
+  art07a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: printf '#!/bin/sh\necho hi\n' > tool && chmod +x tool
+      - uses: actions/upload-artifact@v4
+        with:
+          name: art07
+          path: tool
+  art07b:
+    needs: art07a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: art07
+      - run: ./tool
+  # art08: Artifact root: `path: dist/` puts the files in the root
+  art08a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: mkdir -p dist/js empty && echo 1 > dist/js/a.js && echo 1 > dist/i.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: art08
+          path: dist/
+  art08b:
+    needs: art08a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: art08
+      - run: echo "DIFF::art08.v=$(find . -type f | sort | xargs)"
+      - run: ls dist
+  # art09: Download without a name: one folder per artifact
+  art09b:
+    needs: art08a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: all
+          pattern: art08*
+      - run: echo "DIFF::art09.v=$(find all -type f | sort | xargs)"
+      - run: cat all/i.html
+  # art10: Empty folders and links in an artifact
+  art10a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: mkdir -p o/logs o/d && echo 1 > o/d/f && ln -s d/f o/link
+      - uses: actions/upload-artifact@v4
+        with:
+          name: art10
+          path: o
+  art10b:
+    needs: art10a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: art10
+      - run: echo "DIFF::art10.link=$(test -L link && echo link || echo file)"
+      - run: echo x > logs/a
+  # art11: Artifact of a job that is not in `needs` (never made)
+  art11:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: art11-never
+  # art12: Cache path differs between save and restore
+  art12a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: mkdir -p c12 && echo 1 > c12/f
+      - uses: actions/cache/save@v4
+        with:
+          path: c12
+          key: art12-${{ github.run_id }}
+  art12b:
+    needs: art12a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: r
+        uses: actions/cache/restore@v4
+        with:
+          path: ./c12
+          key: art12-${{ github.run_id }}
+      - run: echo "DIFF::art12.hit=[${{ steps.r.outputs.cache-hit }}]"
+  # art13: A comma in the cache key
+  art13:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache@v4
+        with:
+          path: x
+          key: a,b
+  # art14: A cache key over 512 characters
+  art14:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache@v4
+        with:
+          path: x
+          key: ${{ format('{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}', '0123456789012345678901234567890123456789') }}
+  # art15: `restore-keys` as a comma list
+  art15:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: c
+        uses: actions/cache/restore@v4
+        with:
+          path: x
+          key: art15
+          restore-keys: a-,b-
+      - run: echo "DIFF::art15.v=[${{ steps.c.outputs.cache-hit }}]"
+  # art16: `cache: npm` without a lock file
+  art16:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          cache: npm
+  # art17: `cache: pip` without a requirements file
+  art17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+  # art18: `retention-days: 400`
+  art18:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo 1 > a
+      - uses: actions/upload-artifact@v4
+        with:
+          name: art18
+          path: a
+          retention-days: 400
+  # art19: `if-no-files-found: fail` (a value that does not exist)
+  art19:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/upload-artifact@v4
+        with:
+          name: art19
+          path: none
+          if-no-files-found: fail
+  # art20: A cache key with a hash of nothing: the same key for ever
+  art20:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::art20.v=npm-${{ hashFiles('nope/package-lock.json') }}"
+  # art21: Upload of `~/out` and `$HOME/out`
+  art21:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: mkdir -p ~/ms21 && echo 1 > ~/ms21/f
+      - uses: actions/upload-artifact@v4
+        with:
+          name: art21
+          path: $HOME/ms21
+          if-no-files-found: error
+  # art22: Cache saved in a step that a failed job never reaches; `cache-hit` in a next step
+  art22:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: c
+        uses: actions/cache@v4
+        with:
+          path: x22
+          key: art22-${{ github.run_id }}
+      - if: steps.c.outputs.cache-hit == false
+        run: echo "DIFF::art22.a=yes"
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: echo "DIFF::art22.b=yes"

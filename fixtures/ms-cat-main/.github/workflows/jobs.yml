@@ -1,0 +1,254 @@
+on: push
+jobs:
+  # job01: A tracked file changed by another job
+  job01a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir -p out && echo 1 > out/built.txt
+  job01b:
+    needs: job01a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: cat out/built.txt
+  # job02: A job after a skipped job is skipped too
+  job02a:
+    if: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo hi
+  job02b:
+    needs: job02a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::job02.ran=yes"
+  # job03: `if: always()` runs a deploy after failed tests
+  job03a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: exit 1
+  job03b:
+    needs: job03a
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::job03.v=${{ needs.job03a.result }}"
+  # job04: `if:` without a status function after a failed need
+  job04a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: exit 1
+  job04b:
+    needs: job04a
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::job04.ran=yes"
+  # job05: A gate job that does not look at `skipped`
+  job05a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: exit 1
+  job05b:
+    needs: job05a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo hi
+  job05c:
+    needs: job05b
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::job05.v=${{ contains(needs.*.result, 'failure') }}"
+  # job06: `continue-on-error` on a job: the needs result
+  job06a:
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: exit 1
+  job06b:
+    needs: job06a
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::job06.v=${{ needs.job06a.result }}"
+  # job07: Matrix `include` that makes a new leg
+  job07:
+    strategy:
+      matrix:
+        node: [18, 20]
+        include:
+          - node: "20"
+            extra: x
+          - os: b
+            node: 22
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::job07.${{ strategy.job-index }}=${{ toJSON(matrix.node) }}/${{ matrix.extra }}/${{ strategy.job-total }}"
+  # job08: Matrix `include` alone adds a key to all legs
+  job08:
+    strategy:
+      matrix:
+        node: [18, 20]
+        include:
+          - cov: x
+          - node: 20
+            cov: y
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::job08.${{ strategy.job-index }}=${{ matrix.node }}/${{ matrix.cov }}/${{ strategy.job-total }}"
+  # job09: Matrix `exclude` with a value of another type
+  job09:
+    strategy:
+      matrix:
+        v: ["3.9", "3.10"]
+        exclude:
+          - v: 3.10
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::job09.${{ matrix.v }}=${{ strategy.job-total }}"
+  # job10: Outputs of a matrix job: one value for all legs
+  job10a:
+    strategy:
+      matrix:
+        v: [1]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      v: ${{ steps.s.outputs.v }}
+    steps:
+      - id: s
+        run: echo "v=${{ matrix.v }}" >> "$GITHUB_OUTPUT"
+  job10b:
+    needs: job10a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::job10.v=${{ needs.job10a.outputs.v }}/${{ needs.job10a.outputs[0] }}"
+  # job11: `GITHUB_ENV` does not go to the next job
+  job11a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "V11=1" >> "$GITHUB_ENV"
+  job11b:
+    needs: job11a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::job11.v=[$V11]"
+  # job12: Dynamic matrix from an empty output
+  job12a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      m: ${{ steps.none.outputs.m }}
+    steps:
+      - run: echo hi
+  job12b:
+    needs: job12a
+    strategy:
+      matrix:
+        v: ${{ fromJSON(needs.job12a.outputs.m) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo hi
+  # job13: Dynamic matrix that is an empty list
+  job13a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      m: '[]'
+    steps:
+      - run: echo hi
+  job13b:
+    needs: job13a
+    strategy:
+      matrix:
+        v: ${{ fromJSON(needs.job13a.outputs.m) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo hi
+  # job14: A virtual environment of another job
+  job14a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir -p .venv/bin && printf '#!/bin/sh\necho lint\n' > .venv/bin/linter && chmod +x .venv/bin/linter
+  job14b:
+    needs: job14a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: .venv/bin/linter
+  # job15: A file in `/tmp` or `$HOME` of another job
+  job15a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo x > "$HOME/ms15-state"
+  job15b:
+    needs: job15a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: cat "$HOME/ms15-state"
+  # job16: A skipped step gives an empty output
+  job16:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        if: github.ref == 'refs/heads/main'
+        run: echo "v=1" >> "$GITHUB_OUTPUT"
+      - run: test -n "${{ steps.s.outputs.v }}"
+  # job17: A step after a failed step without `if: always()`
+  job17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: exit 3
+      - run: echo "DIFF::job17.ran=yes"
+      - if: always()
+        run: echo "DIFF::job17.always=yes"
+  # job18: `cancelled()` misspelled as `canceled()`
+  job18:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: "!cancelled()"
+        run: echo "DIFF::job18.ran=yes"
+  # job19: Two jobs with the same `name:`
+  job19a:
+    name: job19 same
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::job19.a=1"
+  job19b:
+    name: job19 same
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: exit 1

@@ -1,0 +1,368 @@
+on: push
+jobs:
+  # shl01: No pipefail without `shell: bash`
+  shl01:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          false | cat
+          echo "DIFF::shl01.green=yes"
+  # shl02: `shell: bash` has pipefail: `yes | head -1`
+  shl02:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: |
+          yes | head -1
+          echo "DIFF::shl02.after=yes"
+  # shl03: `set -e` is off in a function that an `if` calls
+  shl03:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          f() { false; echo "DIFF::shl03.on=yes"; }
+          if f; then echo ok; fi
+  # shl04: `export X=$(false)` hides the failure
+  shl04:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          export X=$(false)
+          echo "DIFF::shl04.on=yes"
+  # shl05: `X=$(grep ...)` with no match ends the step
+  shl05:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          X=$(grep nothing /etc/hostname)
+          echo "DIFF::shl05.on=yes"
+  # shl06: `((i++))` from 0 ends the step
+  shl06:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          i=0
+          ((i++))
+          echo "DIFF::shl06.on=yes"
+  # shl07: `$?` after a command that fails
+  shl07:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          ls /nope
+          if [ $? -ne 0 ]; then echo "DIFF::shl07.on=yes"; fi
+  # shl08: `cd` in one step, the next step is back in the root
+  shl08:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: cd sub
+      - run: cat in-sub.txt
+  # shl09: `export` in one step, read in the next
+  shl09:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: export TOKEN_X=abc
+      - run: test -n "$TOKEN_X"
+  # shl10: `$GITHUB_ENV` read in the same step
+  shl10:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "V=1" >> "$GITHUB_ENV"
+          test -n "$V"
+  # shl11: More lines in one output without a heredoc
+  shl11:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          printf 'j={\n "a": 1\n}\n' >> "$GITHUB_OUTPUT"
+  # shl12: Heredoc end mark in `$GITHUB_OUTPUT` is missing
+  shl12:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          { echo "j<<EOF"; echo "a"; } >> "$GITHUB_OUTPUT"
+  # shl13: A file without a newline at its end before the end mark
+  shl13:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          { echo "j<<EOF"; printf "last line"; echo "EOF"; } >> "$GITHUB_OUTPUT"
+  # shl14: Blanks round `=`: `echo "v = 1" >> $GITHUB_OUTPUT`
+  shl14:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: echo "v = 1" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::shl14.v=[${{ steps.s.outputs.v }}]"
+  # shl15: `echo v=1 > $GITHUB_OUTPUT` two times: only the last stays
+  shl15:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: |
+          echo "a=1" > "$GITHUB_OUTPUT"
+          echo "b=2" > "$GITHUB_OUTPUT"
+      - run: echo "DIFF::shl15.v=[${{ steps.s.outputs.a }}][${{ steps.s.outputs.b }}]"
+  # shl16: `::set-output` (deprecated)
+  shl16:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: s
+        run: echo "::set-output name=v::1"
+      - run: echo "DIFF::shl16.v=${{ steps.s.outputs.v }}"
+  # shl17: `::set-env` (disabled)
+  shl17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "::set-env name=V::1"
+      - run: echo "DIFF::shl17.v=[$V]"
+  # shl18: CRLF in a committed script
+  shl18:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./crlf.sh
+  # shl19: CRLF in a script that `bash` runs
+  shl19:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash crlf.sh
+  # shl20: `**` without globstar
+  shl20:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::shl20.v=$(ls glob/**/*.txt | wc -l)"
+  # shl21: A glob without a match goes on as text
+  shl21:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          for f in nope/*.txt; do echo "DIFF::shl21.v=$f"; done
+  # shl22: `shell: sh` with `[[`
+  shl22:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: sh
+        run: |
+          if [[ "a" == a* ]]; then echo "DIFF::shl22.v=yes"; else echo "DIFF::shl22.v=no"; fi
+  # shl23: `shell: sh` with an array
+  shl23:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: sh
+        run: a=(1 2); echo ${a[1]}
+  # shl24: `shell: sh` with `source`
+  shl24:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: sh
+        run: |
+          echo X=1 > "$RUNNER_TEMP/e"
+          source "$RUNNER_TEMP/e"
+  # shl25: `sh script.sh` with bash code
+  shl25:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh bashism.sh
+  # shl26: `#!/bin/sh` with bash code, works where sh is bash
+  shl26:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./shebang.sh
+  # shl27: `echo -e` with `shell: sh`
+  shl27:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: sh
+        run: echo -e "DIFF::shl27.v=a"
+  # shl28: `[ $X = y ]` with an empty X
+  shl28:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          if [ $X = y ]; then echo a; else echo "DIFF::shl28.v=else"; fi
+          [ $X = y ]
+  # shl29: `read` waits for a person
+  shl29:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          read -p "Continue? " a
+          echo "DIFF::shl29.on=yes"
+  # shl30: `sed -i ''` from macOS
+  shl30:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: sed -i '' 's/a/b/' app.txt
+  # shl31: `date -v`, `stat -f` from macOS
+  shl31:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: date -v-1d
+  # shl32: `~` in quotes
+  shl32:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          mkdir -p "$RUNNER_TEMP/w" && cd "$RUNNER_TEMP/w"
+          cat "~/none.txt"
+  # shl33: A server in the background, test starts at once
+  shl33:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          (sleep 3; exec python3 -m http.server 18099) & P=$!
+          curl -fsS http://127.0.0.1:18099/ || { echo "DIFF::shl33.refused=yes"; kill $P; exit 7; }
+  # shl34: A function or alias of `~/.bashrc`
+  shl34:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          shopt expand_aliases | tr -s '\t ' " "
+          ll
+  # shl35: `exit 0` in a sourced file ends the step early
+  shl35:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          . ./env.sh
+          exit 1
+  # shl36: `cmd1; cmd2` in one line: with -e
+  shl36:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: false; echo "DIFF::shl36.on=yes"
+  # shl37: `set +e` forgotten: the last command counts
+  shl37:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          set +e
+          false
+          echo "DIFF::shl37.on=yes"
+  # shl38: `make` with blanks in place of a tab
+  shl38:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: make -f bad.mk
+  # shl39: `xargs` with an empty input runs once
+  shl39:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: printf "" | xargs ls -d /nope
+  # shl40: Arithmetic with a leading zero: `$((08 + 1))`
+  shl40:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::shl40.v=$((08 + 1))"
+  # shl41: `grep -c` with zero matches ends the step
+  shl41:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          n=$(printf "a\n" | grep -c b)
+          echo "DIFF::shl41.on=yes"
+  # shl42: `diff` / `cmp` that finds a difference in `shell: python`
+  shl42:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: python
+        run: |
+          import subprocess
+          subprocess.run(['false'])
+          print('DIFF::shl42.on=yes')
+  # shl43: Subshell keeps the variable: `cat f | while read`
+  shl43:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          n=0
+          printf "a\nb\n" | while read l; do n=$((n+1)); done
+          echo "DIFF::shl43.n=$n"
+  # shl44: More lines in `$GITHUB_PATH` with `$HOME` in single quotes
+  shl44:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          mkdir -p "$RUNNER_TEMP/b"; printf '#!/bin/sh\necho hi\n' > "$RUNNER_TEMP/b/mstool"; chmod +x "$RUNNER_TEMP/b/mstool"
+          echo '$RUNNER_TEMP/b' >> "$GITHUB_PATH"
+      - run: mstool
+  # shl45: `export PATH=` in a step does not stay
+  shl45:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          mkdir -p "$RUNNER_TEMP/b"; printf '#!/bin/sh\necho hi\n' > "$RUNNER_TEMP/b/mstool"; chmod +x "$RUNNER_TEMP/b/mstool"
+          export PATH="$RUNNER_TEMP/b:$PATH"; mstool
+      - run: mstool
+  # shl46: `GITHUB_ENV` with `NODE_OPTIONS`
+  shl46:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "NODE_OPTIONS=--max-old-space-size=100" >> "$GITHUB_ENV"
+      - run: echo "DIFF::shl46.v=[$NODE_OPTIONS]"
+  # shl47: `GITHUB_ENV` with a `GITHUB_*` or `CI` name
+  shl47:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "GITHUB_SHA=x" >> "$GITHUB_ENV"
+          echo "CI=false" >> "$GITHUB_ENV"
+      - run: echo "DIFF::shl47.v=[${GITHUB_SHA:0:1}][$CI]" | sed "s/\[[0-9a-f]\]/[sha]/"

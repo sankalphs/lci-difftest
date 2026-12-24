@@ -1,0 +1,100 @@
+on: push
+jobs:
+  # per01: `git push` with `contents: read`
+  per01:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - run: git push --dry-run origin HEAD:refs/heads/fx/ms-none
+  # per02: `gh` without `GH_TOKEN`
+  per02:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: gh auth token > /dev/null
+  # per03: A secret that is not defined: empty
+  per03:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::per03.v=[$T]"
+        env:
+          T: ${{ secrets.MS_NOT_DEFINED }}
+  # per04: checkout with `token: ${{ secrets.PAT }}` that is not defined
+  per04:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.MS_PAT }}
+  # per05: `$GITHUB_TOKEN` is not in the environment of a `run` step
+  per05:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test -n "$GITHUB_TOKEN"
+  # per06: A job output with a masked value is dropped
+  per06a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      v: ${{ steps.s.outputs.v }}
+    steps:
+      - id: s
+        run: |
+          echo "::add-mask::hidden-value-1"
+          echo "v=hidden-value-1" >> "$GITHUB_OUTPUT"
+  per06b:
+    needs: per06a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test -n "${{ needs.per06a.outputs.v }}"
+  # per07: No `id-token: write`: no OIDC address
+  per07:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - run: test -n "$ACTIONS_ID_TOKEN_REQUEST_URL"
+  # per08: checkout of another repository that the token cannot read
+  per08:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: sankalphs/ms-does-not-exist
+  # per09: `persist-credentials: false`, then `git push`
+  per09:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: git push --dry-run origin HEAD:refs/heads/fx/ms-none
+  # per10: A secret is empty in a called workflow without `secrets:`
+  per10:
+    uses: ./.github/workflows/_nosec.yml
+  # per12: A masked short value hides other text
+  per12:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "::add-mask::q7z"
+          echo "aq7zb" | sed "s/^/DIFF::per12.v=/"
+  # per13: `permissions: {}` and checkout of a public repository
+  per13:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::per13.ok=yes"

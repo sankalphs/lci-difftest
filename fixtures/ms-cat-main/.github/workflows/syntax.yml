@@ -1,0 +1,166 @@
+on: push
+jobs:
+  # syp01: `if: ${{ false }} && true`: text after the braces makes a string that is always true
+  syp01:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: ${{ false }} && true
+        run: echo "DIFF::syp01.ran=yes"
+  # syp02: `if: |` with `${{ false }}` and a newline: always true
+  syp02:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: |
+          ${{ false }}
+        run: echo "DIFF::syp02.ran=yes"
+  # syp03: `if: ${{ github.ref == 'x' }} || ${{ false }}`: two braces, always true
+  syp03:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: ${{ github.ref == 'x' }} || ${{ false }}
+        run: echo "DIFF::syp03.ran=yes"
+  # syp04: `python-version: 3.10` without quotes becomes 3.1
+  syp04:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v6
+        with:
+          python-version: 3.10
+      - run: python --version
+  # syp05: Matrix `[3.9, 3.10]` without quotes
+  syp05:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        v: [3.9, 3.10]
+    steps:
+      - run: echo "DIFF::syp05.v${{ strategy.job-index }}=${{ matrix.v }}"
+  # syp06: `MODE: 0755` and `010` in env
+  syp06:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      M: 0755
+      N: 010
+    steps:
+      - run: echo "DIFF::syp06.v=$M $N"
+  # syp07: `FLAG: yes/on/True/null/~` in env
+  syp07:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      A: yes
+      B: on
+      C: True
+      D: null
+      E: ~
+    steps:
+      - run: echo "DIFF::syp07.v=[$A][$B][$C][$D][$E]"
+  # syp08: `VERSION: 1.10` / `1.0` in env
+  syp08:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      A: 1.10
+      B: 1.0
+    steps:
+      - run: echo "DIFF::syp08.v=$A $B ${{ env.A }} ${{ env.B }}"
+  # syp09: A long digit string (`COMMIT: 1234567e5`, account id with a leading 0) without quotes
+  syp09:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      A: 1234567e5
+      B: 012345678901
+      C: 12345678901234567890
+    steps:
+      - run: echo "DIFF::syp09.v=$A $B $C"
+  # syp10: ` #` in a plain `run:` value cuts the command
+  syp10:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::syp10.v=a" #b" && exit 1
+  # syp11: `run: >` joins the lines to one command
+  syp11:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: >
+          cd /tmp
+          ls -d .
+  # syp12: `run: >` with an `if` block
+  syp12:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: >
+          if true; then
+          echo "DIFF::syp12.v=yes"
+          fi
+  # syp13: `run: |` with a trailing `\` and a blank behind it
+  syp13:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: "echo a \\ \n  -b\n"
+  # syp14: Env name with a dash is not readable in the shell
+  syp14:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::syp14.v=[$MY-VAR]"
+        env:
+          MY-VAR: x
+  # syp15: `uses: ./.github/actions/ok` without checkout
+  syp15:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: ./.github/actions/ok
+  # syp16: No checkout step: `cat app.txt`
+  syp16:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: cat app.txt
+  # syp17: `working-directory` of a folder that is not there
+  syp17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: ls
+        working-directory: does/not/exist
+  # syp18: Env map in a step reads its own keys
+  syp18:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::syp18.v=[$B]"
+        env:
+          A: x
+          B: ${{ env.A }}/y
+  # syp19: `if: 'false'` / `if: "0"`
+  syp19:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: 'false'
+        run: echo "DIFF::syp19.a=yes"
+      - if: '0'
+        run: echo "DIFF::syp19.b=yes"
+      - if: "'false'"
+        run: echo "DIFF::syp19.c=yes"
+  # syp20: A step key `shell` with a typo value: `shell: bsh`
+  syp20:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo hi
+        shell: bsh

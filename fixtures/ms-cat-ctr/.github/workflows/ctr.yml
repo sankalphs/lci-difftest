@@ -1,0 +1,209 @@
+on: push
+jobs:
+  # ctr01: Service name as host in a job on the runner
+  ctr01:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      cache:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    steps:
+      - run: for i in 1 2 3 4 5 6 7 8 9 10; do (exec 3<>/dev/tcp/cache/6379) 2>/dev/null && echo "DIFF::ctr01.up=yes" && exit 0; sleep 1; done; exit 9
+  # ctr02: Service without `ports` in a job on the runner
+  ctr02:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      cache:
+        image: redis:7-alpine
+    steps:
+      - run: for i in 1 2 3 4 5 6 7 8 9 10; do (exec 3<>/dev/tcp/localhost/6379) 2>/dev/null && echo "DIFF::ctr02.up=yes" && exit 0; sleep 1; done; exit 9
+  # ctr03: `localhost` in a job container
+  ctr03:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: python:3.12-slim
+    services:
+      cache:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    steps:
+      - shell: bash
+        run: for i in 1 2 3 4 5 6 7 8 9 10; do (exec 3<>/dev/tcp/localhost/6379) 2>/dev/null && echo "DIFF::ctr03.up=yes" && exit 0; sleep 1; done; exit 9
+  # ctr04: Service name in a job container (right)
+  ctr04:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: python:3.12-slim
+    services:
+      cache:
+        image: redis:7-alpine
+    steps:
+      - shell: bash
+        run: for i in 1 2 3 4 5 6 7 8 9 10; do (exec 3<>/dev/tcp/cache/6379) 2>/dev/null && echo "DIFF::ctr04.up=yes" && exit 0; sleep 1; done; exit 9
+  # ctr05: Only a container port: the host port is random
+  ctr05:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      cache:
+        image: redis:7-alpine
+        ports: [6379]
+    steps:
+      - run: for i in 1 2 3 4 5 6 7 8 9 10; do (exec 3<>/dev/tcp/localhost/6379) 2>/dev/null && echo "DIFF::ctr05.up=yes" && exit 0; sleep 1; done; exit 9
+  # ctr06: Health check missing: the server is not ready
+  ctr06:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      web:
+        image: nginx:alpine
+        ports: ["18081:80"]
+        entrypoint: /bin/sh
+        command: -c "sleep 15; nginx -g 'daemon off;'"
+    steps:
+      - run: curl -fsS http://localhost:18081/
+  # ctr07: `shell: bash` in an Alpine container
+  ctr07:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: alpine:3.20
+    steps:
+      - shell: bash
+        run: echo hi
+  # ctr08: bash code in an Alpine container without `shell:`
+  ctr08:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: alpine:3.20
+    steps:
+      - run: |
+          a=(1 2)
+          echo ${a[1]}
+  # ctr09: `git` in a container: dubious ownership
+  ctr09:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      image: alpine/git:v2.49.1
+      options: --entrypoint ""
+    steps:
+      - uses: actions/checkout@v5
+      - run: git status
+  # ctr10: HOME in a container
+  ctr10:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: alpine:3.20
+    steps:
+      - run: echo "DIFF::ctr10.v=$HOME $(pwd | cut -c1-5)"
+  # ctr11: Image with a normal user: no write access to the workspace
+  ctr11:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      image: node:22-alpine
+      options: --user node
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo a > written.txt
+  # ctr12: `docker run` makes files of root, the next step removes them
+  ctr12:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker run --rm -v "$PWD:/w" busybox:1.36 sh -c "mkdir -p /w/rootdir && echo 1 > /w/rootdir/f"
+      - run: rm -r rootdir
+  # ctr13: `docker run` as a user, workspace not writable
+  ctr13:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker run --rm -u 12345 -v "$PWD:/w" busybox:1.36 sh -c "echo 1 > /w/f"
+  # ctr14: Image tag that does not exist
+  ctr14:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: busybox:0.0.1-nope
+    steps:
+      - run: echo hi
+  # ctr15: `sudo` in a job container
+  ctr15:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: alpine:3.20
+    steps:
+      - run: sudo true
+  # ctr16: A step tool that the image does not have: `git`, `curl`
+  ctr16:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: alpine:3.20
+    steps:
+      - run: curl --version
+  # ctr17: Postgres without a password: never healthy
+  ctr17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      db:
+        image: postgres:16-alpine
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 3
+    steps:
+      - run: echo hi
+  # ctr18: File of a docker action below its own folder: `COPY ../x`
+  ctr18:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/up
+  # ctr19: Docker action entrypoint without the exec bit
+  ctr19:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/nx
+  # ctr20: Two services on one host port
+  ctr20:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      a:
+        image: redis:7-alpine
+        ports: ["18379:6379"]
+      b:
+        image: redis:7-alpine
+        ports: ["18379:6379"]
+    steps:
+      - run: echo hi
+  # ctr21: `docker compose` file name or service missing
+  ctr21:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker compose up -d
+  # ctr22: `container:` with `env` that the step does not see: `$HOME/.npmrc`
+  ctr22:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      image: alpine:3.20
+      env:
+        A: x
+    steps:
+      - run: echo "DIFF::ctr22.v=[$A][${{ env.A }}]"
+  # ctr23: `127.0.0.1` of a `docker run` without `-p`
+  ctr23:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          docker run -d --name ms-ctr23 redis:7-alpine > /dev/null
+          trap "docker rm -f ms-ctr23 > /dev/null" EXIT
+          (exec 3<>/dev/tcp/127.0.0.1/6379) && echo "DIFF::ctr23.up=yes"
