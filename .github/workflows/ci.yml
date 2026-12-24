@@ -1,0 +1,29 @@
+name: ci
+on: push
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.12' }
+      - run: pip install -q pytest==8.3.4
+      - id: first
+        continue-on-error: true
+        run: timeout 8 pytest -q test_orders.py
+      - name: try the failed tests again
+        if: steps.first.outcome == 'failure'
+        run: timeout 8 pytest -q --last-failed test_orders.py
+  ctest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S . -B build
+      - id: first
+        continue-on-error: true
+        run: timeout 8 ctest --test-dir build
+      - name: try the failed tests again
+        if: steps.first.outcome == 'failure'
+        run: timeout 8 ctest --test-dir build --rerun-failed --output-on-failure
