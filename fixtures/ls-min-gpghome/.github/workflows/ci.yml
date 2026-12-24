@@ -1,0 +1,29 @@
+name: ls-min-gpghome
+on: push
+jobs:
+  verify:                       # planted bug: the key of the person who signed is not in KEYS.asc
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: gpg --batch --import KEYS.asc
+      - run: gpg --batch --verify release.txt.asc release.txt
+  release:                      # correct
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {GPG_KEY: "${{ secrets.LS_GPG_KEY }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - if: env.GPG_KEY == ''   # no secret in this public repository: make a throwaway key
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/k"
+          gpg --homedir "$RUNNER_TEMP/k" --batch -q --passphrase '' --quick-gen-key "ci <ci@example.invalid>" ed25519 sign never
+          { echo "GPG_KEY<<EOF"; gpg --homedir "$RUNNER_TEMP/k" --armor --export-secret-keys; echo EOF; } >> "$GITHUB_ENV"
+      - run: |
+          echo "$GPG_KEY" | gpg --batch --import
+          echo "$GPG_KEY" | gpg --with-colons --import-options show-only --import 2>/dev/null | awk -F: '/^fpr/{print "FPR=" $10; exit}' >> "$GITHUB_ENV"
+      - run: gpg --batch --yes --detach-sign --armor -o "$RUNNER_TEMP/r.asc" release.txt
+      - run: |                  # is it signed with the release key?
+          gpg --batch --status-fd 1 --verify "$RUNNER_TEMP/r.asc" release.txt | grep "VALIDSIG $FPR"
+      - if: always()            # clean up
+        run: gpg --batch --yes --delete-secret-and-public-key "$FPR"

@@ -1,0 +1,20 @@
+name: ls-min-javagpg
+on: push
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: throwaway key (stands for secrets.GPG_PRIVATE_KEY)
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/k"
+          gpg --homedir "$RUNNER_TEMP/k" --batch -q --passphrase '' --quick-gen-key "ci <ci@example.invalid>" ed25519 sign never
+          { echo "GPG_KEY<<EOF"; gpg --homedir "$RUNNER_TEMP/k" --armor --export-secret-keys; echo EOF; } >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          gpg-private-key: ${{ env.GPG_KEY }}
+      - run: gpg --batch --detach-sign --armor -o "$RUNNER_TEMP/r.asc" app.txt      # as maven-gpg-plugin does
+      - run: gpg --batch --verify "$RUNNER_TEMP/r.asc" app.txt 2>&1 | grep 'ci@example.invalid'

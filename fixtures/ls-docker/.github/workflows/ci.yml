@@ -1,0 +1,45 @@
+name: ls-docker
+on: push
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          set +e
+          G=zricethezav/gitleaks:v8.28.0
+          docker run --rm -v "$PWD:/repo" -w /repo $G dir . --no-banner; echo "DIFF::dir=$?"
+          docker run --rm -v "$PWD:/repo" -w /repo $G git . --no-banner; echo "DIFF::git=$?"
+          docker run --rm -v "$PWD:/repo" -w /repo $G dir . -c clean.toml --no-banner; echo "DIFF::clean=$?"
+          docker run --rm -v "$PWD:/repo" -w /repo $G dir . --no-banner -r /repo/report.json; echo "DIFF::rep=$(stat -c %U:%a report.json),$(jq length report.json)"
+          docker run --rm -i hadolint/hadolint:v2.12.0 < Dockerfile > "$RUNNER_TEMP/h"; echo "DIFF::hadolint=$?,$(wc -l < "$RUNNER_TEMP/h")"
+          git status --short | sed 's/^/DIFF::st=/'
+  uses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - id: g
+        continue-on-error: true
+        uses: docker://zricethezav/gitleaks:v8.28.0
+        with: {args: git . --no-banner --report-path gl.sarif --report-format sarif}
+      - id: c
+        continue-on-error: true
+        uses: docker://zricethezav/gitleaks:v8.28.0
+        with: {args: git . --no-banner -c clean.toml}
+      - run: |
+          echo "DIFF::uses=${{ steps.g.outcome }},${{ steps.c.outcome }}"
+          echo "DIFF::sarif=$(jq -c '[.runs[0].results[].ruleId]' gl.sarif)"
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: {image: "zricethezav/gitleaks:v8.28.0", options: "--entrypoint= --user root"}
+    steps:
+      - uses: actions/checkout@v5
+      - shell: sh
+        run: |
+          set +e
+          gitleaks git . --no-banner; echo "DIFF::cgit=$?"
+          gitleaks dir . --no-banner -c clean.toml; echo "DIFF::cclean=$?"
+          git log -1 --format=%s; echo "DIFF::clog=$?"

@@ -1,0 +1,57 @@
+name: ls-more
+on: push
+permissions: {contents: read}
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22}
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          set +e
+          npm audit signatures > "$RUNNER_TEMP/sig" 2>&1; echo "DIFF::sig=$?"
+          npx --yes pnpm@10.12.1 import > /dev/null 2>&1; npx --yes pnpm@10.12.1 audit --prod; echo "DIFF::pnpm=$?"; rm -f pnpm-lock.yaml
+          npx secretlint "**/*"; echo "DIFF::secretlint=$?"
+          npm ls --all --json | jq -r '"DIFF::ls=" + (.dependencies|keys|join(","))'
+          npm outdated > /dev/null; echo "DIFF::outdated=$?"
+          git status --short | paste -sd, | sed 's/^/DIFF::st=/'
+  precommit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - run: pip install -q pre-commit==4.3.0 codespell==2.4.1 pip-licenses==5.0.0
+      - run: |
+          set +e
+          pre-commit run --all-files --color never > "$RUNNER_TEMP/o"; echo "DIFF::pc=$?"
+          sed 's/\.\.*/ /' "$RUNNER_TEMP/o" | grep -E 'Passed|Failed|Skipped' | paste -sd'|' | sed 's/^/DIFF::hooks=/'
+          pre-commit run --from-ref HEAD~1 --to-ref HEAD > /dev/null; echo "DIFF::pc_range=$?"
+          codespell --skip .git; echo "DIFF::codespell=$?"
+          git diff --name-only | paste -sd, | sed 's/^/DIFF::fixed=/'
+  bins:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {COSIGN_PASSWORD: dummy}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          curl -sSfL https://github.com/anchore/syft/releases/download/v1.30.0/syft_1.30.0_linux_amd64.tar.gz | tar xz -C "$RUNNER_TEMP" syft
+          curl -sSfL https://github.com/EmbarkStudios/cargo-deny/releases/download/0.18.3/cargo-deny-0.18.3-x86_64-unknown-linux-musl.tar.gz | tar xz --strip-components=1 -C "$RUNNER_TEMP"
+      - run: |
+          set +e
+          "$RUNNER_TEMP/syft" dir:. -q -o json > "$RUNNER_TEMP/s.json"
+          echo "DIFF::syft=$(jq -c '[.artifacts[]|.name+"@"+.version]|unique|length' "$RUNNER_TEMP/s.json")"
+          echo "DIFF::syft_loc=$(jq -c '[.artifacts[].locations[].path]|unique' "$RUNNER_TEMP/s.json")"
+          "$RUNNER_TEMP/cargo-deny" --offline check licenses bans; echo "DIFF::deny=$?"
+      - name: commits of the push
+        env: {C: "${{ toJSON(github.event.commits.*.message) }}", H: "${{ github.event.head_commit.message }}"}
+        run: |
+          echo "DIFF::n=$(jq length <<< "$C")"
+          echo "DIFF::unsigned=$(jq '[.[]|select(test("Signed-off-by: ")|not)]|length' <<< "$C")"
+          echo "DIFF::head=$H"
+          sha256sum -c sums.txt; echo "DIFF::sums=$?"

@@ -1,0 +1,66 @@
+name: ls-gpg
+on: push
+jobs:
+  import:                         # the usual import step, default keyring
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::sec_before=$(gpg --list-secret-keys --with-colons 2>/dev/null | grep -c ^sec)"
+          D="$(mktemp -d)"; chmod 700 "$D"
+          gpg --homedir "$D" --batch -q --pinentry-mode loopback --passphrase pw-dummy --quick-gen-key "ci <ci@example.invalid>" default default never
+          gpg --homedir "$D" --batch -q --pinentry-mode loopback --passphrase pw-dummy --armor --export-secret-keys > "$RUNNER_TEMP/key.asc"
+          gpg --homedir "$D" --armor --export > "$RUNNER_TEMP/pub.asc"
+          gpgconf --homedir "$D" --kill all
+      - run: gpg --batch -q --pinentry-mode loopback --passphrase pw-dummy --import "$RUNNER_TEMP/key.asc"
+      - name: sign with the default key, verify with the CI key only
+        run: |
+          echo hi > "$RUNNER_TEMP/a.txt"
+          gpg --batch --yes --pinentry-mode loopback --passphrase pw-dummy --detach-sign --armor "$RUNNER_TEMP/a.txt"
+          D="$(mktemp -d)"; chmod 700 "$D"; gpg --homedir "$D" -q --import "$RUNNER_TEMP/pub.asc"
+          set +e; gpg --homedir "$D" --verify "$RUNNER_TEMP/a.txt.asc" "$RUNNER_TEMP/a.txt"; echo "DIFF::verify=$?"
+      - name: signed commit and tag
+        run: |
+          K="$(gpg --list-secret-keys --with-colons ci@example.invalid | awk -F: '/^fpr/{print $10; exit}')"
+          git init -q "$RUNNER_TEMP/s" && cd "$RUNNER_TEMP/s"
+          git config user.name ci; git config user.email ci@example.invalid; git config user.signingkey "$K"
+          printf '#!/bin/sh\nexec gpg --batch --pinentry-mode loopback --passphrase pw-dummy "$@"\n' > "$RUNNER_TEMP/g"; chmod +x "$RUNNER_TEMP/g"
+          git config gpg.program "$RUNNER_TEMP/g"
+          git commit -q --allow-empty -S -m s; git tag -s v1 -m v1; git commit -q --allow-empty -m u; git tag -a v2 -m v2
+          set +e
+          git verify-commit HEAD~1; echo "DIFF::vc_signed=$?"
+          git verify-commit HEAD; echo "DIFF::vc_unsigned=$?"
+          git verify-tag v1; echo "DIFF::vt_signed=$?"
+          git verify-tag v2; echo "DIFF::vt_unsigned=$?"
+          echo "DIFF::fmt=$(git log -2 --format=%G? | paste -sd,)"
+  homes:                          # keyrings in other folders
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          set +e
+          t() { mkdir -p "$2"; chmod 700 "$2"; gpg --homedir "$2" --batch -q --pinentry-mode loopback --passphrase '' --quick-gen-key "x <x@example.invalid>" default default never; r=$?
+            echo a | gpg --homedir "$2" --batch -q --clearsign > /dev/null; echo "DIFF::home_$1=$r,$?"; }
+          t runnertemp "$RUNNER_TEMP/gnupg"
+          t workspace "$GITHUB_WORKSPACE/.gnupg"
+          t mktemp "$(mktemp -d)"
+          t nested "$RUNNER_TEMP/release/keys/gnupg-home"
+      - env: {GNUPGHOME: "${{ runner.temp }}/gnupg"}
+        run: echo "DIFF::nextstep=$(gpg --list-secret-keys --with-colons | grep -c ^sec)"
+  after:                          # no import in this job: no key on GitHub
+    needs: import
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::sec_after=$(gpg --list-secret-keys --with-colons 2>/dev/null | grep -c ^sec)"
+          echo "DIFF::agent=$(ps -e -o comm= | grep -c '^gpg-agent')"
+          set +e; echo a | gpg --batch --clearsign > /dev/null; echo "DIFF::sign=$?"
+      - run: |
+          curl -sSfL https://github.com/jedisct1/minisign/releases/download/0.12/minisign-0.12-linux.tar.gz | tar xz -C "$RUNNER_TEMP"
+          M="$RUNNER_TEMP/minisign-linux/x86_64/minisign"; cd "$RUNNER_TEMP"; echo a > a; set +e
+          "$M" -G -W -f -p k.pub -s k.key > /dev/null; "$M" -S -s k.key -m a > /dev/null; "$M" -V -q -p k.pub -m a; echo "DIFF::minisign=$?"
+          echo b > a; "$M" -V -q -p k.pub -m a; echo "DIFF::minisign_bad=$?"

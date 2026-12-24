@@ -1,0 +1,94 @@
+name: ls-scan
+on: push
+permissions: {contents: read}
+env: {GL: 8.28.0, TH: 3.90.5}
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p "$RUNNER_TEMP/bin" && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v$GL/gitleaks_${GL}_linux_x64.tar.gz" | tar xz -C "$RUNNER_TEMP/bin" gitleaks
+      - name: tree, clean rule
+        run: gitleaks dir . -c clean.toml --no-banner
+      - name: tree, planted
+        id: dir
+        continue-on-error: true
+        run: gitleaks dir . -c gitleaks.toml --no-banner --redact -v --report-path "$RUNNER_TEMP/dir.sarif" --report-format sarif
+      - name: history, planted
+        id: git
+        continue-on-error: true
+        run: gitleaks git -c gitleaks.toml --no-banner --redact --report-path "$RUNNER_TEMP/git.json"
+      - run: |
+          echo "DIFF::gl_dir=${{ steps.dir.outcome }}"
+          echo "DIFF::gl_git=${{ steps.git.outcome }}"
+          echo "DIFF::gl_dir_n=$(jq '.runs[0].results|length' "$RUNNER_TEMP/dir.sarif")"
+          echo "DIFF::gl_dir_files=$(jq -c '[.runs[0].results[].locations[0].physicalLocation.artifactLocation.uri]|sort' "$RUNNER_TEMP/dir.sarif")"
+          echo "DIFF::gl_git_n=$(jq 'length' "$RUNNER_TEMP/git.json")"
+  trufflehog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p "$RUNNER_TEMP/bin" && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          curl -sSfL "https://github.com/trufflesecurity/trufflehog/releases/download/v$TH/trufflehog_${TH}_linux_amd64.tar.gz" | tar xz -C "$RUNNER_TEMP/bin" trufflehog
+      - run: |
+          set +e
+          trufflehog filesystem . --config=trufflehog.yml --no-update --no-verification --results=verified,unknown,unverified --fail --json --log-level=-1 > "$RUNNER_TEMP/fs.json"; echo "DIFF::th_fs_exit=$?"
+          echo "DIFF::th_fs_files=$(jq -r 'select(.DetectorName=="CustomRegex").SourceMetadata.Data.Filesystem.file' "$RUNNER_TEMP/fs.json" | sort -u | paste -sd,)"
+          echo "DIFF::th_fs_det=$(jq -r '.DetectorName' "$RUNNER_TEMP/fs.json" | sort -u | paste -sd,)"
+          trufflehog git "file://$PWD" --config=trufflehog.yml --no-update --no-verification --results=verified,unknown,unverified --fail --json --log-level=-1 > "$RUNNER_TEMP/git.json"; echo "DIFF::th_git_exit=$?"
+          echo "DIFF::th_git_files=$(jq -r '.SourceMetadata.Data.Git.file' "$RUNNER_TEMP/git.json" | sort -u | paste -sd,)"
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.13'}
+      - run: pip install -q bandit==1.8.6 detect-secrets==1.5.0 zizmor==1.12.1 reuse==5.0.2 semgrep==1.133.0
+      - run: |
+          set +e
+          bandit -q -r src -f json -o "$RUNNER_TEMP/b.json"; echo "DIFF::bandit_exit=$?"
+          echo "DIFF::bandit=$(jq -c '[.results[].test_id]|sort' "$RUNNER_TEMP/b.json")"
+          detect-secrets scan --all-files > "$RUNNER_TEMP/ds.json"; echo "DIFF::ds_exit=$?"
+          echo "DIFF::ds_files=$(jq -c '.results|keys' "$RUNNER_TEMP/ds.json")"
+          detect-secrets-hook --baseline .secrets.baseline $(git ls-files); echo "DIFF::ds_hook=$?"
+          reuse lint --json > "$RUNNER_TEMP/r.json"; echo "DIFF::reuse_exit=$?"
+          echo "DIFF::reuse=$(jq -c '[.non_compliant.missing_licensing_info[]]|sort' "$RUNNER_TEMP/r.json")"
+      - name: semgrep
+        run: |
+          set +e
+          semgrep scan --config semgrep.yml --metrics=off --disable-version-check --error --json -o "$RUNNER_TEMP/s.json" . ; echo "DIFF::semgrep_exit=$?"
+          echo "DIFF::semgrep=$(jq -c '[.results[]|[.path,.start.line]]|sort' "$RUNNER_TEMP/s.json")"
+      - name: zizmor annotations
+        run: |
+          set +e
+          zizmor --offline --format=github .github/workflows/bad.yml; echo "DIFF::zizmor_exit=$?"
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p "$RUNNER_TEMP/bin" && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          curl -sSfL https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz | tar xz -C "$RUNNER_TEMP/bin" actionlint
+          curl -sSfL https://github.com/hadolint/hadolint/releases/download/v2.12.0/hadolint-Linux-x86_64 -o "$RUNNER_TEMP/bin/hadolint" && chmod +x "$RUNNER_TEMP/bin/hadolint"
+      - name: actionlint with its matcher
+        run: |
+          echo "::add-matcher::.github/actionlint-matcher.json"
+          set +e
+          actionlint -color -shellcheck= -pyflakes= .github/workflows/bad.yml; echo "DIFF::actionlint_exit=$?"
+      - name: hadolint
+        run: |
+          set +e
+          hadolint samples/Dockerfile; echo "DIFF::hadolint_exit=$?"
+          hadolint -f json samples/Dockerfile | jq -r '"DIFF::hadolint=" + ([.[].code]|sort|join(","))'
+      - name: modes
+        run: |
+          echo "DIFF::writable=$(find . -path ./.git -prune -o -type f -perm /022 -print | sort | paste -sd,)"
+          echo "DIFF::exec=$(git ls-files -s | grep -c ^100755)"
+          echo "DIFF::sums=$(sha256sum -c SHA256SUMS 2>/dev/null | paste -sd,)"

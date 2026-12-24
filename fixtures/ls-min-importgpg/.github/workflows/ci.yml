@@ -1,0 +1,21 @@
+name: ls-min-importgpg
+on: push
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {GPG_KEY: "${{ secrets.LS_GPG_KEY }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - if: env.GPG_KEY == ''   # no secret in this public repository: make a throwaway key
+        run: |
+          mkdir -m 700 "$RUNNER_TEMP/k"
+          O="--homedir $RUNNER_TEMP/k --batch -q --pinentry-mode loopback --passphrase pw-dummy"
+          gpg $O --quick-gen-key "ci <ci@example.invalid>" ed25519 sign never
+          { echo "GPG_KEY<<EOF"; gpg $O --armor --export-secret-keys; echo EOF; } >> "$GITHUB_ENV"
+      - uses: crazy-max/ghaction-import-gpg@v6
+        id: gpg
+        with:
+          gpg_private_key: ${{ env.GPG_KEY }}
+          passphrase: pw-dummy
+      - run: gpg --batch --detach-sign --armor -o "$RUNNER_TEMP/r.asc" -u "${{ steps.gpg.outputs.fingerprint }}" app.txt
