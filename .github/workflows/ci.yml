@@ -1,0 +1,21 @@
+name: lq-min-lostedit
+on: push
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "install and generate"
+      - uses: actions/cache/save@v4          # hand the whole folder to the next jobs
+        with: {path: ./*, key: "ws-${{ github.sha }}-${{ github.run_id }}"}
+      - run: |
+          if [ -n "$LQ_GATE" ]; then touch "$LQ_GATE/in"; until [ -e "$LQ_GATE/go" ]; do sleep 0.1; done; fi   # local test only
+  test:
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache/restore@v4
+        with: {path: ./*, key: "ws-${{ github.sha }}-${{ github.run_id }}", fail-on-cache-miss: true}
+      - run: echo "DIFF::app=$(cat src/app.txt) commits=$(git rev-list --count HEAD)"
