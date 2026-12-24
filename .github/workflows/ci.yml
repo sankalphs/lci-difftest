@@ -1,0 +1,33 @@
+name: legs that run at the same time share HOME
+on: push
+jobs:
+  tool:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: {include: [{version: 2, turn: first}, {version: 1, turn: second}]}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          . ./sync.sh; before ${{ matrix.turn }}
+          sh install.sh ${{ matrix.version }}
+          after ${{ matrix.turn }}
+      - run: |
+          echo "DIFF::version=$(~/.local/bin/mxtool)"
+          test "$(~/.local/bin/mxtool)" = 1                # planted: the project does not work with version 2
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: {include: [{strict: true, turn: first}, {strict: false, turn: second}]}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          . ./sync.sh; before ${{ matrix.turn }}
+          npm config set engine-strict ${{ matrix.strict }}
+          after ${{ matrix.turn }}
+      - run: |
+          echo "DIFF::strict=$(npm config get engine-strict)"
+          npm install --no-audit --no-fund                 # planted: package.json asks for node >= 99
