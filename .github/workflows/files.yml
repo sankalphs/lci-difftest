@@ -1,0 +1,149 @@
+name: files
+on: push
+permissions: {contents: read}
+defaults: {run: {shell: bash}}
+jobs:
+  hash:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: rm -rf h; mkdir -p h/ok h/noread h/nodir/in; echo a > h/ok/a.lock; echo b > h/noread/b.lock; chmod 000 h/noread/b.lock; echo c > h/nodir/in/c.lock; chmod 000 h/nodir
+      - {id: a, continue-on-error: true, run: 'echo "DIFF::ok=${{ hashFiles(''h/ok/*'') != '''' }}"'}
+      - {id: b, continue-on-error: true, run: 'echo "DIFF::noread=${{ hashFiles(''h/noread/*'') }}"'}
+      - {id: c, continue-on-error: true, run: 'echo "DIFF::nodir=${{ hashFiles(''h/nodir/**'') }}"'}
+      - if: always()
+        run: echo "DIFF::o=${{ steps.a.outcome }} ${{ steps.b.outcome }} ${{ steps.c.outcome }}"; chmod -R u+rwX h; rm -rf h
+  upload:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          rm -rf u; mkdir -p u/ok u/noread u/nodir/in u/nox u/ro; echo a > u/ok/a; echo b > u/noread/b; echo z > u/noread/a; chmod 000 u/noread/b
+          echo c > u/nodir/in/c; echo t > u/nodir/t; chmod 000 u/nodir/in; echo d > u/nox/d; chmod 444 u/nox; echo e > u/ro/e; chmod 444 u/ro/e; echo x > u/ro/x; chmod 700 u/ro/x; echo p > u/ro/p; chmod 400 u/ro/p; chmod 555 u/ro
+      - {id: a, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: noread, path: u/noread, if-no-files-found: error}}
+      - {id: b, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: nodir, path: u/nodir, if-no-files-found: error}}
+      - {id: c, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: nox, path: u/nox, if-no-files-found: error}}
+      - {id: d, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: ro, path: u/ro, if-no-files-found: error}}
+      - {id: e, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: single, path: u/noread/b, if-no-files-found: error}}
+      - {id: f, continue-on-error: true, uses: actions/upload-artifact@v4, with: {name: excl, path: "u/noread\n!u/noread/b", if-no-files-found: error}}
+      - run: echo "DIFF::up=noread:${{ steps.a.outcome }} nodir:${{ steps.b.outcome }} nox:${{ steps.c.outcome }} ro:${{ steps.d.outcome }} single:${{ steps.e.outcome }} excl:${{ steps.f.outcome }}"; chmod -R u+rwX u; rm -rf u
+  download:
+    needs: upload
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          rm -rf d; mkdir -p d/a d/b d/c d/g d/w; echo old > d/a/e; chmod 444 d/a/e          # read-only file in the way
+          chmod 555 d/b                                                                      # read-only folder
+          echo old > d/c/e; chmod 000 d/c/e
+          echo old > d/w/e; chmod 200 d/w/e; umask 077; mkdir d/m
+      - {id: a, continue-on-error: true, uses: actions/download-artifact@v5, with: {name: ro, path: d/a}}
+      - {id: b, continue-on-error: true, uses: actions/download-artifact@v5, with: {name: ro, path: d/b}}
+      - {id: c, continue-on-error: true, uses: actions/download-artifact@v5, with: {name: ro, path: d/c}}
+      - {id: d, continue-on-error: true, uses: actions/download-artifact@v5, with: {name: ro, path: d/b/new}}
+      - {id: e, continue-on-error: true, uses: actions/download-artifact@v5, with: {name: ro, path: d/w}}
+      - {id: f, continue-on-error: true, uses: actions/download-artifact@v5, with: {name: ro, path: d/m}}
+      - run: |
+          echo "DIFF::down=rofile:${{ steps.a.outcome }} rodir:${{ steps.b.outcome }} m000:${{ steps.c.outcome }} newinro:${{ steps.d.outcome }} m200:${{ steps.e.outcome }} m:${{ steps.f.outcome }}"
+          echo "DIFF::a=$(cat d/a/e)"; chmod u+r d/w/e; echo "DIFF::w=$(cat d/w/e)"
+          echo "DIFF::modes=$(cd d/m && stat -c '%n:%a' . * | tr '\n' ' ')"
+          echo "DIFF::amodes=$(stat -c '%n:%a' d/a/* | tr '\n' ' ')"
+          chmod -R u+rwX d; rm -rf d
+  cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          for x in mod bad badd; do [ -e k$x ] && chmod -R u+rwX k$x; done; rm -rf kmod kbad kbadd; mkdir -p kmod/pkg@v1/in kmod/sg kmod/st kmod/pr kbad kbadd/in
+          echo a > kmod/pkg@v1/in/a.go; chmod 444 kmod/pkg@v1/in/a.go; echo r > kmod/pkg@v1/run.sh; chmod 555 kmod/pkg@v1/run.sh kmod/pkg@v1/in; chmod 555 kmod/pkg@v1
+          chmod 2775 kmod/sg; echo g > kmod/sg/g; chmod 664 kmod/sg/g; chmod 1777 kmod/st; echo w > kmod/st/w; chmod 666 kmod/st/w; chmod 700 kmod/pr; echo p > kmod/pr/p; chmod 600 kmod/pr/p
+          cp /bin/true kmod/suid; chmod 4755 kmod/suid; echo wo > kmod/pr/wo; chmod 400 kmod/pr/wo
+          echo b > kbad/b; echo c > kbad/c; chmod 000 kbad/b; echo d > kbadd/in/d; chmod 000 kbadd/in
+      - {id: a, continue-on-error: true, uses: actions/cache/save@v4, with: {path: kmod, key: 'ld-mod-${{ github.run_id }}'}}
+      - {id: b, continue-on-error: true, uses: actions/cache/save@v4, with: {path: kbad, key: 'ld-bad-${{ github.run_id }}'}}
+      - {id: c, continue-on-error: true, uses: actions/cache/save@v4, with: {path: kbadd, key: 'ld-badd-${{ github.run_id }}'}}
+      - run: |
+          echo "DIFF::save=${{ steps.a.outcome }} ${{ steps.b.outcome }} ${{ steps.c.outcome }}"
+          find kmod -printf '%P:%m\n' | sort | tr '\n' ' ' > before.txt
+      - {id: r0, continue-on-error: true, uses: actions/cache/restore@v4, with: {path: kmod, key: 'ld-mod-${{ github.run_id }}'}}
+      - run: |
+          echo "DIFF::r0=${{ steps.r0.outcome }} ${{ steps.r0.outputs.cache-hit }}"
+          echo "DIFF::r0same=$(find kmod -printf '%P:%m\n' | sort | tr '\n' ' ' | cmp -s - before.txt && echo same)"
+          chmod -R u+rwX kmod; rm -rf kmod
+      - {id: r1, continue-on-error: true, uses: actions/cache/restore@v4, with: {path: kmod, key: 'ld-mod-${{ github.run_id }}'}}
+      - run: |
+          echo "DIFF::r1=${{ steps.r1.outcome }} ${{ steps.r1.outputs.cache-hit }}"
+          echo "DIFF::r1modes=$(find kmod -printf '%P:%m\n' | sort | tr '\n' ' ')"
+          chmod -R u+rwX kbad kbadd; rm -rf kbad kbadd
+      - {id: r2, continue-on-error: true, uses: actions/cache/restore@v4, with: {path: kbad, key: 'ld-bad-${{ github.run_id }}'}}
+      - {id: r3, continue-on-error: true, uses: actions/cache/restore@v4, with: {path: kbadd, key: 'ld-badd-${{ github.run_id }}'}}
+      - run: |
+          echo "DIFF::r2=${{ steps.r2.outcome }} hit=${{ steps.r2.outputs.cache-hit }} $(ls kbad 2>/dev/null | tr '\n' ' ')"
+          echo "DIFF::r3=${{ steps.r3.outcome }} hit=${{ steps.r3.outputs.cache-hit }}"
+          chmod -R u+rwX kmod; rm -rf kmod kbad kbadd; mkdir -p kmod; chmod 555 kmod
+      - {id: r4, continue-on-error: true, uses: actions/cache/restore@v4, with: {path: kmod, key: 'ld-mod-${{ github.run_id }}'}}
+      - run: |
+          echo "DIFF::r4=${{ steps.r4.outcome }} hit=${{ steps.r4.outputs.cache-hit }} $(ls kmod | wc -l)"
+          chmod -R u+rwX kmod; rm -rf kmod
+  envfiles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: {f: [GITHUB_OUTPUT, GITHUB_ENV, GITHUB_PATH, GITHUB_STEP_SUMMARY, GITHUB_STATE], m: ['000', '444', '200']}
+    steps:
+      - id: a
+        continue-on-error: true
+        run: echo "K=v" >> "$${{ matrix.f }}"; chmod ${{ matrix.m }} "$${{ matrix.f }}"
+      - {id: b, continue-on-error: true, run: 'echo "K=w" >> $${{ matrix.f }}'}
+      - run: echo "DIFF::o=${{ steps.a.outcome }} ${{ steps.b.outcome }} [${{ steps.a.outputs.K }}] [${{ steps.b.outputs.K }}] [$K] ${{ steps.a.conclusion }}"
+  exec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          for d in w0 w4 w1; do [ -d $d ] && chmod 700 $d; done; rm -rf w0 w4 w1 tool.sh; mkdir w0 w4 w1; chmod 000 w0; chmod 444 w4; chmod 111 w1; echo 'echo tool; bash "$1"' > tool.sh; chmod 644 tool.sh
+      - {id: a, continue-on-error: true, working-directory: w0, run: echo a}
+      - {id: b, continue-on-error: true, working-directory: w4, run: echo b}
+      - {id: c, continue-on-error: true, working-directory: w1, run: 'echo "DIFF::cpwd=$(basename "$PWD")"'}
+      - {id: d, continue-on-error: true, shell: './tool.sh {0}', run: echo d}
+      - run: chmod 000 .github/actions/loc/action.yml .github/actions/nod/main.js
+      - {id: e, continue-on-error: true, uses: ./.github/actions/loc}
+      - {id: f, continue-on-error: true, uses: ./.github/actions/nod}
+      - run: |
+          echo "DIFF::o=w0:${{ steps.a.outcome }} w4:${{ steps.b.outcome }} w1:${{ steps.c.outcome }} sh:${{ steps.d.outcome }} act:${{ steps.e.outcome }} node:${{ steps.f.outcome }}"
+          chmod 644 .github/actions/loc/action.yml .github/actions/nod/main.js; chmod 700 w0 w4 w1; rm -rf w0 w4 w1 tool.sh
+  recheckout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: {c: [rodir, dir0, trackedro, tracked0, file0]}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          case ${{ matrix.c }} in
+            rodir) mkdir -p gen/x; echo 1 > gen/x/f; chmod 555 gen/x gen;;           # as a Go module cache in the workspace
+            dir0) mkdir -p gen/x; echo 1 > gen/x/f; chmod 000 gen;;
+            trackedro) echo more >> src/sub/s.txt; chmod 555 src/sub;;
+            tracked0) chmod 000 src/sub;;
+            file0) echo more >> README.md; chmod 000 README.md;;
+          esac
+      - {id: a, continue-on-error: true, uses: actions/checkout@v5}
+      - if: always()
+        run: |
+          echo "DIFF::o=${{ steps.a.outcome }}"
+          echo "DIFF::t=$(stat -c %a src/sub README.md 2>&1 | tr '\n' ' ') gen=$([ -e gen ] && echo kept)"
+          chmod -R u+rwX .; rm -rf gen; git checkout -q -f . ; true
+  me:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "DIFF::root=$([ $(id -u) = 0 ] && echo yes || echo no)"; echo "DIFF::umask=$(umask)"
+          echo "DIFF::low=$(python3 -c 'import socket;socket.create_server(("127.0.0.1",81))' 2>&1 | tail -1 | cut -d: -f1)"
+          echo "DIFF::own=$(for f in "$HOME" "$RUNNER_TEMP" "$GITHUB_WORKSPACE" "$RUNNER_TOOL_CACHE" "$GITHUB_OUTPUT" "$GITHUB_EVENT_PATH"; do [ -O "$f" ] && printf 'y' || printf 'n'; [ -w "$f" ] && printf 'w ' || printf '- '; done)"
+          echo "DIFF::m=$(stat -c %a "$RUNNER_TEMP" "$GITHUB_WORKSPACE" "$GITHUB_OUTPUT" "$GITHUB_EVENT_PATH" "$0" | tr '\n' ' ')"
+          echo "DIFF::etc=$([ -w /etc ] && echo w) $([ -r /etc/shadow ] && echo r)"
