@@ -1,0 +1,62 @@
+name: ac-misc
+on: push
+jobs:
+  cpack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {SOURCE_DATE_EPOCH: '1700000000'}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q cmake==3.31.2 ninja==1.11.1.1
+      - run: |
+          cmake -G Ninja -S cpk -B b -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=/usr > /dev/null && cmake --build b > /dev/null
+          echo "DIFF::rpath=$(readelf -d b/app | grep -c "RUNPATH.*$GITHUB_WORKSPACE/b")"
+          echo "DIFF::dbg=$(strings b/app | grep -c "$GITHUB_WORKSPACE")"
+          cmake --install b --prefix "$PWD/st" > /dev/null && echo "DIFF::irpath=$(readelf -d st/bin/app | grep -o 'RUNPATH.*\[.*' | sed 's/.*\[//')" && st/bin/app
+          (cd b && cpack -G 'TGZ;DEB' > /dev/null)
+          echo "DIFF::tgz=$(tar tvzf b/ac-1.0-Linux.tar.gz | awk '{print $1,$6}' | sort -k2 | tr '\n' '|')"
+          echo "DIFF::deb=$(dpkg-deb -c b/ac-1.0-Linux.deb | awk '{print $1,$2,$6}' | sort -k3 | tr '\n' '|')"
+          echo "DIFF::dep=$(dpkg-deb -f b/ac-1.0-Linux.deb Depends)"
+          echo "DIFF::pc=$(PKG_CONFIG_PATH=$PWD/st/lib/pkgconfig pkg-config --define-variable=prefix=/x --libs low)"
+      - run: |
+          cmake -G 'Unix Makefiles' -S cpk -B b > g.log 2>&1 && rc=0 || rc=$?; echo "DIFF::othergen=$rc $(grep -c 'Does not match the generator' g.log)"
+  nfpm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: curl -fsSL https://github.com/goreleaser/nfpm/releases/download/v2.41.1/nfpm_2.41.1_Linux_x86_64.tar.gz | tar xz -C "$RUNNER_TEMP" nfpm
+      - run: |
+          export SOURCE_DATE_EPOCH=1700000000; mkdir -p gen && echo made > gen/made.txt && for p in deb rpm apk archlinux; do "$RUNNER_TEMP/nfpm" pkg -p $p -t "x.$p" > /dev/null; done
+          dpkg-deb -c x.deb; echo "DIFF::deb=$(dpkg-deb -c x.deb | awk '{print $1,$2,$6}' | tr '\n' '|')"
+          echo "DIFF::apk=$(tar tvzf x.apk 2>/dev/null | awk '{print $1,$2,$6}' | tr '\n' '|')"
+          touch -h -d @1700000000 gen/made.txt; "$RUNNER_TEMP/nfpm" pkg -p rpm -t y.rpm > /dev/null; ls -l y.rpm | awk '{print "DIFF::rpmsize="$5}'
+  appimage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p A/usr/bin && printf '#!/bin/sh\necho app "$@"\n' > A/AppRun && chmod +x A/AppRun && printf '[Desktop Entry]\nType=Application\nName=ac\nExec=ac\nIcon=ac\nCategories=Utility;\n' > A/ac.desktop && touch A/ac.png
+          curl -fsSL https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage -o "$RUNNER_TEMP/t" && chmod +x "$RUNNER_TEMP/t"
+          curl -fsSL https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 -o "$RUNNER_TEMP/rt"
+      - run: |
+          APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 "$RUNNER_TEMP/t" --runtime-file "$RUNNER_TEMP/rt" A ac.AppImage > ai.log 2>&1 || { tail -20 ai.log; exit 1; }
+          echo "DIFF::extract=$(APPIMAGE_EXTRACT_AND_RUN=1 ./ac.AppImage 1)"
+      - run: |
+          rc=0; ./ac.AppImage 2 || rc=$?; echo "fuse rc=$rc"
+  openapi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 21}
+      - run: curl -fsSL https://repo1.maven.org/maven2/org/openapitools/openapi-generator-cli/7.10.0/openapi-generator-cli-7.10.0.jar -o "$RUNNER_TEMP/o.jar"
+      - run: |
+          java -jar "$RUNNER_TEMP/o.jar" generate -q -i api.yaml -g go -o gen --additional-properties=hideGenerationTimestamp=true && echo "DIFF::gen=$(cat gen/model_item.go | sha256sum) $(find gen -type f | wc -l)"
+          diff gen/model_item.go model_item.go > /dev/null || echo "DIFF::stale=yes"       # planted: not generated again
+      - run: |
+          printf '.TH AC 1\n.SH NAME\nac \\- test\n.XX bad\n' > ac.1; echo "DIFF::man=$(LC_ALL=C.UTF-8 MANROFFSEQ= MANWIDTH=80 man --warnings -E UTF-8 -l -Tutf8 -Z ac.1 2>&1 > /dev/null | head -1 | sed 's/^[^:]*://')"

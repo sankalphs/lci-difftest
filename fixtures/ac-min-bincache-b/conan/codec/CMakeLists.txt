@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.20)
+project(codec C)
+find_package(bits REQUIRED CONFIG)
+add_library(codec STATIC src/codec.c)
+target_link_libraries(codec bits::bits)

@@ -1,0 +1,94 @@
+name: ac-native
+on: push
+jobs:
+  py:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.11'}
+      - run: pip install -q meson==1.6.0 ninja==1.11.1.1 pyinstaller==6.11.1 pybind11==2.13.6 cython==3.0.11
+      - run: |
+          echo "DIFF::pc=$(pkg-config --modversion python-3.11-embed 2>&1 | tail -1)"
+          echo "DIFF::pc3=$(pkg-config --modversion python3 2>&1 | tail -1)"
+          echo "DIFF::pcv=$(pkg-config --variable=prefix python3 2>&1 | grep -c "^$pythonLocation\$")"
+      - if: always()
+        run: |
+          cmake -S embed -B b1 > cm.log 2>&1 || { tail -20 cm.log; exit 1; }
+          echo "DIFF::cmakepy=$(sed -n 's/.*AC py=\([0-9]*\.[0-9]*\).*/\1/p' cm.log)"
+          cmake --build b1 && echo "DIFF::emb=$(./b1/emb)"
+      - if: always()
+        run: |
+          meson setup embed bm > ms.log 2>&1 || tail -5 ms.log
+          echo "DIFF::mesonpy=$(grep -o 'Run-time dependency python-3.11-embed found: .*' ms.log | cut -c1-60)"; meson compile -C bm > mc.log 2>&1 || tail -20 mc.log; ./bm/emb
+      - if: always()
+        run: |
+          printf '#include <pybind11/pybind11.h>\nPYBIND11_MODULE(pbx, m) { m.def("f", [] { return 43; }); }\n' > pbx.cpp
+          c++ -shared -fPIC $(python -m pybind11 --includes) pbx.cpp -o "pbx$(python3-config --extension-suffix)" && echo "DIFF::pbx=$(python -c 'import pbx;print(pbx.f())') $(python3-config --extension-suffix)"
+      - if: always()
+        run: |
+          printf 'print("cy")\n' > cy.pyx && cython --embed -3 cy.pyx && gcc cy.c $(python3-config --cflags --ldflags --embed) -o cy && echo "DIFF::cy=$(./cy)"
+      - if: always()
+        run: |
+          python -c "import sysconfig as s; print('DIFF::scv=' + ' '.join(str(s.get_config_var(k)) for k in ('CC','CXX','LDSHARED','AR','Py_ENABLE_SHARED','EXT_SUFFIX','LDLIBRARY')))"
+          python -c "import sysconfig as s; print('DIFF::plat=' + s.get_platform())"
+      - if: always()
+        run: |
+          printf 'import sqlite3,ssl,ctypes,sys\nprint("frozen",sys.version_info[:2])\n' > app.py && pyinstaller --onefile -y app.py > pi.log 2>&1 || tail -20 pi.log; echo "DIFF::pyi=$(./dist/app)"
+      - if: always()
+        run: |
+          pip install -q nuitka==2.5.9 && printf 'print("nuitka ok")\n' > nk.py && python -m nuitka --quiet --assume-yes-for-downloads nk.py > nk.log 2>&1 || tail -20 nk.log; echo "DIFF::nk=$(./nk.bin)"
+  zig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - uses: actions/setup-node@v6
+        with: {node-version: 22}
+      - run: pip install -q ziglang==0.13.0 cmake==3.31.2
+      - run: |
+          printf '#include <stdio.h>\nint main(void) { puts("wasm hello"); return 3; }\n' > w.c
+          python -m ziglang cc -target wasm32-wasi -Os w.c -o w.wasm && echo "DIFF::wasm=$(sha256sum < w.wasm)"
+          printf 'import {WASI} from "node:wasi"; import {readFileSync} from "node:fs"; const w=new WASI({version:"preview1",returnOnExit:true}); const i=await WebAssembly.instantiate(readFileSync("w.wasm"),w.getImportObject()); process.exit(w.start(i.instance));\n' > r.mjs
+          rc=0; node --no-warnings r.mjs || rc=$?; echo "DIFF::wasmrc=$rc"
+      - run: |
+          printf '#include <stdio.h>\nint main(void) { puts("arm"); return 0; }\n' > a.c
+          python -m ziglang cc -target aarch64-linux-musl -Os a.c -o a.arm && file a.arm | cut -c1-60
+          rc=0; ./a.arm || rc=$?; echo "DIFF::armrc=$rc"      # planted: no QEMU was set up
+      - run: |
+          python -m ziglang cc -target x86_64-linux-gnu.2.17 a.c -o a.gnu && echo "DIFF::glibc=$(objdump -T a.gnu | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1) $(./a.gnu)"
+  addon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: {node-version: 22}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: |
+          cd addon && npm install --no-audit --no-fund --silent > /dev/null && npx node-gyp rebuild > g.log 2>&1 || { tail -20 g.log; exit 1; }
+          echo "DIFF::gyp=$(node -p 'require("./build/Release/ac.node").f()')"
+      - run: |
+          cd addon && npx pkg --version && printf 'console.log("pkg " + (process.pkg ? "yes" : "no"))\n' > m.js && npx pkg -t node20-linux-x64 m.js -o m && echo "DIFF::pkg=$(./m)"
+  proto:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version: stable, cache: false}
+      - run: |
+          curl -fsSL https://github.com/bufbuild/buf/releases/download/v1.47.2/buf-Linux-x86_64 -o "$RUNNER_TEMP/buf" && chmod +x "$RUNNER_TEMP/buf"
+          curl -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v29.1/protoc-29.1-linux-x86_64.zip -o p.zip && unzip -qo p.zip -d "$RUNNER_TEMP/pc" && rm p.zip
+      - run: |
+          "$RUNNER_TEMP/buf" --version; cd proto && rc=0; "$RUNNER_TEMP/buf" lint || rc=$?; echo "DIFF::buflint=$rc"
+          rc=0; "$RUNNER_TEMP/buf" breaking --against old.binpb || rc=$?; echo "DIFF::bufbreaking=$rc"
+      - run: |
+          GOBIN="$RUNNER_TEMP/gb" go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.35.2
+          cd proto && PATH="$RUNNER_TEMP/gb:$PATH" "$RUNNER_TEMP/pc/bin/protoc" --go_out=. --go_opt=paths=source_relative ac.proto && echo "DIFF::gen=$(sha256sum < ac.pb.go)" && rm ac.pb.go
+      - run: |
+          cd proto && rc=0; "$RUNNER_TEMP/pc/bin/protoc" --go_out=. ac.proto || rc=$?; echo "DIFF::noplugin=$rc"     # planted: protoc-gen-go is not on PATH

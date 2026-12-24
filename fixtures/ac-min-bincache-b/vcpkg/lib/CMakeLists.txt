@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(bits C)
+add_library(bits STATIC bits.c)
+target_include_directories(bits INTERFACE $<INSTALL_INTERFACE:include>)
+install(TARGETS bits EXPORT bitsConfig)
+install(FILES bits.h TYPE INCLUDE)
+install(EXPORT bitsConfig DESTINATION share/bits)
