@@ -1,0 +1,267 @@
+name: mn w1
+run-name: rn ${{ github.event_name }}
+on: push
+env:
+  WE1: we1
+  WE2: ${{ github.ref_type }}
+defaults:
+  run:
+    shell: bash
+    working-directory: src
+jobs:
+  a:
+    name: A job
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      E1: job-${{ github.event_name }}
+      E2: e2
+      WE2: over
+      ZQL0: s1
+      ZQL1: c1
+      ZQL2: c1
+      ZQL3: n1
+      ZQL4: stepenv
+      ZQL5: n1
+      ZQL6: bad
+      ZQL7: sub/d e
+      ZQL8: 'true'
+      ZQL9: 'ob: 1 # x'
+      ZQL10: nst
+      ZQL11: nst
+      ZQL12: see
+      ZQL13: skipped
+      ZQL14: mask
+      ZQL15: hf
+    outputs:
+      v: ${{ steps.s1.outputs.v }}
+      c: ${{ steps.c1.outputs.v }}
+      st: ${{ steps.bad.outcome }}-${{ steps.bad.conclusion }}
+      ml: ${{ steps.s1.outputs.ml }}
+      j: '["p","q r"]'
+      e: ${{ env.E1 }}|${{ env.LATE }}
+    steps:
+    - uses: actions/checkout@v6
+    - id: s1
+      name: ${{ env.ZQL0 }}
+      run: |
+        echo "DIFF::s1=$WE1 $WE2 $E1 $E2 $(basename "$PWD") ${{ env.WE2 }} $-"
+        echo "v=val 1" >> "$GITHUB_OUTPUT"
+        { echo 'ml<<EOF_X'; printf 'l1\n  l2 é\n\nl4\n'; echo EOF_X; } >> "$GITHUB_OUTPUT"
+        echo "LATE=late1" >> "$GITHUB_ENV"
+        mkdir -p "$RUNNER_TEMP/bin"; printf '#!/bin/sh\necho tool\n' > "$RUNNER_TEMP/bin/mntool"; chmod +x "$RUNNER_TEMP/bin/mntool"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+    - id: c1
+      name: ${{ env.ZQL1 }}
+      uses: ./.github/a-envlit/comp
+      with:
+        tag: ${{ env.ZQL2 }}
+    - id: n1
+      name: ${{ env.ZQL3 }}
+      uses: ./.github/a-envlit/node
+      with:
+        tag: ${{ env.ZQL5 }}
+        n: 0x10
+      env:
+        E1: ${{ env.ZQL4 }}
+    - id: bad
+      name: ${{ env.ZQL6 }}
+      continue-on-error: ${{ fromJSON(env.ZQL8) }}
+      working-directory: ${{ env.ZQL7 }}
+      env:
+        ONLYBAD: ${{ env.ZQL9 }}
+      run: |
+        echo "DIFF::bad=$(basename "$PWD") $ONLYBAD $(mntool) $LATE $FROMC"
+        false | true
+        exit 3
+    - id: nst
+      name: ${{ env.ZQL10 }}
+      uses: ./.github/a-envlit/nest
+      with:
+        tag: ${{ env.ZQL11 }}
+    - name: ${{ env.ZQL12 }}
+      if: ${{ steps.bad.outcome == 'failure' && !failure() }}
+      shell: python
+      env:
+        S: ${{ toJSON(steps) }}
+        M: ${{ steps.s1.outputs.ml }}
+      run: |
+        import os, json
+        s = json.loads(os.environ['S'])
+        print('DIFF::see=' + json.dumps({k: [v['outcome'], v['conclusion'], {a: b for a, b in sorted(v['outputs'].items()) if b and a in ('v', 's')}] for k, v in sorted(s.items())}, sort_keys=True))
+        print('DIFF::ml=' + repr(os.environ['M']) + os.path.basename(os.getcwd()))
+    - name: ${{ env.ZQL13 }}
+      if: steps.bad.conclusion == 'failure'
+      run: echo DIFF::skipped=ran
+    - name: ${{ env.ZQL14 }}
+      run: |
+        echo '::add-mask::mn-dummy-value'
+        echo "DIFF::mask=a mn-dummy-value b"
+        echo '::warning title=T,file=src/a.txt,line=1,col=2::warn%0Atwo'
+    - name: ${{ env.ZQL15 }}
+      run: echo "DIFF::hf=${{ hashFiles('src/a.txt') != '' }} ${{ hashFiles('nope') == '' }} ${{ contains(fromJSON('["a","b"]'), 'B') }} ${{ format('{0}{{}}', 1.50) }}"
+  m:
+    needs:
+    - a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        x:
+        - 1
+        - two
+        - true
+        y: ${{ fromJSON(needs.a.outputs.j) }}
+        exclude:
+        - x: 1
+          y: p
+        include:
+        - x: two
+          extra: ex
+        - x: new
+          y: 1.50
+    continue-on-error: ${{ matrix.x == 'new' }}
+    outputs:
+      last: m-${{ matrix.x }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+    - uses: actions/checkout@v6
+    - id: r
+      name: ${{ env.ZQL0 }}
+      run: |
+        echo "DIFF::r=${{ matrix.x }} ${{ matrix.y }} ${{ matrix.extra }} $(basename "$PWD" | wc -l) ${{ needs.a.outputs.v }} ${{ needs.a.result }}"
+    - name: ${{ env.ZQL1 }}
+      if: matrix.x == 'new' || matrix.x == true && matrix.y == 'p'
+      run: exit 6
+    - name: ${{ env.ZQL2 }}
+      if: failure()
+      run: echo "DIFF::onf=${{ job.status }} ${{ steps.r.outcome }}"
+    - name: ${{ env.ZQL3 }}
+      if: '!cancelled() && steps.r.outcome == ''success'''
+      run: echo "DIFF::alw=${{ job.status }}"
+    env:
+      ZQL0: r
+      ZQL1: f
+      ZQL2: onf
+      ZQL3: alw
+  call:
+    needs: a
+    uses: ./.github/workflows/envlit--_c.yml
+    with:
+      s: s ${{ needs.a.outputs.v }}
+      b: true
+      n: 2
+      req: r-${{ needs.a.outputs.st }}
+  callf:
+    needs: a
+    name: Call F
+    if: needs.a.result == 'success'
+    uses: ./.github/workflows/envlit--_c.yml
+    with:
+      s: fail
+      req: lit
+  calls:
+    needs:
+    - a
+    - callf
+    uses: ./.github/workflows/envlit--_c.yml
+    with:
+      req: never
+  skipd:
+    needs: callf
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - name: ${{ env.ZQL0 }}
+      run: echo DIFF::skipd=ran
+    env:
+      ZQL0: no
+  after:
+    needs:
+    - skipd
+    - a
+    if: ${{ !cancelled() && needs.skipd.result == 'skipped' }}
+    runs-on:
+    - ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: sh
+        working-directory: /
+    env:
+      EX: ${{ needs.a.outputs.e }}
+      EMPTY: ''
+      ZQL0: no wd
+      ZQL1: posix
+      ZQL2: boom
+      ZQL3: nxt
+      ZQL4: fin
+      ZQL5: over
+    steps:
+    - name: ${{ env.ZQL0 }}
+      id: q
+      run: |
+        echo "DIFF::after=$EX [$EMPTY] $PWD ${{ needs.skipd.result }}"
+        echo "v=q" >> "$GITHUB_OUTPUT"
+    - name: ${{ env.ZQL1 }}
+      run: |
+        false | true
+        echo DIFF::posix=$?
+    - name: ${{ env.ZQL2 }}
+      shell: bash {0}
+      run: |
+        false
+        echo DIFF::boom=on
+        exit 9
+    - name: ${{ env.ZQL3 }}
+      run: echo DIFF::nxt=ran
+    - name: ${{ env.ZQL4 }}
+      if: always()
+      env:
+        EX: ${{ env.ZQL5 }}
+      run: echo "DIFF::fin=$EX ${{ env.EX }} ${{ job.status }} ${{ steps.q.outputs.v }}"
+  all:
+    needs:
+    - a
+    - m
+    - call
+    - callf
+    - calls
+    - skipd
+    - after
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      N: ${{ toJSON(needs) }}
+      ZQL0: res
+      ZQL1: /
+      ZQL2: st
+      ZQL3: /
+      ZQL4: stf
+      ZQL5: /
+      ZQL6: sts
+      ZQL7: /
+    steps:
+    - name: ${{ env.ZQL0 }}
+      shell: python
+      working-directory: ${{ env.ZQL1 }}
+      run: |
+        import os, json
+        for k, v in sorted(json.loads(os.environ['N']).items()):
+            print('DIFF::n.' + k + '=' + v['result'] + ' ' + json.dumps({a: b for a, b in sorted(v['outputs'].items()) if b and a != 'zqin'}))
+    - name: ${{ env.ZQL2 }}
+      working-directory: ${{ env.ZQL3 }}
+      run: echo "DIFF::st=${{ join(needs.*.result, ',') }} ${{ contains(needs.*.result, 'failure') }}"
+    - name: ${{ env.ZQL4 }}
+      if: failure()
+      working-directory: ${{ env.ZQL5 }}
+      run: echo DIFF::stf=ran
+    - name: ${{ env.ZQL6 }}
+      if: success()
+      working-directory: ${{ env.ZQL7 }}
+      run: echo DIFF::sts=ran

@@ -1,0 +1,96 @@
+on:
+  workflow_call:
+    inputs:
+      s:
+        type: string
+        default: ds
+      b:
+        type: boolean
+        default: true
+      n:
+        type: number
+        default: 2
+      req:
+        type: string
+        required: true
+    outputs:
+      o:
+        value: ${{ jobs.one.outputs.o }}
+      r:
+        value: ${{ jobs.two.result }} ${{ inputs.s }}
+env:
+  CWE: cwe ${{ inputs.s }}
+jobs:
+  one:
+    runs-on: ubuntu-latest
+    continue-on-error: false
+    timeout-minutes: 5
+    name: One ${{ inputs.n }}
+    outputs:
+      o: ${{ steps.o.outputs.v }}
+      big: ${{ steps.o.outputs.big }}
+    steps:
+    - run: |
+        { echo "l0<<ZQ_EOF"; cat <<'ZQ_IN'
+        false
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l1<<ZQ_EOF"; cat <<'ZQ_IN'
+        false
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+      name: zqnoop
+      shell: bash
+      working-directory: /
+      id: zqlit
+    - env:
+        I: ${{ toJSON(inputs) }}
+      continue-on-error: ${{ fromJSON(steps.zqlit.outputs.l0) }}
+      run: |
+        echo "DIFF::in=$(echo "$I" | tr -d '\n' | tr -s ' ') $CWE [$WE1] [${{ env.WE1 }}]"
+        echo "DIFF::t=${{ inputs.b && 'B' || 'nb' }} ${{ github.event_name }}"
+      name: show
+    - name: out
+      id: o
+      continue-on-error: ${{ fromJSON(steps.zqlit.outputs.l1) }}
+      run: |
+        echo "v=co-${{ inputs.req }}" >> "$GITHUB_OUTPUT"
+        echo "big=x" >> "$GITHUB_OUTPUT"
+  two:
+    timeout-minutes: 5
+    continue-on-error: false
+    runs-on: ubuntu-latest
+    needs: one
+    strategy:
+      fail-fast: false
+      matrix:
+        k:
+        - 1
+        - 2
+        include:
+        - k: 2
+          z: zz
+    steps:
+    - working-directory: /
+      shell: bash
+      name: zqnoop
+      id: zqlit
+      run: |
+        { echo "l0<<ZQ_EOF"; cat <<'ZQ_IN'
+        false
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l1<<ZQ_EOF"; cat <<'ZQ_IN'
+        false
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+    - name: m
+      continue-on-error: ${{ fromJSON(steps.zqlit.outputs.l0) }}
+      run: |
+        echo "DIFF::two=${{ matrix.k }} ${{ matrix.z }} ${{ needs.one.outputs.o }} ${{ strategy.job-index }}"
+    - if: matrix.k == inputs.n && inputs.s == 'fail'
+      run: exit 5
+      continue-on-error: ${{ fromJSON(steps.zqlit.outputs.l1) }}
+      name: f
+    if: inputs.b
+name: called c
