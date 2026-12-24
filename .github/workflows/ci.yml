@@ -1,0 +1,38 @@
+name: lr-pants
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p "$RUNNER_TEMP/bin" && curl -fsSL --retry 3 -o "$RUNNER_TEMP/bin/pants" https://github.com/pantsbuild/scie-pants/releases/download/v0.12.5/scie-pants-linux-x86_64 && chmod +x "$RUNNER_TEMP/bin/pants" && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: |
+          pants --version
+      - run: |
+          pants list :: | sort | tr '\n' ' ' | sed 's/^/DIFF::list=/'; echo; pants peek src/app:t | jq -c '.[0].dependencies' | sed 's/^/DIFF::peek=/'; pants dependents --transitive src/lib/greet.py | tr '\n' ' ' | sed 's/^/DIFF::dependents=/'; echo
+      - run: |
+          pants test :: > log.txt 2>&1 || rc=$?; cat log.txt
+          grep -E '^[✓✕]' log.txt | sed -E 's/ in [0-9.]+s//' | tr '\n' ';' | sed 's/^/DIFF::test1=/'; echo; echo "DIFF::test1_rc=${rc:-0}"
+      - run: |
+          pants test src/app:: 2>&1 | grep -E '^[✓✕]' | sed -E 's/ in [0-9.]+s//' | sed 's/^/DIFF::test2=/'
+      - run: |
+          API_URL=x pants test src/app:: 2>&1 | grep -E '^[✓✕]' | sed -E 's/ in [0-9.]+s//' | sed 's/^/DIFF::test3=/'
+      - run: |          # changed targets, in a clone with two commits
+          git clone -q . "$RUNNER_TEMP/c" && cd "$RUNNER_TEMP/c" && git config user.name ci && git config user.email ci@example.invalid
+          echo '# x' >> src/lib/greet.py && git commit -qam x
+          pants --changed-since=HEAD~1 --changed-dependents=transitive list | tr '\n' ' ' | sed 's/^/DIFF::changed=/'; echo
+          pants --changed-since=HEAD~1 list --filter-target-type=test_shell_command 2>/dev/null | tr '\n' ' ' | sed 's/^/DIFF::changed_direct=/'; echo
+      - run: |
+          echo "DIFF::pantsd_alive=$(pgrep -fc '^pantsd .*lci-difftest.lci-difftest' || true)"; pants test ::
+  next:
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - run: |
+          echo "DIFF::pantsd_of_other_job=$(pgrep -fc '^pantsd ' || true)"
+      - run: |
+          test "$(pgrep -fc '^pantsd ' || true)" = 0
