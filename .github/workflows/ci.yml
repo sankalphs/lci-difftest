@@ -1,0 +1,138 @@
+name: ag-tools
+on: push
+defaults: {run: {shell: bash}}
+jobs:
+  node-hooks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-node@v5
+        with: {node-version: 22}
+      - run: npm install --no-audit --no-fund --loglevel error lefthook@2.0.4 lint-staged@16.2.6 husky@9.1.7 @commitlint/cli@20.1.0 @commitlint/config-conventional@20.0.0
+      - run: |
+          git config user.name ci; git config user.email ci@example.invalid
+          set +e
+          echo "DIFF::hooks0=$(ls .git/hooks | grep -vc sample)"
+          npx lefthook run pre-commit --all-files > "$RUNNER_TEMP/lh.txt" 2>&1; echo "DIFF::lefthook.all=$?"
+          npx lefthook run pre-commit > "$RUNNER_TEMP/lh2.txt" 2>&1; echo "DIFF::lefthook.none=$?"
+          echo "DIFF::hooks1=$(ls .git/hooks | grep -v sample | tr '\n' ',')"
+          npx lefthook uninstall > /dev/null 2>&1; echo "DIFF::hooks2=$(ls .git/hooks | grep -v sample | tr '\n' ',')"
+          npx lint-staged > "$RUNNER_TEMP/ls.txt" 2>&1; echo "DIFF::lintstaged.none=$?"
+          echo 'let x = TODO' > bad.js; git add bad.js
+          npx lint-staged > "$RUNNER_TEMP/ls.txt" 2>&1; echo "DIFF::lintstaged.bad=$?"; git status --short | sed 's/^/DIFF::st=/' | grep bad.js
+          npx husky; echo "DIFF::husky=$? $(git config core.hooksPath)"
+          mkdir -p .husky; echo 'npx --no -- commitlint --edit $1' > .husky/commit-msg
+          git commit -qm 'bad message' 2> /dev/null; echo "DIFF::commit.bad=$?"
+          git commit -qm 'feat: good message' 2> /dev/null; echo "DIFF::commit.good=$?"
+          HUSKY=0 git commit --allow-empty -qm 'second bad'; echo "DIFF::commit.husky0=$?"
+          npx commitlint --from HEAD~2 --to HEAD > /dev/null 2>&1; echo "DIFF::range.bad=$?"
+          npx commitlint --from HEAD~2 --to HEAD~1 > /dev/null 2>&1; echo "DIFF::range.good=$?"
+          npx commitlint --last < /dev/null > /dev/null 2>&1; echo "DIFF::last=$?"
+          git commit --amend -q < /dev/null 2> /dev/null; echo "DIFF::amend.editor=$?"
+  pre-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q pre-commit==4.0.1 commitizen==4.8.3
+      - run: |
+          git config user.name ci; git config user.email ci@example.invalid
+          set +e
+          pre-commit run --all-files > "$RUNNER_TEMP/pc.txt" 2>&1; echo "DIFF::all=$?"; grep -c Failed "$RUNNER_TEMP/pc.txt" | sed 's/^/DIFF::failed=/'
+          SKIP=no-todo pre-commit run --all-files > /dev/null 2>&1; echo "DIFF::skip=$?"
+          pre-commit install --install-hooks -t pre-commit -t commit-msg > /dev/null; echo "DIFF::install=$? $(ls .git/hooks | grep -v sample | tr '\n' ',')"
+          echo TODO > new.txt; git add new.txt; git commit -qm 'feat: x' 2> /dev/null; echo "DIFF::commit=$?"
+          cz check --message 'nonsense' > /dev/null 2>&1; echo "DIFF::cz.bad=$?"
+          cz check --message 'fix: sense' > /dev/null 2>&1; echo "DIFF::cz.good=$?"
+  direnv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {MODE: test}
+    steps:
+      - uses: actions/checkout@v5
+      - run: sh get.sh direnv https://github.com/direnv/direnv/releases/download/v2.35.0/direnv.linux-amd64
+      - run: |
+          set +e
+          direnv exec . true 2> /dev/null; echo "DIFF::blocked=$?"
+          direnv allow .; direnv exec . sh -c 'echo "DIFF::allowed=$MODE $API"' 2> /dev/null
+          direnv export gha > "$GITHUB_ENV" 2> /dev/null; echo "DIFF::gha=$?"
+      - run: echo "DIFF::next=$MODE $API"
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {COSIGN_PASSWORD: ''}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sh get.sh minisign https://github.com/jedisct1/minisign/releases/download/0.11/minisign-0.11-linux.tar.gz minisign-linux/x86_64/minisign
+          sh get.sh cosign https://github.com/sigstore/cosign/releases/download/v2.4.1/cosign-linux-amd64
+          sh get.sh sops https://github.com/getsops/sops/releases/download/v3.9.4/sops-v3.9.4.linux.amd64
+          sh get.sh age-keygen https://github.com/FiloSottile/age/releases/download/v1.2.1/age-v1.2.1-linux-amd64.tar.gz age/age-keygen
+      - name: ssh signatures of git
+        run: |
+          set +e
+          ssh-keygen -t ed25519 -N '' -q -f "$RUNNER_TEMP/k"; echo "ci@example.invalid $(cat "$RUNNER_TEMP/k.pub")" > "$RUNNER_TEMP/as"
+          git config user.name ci; git config user.email ci@example.invalid
+          git verify-commit HEAD 2> /dev/null; echo "DIFF::verify.unsigned=$?"
+          git config gpg.format ssh; git config user.signingkey "$RUNNER_TEMP/k.pub"
+          git commit -q -S --allow-empty -m signed; echo "DIFF::sign=$?"
+          git verify-commit HEAD 2> /dev/null; echo "DIFF::verify.nofile=$?"
+          git config gpg.ssh.allowedSignersFile "$RUNNER_TEMP/as"
+          git verify-commit HEAD 2> /dev/null; echo "DIFF::verify=$? $(git log -1 --format=%G?)"
+          git tag -s v-ag-local -m v1; git verify-tag v-ag-local 2> /dev/null; echo "DIFF::tag=$?"; git tag -d v-ag-local > /dev/null
+          : > "$RUNNER_TEMP/as"; git verify-commit HEAD 2> /dev/null; echo "DIFF::verify.unknown=$? $(git log -1 --format=%G?)"
+      - name: minisign, cosign, sops
+        run: |
+          set +e; cd "$RUNNER_TEMP"; echo data > f.txt
+          minisign -G -W -p m.pub -s m.key > /dev/null; minisign -S -s m.key -m f.txt > /dev/null; minisign -V -q -p m.pub -m f.txt; echo "DIFF::minisign=$?"
+          minisign -S -m f.txt > /dev/null 2>&1 < /dev/null; echo "DIFF::minisign.nokey=$?"
+          cosign generate-key-pair 2> /dev/null; echo "DIFF::cosign.gen=$?"
+          cosign sign-blob --yes --key cosign.key --tlog-upload=false --output-signature f.sig f.txt > /dev/null 2>&1; echo "DIFF::cosign.sign=$?"
+          cosign verify-blob --key cosign.pub --insecure-ignore-tlog=true --signature f.sig f.txt > /dev/null 2>&1; echo "DIFF::cosign.ok=$?"
+          echo more >> f.txt; cosign verify-blob --key cosign.pub --insecure-ignore-tlog=true --signature f.sig f.txt > /dev/null 2>&1; echo "DIFF::cosign.bad=$?"
+          minisign -V -q -p m.pub -m f.txt 2> /dev/null; echo "DIFF::minisign.bad=$?"
+          age-keygen -o age.txt 2> /dev/null; echo 'token: dummy' > s.yaml; sops -e --age "$(age-keygen -y age.txt)" -i s.yaml; echo "DIFF::sops.enc=$?"
+          sops -d s.yaml > /dev/null 2>&1; echo "DIFF::sops.nokey=$?"
+          SOPS_AGE_KEY_FILE=age.txt sops -d s.yaml; echo "DIFF::sops.dec=$?"
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: |
+          pip install -q semgrep==1.99.0 'setuptools<81' detect-secrets==1.5.0
+          sh get.sh osv-scanner https://github.com/google/osv-scanner/releases/download/v1.9.2/osv-scanner_linux_amd64
+          sh get.sh gitleaks https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz gitleaks
+          sh get.sh git-cliff https://github.com/orhun/git-cliff/releases/download/v2.7.0/git-cliff-2.7.0-x86_64-unknown-linux-gnu.tar.gz git-cliff-2.7.0/git-cliff
+          sh get.sh grype https://github.com/anchore/grype/releases/download/v0.87.0/grype_0.87.0_linux_amd64.tar.gz grype
+      - run: |
+          set +e
+          semgrep scan --metrics off --disable-version-check --config rules.yml --error --sarif -o "$RUNNER_TEMP/s.sarif" . > /dev/null 2>&1; echo "DIFF::semgrep=$? $(jq '.runs[0].results|length' "$RUNNER_TEMP/s.sarif")"
+          osv-scanner --offline -r . > /dev/null 2>&1; echo "DIFF::osv.nodb=$?"
+          gitleaks git --no-banner -c gitleaks.toml -r "$RUNNER_TEMP/g.sarif" -f sarif . > /dev/null 2>&1; echo "DIFF::gitleaks=$? $(jq -c '[.runs[0].results[].ruleId]' "$RUNNER_TEMP/g.sarif")"
+          detect-secrets scan | jq -c '.results|keys' | sed 's/^/DIFF::ds=/'
+          git-cliff --unreleased -c cliff.toml 2> /dev/null | head -3 | sed 's/^/DIFF::cliff=/'
+          GRYPE_DB_AUTO_UPDATE=false grype -q dir:. > /dev/null 2>&1; echo "DIFF::grype.nodb=$?"
+  lein:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: lein, shell: bash}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 21}
+      - run: curl -fsSL -o "$RUNNER_TEMP/lein.jar" https://github.com/technomancy/leiningen/releases/download/2.11.2/leiningen-2.11.2-standalone.jar
+      - run: |
+          set +e
+          L() { LEIN_VERSION=2.11.2 java -Xbootclasspath/a:"$RUNNER_TEMP/lein.jar" -Dleiningen.version=2.11.2 -Dleiningen.original.pwd="$PWD" -cp "$RUNNER_TEMP/lein.jar" clojure.main -m leiningen.core.main "$@"; }
+          L -o version > /dev/null 2>&1; echo "DIFF::lein.version=$?"
+          L -o test > "$RUNNER_TEMP/t.txt" 2>&1; echo "DIFF::lein.test=$?"; grep '^Ran\|failures' "$RUNNER_TEMP/t.txt" | sed 's/^/DIFF::l=/'
+          L -o pprint :name 2> /dev/null | sed 's/^/DIFF::name=/'
+          cat "$RUNNER_TEMP/t.txt" | tail -5
