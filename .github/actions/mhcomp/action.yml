@@ -1,0 +1,33 @@
+name: mhcomp
+description: d
+inputs:
+  a: {description: d, default: 'def ${{ github.event_name }}'}
+  mode: {description: d, default: ''}
+outputs:
+  o: {description: d, value: '${{ steps.s1.outputs.o }}'}
+  w: {description: d, value: '${{ steps.s2.outcome }}/${{ steps.s2.conclusion }}/${{ steps.s3.outcome }}'}
+runs:
+  using: composite
+  steps:
+    - id: s1
+      shell: sh
+      env: {A: '${{ inputs.a }}', K1: '${{ env.K }}', CX: '${{ env.CE }}'}
+      run: |
+        printf 'DIFF::comp.a=%s\n' "$(printf %s "$A" | tr '\n' '|')"
+        printf 'DIFF::comp.K=%s\n' "${K-unset} $K1 ${CE-unset} $CX $(pwd | sed "s#^$GITHUB_WORKSPACE#W#") ${INPUT_A-noinput}"
+        { echo "o<<__D"; printf '%s\n' "$A"; echo "__D"; } >> "$GITHUB_OUTPUT"
+        echo "MH_COMP=1" >> "$GITHUB_ENV"
+    - id: s2
+      if: inputs.mode != ''
+      shell: sh
+      continue-on-error: ${{ inputs.mode == 'innercoe' }}
+      run: exit 6
+    - id: s3
+      shell: sh
+      working-directory: d
+      run: |
+        printf 'DIFF::comp.s3=%s\n' "$(pwd | sed "s#^$GITHUB_WORKSPACE#W#") $MH_COMP ${{ steps.s2.outcome }}"
+    - if: failure()
+      shell: sh
+      run: |
+        echo "DIFF::comp.onfail=${{ job.status }}"
