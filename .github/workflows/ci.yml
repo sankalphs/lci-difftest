@@ -1,0 +1,39 @@
+name: ag-jvm
+on: push
+jobs:
+  sbt:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - id: before
+        run: command -v sbt > /dev/null && echo "DIFF::sbt.before=yes" || echo "DIFF::sbt.before=no"
+      - id: j
+        uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 21, cache: sbt}
+      - run: echo "DIFF::cachehit=${{ steps.j.outputs.cache-hit }} key=${{ steps.j.outputs.cache-primary-key }}"
+      - id: s
+        uses: sbt/setup-sbt@v1
+        with: {sbt-runner-version: 1.10.7}
+      - run: |
+          echo "DIFF::script=$(sbt --script-version 2>&1 | tail -1)"
+          echo 'DIFF::out=${{ toJSON(steps.s.outputs.*) }}' | tr -d ' \n'; echo
+          echo "DIFF::env=$(env | grep -c '^SBT_')"
+  sbt-missing:
+    strategy: {fail-fast: false, matrix: {v: [v3, v4, v5]}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: mkdir -p project; echo 'object B' > project/Build.scala
+      - id: v3
+        if: matrix.v == 'v3'
+        uses: actions/setup-java@v3
+        with: {distribution: temurin, java-version: 21, cache: sbt}
+      - id: v4
+        if: matrix.v == 'v4'
+        uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: 21, cache: sbt}
+      - id: v5
+        if: matrix.v == 'v5'
+        uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 21, cache: sbt}
