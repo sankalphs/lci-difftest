@@ -419,6 +419,7 @@ AA (what batch 14, main 0816af9d, changed; Linux only): #1494-#1496 (aa1 #1494, 
 AC (firmware, C/C++ package managers, packaging, infrastructure as code without a cloud; Linux only): #1497-#1502 (ac1 #1497, ac2 #1498, ac3 #1499, ac4 #1500, ac5 #1501, ac6 #1502), comments #1127, #1190, #1191, #1192, #1470. Pulumi ignores HOME: run it only in a mount namespace.
 AD (design decisions that no round had tested, about 80 ADRs; Linux only): #1503-#1513 (ad1 #1503, ad2 #1504, ad3 #1505, ad4 #1506, ad5 #1507, ad6 #1508, ad7 #1509, ad8 #1510, ad9 #1511, ad10 #1512, ad11 #1513), comments #553, #906, #1256, #1313. Table ADR x claim x verdict in findings/ad.md.
 AB (repro suite: cases for #1388 to #1493 and 39 comments, 709 in all; Linux only): #1514-#1514 (ab1 #1514) (batch 14 breaks fetch-depth: 0 in shallow clones), comment #1445. A sweep over full clones cannot see that.
+AF (Android, media, desktop, machine learning; Linux only): #1515-#1522 (af1 #1515, af2 #1516, af3 #1517, af4 #1518, af5 #1519, af6 #1520, af7 #1521, af8 #1522), comments #1098, #1502. adb and ray stop act on the whole machine: look for processes of others first. Ray needs a short TMPDIR (socket path of at most 107 bytes).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

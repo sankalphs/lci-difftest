@@ -1,0 +1,38 @@
+name: af-ray2
+on: push
+env:
+  RAY_USAGE_STATS_ENABLED: "0"
+jobs:
+  a-start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q ray==2.49.2
+      - run: ray start --head --num-cpus 1 --include-dashboard=false
+      - run: python use.py
+  b-forgot:                  # mistake: no `ray start`
+    needs: a-start
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q ray==2.49.2
+      - run: python use.py
+  c-stop:
+    needs: b-forgot
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q ray==2.49.2
+      - run: ray stop --force
+      - run: ray start --head --num-cpus 1 --include-dashboard=false && python use.py && ray stop

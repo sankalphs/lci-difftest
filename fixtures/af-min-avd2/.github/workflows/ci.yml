@@ -1,0 +1,25 @@
+name: af-min-avd2
+on: push
+jobs:
+  emulator:                  # mistake: the emulator does not look where avdmanager puts the device
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - &make
+        run: |
+          bin=$ANDROID_HOME/cmdline-tools/latest/bin img="system-images;android-10;default;x86"
+          yes | "$bin/sdkmanager" emulator "$img" > /dev/null
+          echo no | "$bin/avdmanager" create avd --force -n ci -k "$img"
+      - run: $ANDROID_HOME/emulator/emulator -list-avds | grep -x ci
+  bigger:                    # correct on GitHub
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - *make
+      - run: echo "hw.ramSize=1024" >> ~/.config/.android/avd/ci.avd/config.ini
+  folder:                    # where the Android tools, also the Gradle plugin, keep debug.keystore
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - run: java -cp "$(find "$ANDROID_HOME/cmdline-tools/latest/lib" -name '*.jar' | paste -sd:)" Where.java

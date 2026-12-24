@@ -1,0 +1,38 @@
+name: af-sci
+on: push
+jobs:
+  limits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          ulimit -a; ulimit -Ha
+          sysctl vm.max_map_count vm.overcommit_memory vm.swappiness fs.inotify.max_user_watches fs.inotify.max_user_instances kernel.threads-max net.core.somaxconn kernel.core_pattern kernel.shmmax net.ipv4.ip_unprivileged_port_start
+          nproc; free -m; cat /proc/self/oom_score_adj /proc/self/cgroup; nice; cat /proc/self/status | grep -iE 'sig|cap|seccomp|NoNew'
+  sci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install -q numpy==2.2.6 scipy==1.15.3 scikit-learn==1.6.1 numba==0.61.2 matplotlib==3.10.3 pillow==11.2.1 threadpoolctl onnxruntime==1.22.0 onnx==1.18.0 pygame==2.6.1 dask[distributed]==2025.5.1 joblib
+      - run: python sci.py
+      - if: ${{ !cancelled() }}
+        run: python media.py
+      - if: ${{ !cancelled() }}
+        run: python cluster.py
+      - name: mistake, no display
+        if: ${{ !cancelled() }}
+        run: python -c 'import pygame; pygame.display.init(); print("DIFF::driver=" + pygame.display.get_driver())'
+      - name: mistake, no sound card
+        if: ${{ !cancelled() }}
+        run: python -c 'import pygame; pygame.mixer.init(); print("DIFF::mixer=ok")'
+      - name: mistake, Tk backend without a display
+        if: ${{ !cancelled() }}
+        run: python -c 'import matplotlib; matplotlib.use("TkAgg"); import matplotlib.pyplot as p; p.figure()'
+      - name: headless servers
+        if: ${{ !cancelled() }}
+        run: |
+          xvfb-run -a python -c 'import pygame; pygame.display.init(); print("DIFF::xvfb=" + pygame.display.get_driver())'
+          SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy python -c 'import pygame; pygame.init(); pygame.display.set_mode((64, 64)); pygame.mixer.init(); print("DIFF::dummy=" + pygame.display.get_driver())'

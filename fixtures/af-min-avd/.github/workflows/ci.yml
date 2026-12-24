@@ -1,0 +1,26 @@
+name: af-min-avd
+on: push
+jobs:
+  emulator:                  # mistake: GitHub sets XDG_CONFIG_HOME, avdmanager follows it, the emulator does not
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - &make
+        run: |
+          bin=$ANDROID_HOME/cmdline-tools/latest/bin img="system-images;android-10;default;x86"
+          yes | "$bin/sdkmanager" emulator "$img" > /dev/null
+          echo no | "$bin/avdmanager" create avd --force -n ci -k "$img"
+      - run: $ANDROID_HOME/emulator/emulator -list-avds | grep -x ci
+  fixed:                     # the usual repair
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - *make
+      - run: $ANDROID_HOME/emulator/emulator -list-avds | grep -x ci
+        env:
+          ANDROID_AVD_HOME: /home/runner/.config/.android/avd
+  where:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "DIFF::xdg=${XDG_CONFIG_HOME+set}"
