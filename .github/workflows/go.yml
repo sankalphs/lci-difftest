@@ -1,0 +1,44 @@
+name: go
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix: {pkg: [calc, words]}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod, cache: false}
+      - run: go vet ./${{ matrix.pkg }} && go test ./${{ matrix.pkg }}
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod, cache: false}
+      - run: go generate ./...
+      - run: git diff --exit-code && test -z "$(git status --porcelain)"
+  build:
+    needs: [test, gen]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      size: ${{ steps.b.outputs.kind }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: {go-version-file: go.mod, cache: false}
+      - id: b
+        run: |
+          go build -o bin/app .
+          echo "DIFF::app=$(./bin/app)"
+          echo "kind=$(./bin/app | wc -w)" >> "$GITHUB_OUTPUT"
+  report:
+    needs: [build, gen]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::r=${{ needs.build.result }} ${{ needs.gen.result }} ${{ needs.build.outputs.size }}"
