@@ -1,0 +1,114 @@
+name: ctx
+on: push
+jobs:
+  jsthrow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./jsthrow/act
+  jsfailed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./jsfailed/act
+        with: {level: fatal}
+  composite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./composite/act
+  compnested:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./compnested/act
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {fail-fast: false, matrix: {db: [my, pg, lite], v: [1, 2, 3, 4]}}
+    steps:
+      - run: |
+          if [ "${{ matrix.db }}-${{ matrix.v }}" = "pg-3" ]; then echo "migrate: column price missing on pg 3"; exit 5; fi
+          echo "migrate ok ${{ matrix.db }} ${{ matrix.v }}"
+  iffailure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: unit
+        run: |
+          echo "unit: 3 of 40 tests failed: test_login"; exit 1
+      - name: diagnose
+        run: |
+          for i in $(seq 40); do echo "collect diagnostics $i"; done
+        if: failure()
+  cont:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: lint
+        run: |
+          echo "lint: a.py:3 bad indent"; exit 1
+        id: lint
+        continue-on-error: true
+      - run: |
+          echo "tests ok"
+      - name: gate
+        run: |
+          echo "gate: lint was ${{ steps.lint.outcome }}"; test "${{ steps.lint.outcome }}" = success
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./post/act
+      - run: |
+          echo main work ok
+  two:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: build
+        run: |
+          echo "build: E101 bad import in b.py:7"; exit 2
+      - name: cleanup
+        run: |
+          echo "cleanup: volume busy"; exit 3
+        if: always()
+  service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      db:
+        image: postgres:16-alpine
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 2s --health-retries 3
+    steps:
+      - run: |
+          echo never
+  dockeract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./dockeract/act
+  chars:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {fail-fast: false, matrix: {t: ["a b", "c/d (e)", "it's"]}}
+    name: "test ${{ matrix.t }} 100%"
+    steps:
+      - name: "build: 'all' & (x86/arm) $HOME"
+        run: |
+          echo "quote: missing plugin @scope/x"; exit 1
+  badexpr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: deploy
+        run: |
+          echo "${{ fromJSON(steps.none.outputs.x).y }}"
+  called:
+    uses: ./.github/workflows/reuse.yml
