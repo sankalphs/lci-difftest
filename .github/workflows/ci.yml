@@ -1,0 +1,68 @@
+name: ci
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - run: sleep 15 && node src/build.js      # a build takes a while
+      - uses: actions/upload-artifact@v5
+        with: { name: dist, path: dist }
+      - uses: actions/cache/save@v4
+        with: { path: dist, key: 'mk-order-${{ github.run_id }}' }
+  cov:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { matrix: { shard: [1, 2, 3] } }
+    steps:
+      - run: sleep 15 && echo "SF:${{ matrix.shard }}" > ${{ matrix.shard }}.info
+      - uses: actions/upload-artifact@v5
+        with: { name: 'cov-${{ matrix.shard }}', path: '${{ matrix.shard }}.info' }
+  # planted bug: `needs: build` is missing in the next four jobs
+  test-artifact:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: dist, path: dist }
+      - run: node test/smoke.js
+  test-cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with: { path: dist, key: 'mk-order-${{ github.run_id }}', fail-on-cache-miss: true }
+      - run: node test/smoke.js
+  test-cache-hit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { hit: '${{ steps.c.outputs.cache-hit }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - id: c
+        uses: actions/cache/restore@v4
+        with: { path: dist, key: 'mk-order-${{ github.run_id }}' }
+      - run: echo "DIFF::hit=${{ steps.c.outputs.cache-hit }}"
+      - run: node test/smoke.js
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { pattern: 'cov-*', path: cov, merge-multiple: true }
+      - run: |
+          mkdir -p cov; n=$(ls cov | wc -l); echo "DIFF::reports=$n"
+          [ "$n" = 3 ]
+  # the same with needs: right on both sides
+  test-ok:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: dist, path: dist }
+      - run: node test/smoke.js
