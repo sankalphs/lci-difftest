@@ -1,0 +1,47 @@
+name: tree
+on:
+  push:
+    paths: ['t/**']
+jobs:
+  tree:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tree.py
+      - run: |
+          echo "DIFF::status=$(git status --porcelain | base64 -w0)"
+          echo "DIFF::lsf=$(git ls-files | base64 -w0)"
+          echo "DIFF::lsfs=$(git ls-files -s | md5sum)"
+          echo "DIFF::eol=$(git ls-files --eol crlf lf auto bin u16 'q*' | base64 -w0)"
+          echo "DIFF::qp=$(git config core.quotepath)"
+          echo "DIFF::fm=$(git config core.filemode) $(git config core.symlinks) $(git config core.ignorecase) $(git config core.precomposeunicode)"
+          ./run.sh | sed 's/^/DIFF::runsh=/'
+          ./my\ run.sh | sed 's/^/DIFF::myrun=/'
+          ./no.sh 2>&1 | grep -c denied | sed 's/^/DIFF::nosh=/'
+      - run: |
+          echo 'DIFF::h_t=${{ hashFiles('t/**') }}'
+          echo 'DIFF::h_flat=${{ hashFiles('flat/*') }}'
+          echo 'DIFF::h_eol=${{ hashFiles('crlf/*', 'u16/*', 'lf/*', 'auto/*') }}'
+          echo 'DIFF::h_sp=${{ hashFiles('l/sp') }}'
+          echo 'DIFF::h_nl=${{ hashFiles('l/nl') }}'
+          echo 'DIFF::h_dir=${{ hashFiles('l/dir/**') }}'
+          echo 'DIFF::h_uni=${{ hashFiles('l/uni') }}'
+          echo 'DIFF::h_abs=${{ hashFiles('l/dang') }}'
+      - id: m
+        run: |
+          echo "m=$(ls flat | jq -Rsc 'split("\n")|map(select(.!=""))')" >> "$GITHUB_OUTPUT"
+          echo "f=$(find flat -type f -print0 | sort -z | jq -Rsc 'split("\u0000")|map(select(.!=""))')" >> "$GITHUB_OUTPUT"
+      - run: |
+          echo 'DIFF::m=${{ toJSON(fromJSON(steps.m.outputs.m)) == '' }}'
+          echo "DIFF::mm=$(base64 -w0 <<< "$M")"
+          echo "DIFF::ff=$(base64 -w0 <<< "$FF")"
+        env: {M: "${{ steps.m.outputs.m }}", FF: "${{ steps.m.outputs.f }}"}
+      - name: ann
+        run: |
+          for f in flat/*; do echo "::notice file=$f,line=1::x"; done
+      - run: echo x > made.txt; chmod 000 empty.txt; chmod +x no.sh; ln -sfn t l/dang; touch "$(printf 'u\nv')"
+      - uses: actions/checkout@v4
+      - run: |
+          python3 tree.py | sed 's/^DIFF::tr/DIFF::again/'
+          echo "DIFF::status2=$(git status --porcelain | base64 -w0)"
