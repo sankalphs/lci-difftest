@@ -1,0 +1,50 @@
+on:
+  workflow_call:
+    inputs:
+      t: {type: string, required: true}
+      n: {type: number, default: 3}
+    outputs:
+      o: {value: "${{ jobs.b.outputs.o }}"}
+env: {W: "w-${{ github.event_name }}"}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    outputs: {v: "${{ steps.s.outputs.v }}", os: ubuntu-latest}
+    steps:
+      - id: s
+        run: echo "v=v-${{ inputs.t }}" >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    name: b ${{ inputs.t }} ${{ strategy.job-total }}/${{ strategy.job-index }} ${{ matrix.t || 'none' }}
+    runs-on: ${{ needs.a.outputs.os }}
+    timeout-minutes: 5
+    continue-on-error: ${{ matrix.t != 'a' && inputs.t == 'a' }}
+    environment: ${{ matrix.t && 'nu-env' || 'nu-env' }}
+    concurrency: {group: "mhcm-${{ github.run_id }}-${{ inputs.t }}-${{ matrix.t }}-${{ strategy.job-index }}"}
+    defaults: {run: {working-directory: "${{ matrix.t || 'src' }}"}}
+    env:
+      M: ${{ toJSON(matrix) }}
+      S: ${{ toJSON(strategy) }}
+      E: ${{ matrix.t }}|${{ matrix == null }}|${{ format('{0}', matrix) }}
+    outputs: {o: "${{ steps.o.outputs.o }}-${{ matrix == null }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - id: o
+        run: |
+          echo "DIFF::m=$(echo $M)"
+          echo "DIFF::s=$(echo $S)"
+          echo "DIFF::e=$E"
+          echo "DIFF::wd=$(basename "$PWD")"
+          echo "o=o" >> "$GITHUB_OUTPUT"
+      - if: ${{ matrix }}
+        run: echo "DIFF::ifmatrix=ran"
+      - if: ${{ !matrix }}
+        run: echo "DIFF::ifnomatrix=ran"
+      - run: exit ${{ inputs.t == 'a' && 1 || 0 }}
+  c:
+    needs: [a, b]
+    if: always()
+    name: c ${{ needs.b.result }} ${{ needs.a.outputs.v }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::c=${{ needs.b.result }} ${{ needs.b.outputs.o }}"
