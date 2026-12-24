@@ -1,0 +1,43 @@
+name: ci
+on: push
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::lint=ran"
+  changes:                                  # the usual "what changed" job
+    runs-on: ubuntu-latest
+    outputs: {src: "${{ steps.f.outputs.result }}"}
+    steps:
+      - id: f
+        uses: actions/github-script@v7      # lci skips it: gap action:actions/github-script
+        with: {result-encoding: string, script: "return 'true'"}
+  test:
+    needs: changes
+    if: needs.changes.outputs.src == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::test=ran"; exit 1  # planted bug
+  gen:                                      # in skip_jobs of .lci.yml
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::gen=ran"
+  e2e:
+    needs: gen
+    if: ${{ !cancelled() && needs.gen.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::e2e=ran"; exit 1   # planted bug
+  docs:                                     # the same without if: it is a gap of its own
+    needs: gen
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::docs=ran"
+  steps:
+    runs-on: ubuntu-latest
+    steps:
+      - id: s
+        uses: actions/github-script@v7
+        with: {result-encoding: string, script: "return 'true'"}
+      - if: steps.s.outputs.result == 'true'
+        run: echo "DIFF::step=ran"; exit 1  # planted bug
