@@ -412,6 +412,7 @@ LR (monorepo build tools: Nx, Turborepo, moon, Lage, wireit, Rush, Bazel, Pants,
 LT (brokers, search, object stores and cloud emulators as services, docker compose; Linux only): #1471-#1477 (lt1 #1471, lt2 #1472, lt3 #1473, lt4 #1474, lt5 #1475, lt6 #1476, lt7 #1477), comments #1002, #1016, #1338. Unset AWS_* variables of the machine in tests of a missing login.
 LW (end-to-end workflows and README examples of the official actions checkout, cache, artifacts, setup-*, github-script; Linux only): #1478-#1479 (lw1 #1478, lw2 #1479), comment #1314. Table of all inputs and outputs in findings/lw.md.
 LU (test and data tools that keep state: property tests, snapshots, mutation tests, coverage gates, notebooks, dbt, DVC, Airflow; Linux only): #1480-#1483 (lu1 #1480, lu2 #1481, lu3 #1482, lu4 #1483), comments #1122, #1230, #1267, #1273, #1436, #1470. Run lu-min-airflowhome and lu-min-dbthome only with a private HOME: they replace the data of the user.
+LV (all 624 workflow examples of the official GitHub docs; Linux only): no new issue; loader and semantics match except known differences. Numbers and feature list in findings/lv.md.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
