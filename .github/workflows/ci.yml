@@ -1,0 +1,75 @@
+name: probe
+on: push
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: paths
+        id: paths
+        run: |
+          echo "DIFF::pwd_is_ws=$([ "$PWD" = "$GITHUB_WORKSPACE" ] && echo yes || echo no)"
+          echo "DIFF::ws_is_physical=$([ "$(pwd -P)" = "$GITHUB_WORKSPACE" ] && echo yes || echo no)"
+          echo "DIFF::git_top=$([ "$(git rev-parse --show-toplevel)" = "$GITHUB_WORKSPACE" ] && echo yes || echo no)"
+          echo "DIFF::runner_ws=$([ "$(dirname "$GITHUB_WORKSPACE")" = "$RUNNER_WORKSPACE" ] && echo yes || echo no)"
+          for v in GITHUB_WORKSPACE RUNNER_TEMP RUNNER_TOOL_CACHE HOME GITHUB_OUTPUT GITHUB_ENV GITHUB_STEP_SUMMARY GITHUB_EVENT_PATH; do
+            eval "p=\$$v"
+            case "$p" in /*) a=abs ;; *) a=rel ;; esac
+            [ -e "$p" ] && a="$a,there"; [ -w "$p" ] && a="$a,writable"
+            [ "$(realpath -m -- "$p")" = "$p" ] && a="$a,physical"
+            echo "DIFF::path_$v=$a"
+          done
+          t=$(mktemp) && echo "DIFF::mktemp=ok" && rm -f "$t"
+          echo "SEE::pwd=$PWD temp=$RUNNER_TEMP tmpdir=$TMPDIR home=$HOME base=$(basename "$PWD")"
+      - name: locale and terminal
+        run: |
+          printf 'b\nB\na\nA\n_x\n\303\251\nz\n' | sort | tr '\n' ' ' | sed 's/^/DIFF::sort=/'; echo
+          echo "DIFF::glob=$(echo dirs/*)"
+          echo "DIFF::ls=$(ls dirs | tr '\n' ' ')"
+          echo "DIFF::date=$(date -d @0 '+%A %B %H %Z')"
+          echo "DIFF::umask=$(umask)"
+          echo "DIFF::tty=$(tty 2>&1 | head -1) $([ -t 1 ] && echo out-tty || echo out-pipe)"
+          echo "DIFF::stdin=$(cat | wc -c)"
+          echo "DIFF::term=${TERM-unset} ${COLUMNS-unset} ${NO_COLOR-unset} ${FORCE_COLOR-unset} ci=$CI"
+          echo "DIFF::python=$(python3 -c 'import sys,locale; print(sys.getfilesystemencoding(), sys.stdout.encoding, locale.getpreferredencoding(False))')"
+          echo "DIFF::nofile_big=$([ "$(ulimit -n)" -ge 1024 ] && echo yes || echo no)"
+      - name: git
+        run: |
+          echo "DIFF::branch=$(git branch --show-current) $GITHUB_REF $GITHUB_REF_NAME"
+          echo "DIFF::head=$([ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] && echo yes || echo no)"
+          echo "DIFF::status=$(git status --porcelain | tr '\n' ' ')"
+          echo "DIFF::files=$(git ls-files | sha256sum)"
+          echo "DIFF::remote=$(git remote get-url origin | sed 's/\.git$//')"
+          echo "DIFF::repo=$GITHUB_REPOSITORY $GITHUB_REPOSITORY_OWNER"
+          echo "DIFF::ignored=$(git status --porcelain --ignored | tr '\n' ' ')"
+      - name: env names
+        run: env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/SEE::env=\1/p' | sort
+      - name: env values
+        run: |
+          for v in CI DEBUG NO_COLOR FORCE_COLOR TERM TZ LANG LC_ALL GITHUB_ACTOR GITHUB_JOB GITHUB_EVENT_NAME GITHUB_REF_TYPE GITHUB_SERVER_URL GITHUB_RUN_ATTEMPT RUNNER_OS RUNNER_ARCH RUNNER_DEBUG RUNNER_ENVIRONMENT GITHUB_BASE_REF GITHUB_HEAD_REF GITHUB_WORKFLOW GITHUB_ACTION GITHUB_ACTOR_ID ACTIONS_STEP_DEBUG GITHUB_API_URL; do
+            eval "echo \"SEE::val_$v=\${$v-unset}\""
+          done
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      seen: ${{ steps.js.outputs.seen }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: js
+        uses: ./.github/actions/js
+        with:
+          text: "a b"
+      - run: echo "DIFF::js_seen=${{ steps.js.outputs.seen }}"
+      - working-directory: dir with space
+        run: echo "DIFF::wd=$(basename "$PWD") $(cat f.txt)"
+      - working-directory: ./sub/deep
+        shell: python3 {0}
+        run: |
+          import os
+          print('DIFF::pywd=%s %s' % (os.path.relpath(os.getcwd(), os.environ['GITHUB_WORKSPACE']), sorted(os.listdir('.'))))
+      - run: |
+          echo "DIFF::hash=${{ hashFiles('dirs/*', '**/f.txt') }}"
+          echo "DIFF::hash2=${{ hashFiles('dir with space/f.txt') }}"
+          echo "DIFF::hash3=${{ hashFiles(format('{0}/sub/deep/*', github.workspace)) }}"
