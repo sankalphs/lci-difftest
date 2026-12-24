@@ -1,0 +1,26 @@
+on: push
+jobs:
+  envfile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', options: --env-file ci/db.env}}
+    steps: [{uses: actions/checkout@v5}, {run: 'echo "DIFF::e=$(docker exec ${{ job.services.db.id }} printenv FROM_FILE)"'}]
+  vol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    services: {db: {image: 'redis:7-alpine', volumes: ['./ci/conf:/conf']}}
+    steps:
+      - run: echo "DIFF::before=$(docker exec ${{ job.services.db.id }} ls /conf | tr '\n' ' ')"
+      - run: docker inspect -f '{{range .Mounts}}{{if eq .Destination "/conf"}}{{.Source}}{{end}}{{end}}' ${{ job.services.db.id }} | sed 's/^/src /'
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::after=$(docker exec ${{ job.services.db.id }} ls /conf | tr '\n' ' ')"
+  ctrvol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    container: {image: 'alpine:3.20', volumes: ['./ci/conf:/conf']}
+    steps: [{run: 'echo "DIFF::before=$(ls /conf | tr "\n" " ")"'}]
+  ctrenv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    container: {image: 'alpine:3.20', options: --env-file ci/db.env}
+    steps: [{run: 'echo "DIFF::e=$FROM_FILE"'}]
