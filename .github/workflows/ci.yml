@@ -1,0 +1,34 @@
+name: tests
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { p: nunit, run: 'dotnet test nunit --filter Category!=Slow --logger "trx;LogFileName=r.trx" --logger "console;verbosity=normal"' }
+          - { p: mstest, run: 'dotnet test mstest' }
+          - { p: xv3, run: 'dotnet run --project xv3 -- -xml r.xml' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 8.0.x }
+      - run: ${{ matrix.run }}
+      - if: always()
+        run: |
+          case ${{ matrix.p }} in
+            nunit) echo "DIFF::n=$(grep -o '<Counters [^/]*' nunit/TestResults/r.trx | cut -d' ' -f2-5)";;
+            xv3) echo "DIFF::n=$(find . -name r.xml | xargs grep -o -m1 'total="[0-9]*" passed="[0-9]*"' | sort -u)";;
+            mstest) echo "DIFF::n=$(find mstest -name '*.log' | xargs grep -hoE '(total|failed|succeeded): [0-9]+' | xargs)";;
+          esac
+  trimmed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 8.0.x }
+      - run: dotnet publish tool -o out -c Release
+      - run: echo "DIFF::t=$(out/tool) $(ls out | wc -l)"
