@@ -1,0 +1,39 @@
+name: ci
+on: push
+permissions: {contents: read}
+defaults: {run: {shell: bash}}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          echo "DIFF::umask=$(umask)"
+          echo "DIFF::nofile=$(ulimit -Sn) $(ulimit -Hn)"; echo "DIFF::core=$(ulimit -c)"; echo "DIFF::stack=$(ulimit -s)"
+          echo "DIFF::xdg=${XDG_RUNTIME_DIR-unset}|${XDG_CONFIG_HOME-unset}|${XDG_CACHE_HOME-unset}"
+          echo "DIFF::xdgw=$(test -w "${XDG_RUNTIME_DIR:-/nonexistent}" && echo yes || echo no)"
+          echo "DIFF::dbus=${DBUS_SESSION_BUS_ADDRESS+set}"
+          echo "DIFF::whoami=$(whoami 2>&1)"; echo "DIFF::root=$([ "$(id -u)" = 0 ] && echo yes || echo no)"
+          echo "DIFF::sudo=$(sudo -n id -u 2>&1 | tail -1)"
+          echo "DIFF::ping=$(ping -c1 -W2 127.0.0.1 > /dev/null 2>&1 && echo ok || echo no)"
+          echo "DIFF::home=$(test -w "$HOME" && echo w)"; echo "DIFF::tilde=$([ ~ = "$HOME" ] && echo same)"
+          echo "DIFF::usrlocal=$(test -w /usr/local/bin && echo w || echo no) $(test -w /opt && echo w || echo no)"
+  store:      # a read-only tree as nix or go make it: copy, change and remove
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir -p store/p/bin; echo hi > store/p/bin/x; chmod -R a-w store
+          cp -r store copy; (echo 2 > copy/p/bin/x) 2>/dev/null && echo "DIFF::w=yes" || echo "DIFF::w=no"
+          rm -rf copy 2>/dev/null && echo "DIFF::rm=yes" || echo "DIFF::rm=no"
+          mv store/p/bin/x store/p/bin/y 2>/dev/null && echo "DIFF::mv=yes" || echo "DIFF::mv=no"
+          install -D -m 000 /dev/null sec; cat sec 2>/dev/null && echo "DIFF::sec=read" || echo "DIFF::sec=denied"
+      - run: echo "DIFF::next=$(ls | tr '\n' ' ')"
+  after:
+    needs: store
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::clean=$(ls -A | grep -vx .git | tr '\n' ' ')"
