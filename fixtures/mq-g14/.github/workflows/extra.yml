@@ -1,0 +1,54 @@
+name: extra
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-test" >> "$GITHUB_OUTPUT"
+  report:
+    needs: [test]
+    if: "needs.test.outputs.v"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "test=${{ needs.test.result }}/${{ needs.test.outputs.v }}" }
+      - id: o
+        run: echo "v=v-report" >> "$GITHUB_OUTPUT"
+  build:
+    needs: [report, test]
+    if: false
+    strategy: { fail-fast: false, matrix: { m: [p, q] } }
+    uses: ./.github/workflows/_c.yml
+    with: { who: "build-${{ matrix.m }}", bad: "no", up: "${{ needs.report.outputs.v }}" }
+  pack:
+    needs: [test]
+    if: "github.event_name == 'push'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    concurrency: grp-pack
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "test=${{ needs.test.result }}/${{ needs.test.outputs.v }}" }
+      - id: o
+        run: echo "v=v-pack" >> "$GITHUB_OUTPUT"
+      - run: echo pack > "$GITHUB_WORKSPACE/f-pack.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "pack", path: "f-pack.txt" }
+      - run: mkdir -p "$GITHUB_WORKSPACE/c" && echo pack > "$GITHUB_WORKSPACE/c/x"
+      - uses: actions/cache/save@v4
+        with: { path: c, key: "mq-pack-${{ github.run_id }}-${{ github.workflow }}" }
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  scan:
+    uses: ./.github/workflows/_c.yml
+    with: { who: "scan-one", bad: "no" }

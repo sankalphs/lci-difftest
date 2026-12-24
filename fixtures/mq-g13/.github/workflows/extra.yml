@@ -1,0 +1,35 @@
+name: extra
+on: [push, pull_request]
+jobs:
+  pack:
+    name: Job PACK
+    if: "always()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    concurrency: grp-pack
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-pack" >> "$GITHUB_OUTPUT"
+      - run: echo pack > "$GITHUB_WORKSPACE/f-pack.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "pack", path: "f-pack.txt" }
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+  e2e:
+    needs: [pack]
+    uses: ./.github/workflows/_c.yml
+    with: { who: "e2e-one", bad: "yes", up: "${{ needs.pack.outputs.v }}" }
+  docs:
+    name: Job DOCS
+    needs: [e2e]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "e2e=${{ needs.e2e.result }}/${{ needs.e2e.outputs.v }}" }
+      - id: o
+        run: echo "v=v-docs" >> "$GITHUB_OUTPUT"

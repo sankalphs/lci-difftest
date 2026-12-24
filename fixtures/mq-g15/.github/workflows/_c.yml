@@ -1,0 +1,28 @@
+name: called
+on:
+  workflow_call:
+    inputs: { who: { type: string, required: true }, bad: { type: string, default: "no" }, up: { type: string, default: none } }
+    outputs: { v: { value: "${{ jobs.last.outputs.v }}" } }
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-first" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::who=${{ inputs.who }} up=${{ inputs.up }}"
+      - run: '[ "${{ inputs.bad }}" != yes ]'
+  last:
+    needs: first
+    if: "always()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "first=${{ needs.first.result }}/${{ needs.first.outputs.v }}" }
+      - id: o
+        run: echo "v=v-last-${{ inputs.who }}" >> "$GITHUB_OUTPUT"

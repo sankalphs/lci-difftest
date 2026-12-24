@@ -1,0 +1,28 @@
+name: called
+on:
+  workflow_call:
+    inputs: { t: { type: string } }
+    outputs: { o: { value: "${{ jobs.unit.outputs.o }}" } }
+jobs:
+  first:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { f: "${{ steps.a.outputs.f }}" }
+    steps:
+      - id: a
+        run: echo "f=${{ inputs.t }}-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::first=attempt $GITHUB_RUN_ATTEMPT"
+  unit:
+    needs: first
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { o: "${{ needs.first.outputs.f }}/${{ github.run_attempt }}" }
+    steps:
+      - run: echo "DIFF::unit=${{ needs.first.outputs.f }}"; test "${{ inputs.t }}$GITHUB_RUN_ATTEMPT" != q1
+  tail:
+    needs: unit
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: echo "DIFF::tail=${{ needs.unit.result }} ${{ needs.unit.outputs.o }} attempt $GITHUB_RUN_ATTEMPT"
