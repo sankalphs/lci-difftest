@@ -1,0 +1,117 @@
+on: push
+jobs:
+  src:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: {e: "${{ steps.s.outputs.e }}"}
+    steps: [{id: s, run: "echo e= >> $GITHUB_OUTPUT"}]
+  name:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: "n ${{ case(true, 'q', fromJSON(needs.src.outputs.e)) }}"
+    steps: [{run: "echo DIFF::name=ran"}]
+  conc:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: jconc
+    concurrency: "adg-${{ case(true, 'q', fromJSON(needs.src.outputs.e)) }}"
+    steps: [{run: "echo DIFF::conc=ran"}]
+  cip:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: jcip
+    concurrency: {group: adg2, cancel-in-progress: "${{ case(true, false, fromJSON(needs.src.outputs.e)) }}"}
+    steps: [{run: "echo DIFF::cip=ran"}]
+  ro:
+    needs: src
+    runs-on: "${{ case(true, 'ubuntu-latest', fromJSON(needs.src.outputs.e)) }}"
+    timeout-minutes: 3
+    name: jro
+    steps: [{run: "echo DIFF::ro=ran"}]
+  tmo:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: "${{ case(true, 3, fromJSON(needs.src.outputs.e)) }}"
+    name: jtmo
+    steps: [{run: "echo DIFF::tmo=ran"}]
+  coe:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: jcoe
+    continue-on-error: "${{ case(true, false, fromJSON(needs.src.outputs.e)) }}"
+    steps: [{run: "echo DIFF::coe=ran"}]
+  jif:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: jjif
+    if: "${{ case(true, true, fromJSON(needs.src.outputs.e)) }}"
+    steps: [{run: "echo DIFF::jif=ran"}]
+  env:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: jenv
+    env: {A: "${{ case(true, 'q', fromJSON(needs.src.outputs.e)) }}"}
+    steps: [{run: "echo DIFF::env=ran"}]
+  dsh:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: jdsh
+    defaults: {run: {shell: "${{ case(true, 'bash', fromJSON(needs.src.outputs.e)) }}"}}
+    steps: [{run: "echo DIFF::dsh=ran"}]
+  dwd:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: jdwd
+    defaults: {run: {working-directory: "${{ case(true, '.', fromJSON(needs.src.outputs.e)) }}"}}
+    steps: [{run: "echo DIFF::dwd=ran"}]
+  ff:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: jff
+    strategy: {fail-fast: "${{ case(true, false, fromJSON(needs.src.outputs.e)) }}", matrix: {a: [1]}}
+    steps: [{run: "echo DIFF::ff=ran"}]
+  mp:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: jmp
+    strategy: {max-parallel: "${{ case(true, 1, fromJSON(needs.src.outputs.e)) }}", matrix: {a: [1]}}
+    steps: [{run: "echo DIFF::mp=ran"}]
+  out:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: jout
+    outputs: {o: "${{ case(true, 'q', fromJSON(needs.src.outputs.e)) }}"}
+    steps: [{run: "echo DIFF::out=ran"}]
+  ctr:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: jctr
+    container: "${{ case(true, 'alpine:3.20', fromJSON(needs.src.outputs.e)) }}"
+    steps: [{run: "echo DIFF::ctr=ran"}]
+  svc:
+    needs: src
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    name: jsvc
+    services: {s: {image: "${{ case(true, 'alpine:3.20', fromJSON(needs.src.outputs.e)) }}"}}
+    steps: [{run: "echo DIFF::svc=ran"}]
+  cw: {needs: src, uses: ./.github/workflows/c.yml, with: {x: "${{ case(true, 'q', fromJSON(needs.src.outputs.e)) }}"}}
+  cs: {needs: src, uses: ./.github/workflows/c.yml, secrets: {y: "${{ case(true, 'q', fromJSON(needs.src.outputs.e)) }}"}}
+  sum:
+    if: always()
+    needs: [name, conc, cip, ro, tmo, coe, jif, env, dsh, dwd, ff, mp, out, ctr, svc, cw, cs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps: [{run: "echo \"DIFF::sum=$R\"", env: {R: "name=${{ needs.name.result }} conc=${{ needs.conc.result }} cip=${{ needs.cip.result }} ro=${{ needs.ro.result }} tmo=${{ needs.tmo.result }} coe=${{ needs.coe.result }} jif=${{ needs.jif.result }} env=${{ needs.env.result }} dsh=${{ needs.dsh.result }} dwd=${{ needs.dwd.result }} ff=${{ needs.ff.result }} mp=${{ needs.mp.result }} out=${{ needs.out.result }} ctr=${{ needs.ctr.result }} svc=${{ needs.svc.result }} cw=${{ needs.cw.result }} cs=${{ needs.cs.result }}"}}]

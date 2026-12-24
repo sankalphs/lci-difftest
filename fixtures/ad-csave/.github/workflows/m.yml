@@ -1,0 +1,72 @@
+on: push
+jobs:
+  grow:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p ~/ad-grow; cd ~/ad-grow; for i in 1 2 3 4 5 6; do head -c 30000000 /dev/urandom > f$i; done; echo hi > z
+      - run: |
+          cd ~/ad-grow
+          (for i in $(seq 1 100000); do echo line >> server.log; for f in f1 f2 f3 f4 f5 f6; do echo x >> $f; done; sleep 0.01; done) >/dev/null 2>&1 &
+      - {id: s, uses: actions/cache/save@v4, with: {path: ~/ad-grow, key: "ad-grow-${{ github.sha }}-${{ github.run_id }}"}}
+      - run: echo "DIFF::grow_save=${{ steps.s.outcome }}"
+  growpost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p ~/ad-growpost; cd ~/ad-growpost; for i in 1 2 3 4 5 6; do head -c 30000000 /dev/urandom > f$i; done; echo hi > z
+      - {uses: actions/cache@v4, with: {path: ~/ad-growpost, key: "ad-growpost-${{ github.sha }}-${{ github.run_id }}"}}
+      - run: |
+          cd ~/ad-growpost
+          (for i in $(seq 1 100000); do echo line >> server.log; for f in f1 f2 f3 f4 f5 f6; do echo x >> $f; done; sleep 0.01; done) >/dev/null 2>&1 &
+  churn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p ~/ad-churn; cd ~/ad-churn; for i in 1 2 3 4 5 6; do head -c 30000000 /dev/urandom > f$i; done; echo hi > z
+      - run: |
+          cd ~/ad-churn
+          (for i in $(seq 1 100000); do echo x > t$i; rm -f t$((i-20)); sleep 0.002; done) >/dev/null 2>&1 &
+      - {id: s, uses: actions/cache/save@v4, with: {path: ~/ad-churn, key: "ad-churn-${{ github.sha }}-${{ github.run_id }}"}}
+      - run: echo "DIFF::churn_save=${{ steps.s.outcome }}"
+  log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p ~/ad-log; cd ~/ad-log; for i in 1 2 3 4 5 6; do head -c 30000000 /dev/urandom > f$i; done; echo hi > z
+      - run: |
+          cd ~/ad-log
+          (for i in $(seq 1 100000); do echo line >> z; sleep 0.001; done) >/dev/null 2>&1 &
+      - {id: s, uses: actions/cache/save@v4, with: {path: ~/ad-log, key: "ad-log-${{ github.sha }}-${{ github.run_id }}"}}
+      - run: echo "DIFF::log_save=${{ steps.s.outcome }}"
+  quiet:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p ~/ad-quiet; cd ~/ad-quiet; for i in 1 2 3 4 5 6; do head -c 30000000 /dev/urandom > f$i; done; echo hi > z
+      - run: |
+          cd ~/ad-quiet
+          (sleep 1) >/dev/null 2>&1 &
+      - {id: s, uses: actions/cache/save@v4, with: {path: ~/ad-quiet, key: "ad-quiet-${{ github.sha }}-${{ github.run_id }}"}}
+      - run: echo "DIFF::quiet_save=${{ steps.s.outcome }}"
+  look:
+    needs: [grow, growpost, churn, log, quiet]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - {id: grow, uses: actions/cache/restore@v4, with: {path: ~/ad-grow, key: "ad-grow-${{ github.sha }}-${{ github.run_id }}"}}
+      - run: echo "DIFF::grow_hit=${{ steps.grow.outputs.cache-hit }}"
+      - {id: growpost, uses: actions/cache/restore@v4, with: {path: ~/ad-growpost, key: "ad-growpost-${{ github.sha }}-${{ github.run_id }}"}}
+      - run: echo "DIFF::growpost_hit=${{ steps.growpost.outputs.cache-hit }}"
+      - {id: churn, uses: actions/cache/restore@v4, with: {path: ~/ad-churn, key: "ad-churn-${{ github.sha }}-${{ github.run_id }}"}}
+      - run: echo "DIFF::churn_hit=${{ steps.churn.outputs.cache-hit }}"
+      - {id: log, uses: actions/cache/restore@v4, with: {path: ~/ad-log, key: "ad-log-${{ github.sha }}-${{ github.run_id }}"}}
+      - run: echo "DIFF::log_hit=${{ steps.log.outputs.cache-hit }}"
+      - {id: quiet, uses: actions/cache/restore@v4, with: {path: ~/ad-quiet, key: "ad-quiet-${{ github.sha }}-${{ github.run_id }}"}}
+      - run: echo "DIFF::quiet_hit=${{ steps.quiet.outputs.cache-hit }}"

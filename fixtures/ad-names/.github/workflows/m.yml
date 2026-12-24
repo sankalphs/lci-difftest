@@ -1,0 +1,84 @@
+on: push
+jobs:
+  src:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs: {bad: "{", f: "{0:}", none: "${{ steps.x.outputs.y }}", o: "${{ steps.s.outputs.o }}"}
+    steps: [{id: s, run: "echo 'o={}' >> $GITHUB_OUTPUT"}]
+  json:
+    needs: src
+    name: "n ${{ fromJSON(needs.src.outputs.bad) }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps: [{run: echo DIFF::json=ran}]
+  empty:
+    needs: src
+    name: "n ${{ fromJSON(needs.src.outputs.none) }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps: [{run: echo DIFF::empty=ran}]
+  fmt:
+    needs: src
+    name: "n ${{ format(needs.src.outputs.f, 1) }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps: [{run: echo DIFF::fmt=ran}]
+  cas:
+    needs: src
+    name: "n ${{ case(needs.src.outputs.f, 1, 2) }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps: [{run: echo DIFF::cas=ran}]
+  key:
+    needs: src
+    name: "n ${{ fromJSON(needs.src.outputs.bad).x || 'dflt' }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps: [{run: echo DIFF::key=ran}]
+  okn:
+    needs: src
+    name: "n ${{ needs.src.outputs.f }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps: [{run: echo DIFF::okn=ran}]
+  obj:
+    needs: src
+    name: "${{ fromJSON(needs.src.outputs.o) }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps: [{run: echo DIFF::obj=ran}]
+  emp:
+    needs: src
+    name: "${{ needs.src.outputs.none }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps: [{run: echo DIFF::emp=ran}]
+  long:
+    needs: src
+    name: "${{ format('{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}{0}', '1234567890') }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps: [{run: echo DIFF::long=ran}]
+  mx:
+    needs: src
+    name: m ${{ fromJSON(matrix.v) }}
+    strategy: {matrix: {v: ["1", "{", "2"]}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps: [{run: "echo DIFF::mx${{ strategy.job-index }}=ran"}]
+  sum:
+    needs: [json, empty, fmt, cas, key, okn, obj, emp, long, mx]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: echo "DIFF::r_json=${{ needs.json.result }}"
+      - run: echo "DIFF::r_empty=${{ needs.empty.result }}"
+      - run: echo "DIFF::r_fmt=${{ needs.fmt.result }}"
+      - run: echo "DIFF::r_cas=${{ needs.cas.result }}"
+      - run: echo "DIFF::r_key=${{ needs.key.result }}"
+      - run: echo "DIFF::r_okn=${{ needs.okn.result }}"
+      - run: echo "DIFF::r_obj=${{ needs.obj.result }}"
+      - run: echo "DIFF::r_emp=${{ needs.emp.result }}"
+      - run: echo "DIFF::r_long=${{ needs.long.result }}"
+      - run: echo "DIFF::r_mx=${{ needs.mx.result }}"
