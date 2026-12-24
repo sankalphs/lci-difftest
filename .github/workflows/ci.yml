@@ -1,0 +1,21 @@
+name: ci
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    strategy: { matrix: { arch: [x64, arm64], lib: [a, b, c, d, e, f] } }
+    steps:
+      - run: echo "${{ matrix.arch }}" > app.txt
+      - uses: actions/upload-artifact@v5
+        with: { name: 'app-${{ matrix.lib }}', path: app.txt }     # planted bug: matrix.arch is not in the name
+  package-arm64:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { path: in }
+      - run: |
+          for l in a b c d e f; do echo "DIFF::$l=$(cat in/app-$l/app.txt)"; done
+          ! grep -L arm64 in/*/app.txt | grep .
