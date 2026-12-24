@@ -1,0 +1,41 @@
+name: lj-min-session
+on: push
+jobs:
+  ui:                          # correct: Chrome opens its window on the display of xvfb-run
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: xvfb-run -a bash ui-test.sh
+  plot:                        # correct
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.14' }
+      - run: pip install -q matplotlib==3.10.7
+      - run: timeout 30 python plot.py
+  whoami:                      # correct: nobody is logged in on a runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.14' }
+      - run: pip install -q keyring==25.7.0
+      - run: test "$(python whoami.py | tee /dev/stderr)" = "not logged in"
+  report:                      # planted bug: the branch without a display crashes
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: java Show.java
+  token:                       # planted bug: there is no keyring on a runner
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.14' }
+      - run: pip install -q keyring==25.7.0
+      - run: python -c 'import keyring; keyring.set_password("acme-ci", "ci", "x")'
