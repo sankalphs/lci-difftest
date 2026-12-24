@@ -391,6 +391,7 @@ MW (same red, same reason: failed step, exit code, annotations, error text and r
 LA (audit of the 517 open campaign issues #859-#1376 against the source of e0abca6): no new issues, comments #1288, #1287, #1160, #1161. findings/la.md has 82 root causes, a ranking, the damage list and the contradictions; findings/la_rootcauses.json is the same for programs. Clone fixtures with --single-branch (the repository has over 4,000 branches).
 MZ (the program that starts lci must not matter: npm, node --test, nox, tox, just, hooks, venvs, cron, no terminal, signals, Linux only): #1384-#1386 (mz1 #1384, mz2 #1385, mz3 #1386), comments #1073, #1092, #1098, #1137, #1141, #1252, #1357, #1358.
 MX (parallel and sequential legs must agree: 21 random workflows, about 1,650 legs compared with GitHub, two runs at once, 12 package managers, Linux only): #1387-#1387 (mx1 #1387), comment #949.
+LB (crash consistency: 844 kills in 353 random sequences, simulated power cuts on ext4, full disk, 1,092 damaged state files, Linux only): #1388-#1393 (lb1 #1388, lb2 #1389, lb3 #1390, lb4 #1391, lb5 #1392, lb6 #1393), comments #1063, #1086. Tools: findings/lb_crash.py, lb_damage.py.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

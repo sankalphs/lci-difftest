@@ -1,0 +1,33 @@
+name: ci
+on: push
+jobs:
+  bump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          git config --global user.name lb-bot
+          git config --global user.email lb-bot@example.invalid
+          echo 1.0.1 > VERSION
+          git commit -qam bump
+          git tag v1.0.1
+          git switch -qc rel
+          echo "DIFF::branches=$(git branch --format='%(refname:short)' | grep -c .)"
+          echo "DIFF::tags=$(git tag | xargs)"
+      - run: |
+          echo "DIFF::last=$(git log -1 --format='%s %an')"
+          echo "DIFF::dirty=$(git status --porcelain | wc -l)"
+          echo "DIFF::stash=$(git stash list | wc -l)"
+          echo "DIFF::tracked=$(git ls-files | wc -l)"
+          test "$(cat n.txt)" = 1
+  view:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: bump
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::v=$(cat VERSION)"
+          echo "DIFF::t=$(git tag | wc -l)"
+          test "$(cat VERSION)" = 1.0.0
