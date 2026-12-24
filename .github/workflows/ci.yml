@@ -1,0 +1,1299 @@
+name: lw-co
+on: push
+permissions:
+  contents: read
+jobs:
+  e2e7:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "info a"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "basic/.git" ]; then cd "basic"; echo "DIFF::a.log=$(git log --oneline | wc -l)"; echo "DIFF::a.br=$(git status -sb | head -1)"; echo "DIFF::a.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::a.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::a.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::a.url=$(git config --get remote.origin.url)"; echo "DIFF::a.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::a.git=no; fi
+      - name: "echo hello >> basic/basic-file.txt; echo hello >> basic/new-"
+        if: always()
+        shell: bash
+        run: |
+          echo hello >> basic/basic-file.txt; echo hello >> basic/new-file.txt; git -C basic status --porcelain | sort | tr "\n" "~" | sed "s/^/DIFF::dirty=/"
+      - id: b
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - name: "git -C basic status --porcelain | wc -l | sed \"s/^/DIFF::b.d"
+        if: always()
+        shell: bash
+        run: |
+          git -C basic status --porcelain | wc -l | sed "s/^/DIFF::b.dirty=/"
+      - name: "echo x > basic/new2; echo hello >> basic/basic-file.txt"
+        if: always()
+        shell: bash
+        run: |
+          echo x > basic/new2; echo hello >> basic/basic-file.txt
+      - id: c
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+          clean: false
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+      - name: "git -C basic status --porcelain | sort | tr \"\\n\" \"~\" | sed \""
+        if: always()
+        shell: bash
+        run: |
+          git -C basic status --porcelain | sort | tr "\n" "~" | sed "s/^/DIFF::c.dirty=/"
+      - id: f
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          filter: "blob:none"
+          path: "fetch-filter"
+      - name: p f
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.f.outputs) }}
+          C: ${{ steps.f.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" f
+      - name: "info f"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "fetch-filter/.git" ]; then cd "fetch-filter"; echo "DIFF::f.log=$(git log --oneline | wc -l)"; echo "DIFF::f.br=$(git status -sb | head -1)"; echo "DIFF::f.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::f.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::f.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::f.url=$(git config --get remote.origin.url)"; echo "DIFF::f.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::f.git=no; fi
+      - id: t
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "fetch-tags-test"
+          fetch-tags: true
+      - name: p t
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.t.outputs) }}
+          C: ${{ steps.t.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" t
+      - id: s
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            __test__
+            .github
+            dist
+          path: "sparse-checkout"
+      - name: p s
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.s.outputs) }}
+          C: ${{ steps.s.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" s
+      - name: "info s"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout/.git" ]; then cd "sparse-checkout"; echo "DIFF::s.log=$(git log --oneline | wc -l)"; echo "DIFF::s.br=$(git status -sb | head -1)"; echo "DIFF::s.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::s.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::s.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::s.url=$(git config --get remote.origin.url)"; echo "DIFF::s.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::s.git=no; fi
+      - name: "verify sparse"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-sparse-checkout.sh
+      - id: s2
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "sparse-checkout"
+      - name: p s2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.s2.outputs) }}
+          C: ${{ steps.s2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" s2
+      - name: "info s2"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout/.git" ]; then cd "sparse-checkout"; echo "DIFF::s2.log=$(git log --oneline | wc -l)"; echo "DIFF::s2.br=$(git status -sb | head -1)"; echo "DIFF::s2.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::s2.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::s2.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::s2.url=$(git config --get remote.origin.url)"; echo "DIFF::s2.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::s2.git=no; fi
+      - name: "ls -l sparse-checkout/src/x.txt"
+        if: always()
+        shell: bash
+        run: |
+          ls -l sparse-checkout/src/x.txt
+      - id: n
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            /__test__/
+            /.github/
+            /dist/
+          sparse-checkout-cone-mode: false
+          path: "sparse-checkout-non-cone-mode"
+      - name: p n
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.n.outputs) }}
+          C: ${{ steps.n.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" n
+      - name: "info n"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout-non-cone-mode/.git" ]; then cd "sparse-checkout-non-cone-mode"; echo "DIFF::n.log=$(git log --oneline | wc -l)"; echo "DIFF::n.br=$(git status -sb | head -1)"; echo "DIFF::n.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::n.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::n.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::n.url=$(git config --get remote.origin.url)"; echo "DIFF::n.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::n.git=no; fi
+      - name: "verify noncone"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-sparse-checkout-non-cone-mode.sh
+      - id: w
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "worktree-test"
+      - name: p w
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.w.outputs) }}
+          C: ${{ steps.w.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" w
+      - name: "worktree"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-worktree.sh worktree-test worktree-branch
+  e2e6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/checkout@v6
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "info a"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "basic/.git" ]; then cd "basic"; echo "DIFF::a.log=$(git log --oneline | wc -l)"; echo "DIFF::a.br=$(git status -sb | head -1)"; echo "DIFF::a.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::a.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::a.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::a.url=$(git config --get remote.origin.url)"; echo "DIFF::a.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::a.git=no; fi
+      - name: "echo hello >> basic/basic-file.txt; echo hello >> basic/new-"
+        if: always()
+        shell: bash
+        run: |
+          echo hello >> basic/basic-file.txt; echo hello >> basic/new-file.txt; git -C basic status --porcelain | sort | tr "\n" "~" | sed "s/^/DIFF::dirty=/"
+      - id: b
+        uses: actions/checkout@v6
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - name: "git -C basic status --porcelain | wc -l | sed \"s/^/DIFF::b.d"
+        if: always()
+        shell: bash
+        run: |
+          git -C basic status --porcelain | wc -l | sed "s/^/DIFF::b.dirty=/"
+      - name: "echo x > basic/new2; echo hello >> basic/basic-file.txt"
+        if: always()
+        shell: bash
+        run: |
+          echo x > basic/new2; echo hello >> basic/basic-file.txt
+      - id: c
+        uses: actions/checkout@v6
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+          clean: false
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+      - name: "git -C basic status --porcelain | sort | tr \"\\n\" \"~\" | sed \""
+        if: always()
+        shell: bash
+        run: |
+          git -C basic status --porcelain | sort | tr "\n" "~" | sed "s/^/DIFF::c.dirty=/"
+      - id: f
+        uses: actions/checkout@v6
+        if: always()
+        continue-on-error: true
+        with:
+          filter: "blob:none"
+          path: "fetch-filter"
+      - name: p f
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.f.outputs) }}
+          C: ${{ steps.f.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" f
+      - name: "info f"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "fetch-filter/.git" ]; then cd "fetch-filter"; echo "DIFF::f.log=$(git log --oneline | wc -l)"; echo "DIFF::f.br=$(git status -sb | head -1)"; echo "DIFF::f.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::f.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::f.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::f.url=$(git config --get remote.origin.url)"; echo "DIFF::f.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::f.git=no; fi
+      - id: t
+        uses: actions/checkout@v6
+        if: always()
+        continue-on-error: true
+        with:
+          path: "fetch-tags-test"
+          fetch-tags: true
+      - name: p t
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.t.outputs) }}
+          C: ${{ steps.t.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" t
+      - id: s
+        uses: actions/checkout@v6
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            __test__
+            .github
+            dist
+          path: "sparse-checkout"
+      - name: p s
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.s.outputs) }}
+          C: ${{ steps.s.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" s
+      - name: "info s"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout/.git" ]; then cd "sparse-checkout"; echo "DIFF::s.log=$(git log --oneline | wc -l)"; echo "DIFF::s.br=$(git status -sb | head -1)"; echo "DIFF::s.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::s.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::s.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::s.url=$(git config --get remote.origin.url)"; echo "DIFF::s.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::s.git=no; fi
+      - name: "verify sparse"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-sparse-checkout.sh
+      - id: s2
+        uses: actions/checkout@v6
+        if: always()
+        continue-on-error: true
+        with:
+          path: "sparse-checkout"
+      - name: p s2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.s2.outputs) }}
+          C: ${{ steps.s2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" s2
+      - name: "info s2"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout/.git" ]; then cd "sparse-checkout"; echo "DIFF::s2.log=$(git log --oneline | wc -l)"; echo "DIFF::s2.br=$(git status -sb | head -1)"; echo "DIFF::s2.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::s2.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::s2.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::s2.url=$(git config --get remote.origin.url)"; echo "DIFF::s2.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::s2.git=no; fi
+      - name: "ls -l sparse-checkout/src/x.txt"
+        if: always()
+        shell: bash
+        run: |
+          ls -l sparse-checkout/src/x.txt
+      - id: n
+        uses: actions/checkout@v6
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            /__test__/
+            /.github/
+            /dist/
+          sparse-checkout-cone-mode: false
+          path: "sparse-checkout-non-cone-mode"
+      - name: p n
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.n.outputs) }}
+          C: ${{ steps.n.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" n
+      - name: "info n"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout-non-cone-mode/.git" ]; then cd "sparse-checkout-non-cone-mode"; echo "DIFF::n.log=$(git log --oneline | wc -l)"; echo "DIFF::n.br=$(git status -sb | head -1)"; echo "DIFF::n.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::n.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::n.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::n.url=$(git config --get remote.origin.url)"; echo "DIFF::n.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::n.git=no; fi
+      - name: "verify noncone"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-sparse-checkout-non-cone-mode.sh
+      - id: w
+        uses: actions/checkout@v6
+        if: always()
+        continue-on-error: true
+        with:
+          path: "worktree-test"
+      - name: p w
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.w.outputs) }}
+          C: ${{ steps.w.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" w
+      - name: "worktree"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-worktree.sh worktree-test worktree-branch
+  e2e5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/checkout@v5
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "info a"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "basic/.git" ]; then cd "basic"; echo "DIFF::a.log=$(git log --oneline | wc -l)"; echo "DIFF::a.br=$(git status -sb | head -1)"; echo "DIFF::a.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::a.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::a.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::a.url=$(git config --get remote.origin.url)"; echo "DIFF::a.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::a.git=no; fi
+      - name: "echo hello >> basic/basic-file.txt; echo hello >> basic/new-"
+        if: always()
+        shell: bash
+        run: |
+          echo hello >> basic/basic-file.txt; echo hello >> basic/new-file.txt; git -C basic status --porcelain | sort | tr "\n" "~" | sed "s/^/DIFF::dirty=/"
+      - id: b
+        uses: actions/checkout@v5
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - name: "git -C basic status --porcelain | wc -l | sed \"s/^/DIFF::b.d"
+        if: always()
+        shell: bash
+        run: |
+          git -C basic status --porcelain | wc -l | sed "s/^/DIFF::b.dirty=/"
+      - name: "echo x > basic/new2; echo hello >> basic/basic-file.txt"
+        if: always()
+        shell: bash
+        run: |
+          echo x > basic/new2; echo hello >> basic/basic-file.txt
+      - id: c
+        uses: actions/checkout@v5
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+          clean: false
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+      - name: "git -C basic status --porcelain | sort | tr \"\\n\" \"~\" | sed \""
+        if: always()
+        shell: bash
+        run: |
+          git -C basic status --porcelain | sort | tr "\n" "~" | sed "s/^/DIFF::c.dirty=/"
+      - id: f
+        uses: actions/checkout@v5
+        if: always()
+        continue-on-error: true
+        with:
+          filter: "blob:none"
+          path: "fetch-filter"
+      - name: p f
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.f.outputs) }}
+          C: ${{ steps.f.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" f
+      - name: "info f"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "fetch-filter/.git" ]; then cd "fetch-filter"; echo "DIFF::f.log=$(git log --oneline | wc -l)"; echo "DIFF::f.br=$(git status -sb | head -1)"; echo "DIFF::f.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::f.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::f.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::f.url=$(git config --get remote.origin.url)"; echo "DIFF::f.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::f.git=no; fi
+      - id: t
+        uses: actions/checkout@v5
+        if: always()
+        continue-on-error: true
+        with:
+          path: "fetch-tags-test"
+          fetch-tags: true
+      - name: p t
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.t.outputs) }}
+          C: ${{ steps.t.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" t
+      - id: s
+        uses: actions/checkout@v5
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            __test__
+            .github
+            dist
+          path: "sparse-checkout"
+      - name: p s
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.s.outputs) }}
+          C: ${{ steps.s.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" s
+      - name: "info s"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout/.git" ]; then cd "sparse-checkout"; echo "DIFF::s.log=$(git log --oneline | wc -l)"; echo "DIFF::s.br=$(git status -sb | head -1)"; echo "DIFF::s.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::s.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::s.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::s.url=$(git config --get remote.origin.url)"; echo "DIFF::s.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::s.git=no; fi
+      - name: "verify sparse"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-sparse-checkout.sh
+      - id: s2
+        uses: actions/checkout@v5
+        if: always()
+        continue-on-error: true
+        with:
+          path: "sparse-checkout"
+      - name: p s2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.s2.outputs) }}
+          C: ${{ steps.s2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" s2
+      - name: "info s2"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout/.git" ]; then cd "sparse-checkout"; echo "DIFF::s2.log=$(git log --oneline | wc -l)"; echo "DIFF::s2.br=$(git status -sb | head -1)"; echo "DIFF::s2.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::s2.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::s2.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::s2.url=$(git config --get remote.origin.url)"; echo "DIFF::s2.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::s2.git=no; fi
+      - name: "ls -l sparse-checkout/src/x.txt"
+        if: always()
+        shell: bash
+        run: |
+          ls -l sparse-checkout/src/x.txt
+      - id: n
+        uses: actions/checkout@v5
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            /__test__/
+            /.github/
+            /dist/
+          sparse-checkout-cone-mode: false
+          path: "sparse-checkout-non-cone-mode"
+      - name: p n
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.n.outputs) }}
+          C: ${{ steps.n.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" n
+      - name: "info n"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout-non-cone-mode/.git" ]; then cd "sparse-checkout-non-cone-mode"; echo "DIFF::n.log=$(git log --oneline | wc -l)"; echo "DIFF::n.br=$(git status -sb | head -1)"; echo "DIFF::n.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::n.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::n.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::n.url=$(git config --get remote.origin.url)"; echo "DIFF::n.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::n.git=no; fi
+      - name: "verify noncone"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-sparse-checkout-non-cone-mode.sh
+      - id: w
+        uses: actions/checkout@v5
+        if: always()
+        continue-on-error: true
+        with:
+          path: "worktree-test"
+      - name: p w
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.w.outputs) }}
+          C: ${{ steps.w.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" w
+      - name: "worktree"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-worktree.sh worktree-test worktree-branch
+  e2e4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/checkout@v4
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "info a"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "basic/.git" ]; then cd "basic"; echo "DIFF::a.log=$(git log --oneline | wc -l)"; echo "DIFF::a.br=$(git status -sb | head -1)"; echo "DIFF::a.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::a.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::a.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::a.url=$(git config --get remote.origin.url)"; echo "DIFF::a.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::a.git=no; fi
+      - name: "echo hello >> basic/basic-file.txt; echo hello >> basic/new-"
+        if: always()
+        shell: bash
+        run: |
+          echo hello >> basic/basic-file.txt; echo hello >> basic/new-file.txt; git -C basic status --porcelain | sort | tr "\n" "~" | sed "s/^/DIFF::dirty=/"
+      - id: b
+        uses: actions/checkout@v4
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - name: "git -C basic status --porcelain | wc -l | sed \"s/^/DIFF::b.d"
+        if: always()
+        shell: bash
+        run: |
+          git -C basic status --porcelain | wc -l | sed "s/^/DIFF::b.dirty=/"
+      - name: "echo x > basic/new2; echo hello >> basic/basic-file.txt"
+        if: always()
+        shell: bash
+        run: |
+          echo x > basic/new2; echo hello >> basic/basic-file.txt
+      - id: c
+        uses: actions/checkout@v4
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+          clean: false
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+      - name: "git -C basic status --porcelain | sort | tr \"\\n\" \"~\" | sed \""
+        if: always()
+        shell: bash
+        run: |
+          git -C basic status --porcelain | sort | tr "\n" "~" | sed "s/^/DIFF::c.dirty=/"
+      - id: f
+        uses: actions/checkout@v4
+        if: always()
+        continue-on-error: true
+        with:
+          filter: "blob:none"
+          path: "fetch-filter"
+      - name: p f
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.f.outputs) }}
+          C: ${{ steps.f.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" f
+      - name: "info f"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "fetch-filter/.git" ]; then cd "fetch-filter"; echo "DIFF::f.log=$(git log --oneline | wc -l)"; echo "DIFF::f.br=$(git status -sb | head -1)"; echo "DIFF::f.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::f.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::f.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::f.url=$(git config --get remote.origin.url)"; echo "DIFF::f.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::f.git=no; fi
+      - id: t
+        uses: actions/checkout@v4
+        if: always()
+        continue-on-error: true
+        with:
+          path: "fetch-tags-test"
+          fetch-tags: true
+      - name: p t
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.t.outputs) }}
+          C: ${{ steps.t.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" t
+      - id: s
+        uses: actions/checkout@v4
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            __test__
+            .github
+            dist
+          path: "sparse-checkout"
+      - name: p s
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.s.outputs) }}
+          C: ${{ steps.s.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" s
+      - name: "info s"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout/.git" ]; then cd "sparse-checkout"; echo "DIFF::s.log=$(git log --oneline | wc -l)"; echo "DIFF::s.br=$(git status -sb | head -1)"; echo "DIFF::s.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::s.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::s.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::s.url=$(git config --get remote.origin.url)"; echo "DIFF::s.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::s.git=no; fi
+      - name: "verify sparse"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-sparse-checkout.sh
+      - id: s2
+        uses: actions/checkout@v4
+        if: always()
+        continue-on-error: true
+        with:
+          path: "sparse-checkout"
+      - name: p s2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.s2.outputs) }}
+          C: ${{ steps.s2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" s2
+      - name: "info s2"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout/.git" ]; then cd "sparse-checkout"; echo "DIFF::s2.log=$(git log --oneline | wc -l)"; echo "DIFF::s2.br=$(git status -sb | head -1)"; echo "DIFF::s2.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::s2.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::s2.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::s2.url=$(git config --get remote.origin.url)"; echo "DIFF::s2.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::s2.git=no; fi
+      - name: "ls -l sparse-checkout/src/x.txt"
+        if: always()
+        shell: bash
+        run: |
+          ls -l sparse-checkout/src/x.txt
+      - id: n
+        uses: actions/checkout@v4
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            /__test__/
+            /.github/
+            /dist/
+          sparse-checkout-cone-mode: false
+          path: "sparse-checkout-non-cone-mode"
+      - name: p n
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.n.outputs) }}
+          C: ${{ steps.n.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" n
+      - name: "info n"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout-non-cone-mode/.git" ]; then cd "sparse-checkout-non-cone-mode"; echo "DIFF::n.log=$(git log --oneline | wc -l)"; echo "DIFF::n.br=$(git status -sb | head -1)"; echo "DIFF::n.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::n.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::n.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::n.url=$(git config --get remote.origin.url)"; echo "DIFF::n.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::n.git=no; fi
+      - name: "verify noncone"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-sparse-checkout-non-cone-mode.sh
+      - id: w
+        uses: actions/checkout@v4
+        if: always()
+        continue-on-error: true
+        with:
+          path: "worktree-test"
+      - name: p w
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.w.outputs) }}
+          C: ${{ steps.w.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" w
+      - name: "worktree"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-worktree.sh worktree-test worktree-branch
+  e2e3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/checkout@v3
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "info a"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "basic/.git" ]; then cd "basic"; echo "DIFF::a.log=$(git log --oneline | wc -l)"; echo "DIFF::a.br=$(git status -sb | head -1)"; echo "DIFF::a.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::a.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::a.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::a.url=$(git config --get remote.origin.url)"; echo "DIFF::a.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::a.git=no; fi
+      - name: "echo hello >> basic/basic-file.txt; echo hello >> basic/new-"
+        if: always()
+        shell: bash
+        run: |
+          echo hello >> basic/basic-file.txt; echo hello >> basic/new-file.txt; git -C basic status --porcelain | sort | tr "\n" "~" | sed "s/^/DIFF::dirty=/"
+      - id: b
+        uses: actions/checkout@v3
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - name: "git -C basic status --porcelain | wc -l | sed \"s/^/DIFF::b.d"
+        if: always()
+        shell: bash
+        run: |
+          git -C basic status --porcelain | wc -l | sed "s/^/DIFF::b.dirty=/"
+      - name: "echo x > basic/new2; echo hello >> basic/basic-file.txt"
+        if: always()
+        shell: bash
+        run: |
+          echo x > basic/new2; echo hello >> basic/basic-file.txt
+      - id: c
+        uses: actions/checkout@v3
+        if: always()
+        continue-on-error: true
+        with:
+          path: "basic"
+          clean: false
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+      - name: "git -C basic status --porcelain | sort | tr \"\\n\" \"~\" | sed \""
+        if: always()
+        shell: bash
+        run: |
+          git -C basic status --porcelain | sort | tr "\n" "~" | sed "s/^/DIFF::c.dirty=/"
+      - id: f
+        uses: actions/checkout@v3
+        if: always()
+        continue-on-error: true
+        with:
+          filter: "blob:none"
+          path: "fetch-filter"
+      - name: p f
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.f.outputs) }}
+          C: ${{ steps.f.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" f
+      - name: "info f"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "fetch-filter/.git" ]; then cd "fetch-filter"; echo "DIFF::f.log=$(git log --oneline | wc -l)"; echo "DIFF::f.br=$(git status -sb | head -1)"; echo "DIFF::f.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::f.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::f.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::f.url=$(git config --get remote.origin.url)"; echo "DIFF::f.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::f.git=no; fi
+      - id: t
+        uses: actions/checkout@v3
+        if: always()
+        continue-on-error: true
+        with:
+          path: "fetch-tags-test"
+          fetch-tags: true
+      - name: p t
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.t.outputs) }}
+          C: ${{ steps.t.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" t
+      - id: s
+        uses: actions/checkout@v3
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            __test__
+            .github
+            dist
+          path: "sparse-checkout"
+      - name: p s
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.s.outputs) }}
+          C: ${{ steps.s.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" s
+      - name: "info s"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout/.git" ]; then cd "sparse-checkout"; echo "DIFF::s.log=$(git log --oneline | wc -l)"; echo "DIFF::s.br=$(git status -sb | head -1)"; echo "DIFF::s.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::s.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::s.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::s.url=$(git config --get remote.origin.url)"; echo "DIFF::s.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::s.git=no; fi
+      - name: "verify sparse"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-sparse-checkout.sh
+      - id: s2
+        uses: actions/checkout@v3
+        if: always()
+        continue-on-error: true
+        with:
+          path: "sparse-checkout"
+      - name: p s2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.s2.outputs) }}
+          C: ${{ steps.s2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" s2
+      - name: "info s2"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout/.git" ]; then cd "sparse-checkout"; echo "DIFF::s2.log=$(git log --oneline | wc -l)"; echo "DIFF::s2.br=$(git status -sb | head -1)"; echo "DIFF::s2.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::s2.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::s2.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::s2.url=$(git config --get remote.origin.url)"; echo "DIFF::s2.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::s2.git=no; fi
+      - name: "ls -l sparse-checkout/src/x.txt"
+        if: always()
+        shell: bash
+        run: |
+          ls -l sparse-checkout/src/x.txt
+      - id: n
+        uses: actions/checkout@v3
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            /__test__/
+            /.github/
+            /dist/
+          sparse-checkout-cone-mode: false
+          path: "sparse-checkout-non-cone-mode"
+      - name: p n
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.n.outputs) }}
+          C: ${{ steps.n.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" n
+      - name: "info n"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "sparse-checkout-non-cone-mode/.git" ]; then cd "sparse-checkout-non-cone-mode"; echo "DIFF::n.log=$(git log --oneline | wc -l)"; echo "DIFF::n.br=$(git status -sb | head -1)"; echo "DIFF::n.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::n.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::n.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::n.url=$(git config --get remote.origin.url)"; echo "DIFF::n.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::n.git=no; fi
+      - name: "verify noncone"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-sparse-checkout-non-cone-mode.sh
+      - id: w
+        uses: actions/checkout@v3
+        if: always()
+        continue-on-error: true
+        with:
+          path: "worktree-test"
+      - name: p w
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.w.outputs) }}
+          C: ${{ steps.w.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" w
+      - name: "worktree"
+        if: always()
+        shell: bash
+        run: |
+          bash __test__/verify-worktree.sh worktree-test worktree-branch
+  readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: "."
+          path: "a"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "info a"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "a/.git" ]; then cd "a"; echo "DIFF::a.log=$(git log --oneline | wc -l)"; echo "DIFF::a.br=$(git status -sb | head -1)"; echo "DIFF::a.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::a.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::a.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::a.url=$(git config --get remote.origin.url)"; echo "DIFF::a.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::a.git=no; fi
+      - id: b
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: |
+            .github
+            src
+          path: "b"
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - name: "info b"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "b/.git" ]; then cd "b"; echo "DIFF::b.log=$(git log --oneline | wc -l)"; echo "DIFF::b.br=$(git status -sb | head -1)"; echo "DIFF::b.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::b.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::b.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::b.url=$(git config --get remote.origin.url)"; echo "DIFF::b.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::b.git=no; fi
+      - id: c
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          sparse-checkout: "README.md"
+          sparse-checkout-cone-mode: false
+          path: "c"
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+      - name: "info c"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "c/.git" ]; then cd "c"; echo "DIFF::c.log=$(git log --oneline | wc -l)"; echo "DIFF::c.br=$(git status -sb | head -1)"; echo "DIFF::c.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::c.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::c.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::c.url=$(git config --get remote.origin.url)"; echo "DIFF::c.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::c.git=no; fi
+      - id: d
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          ref: "${{ github.ref_name }}"
+          path: "d"
+      - name: p d
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d.outputs) }}
+          C: ${{ steps.d.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d
+      - name: "info d"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "d/.git" ]; then cd "d"; echo "DIFF::d.log=$(git log --oneline | wc -l)"; echo "DIFF::d.br=$(git status -sb | head -1)"; echo "DIFF::d.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::d.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::d.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::d.url=$(git config --get remote.origin.url)"; echo "DIFF::d.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::d.git=no; fi
+      - id: e
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          fetch-depth: 2
+          path: "e"
+      - name: p e
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.e.outputs) }}
+          C: ${{ steps.e.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" e
+      - name: "info e"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "e/.git" ]; then cd "e"; echo "DIFF::e.log=$(git log --oneline | wc -l)"; echo "DIFF::e.br=$(git status -sb | head -1)"; echo "DIFF::e.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::e.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::e.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::e.url=$(git config --get remote.origin.url)"; echo "DIFF::e.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::e.git=no; fi
+      - name: "cd e && git checkout HEAD^ 2>&1 | tail -1 | sed \"s/^/DIFF::e"
+        if: always()
+        shell: bash
+        run: |
+          cd e && git checkout HEAD^ 2>&1 | tail -1 | sed "s/^/DIFF::e.co=/"
+      - id: f
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          ref: "${{ github.sha }}"
+          path: "f"
+          persist-credentials: false
+          show-progress: false
+          set-safe-directory: false
+      - name: p f
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.f.outputs) }}
+          C: ${{ steps.f.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" f
+      - name: "info f"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "f/.git" ]; then cd "f"; echo "DIFF::f.log=$(git log --oneline | wc -l)"; echo "DIFF::f.br=$(git status -sb | head -1)"; echo "DIFF::f.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::f.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::f.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::f.url=$(git config --get remote.origin.url)"; echo "DIFF::f.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::f.git=no; fi
+      - id: g
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "../out"
+      - name: p g
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.g.outputs) }}
+          C: ${{ steps.g.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" g
+      - id: h
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          ref: "nope-branch"
+          path: "h"
+      - name: p h
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.h.outputs) }}
+          C: ${{ steps.h.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" h
+      - id: i
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "i"
+          fetch-depth: "x"
+      - name: p i
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.i.outputs) }}
+          C: ${{ steps.i.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" i
+      - name: "info i"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "i/.git" ]; then cd "i"; echo "DIFF::i.log=$(git log --oneline | wc -l)"; echo "DIFF::i.br=$(git status -sb | head -1)"; echo "DIFF::i.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::i.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::i.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::i.url=$(git config --get remote.origin.url)"; echo "DIFF::i.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::i.git=no; fi
+      - id: k
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "k"
+          ssh-strict: false
+          ssh-user: "git"
+          ssh-known-hosts: ""
+          github-server-url: "https://github.com"
+          allow-unsafe-pr-checkout: true
+      - name: p k
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.k.outputs) }}
+          C: ${{ steps.k.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" k
+      - name: "info k"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "k/.git" ]; then cd "k"; echo "DIFF::k.log=$(git log --oneline | wc -l)"; echo "DIFF::k.br=$(git status -sb | head -1)"; echo "DIFF::k.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::k.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::k.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::k.url=$(git config --get remote.origin.url)"; echo "DIFF::k.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::k.git=no; fi
+      - id: l
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "l"
+          lfs: true
+      - name: p l
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.l.outputs) }}
+          C: ${{ steps.l.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" l
+      - name: "info l"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "l/.git" ]; then cd "l"; echo "DIFF::l.log=$(git log --oneline | wc -l)"; echo "DIFF::l.br=$(git status -sb | head -1)"; echo "DIFF::l.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::l.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::l.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::l.url=$(git config --get remote.origin.url)"; echo "DIFF::l.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::l.git=no; fi
+      - id: m
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "m"
+          submodules: "recursive"
+      - name: p m
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.m.outputs) }}
+          C: ${{ steps.m.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" m
+      - name: "info m"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "m/.git" ]; then cd "m"; echo "DIFF::m.log=$(git log --oneline | wc -l)"; echo "DIFF::m.br=$(git status -sb | head -1)"; echo "DIFF::m.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::m.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::m.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::m.url=$(git config --get remote.origin.url)"; echo "DIFF::m.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::m.git=no; fi
+  root:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - id: a
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "info a"
+        if: always()
+        shell: bash
+        run: |
+          if [ -d "./.git" ]; then cd "."; echo "DIFF::a.log=$(git log --oneline | wc -l)"; echo "DIFF::a.br=$(git status -sb | head -1)"; echo "DIFF::a.top=$(ls -A | sort | tr "\n" " ")"; echo "DIFF::a.sparse=$(git config --local --get core.sparseCheckout)/$(git config --local --get core.sparseCheckoutCone)/$(git config --local --get extensions.worktreeConfig)"; echo "DIFF::a.cred=$(git config --includes --get-regexp "http.*extraheader" | wc -l)"; echo "DIFF::a.url=$(git config --get remote.origin.url)"; echo "DIFF::a.cfg=$(git config --local --name-only --list | sort -u | sed "s/includeif.gitdir:.*/includeif/" | uniq | tr "\n" " ")"; else echo DIFF::a.git=no; fi
+      - name: "git fetch --no-tags --depth=1 origin +refs/heads/main:refs/r"
+        if: always()
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main && echo DIFF::fetch=ok
+      - name: "git config --global --get-all safe.directory | sed \"s#$GITHU"
+        if: always()
+        shell: bash
+        run: |
+          git config --global --get-all safe.directory | sed "s#$GITHUB_WORKSPACE#<ws>#" | sort -u | tr "\n" " " | sed "s/^/DIFF::safe=/"
+  push:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - id: a
+        uses: actions/checkout@v7
+        if: always()
+        continue-on-error: true
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "date > generated.txt; git config user.name \"github-actions[b"
+        if: always()
+        shell: bash
+        run: |
+          date > generated.txt; git config user.name "github-actions[bot]"; git config user.email "x@example.invalid"; git add .; git commit -qm generated && echo "DIFF::push.ahead=$(git status -sb | head -1)"
