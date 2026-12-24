@@ -1,0 +1,79 @@
+name: lu-state
+on: push
+env: {DBT_SEND_ANONYMOUS_USAGE_STATS: 'false'}
+defaults: {run: {shell: bash}}
+jobs:
+  mutmut:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q mutmut==3.2.3 pytest==8.3.4
+      - run: cd mut && mutmut run
+      - run: cd mut && mutmut results | tee survived.txt && test ! -s survived.txt
+  stryker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: cd sj && npm ci --no-audit --no-fund
+      - run: cd sj && npx stryker run --incremental
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q coverage==7.6.10 pytest==8.3.4
+      - run: |
+          cd cov
+          coverage run -a -m pytest -q test_unit.py
+          coverage run -a -m pytest -q test_api.py
+          coverage report --fail-under=95
+  benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q pytest==8.3.4 pytest-benchmark==5.1.0
+      - run: cd bm && pytest -q --benchmark-autosave --benchmark-compare --benchmark-compare-fail=mean:50%
+  dvc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q dvc==3.59.1 pathspec==0.12.1
+      - run: cd dv && dvc repro
+      - run: cd dv && sh check.sh
+  migrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q alembic==1.14.0
+      - run: cd db && alembic upgrade head
+      - run: cd db && python check.py
+  jest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: cd jt && npm ci --no-audit --no-fund
+      - run: cd jt && npx jest
+  nyc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: cd jt && npm ci --no-audit --no-fund
+      - run: cd jt && npx nyc --no-clean --silent node unit.js && npx nyc --no-clean --silent node api.js
+      - run: cd jt && npx nyc report --reporter=text && npx nyc check-coverage --lines 95
