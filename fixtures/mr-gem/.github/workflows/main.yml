@@ -1,0 +1,29 @@
+name: Ruby
+on: push
+permissions: { contents: read }
+env: { BUNDLE_PATH: vendor/bundle }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    name: Ruby
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - name: bundler in a private folder (the image has ruby without bundler)
+        run: |
+          command -v bundle > /dev/null && exit 0
+          echo "GEM_HOME=$RUNNER_TEMP/gems" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/gems/bin" >> "$GITHUB_PATH"
+          GEM_HOME=$RUNNER_TEMP/gems gem install --no-document bundler -v 4.0.18
+      - run: bundle install
+      - name: Run the default task
+        run: bundle exec rake
+      - if: always()
+        run: bundle exec rake test
+      - if: always()
+        run: bundle exec rubocop
+      - if: always()
+        run: |
+          bundle exec rake build
+          tar xOf pkg/shape-0.1.0.gem data.tar.gz | tar tz | sort | xargs | sed 's/^/DIFF::files=/'
+          echo "DIFF::st=$(git status --short | xargs)"

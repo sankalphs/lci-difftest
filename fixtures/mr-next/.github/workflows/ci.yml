@@ -1,0 +1,63 @@
+name: CI
+on: push
+env:
+  NEXT_TELEMETRY_DISABLED: 1
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+  types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: sed -i 's#lib/Price#lib/price#' src/app/page.tsx
+      # planted bug: tsc before next typegen (LayoutProps and PageProps are generated)
+      - id: early
+        run: npx tsc --noEmit
+        continue-on-error: true
+      - run: npx next typegen
+      - run: npx tsc --noEmit
+      - run: |
+          echo "DIFF::early=${{ steps.early.outcome }}"
+          echo "DIFF::st=$(git status --short | xargs)"
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.npm
+            ${{ github.workspace }}/.next/cache
+          key: ${{ runner.os }}-nextjs-${{ hashFiles('**/package-lock.json') }}-${{ hashFiles('**/*.js', '**/*.jsx', '**/*.ts', '**/*.tsx') }}
+          restore-keys: |
+            ${{ runner.os }}-nextjs-${{ hashFiles('**/package-lock.json') }}-
+      - run: npm ci
+      - run: npm run build
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: sed -i 's#lib/Price#lib/price#' src/app/page.tsx
+      - run: npm run build
+      - run: |
+          npm start -- -p 3107 &
+          for i in $(seq 1 40); do curl -sf http://localhost:3107/api/health && break; sleep 0.5; done
+          echo
+      - run: |
+          echo "DIFF::health=$(curl -s http://localhost:3107/api/health)"
+          echo "DIFF::home=$(curl -s http://localhost:3107/ | grep -o '12.50 EUR' | head -1)"
+          echo "DIFF::st=$(git status --short | xargs)"

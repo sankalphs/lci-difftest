@@ -1,0 +1,42 @@
+name: CI
+on:
+  push:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  main:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with: { filter: tree:0, fetch-depth: 0 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - id: sync
+        run: npx nx sync:check
+        continue-on-error: true
+      - run: npx nx sync && git diff --stat | tail -1 | sed 's/^/DIFF::sync=/'
+      - run: npx nx run-many -t lint build typecheck
+      - run: npx nx run-many -t lint build typecheck | tee log.txt; echo "DIFF::cache=$(grep -oE 'read the output from the cache.*' log.txt)"; rm log.txt
+      - run: npx nx run @org/core:test
+      - run: npx nx run @org/app:start
+      - run: npx nx run @org/app:test
+      - run: echo "DIFF::sync=${{ steps.sync.outcome }}"
+  broken:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npx nx sync
+      - run: npx nx run-many -t test
+      - if: always()
+        run: |
+          echo "DIFF::projects=$(npx nx show projects --affected --base=HEAD~1 2>&1 | tail -1 | cut -c1-60)"
+          echo "DIFF::daemon=$(npx nx daemon 2>&1 | grep -iE 'not running|is running' | head -1)"
+          echo "DIFF::st=$(git status --short | xargs)"

@@ -1,0 +1,40 @@
+name: Node.js CI
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { node-version: [22.x, 24.x] }
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: postgres }
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+        ports: [5432]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '${{ matrix.node-version }}', cache: npm }
+      - run: npm ci
+      - run: npm run build --if-present
+      - run: npm run typecheck
+      - run: npm run format
+        if: always()
+      - run: npm run migrate up
+        if: always()
+        env: { DATABASE_URL: 'postgres://postgres:postgres@localhost:${{ job.services.postgres.ports[5432] }}/postgres' }
+      - run: npm test
+        if: always()
+        env: { NODE_OPTIONS: --experimental-vm-modules, DATABASE_URL: 'postgres://postgres:postgres@localhost:${{ job.services.postgres.ports[5432] }}/postgres' }
+      - if: always()
+        run: |
+          PORT=8517 npm start &
+          for i in $(seq 1 40); do curl -sf localhost:8517/health && break; sleep 0.5; done; echo
+          echo "DIFF::health=$(curl -s localhost:8517/health)"
+          echo "DIFF::items=$(curl -s -o /dev/null -w '%{http_code}' localhost:8517/items)"
+          echo "DIFF::st=$(git status --short | xargs)"

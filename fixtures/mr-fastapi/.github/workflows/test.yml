@@ -1,0 +1,30 @@
+name: Test
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { python-version: ['3.11', '3.13'], key: ['', k] }
+    env: { UV_PYTHON: '${{ matrix.python-version }}' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
+        with: { enable-cache: true }
+      - run: uv sync --locked --dev
+      - run: uv run pytest --cov=app --cov-report=term
+        env: { API_KEY: '${{ matrix.key }}' }
+      - if: always()
+        run: uv run mypy
+      - if: always()
+        run: uv run ruff check --output-format=github .
+      - if: always()
+        run: uv run ruff format --check .
+      - if: always()
+        env: { API_KEY: k, SHOP: Corner }
+        run: |
+          uv run uvicorn app.main:app --port 8617 &
+          for i in $(seq 1 40); do curl -sf localhost:8617/health && break; sleep 0.5; done; echo
+          echo "DIFF::shop=$(curl -s localhost:8617/shop)"
+          echo "DIFF::py=$(uv run python -c 'import sys;print(sys.version_info[:2])')"
+          echo "DIFF::st=$(git status --short | xargs)"

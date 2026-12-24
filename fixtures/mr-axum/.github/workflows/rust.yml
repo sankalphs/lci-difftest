@@ -1,0 +1,38 @@
+name: Rust
+on: push
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            target/
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+      - run: cargo build --workspace --locked
+      - run: cargo test --workspace --locked --no-fail-fast
+      - if: always()
+        run: cargo fmt --all --check
+      - if: always()
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - if: always()
+        run: cargo doc --no-deps --locked
+        env: { RUSTDOCFLAGS: -Dwarnings }
+      - if: always()
+        run: |
+          PORT=8417 target/debug/web &
+          for i in $(seq 1 40); do curl -sf localhost:8417/health && break; sleep 0.25; done; echo
+          echo "DIFF::health=$(curl -s localhost:8417/health) $(GREETING=Hi cargo run -q -p cli -- Bob)"
+          echo "DIFF::st=$(git status --short | xargs)"
+  strict:
+    runs-on: ubuntu-latest
+    env: { RUSTFLAGS: -Dwarnings }
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo check --workspace --locked

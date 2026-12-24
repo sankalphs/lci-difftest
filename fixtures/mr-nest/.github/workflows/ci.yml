@@ -1,0 +1,38 @@
+name: CI
+on: push
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [lint, 'format:check', build, test, 'test:e2e', 'test:cov']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      - run: npm run ${{ matrix.task }}
+        env:
+          WHO: ${{ matrix.task == 'test' && 'Ada' || '' }}
+      - if: always()
+        run: echo "DIFF::st=$(git status --short | xargs)"
+  start:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci
+      # planted bug: no build before start:prod
+      - run: timeout 20 npm run start:prod
+  run:
+    runs-on: ubuntu-latest
+    env: { PORT: 3307 }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version-file: .nvmrc, cache: npm }
+      - run: npm ci && npm run build
+      - run: npm run start:prod & for i in $(seq 1 40); do curl -sf localhost:3307 && break; sleep 0.5; done; echo
+      - run: echo "DIFF::hello=$(curl -s localhost:3307)"

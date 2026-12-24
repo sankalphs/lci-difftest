@@ -1,0 +1,51 @@
+name: Java CI
+on: push
+permissions: { contents: read }
+jobs:
+  maven:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { shop: ['', Corner] }
+    env: { MAVEN_ARGS_X: 1 }
+    steps:
+      - uses: actions/checkout@v5
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with: { java-version: '21', distribution: temurin, cache: maven }
+      - if: matrix.shop
+        run: echo "SHOP_NAME=${{ matrix.shop }}" >> "$GITHUB_ENV"
+      - run: mvn -B -ntp package --file pom.xml
+      - if: always()
+        run: echo "DIFF::reports=$(ls target/surefire-reports/*.xml | wc -l)"
+      - if: matrix.shop
+        uses: actions/upload-artifact@v5
+        with: { name: jar, path: target/*.jar }
+      - run: java -jar target/demo-0.0.1-SNAPSHOT.jar --server.port=8317 & for i in $(seq 1 60); do curl -sf localhost:8317/ && break; sleep 0.5; done; echo
+      - run: echo "DIFF::home=$(curl -s localhost:8317/) $(curl -s localhost:8317/actuator/health)"
+  gradle:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { shop: ['', Corner] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { java-version: '21', distribution: temurin, cache: gradle }
+      - if: matrix.shop
+        run: echo "SHOP_NAME=${{ matrix.shop }}" >> "$GITHUB_ENV"
+      - run: gradle build --console=plain
+      - if: always()
+        run: |
+          echo "DIFF::reports=$(ls build/test-results/test/*.xml | wc -l)"
+          echo "DIFF::st=$(git status --short | xargs)"
+  run:
+    needs: maven
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { name: jar }
+      - uses: actions/setup-java@v5
+        with: { java-version: '17', distribution: temurin }
+      - run: java -jar *.jar      # planted bug: built for Java 21

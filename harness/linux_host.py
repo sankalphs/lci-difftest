@@ -8,7 +8,7 @@ Environment:
   LCI          lci binary (default: lci on PATH)
   DT_HOME      private HOME for lci and the steps (default: ~/.cache/lci-difftest/home); keeps the user config clean
   DIFFTEST_WORK  clone directory (default: ~/.cache/lci-difftest/work)
-Tokens, CLAUDE* and GITHUB_* variables of the calling shell are removed: lci passes the host env to steps (ADR 0032).
+Tokens, CLAUDE*, AI_AGENT and GITHUB_* variables of the calling shell are removed: lci passes the host env to steps (ADR 0032).
 """
 import os, re, shutil, subprocess, sys
 import concurrent.futures as cf
@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import difftest as D  # noqa: E402
 
 CACHE = os.path.expanduser('~/.cache/lci-difftest')
-SCRUB = re.compile(r'TOKEN|SECRET|PASSWORD|API_?KEY|ACCESS_KEY|ASKPASS|^CLAUDE|^CCR_|^ANTHROPIC|^GH_|^GITHUB_|^GIT_(AUTHOR|COMMITTER|EDITOR)', re.I)
+SCRUB = re.compile(r'TOKEN|SECRET|PASSWORD|API_?KEY|ACCESS_KEY|ASKPASS|^CLAUDE|^AI_AGENT$|^CCR_|^ANTHROPIC|^GH_|^GITHUB_|^GIT_(AUTHOR|COMMITTER|EDITOR)', re.I)
 _sh = D.sh
 
 
