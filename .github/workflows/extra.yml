@@ -1,0 +1,59 @@
+name: extra
+on: [push, pull_request]
+jobs:
+  docs:
+    name: J ${{ github.ref_type }} docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-docs" >> "$GITHUB_OUTPUT"
+  build:
+    name: build of ${{ github.event_name }}
+    needs: [docs]
+    if: "always() && needs.docs.result != 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, max-parallel: 2, matrix: { k: [a, b], z: [1, 2], exclude: [{ k: a, z: 2 }], include: [{ k: c, extra: hi }] } }
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "docs=${{ needs.docs.result }}/${{ needs.docs.outputs.v }}" }
+      - id: o
+        run: echo "v=v-build" >> "$GITHUB_OUTPUT"
+      - run: echo build > "$GITHUB_WORKSPACE/f-build-${{ matrix.k }}-${{ matrix.z }}.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "build-${{ matrix.k }}-${{ matrix.z }}", path: "f-build-${{ matrix.k }}-${{ matrix.z }}.txt" }
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-scan" >> "$GITHUB_OUTPUT"
+      - run: echo scan > "$GITHUB_WORKSPACE/f-scan.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "scan", path: "f-scan.txt" }
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+  deploy:
+    name: deploy of ${{ github.event_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    continue-on-error: ${{ github.event_name == 'push' }}
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-deploy" >> "$GITHUB_OUTPUT"
+      - run: echo deploy > "$GITHUB_WORKSPACE/f-deploy.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "deploy", path: "f-deploy.txt" }
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
