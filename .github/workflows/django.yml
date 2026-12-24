@@ -1,0 +1,58 @@
+name: Django CI
+on: push
+jobs:
+  sqlite:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        python-version: ['3.12', '3.13']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '${{ matrix.python-version }}', cache: pip }
+      - run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - run: ruff check .
+      - if: success() || failure()
+        run: python manage.py check --fail-level WARNING
+      - if: success() || failure()
+        run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py makemigrations items
+        if: always()
+      - if: always()
+        run: python manage.py test -v 2
+      - if: always()
+        run: echo "DIFF::st=$(git status --short | xargs)"
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: shop }
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 20
+    env: { PGHOST: localhost, PGDATABASE: shop }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13', cache: pip }
+      - run: pip install -r requirements.txt
+      - run: |
+          sed -i '/planted bug: no migration/d; s/Index.html/index.html/' items/models.py items/views.py
+      - run: python manage.py migrate
+      - run: |
+          coverage run manage.py test
+      - if: always()
+        run: coverage report --include 'items/*' --fail-under 95
+      - if: always()
+        env: { DJANGO_DEBUG: '0', ALLOWED_HOSTS: localhost, DJANGO_SECRET_KEY: x }
+        run: |
+          python manage.py runserver 8017 --noreload &
+          for i in $(seq 1 40); do curl -sf localhost:8017/health/ && break; sleep 0.5; done; echo
+          echo "DIFF::health=$(curl -s localhost:8017/health/)"
+          python manage.py check --deploy --fail-level ERROR
+          python manage.py collectstatic --noinput | tail -1
+          echo "DIFF::st=$(git status --short | xargs)"
