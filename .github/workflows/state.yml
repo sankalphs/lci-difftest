@@ -1,0 +1,253 @@
+on: push
+jobs:
+  # st01: A git-ignored config file that the test reads
+  st01:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: cat local.json
+  # st02: A package that is only in the local `node_modules`
+  st02:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: node -e "require('ms-phantom')"
+  # st03: A git-ignored `.env`
+  st03:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: . ./.env && test -n "$KEY"
+  # st04: `PYTHONPATH=src` is exported in the shell of the developer
+  st04:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -c "import msapp"
+  # st05: Script without the exec bit in git, `core.fileMode=false`
+  st05:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./run-me.sh
+  # st06: An empty folder that git does not keep
+  st06:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo x > logs/app.log
+  # st07: A tag that was never pushed, `fetch-depth: 0`
+  st07:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - run: git describe --exact-match --tags --match "ms-local-*"
+  # st08: `git checkout main` with a local `main`
+  st08:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: git checkout -q main -- 2>/dev/null && git checkout -q -
+  # st09: `origin/main` is in the clone of the developer
+  st09:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: git rev-parse --verify origin/main
+  # st10: A nested repository that was added without `.gitmodules`
+  st10:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: cat vendor/lib/lib.txt
+  # st11: The real LFS file is on the disk, the pointer is in git
+  st11:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: test "$(wc -c < data.bin)" -gt 1000
+  # st12: A tool of the developer in `~/bin`
+  st12:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: mstool
+  # st13: A file in the home folder: `~/.mstoolrc`
+  st13:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: cat ~/.mstoolrc
+  # st14: A test with the local date
+  st14:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "$(date -d "2026-01-01T02:00:00Z" +%F)" = 2025-12-31
+  # st15: `gh` with the login of the developer
+  st15:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: gh auth token > /dev/null
+  # st16: Old build output, the build step is missing
+  st16:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: node dist/main.js
+  # st17: `make` finds old output and does not build
+  st17:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: make build/app
+  # st18: A git alias of the developer
+  st18:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: git st
+  # st19: A new file without `git add`
+  st19:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: cat newfile.txt
+  # st20: An edit that is not committed
+  st20:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: grep fixed app.txt
+  # st21: A link to a file outside the repository
+  st21:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: cat outlink
+  # st22: A server that runs on the machine of the developer
+  st22:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: curl -fsS http://127.0.0.1:18123/ > /dev/null
+  # st23: `.nvmrc` is git-ignored
+  st23:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+  # st24: `package-lock.json` is git-ignored: `npm ci`
+  st24:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci
+        working-directory: web
+  # st25: Docker action: `entrypoint.sh` without the exec bit in git
+  st25:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/dk
+  # st26: A new file that `.git/info/exclude` hides
+  st26:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: cat notes-secret.txt
+  # st27: `git update-index --skip-worktree` on a config file
+  st27:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: grep localhost conf.ini
+  # st28: An image that was built only on this machine: `docker run`
+  st28:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: docker run --rm ms-local-app:dev
+  # st29: An image that was built only on this machine: `container:`
+  st29:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: ms-local-app:dev
+    steps:
+      - run: echo hi
+  # st30: A package in the user site of Python
+  st30:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: python3 -c "import msdep"
+  # st31: An exported variable: `DATABASE_URL`
+  st31:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test -n "$DATABASE_URL"
+  # st32: A named docker volume or container of the developer
+  st32:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: docker inspect ms-dev-box > /dev/null
+  # st33: A git-ignored folder with the name of a build folder: source in `lib/`
+  st33:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: cat lib/core.txt
+  # st34: `git config --local` of the developer: `user.name` and `git commit`
+  st34:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: git commit -q --allow-empty -m x && git reset -q --soft HEAD~1
+  # st35: `cache: npm` and a git-ignored lock file
+  st35:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with:
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+  # st36: `hashFiles` of a git-ignored file as a cache key
+  st36:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: test -n "${{ hashFiles('web/package-lock.json') }}"
