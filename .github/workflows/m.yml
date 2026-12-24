@@ -1,0 +1,126 @@
+on: push
+jobs:
+  sock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p c-sock; cd c-sock; echo hi > z
+          python3 -c "import socket; socket.socket(socket.AF_UNIX).bind('k.sock')"
+      - {uses: actions/cache/save@v5, with: {path: c-sock, key: "adk-sock-${{ github.run_id }}"}}
+  fifo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p c-fifo; cd c-fifo; echo hi > z
+          mkfifo p
+      - {uses: actions/cache/save@v5, with: {path: c-fifo, key: "adk-fifo-${{ github.run_id }}"}}
+  dang:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p c-dang; cd c-dang; echo hi > z
+          ln -s nowhere l
+      - {uses: actions/cache/save@v5, with: {path: c-dang, key: "adk-dang-${{ github.run_id }}"}}
+  sparse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p c-sparse; cd c-sparse; echo hi > z
+          truncate -s 30000000 sp
+      - {uses: actions/cache/save@v5, with: {path: c-sparse, key: "adk-sparse-${{ github.run_id }}"}}
+  longn:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p c-longn; cd c-longn; echo hi > z
+          touch "$(printf 'n%.0s' $(seq 250))"
+      - {uses: actions/cache/save@v5, with: {path: c-longn, key: "adk-longn-${{ github.run_id }}"}}
+  odd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p c-odd; cd c-odd; echo hi > z
+          touch -- "-x" "a b" "\\b" "é"
+      - {uses: actions/cache/save@v5, with: {path: c-odd, key: "adk-odd-${{ github.run_id }}"}}
+  empty:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p c-empty; cd c-empty; echo hi > z
+          rm -f z
+      - {uses: actions/cache/save@v5, with: {path: c-empty, key: "adk-empty-${{ github.run_id }}"}}
+  ro:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p c-ro; cd c-ro; echo hi > z
+          chmod 444 z; mkdir d; chmod 555 d
+      - {uses: actions/cache/save@v5, with: {path: c-ro, key: "adk-ro-${{ github.run_id }}"}}
+  future:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p c-future; cd c-future; echo hi > z
+          touch -d 2099-01-01 z
+      - {uses: actions/cache/save@v5, with: {path: c-future, key: "adk-future-${{ github.run_id }}"}}
+  old:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p c-old; cd c-old; echo hi > z
+          touch -d 1960-01-01 z
+      - {uses: actions/cache/save@v5, with: {path: c-old, key: "adk-old-${{ github.run_id }}"}}
+  hard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p c-hard; cd c-hard; echo hi > z
+          ln z z2
+      - {uses: actions/cache/save@v5, with: {path: c-hard, key: "adk-hard-${{ github.run_id }}"}}
+  setid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: |
+          mkdir -p c-setid; cd c-setid; echo hi > z
+          chmod 6755 z
+      - {uses: actions/cache/save@v5, with: {path: c-setid, key: "adk-setid-${{ github.run_id }}"}}
+  look:
+    needs: [sock, fifo, dang, sparse, longn, odd, empty, ro, future, old, hard, setid]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - {id: sock, uses: actions/cache/restore@v5, with: {path: c-sock, key: "adk-sock-${{ github.run_id }}"}}
+      - {id: fifo, uses: actions/cache/restore@v5, with: {path: c-fifo, key: "adk-fifo-${{ github.run_id }}"}}
+      - {id: dang, uses: actions/cache/restore@v5, with: {path: c-dang, key: "adk-dang-${{ github.run_id }}"}}
+      - {id: sparse, uses: actions/cache/restore@v5, with: {path: c-sparse, key: "adk-sparse-${{ github.run_id }}"}}
+      - {id: longn, uses: actions/cache/restore@v5, with: {path: c-longn, key: "adk-longn-${{ github.run_id }}"}}
+      - {id: odd, uses: actions/cache/restore@v5, with: {path: c-odd, key: "adk-odd-${{ github.run_id }}"}}
+      - {id: empty, uses: actions/cache/restore@v5, with: {path: c-empty, key: "adk-empty-${{ github.run_id }}"}}
+      - {id: ro, uses: actions/cache/restore@v5, with: {path: c-ro, key: "adk-ro-${{ github.run_id }}"}}
+      - {id: future, uses: actions/cache/restore@v5, with: {path: c-future, key: "adk-future-${{ github.run_id }}"}}
+      - {id: old, uses: actions/cache/restore@v5, with: {path: c-old, key: "adk-old-${{ github.run_id }}"}}
+      - {id: hard, uses: actions/cache/restore@v5, with: {path: c-hard, key: "adk-hard-${{ github.run_id }}"}}
+      - {id: setid, uses: actions/cache/restore@v5, with: {path: c-setid, key: "adk-setid-${{ github.run_id }}"}}
+      - shell: python3 {0}
+        run: |
+          import os,stat
+          for k in ['sock', 'fifo', 'dang', 'sparse', 'longn', 'odd', 'empty', 'ro', 'future', 'old', 'hard', 'setid']:
+            r=[]
+            for d,ds,fs in sorted(os.walk('c-'+k)):
+              for f in sorted(ds+fs):
+                s=os.lstat(d+'/'+f); r.append('%s:%s:%d:%d:%d'%(f[:12],oct(s.st_mode),s.st_size if not stat.S_ISDIR(s.st_mode) else 0,s.st_nlink if stat.S_ISREG(s.st_mode) else 0,s.st_blocks>100))
+            print('DIFF::'+k+'='+ascii(' '.join(r)))
+      - run: ls -ld --time-style=+%Y c-*/z | awk '{print "DIFF::y_" $7 "=" $6}'
