@@ -1,0 +1,36 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./lint.sh
+  unit:
+    runs-on: ubuntu-latest
+    strategy: {matrix: {n: [1, 2]}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          sleep 0.2
+          grep -qx good src/val.txt
+          test "$(cat src/ver.txt)" = "$(cat ver.lock)"
+  build:
+    needs: [lint, unit]
+    runs-on: ubuntu-latest
+    outputs: {sum: "${{ steps.s.outputs.sum }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - id: s
+        run: |
+          mkdir -p out && cat src/* > out/all
+          echo "sum=$(cat src/ver.txt)" >> "$GITHUB_OUTPUT"
+  release:
+    needs: build
+    if: needs.build.outputs.sum != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: test "${{ needs.build.outputs.sum }}" = "$(cat ver.lock)"
