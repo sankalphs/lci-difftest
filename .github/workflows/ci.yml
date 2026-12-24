@@ -1,0 +1,101 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  docs:
+    name: Job DOCS
+    uses: ./.github/workflows/_c.yml
+    with: { who: "docs-one", bad: "no" }
+  build:
+    needs: [docs]
+    if: "always() && needs.docs.outputs.v == 'v-docs'"
+    uses: ./.github/workflows/_c.yml
+    with: { who: "build-one", bad: "no", up: "${{ needs.docs.outputs.v }}" }
+  gate:
+    name: Job GATE
+    needs: [docs, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "docs=${{ needs.docs.result }}/${{ needs.docs.outputs.v }} build=${{ needs.build.result }}/${{ needs.build.outputs.v }}" }
+      - id: o
+        run: echo "v=v-gate" >> "$GITHUB_OUTPUT"
+      - run: mkdir -p "$GITHUB_WORKSPACE/c" && echo gate > "$GITHUB_WORKSPACE/c/x"
+      - uses: actions/cache/save@v4
+        with: { path: c, key: "mq-gate-${{ github.run_id }}-${{ github.workflow }}" }
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  e2e:
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    defaults: { run: { working-directory: sub } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "build=${{ needs.build.result }}/${{ needs.build.outputs.v }}" }
+      - id: o
+        run: echo "v=v-e2e" >> "$GITHUB_OUTPUT"
+  pack:
+    needs: [e2e, build]
+    strategy: { fail-fast: false, matrix: { m: [p, q] } }
+    uses: ./.github/workflows/_c.yml
+    with: { who: "pack-${{ matrix.m }}", bad: "yes", up: "${{ needs.e2e.outputs.v }}" }
+  report:
+    needs: [gate]
+    if: "always() && needs.gate.result != 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "gate=${{ needs.gate.result }}/${{ needs.gate.outputs.v }}" }
+      - id: o
+        run: echo "v=v-report" >> "$GITHUB_OUTPUT"
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+  deploy:
+    name: Job DEPLOY
+    needs: [docs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    concurrency: grp-deploy
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "docs=${{ needs.docs.result }}/${{ needs.docs.outputs.v }}" }
+      - id: o
+        run: echo "v=v-deploy" >> "$GITHUB_OUTPUT"
+  test:
+    needs: [docs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, max-parallel: 2, matrix: { k: [a, b], z: [1, 2], exclude: [{ k: a, z: 2 }], include: [{ k: c, extra: hi }] } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "docs=${{ needs.docs.result }}/${{ needs.docs.outputs.v }}" }
+      - id: o
+        run: echo "v=v-test" >> "$GITHUB_OUTPUT"
+      - run: test ${{ matrix.k }} != a
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-scan" >> "$GITHUB_OUTPUT"
+      - run: mkdir -p "$GITHUB_WORKSPACE/c" && echo scan > "$GITHUB_WORKSPACE/c/x"
+      - uses: actions/cache/save@v4
+        with: { path: c, key: "mq-scan-${{ github.run_id }}-${{ github.workflow }}" }
+      - run: exit 5
+        continue-on-error: true

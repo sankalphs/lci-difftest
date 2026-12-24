@@ -1,0 +1,31 @@
+name: extra
+on: [push, pull_request]
+jobs:
+  deploy:
+    strategy: { fail-fast: false, matrix: { m: [p, q] } }
+    uses: ./.github/workflows/_c.yml
+    with: { who: "deploy-${{ matrix.m }}", bad: "no" }
+  docs:
+    needs: [deploy]
+    strategy: { fail-fast: false, matrix: { m: [p, q] } }
+    uses: ./.github/workflows/_c.yml
+    with: { who: "docs-${{ matrix.m }}", bad: "no", up: "${{ needs.deploy.outputs.v }}" }
+  scan:
+    needs: [deploy, docs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "deploy=${{ needs.deploy.result }}/${{ needs.deploy.outputs.v }} docs=${{ needs.docs.result }}/${{ needs.docs.outputs.v }}" }
+      - id: o
+        run: echo "v=v-scan" >> "$GITHUB_OUTPUT"
+      - run: exit 3
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  lint:
+    name: lint of ${{ github.event_name }}
+    needs: [deploy, docs]
+    if: "!failure() && !cancelled()"
+    uses: ./.github/workflows/_c.yml
+    with: { who: "lint-one", bad: "no", up: "${{ needs.deploy.outputs.v }}" }
