@@ -84,7 +84,7 @@ The away-and-back rows need that no checkout step starts while HEAD is elsewhere
 ## Orchestrator
 
 - All repro blocks repeated on e0abca6, 5b2d0a9 and batch/13. lq1 has the mechanism of the closed #220 (which also names a branch switch), so it is a comment there and no issue.
-- One of 13 runs of the #1116 block gave 9 and 11 (the committed content) in place of 9 and 10. Cause: the copy of the index in `workingTree` loses the modification time that git needs for a file of the same second. With aligned seconds 9 of 9 on each build. Added to the comment on #1116.
+- One of 13 runs of the #1116 block gave 9 and 11 (the committed content) in place of 9 and 10. Cause: the copy of the index in `workingTree` loses the modification time that git needs for a file of the same second. With aligned seconds 9 of 9 (3 on each build). Added to the comment on #1116.
 
 ## Filing (orchestrator)
 - #1454-#1459 (lq5 #1454, lq2 #1455, lq3 #1456, lq4 #1457, lq6 #1458, lq7 #1459). Comments #220, #1083, #1116, #1174, #1439. All blocks repeated on three builds.
