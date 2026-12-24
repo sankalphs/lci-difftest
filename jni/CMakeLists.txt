@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.20)
+project(acj C)
+find_package(JNI REQUIRED)
+file(STRINGS "$ENV{JAVA_HOME}/release" v REGEX "^JAVA_VERSION=")
+string(REGEX MATCH "[0-9]+" v "${v}")
+message(STATUS "AC jni=${JNI_FOUND} ${v}")
+add_library(acj SHARED acj.c)
+target_include_directories(acj PRIVATE ${JNI_INCLUDE_DIRS} ${CMAKE_BINARY_DIR})

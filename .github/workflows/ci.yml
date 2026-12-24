@@ -1,0 +1,84 @@
+name: ac-pack
+on: push
+jobs:
+  deb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {SOURCE_DATE_EPOCH: '1700000000'}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          dpkg-deb -Zgzip --root-owner-group --build pkg hello.deb
+          echo "DIFF::deb=$(sha256sum < hello.deb)"
+          echo "DIFF::list=$(dpkg-deb -c hello.deb | awk '{print $1,$2,$6}' | tr '\n' '|')"
+      - run: |
+          mkdir -p gen/DEBIAN gen/usr/bin && cp pkg/DEBIAN/control gen/DEBIAN/ && install pkg/usr/bin/hello-ac gen/usr/bin/ && echo conf > gen/usr/bin/x.conf
+          dpkg-deb -Zgzip --root-owner-group --build gen gen.deb
+          echo "DIFF::gendeb=$(sha256sum < gen.deb)"
+          echo "DIFF::genlist=$(dpkg-deb -c gen.deb | awk '{print $1,$2,$6}' | tr '\n' '|')"
+      - run: |
+          cd src && dpkg-buildpackage -b -us -uc -d > ../bp.log 2>&1 || { tail -20 ../bp.log; exit 1; }
+          cd .. && ls *.deb *.changes *.buildinfo && dpkg-deb -c ac-tool_1.0_amd64.deb
+          echo "DIFF::bplist=$(dpkg-deb -c ac-tool_1.0_amd64.deb | awk '{print $1,$2,$6}' | tr '\n' '|')"
+          echo "DIFF::path=$(dpkg-deb --fsys-tarfile ac-tool_1.0_amd64.deb | tar xO ./usr/bin/ac-tool | strings | grep -c "$GITHUB_WORKSPACE")"
+          echo "DIFF::flags=$(dpkg-buildflags --get CFLAGS | sed "s#$PWD#.#g")"
+  tar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::tar=$(tar --sort=name --mtime=@1700000000 --owner=0 --group=0 --numeric-owner -cf - share pkg | sha256sum)"
+          echo "DIFF::plainmodes=$(tar -cf - share pkg | tar tvf - | awk '{print $1,$6}' | sort -k2 | tr '\n' '|')"
+          mkdir out && for i in b a C _d; do echo $i > out/$i; done && ln -s a out/link
+          echo "DIFF::gentar=$(tar --sort=name --mtime=@1700000000 --owner=0 --group=0 --numeric-owner -cf - out | sha256sum)"
+          echo "DIFF::order=$(tar -cf - out/* | tar tf - | tr '\n' ' ')"
+          find out share -exec touch -h -d '2024-01-02 03:04:06' {} + && (cd out && zip -qXr ../o.zip $(ls) && cd .. && echo "DIFF::zip=$(sha256sum < o.zip)" && unzip -Z o.zip | tail -n +3)
+          echo "DIFF::git=$(git archive HEAD share | sha256sum)"
+          cd share && sha256sum -c ../SHA256SUMS > /dev/null && echo "DIFF::sums=ok"
+      - run: |
+          curl -fsSL https://github.com/megastep/makeself/archive/refs/tags/release-2.5.0.tar.gz | tar xz -C "$RUNNER_TEMP"
+          "$RUNNER_TEMP"/makeself-release-2.5.0/makeself.sh --nox11 --tar-extra "--sort=name --mtime=@1700000000 --owner=0 --group=0" --packaging-date "2023-11-14" share s.run ac cat a.txt > /dev/null 2>&1
+          sh s.run --quiet | tail -1; echo "DIFF::ms=$(sh s.run --list | awk '{print $1,$6}' | sort | tr '\n' '|')"
+      - run: rpm --version > /dev/null 2>&1 && echo has rpm || echo no rpm
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.11'}
+      - run: pip install -q meson==1.6.0 ninja==1.12.1 pyinstaller==6.11.1 setuptools==75.6.0 wheel==0.45.1
+      - run: |
+          echo "DIFF::pc=$(pkg-config --modversion python-3.11-embed 2>&1 | tail -1)"
+          echo "DIFF::pc3=$(pkg-config --modversion python3-embed 2>&1 | tail -1)"
+          cmake -S embed -B b1 > cm.log 2>&1 || { tail -20 cm.log; exit 1; }; grep AC cm.log
+          echo "DIFF::cmakepy=$(sed -n 's/.*AC py=//p' cm.log)"
+          cmake --build b1 && ./b1/emb && echo "DIFF::emb=$(./b1/emb)"
+      - if: always()
+        run: |
+          cc embed/main.c $(python3-config --cflags --embed 2>/dev/null) $(python3-config --ldflags --embed) -o emb2 && echo "DIFF::emb2=$(./emb2)"
+      - if: always()
+        run: |
+          meson setup embed bm > ms.log 2>&1; echo "DIFF::mesonpy=$(grep -o 'Dependency python found: .*' ms.log | cut -c1-40)"; meson compile -C bm > mc.log 2>&1 || tail -20 mc.log; ./bm/emb
+      - if: always()
+        run: |
+          cd embed && printf 'from setuptools import setup, Extension\nsetup(name="acx",version="1",ext_modules=[Extension("acx",["acx.c"])])\n' > setup.py && pip wheel -q --no-build-isolation --no-deps -w ../wh . && ls ../wh && echo "DIFF::wheel=$(ls ../wh)" && pip install -q ../wh/*.whl && echo "DIFF::acx=$(python -c 'import acx;print(acx.f())')"
+      - if: always()
+        run: |
+          printf 'import sqlite3,ssl,ctypes,sys\nprint("frozen",sys.version_info[:2])\n' > app.py && pyinstaller --onefile -y app.py > pi.log 2>&1 || tail -20 pi.log; echo "DIFF::pyi=$(./dist/app)"
+  java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 21}
+      - run: |
+          cmake -S jni -B bj > j.log 2>&1 || { tail j.log; exit 1; }; echo "DIFF::jni=$(sed -n 's/.*AC jni=//p' j.log)"
+          mkdir cls && javac -h bj -d cls jni/Main.java && cmake --build bj > /dev/null && java -Djava.library.path=bj -cp cls Main
+      - run: |
+          jar --create --file in.jar --main-class Main --date=2023-11-14T00:00:00Z -C cls . && mkdir jin && cp in.jar jin/ && echo "DIFF::jarlist=$(unzip -Z jin/in.jar | awk '{print $1,$NF}' | tr '\n' '|' | cut -c1-200)"
+          jpackage --type app-image --name acapp --input jin --main-jar in.jar --dest img --java-options -Djava.library.path="$PWD/bj" && ./img/acapp/bin/acapp
+      - run: |
+          jpackage --type deb --name acapp --input jin --main-jar in.jar --dest imgd > jp.log 2>&1; echo "rc=$?"; tail -3 jp.log

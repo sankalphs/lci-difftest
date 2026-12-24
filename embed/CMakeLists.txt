@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(emb C)
+find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
+message(STATUS "AC py=${Python3_VERSION}")
+add_executable(emb main.c)
+target_link_libraries(emb Python3::Python)
