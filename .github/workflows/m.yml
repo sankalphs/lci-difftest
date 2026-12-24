@@ -1,0 +1,19 @@
+on: push
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |
+          mkdir -p .cache
+          head -c 60000000 /dev/urandom > .cache/data
+          (for i in $(seq 400); do echo line >> .cache/data; sleep 0.05; done) > /dev/null 2>&1 &
+      - uses: actions/cache/save@v5
+        with: {path: .cache, key: "ad-${{ github.run_id }}"}
+  use:
+    needs: save
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - {id: c, uses: actions/cache/restore@v5, with: {path: .cache, key: "ad-${{ github.run_id }}"}}
+      - run: echo "DIFF::hit=[${{ steps.c.outputs.cache-hit }}]"
