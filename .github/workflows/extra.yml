@@ -1,0 +1,42 @@
+name: extra
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-build" >> "$GITHUB_OUTPUT"
+  lint:
+    needs: [build]
+    if: "needs.build.result == 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "build=${{ needs.build.result }}/${{ needs.build.outputs.v }}" }
+      - id: o
+        run: echo "v=v-lint" >> "$GITHUB_OUTPUT"
+      - run: echo lint > "$GITHUB_WORKSPACE/f-lint.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "lint", path: "f-lint.txt" }
+  docs:
+    needs: [build, lint]
+    if: "success()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "build=${{ needs.build.result }}/${{ needs.build.outputs.v }} lint=${{ needs.lint.result }}/${{ needs.lint.outputs.v }}" }
+      - id: o
+        run: echo "v=v-docs" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v5
+        with: { pattern: "lint*", path: "${{ github.workspace }}/in", merge-multiple: true }
+      - run: echo "DIFF::in=$(ls "$GITHUB_WORKSPACE/in" | sort | tr '\n' ' ')"
+      - run: exit 3
