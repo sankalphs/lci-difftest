@@ -1,0 +1,46 @@
+name: cache
+on: push
+jobs:
+  deps:
+    needs: look
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {hit: "${{ steps.c.outputs.cache-hit }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - id: c
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor
+            ${{ github.workspace }}/meta
+          key: mt-dl-v1-${{ hashFiles('deps.txt') }}
+          restore-keys: mt-dl-v1-
+      - run: |
+          echo "DIFF::hit=${{ steps.c.outputs.cache-hit }}"
+          echo "DIFF::before=$(ls vendor 2>/dev/null | tr '\n' ' ')"
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: ./fetch.sh
+      - run: ./verify.sh
+  use:
+    needs: deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            vendor
+            ${{ github.workspace }}/meta
+          key: mt-dl-v1-${{ hashFiles('deps.txt') }}
+          fail-on-cache-miss: true
+      - run: echo "DIFF::use=$(ls vendor | tr '\n' ' ')"
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache/restore@v4
+        id: k
+        with: {path: nothing, key: mt-dl-never, restore-keys: mt-dl-v1-}
+      - run: echo "DIFF::look=${{ steps.k.outputs.cache-matched-key }}"

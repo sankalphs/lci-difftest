@@ -1,0 +1,35 @@
+name: act
+on: push
+env: {REGION: eu}
+jobs:
+  use:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    name: use ${{ matrix.label }}
+    strategy: {fail-fast: false, matrix: {label: [one, two], strict: [true]}}
+    env: {STAGE: "${{ vars.STAGE || 'dev' }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - id: g
+        uses: ./actions/greet
+        with: {who: "${{ env.REGION }}"}
+      - uses: ./actions/js
+        with: {text: "${{ steps.g.outputs.text }}"}
+      - run: echo "DIFF::stage=$STAGE $REGION"; test "$STAGE" = dev
+        env: {REGION: us}
+  dup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    name: dup ${{ matrix.label }}
+    strategy: {fail-fast: false, matrix: {label: [one, two]}}
+    outputs: {o: "${{ steps.o.outputs.o }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - id: o
+        run: echo "o=$(cat word.txt)" >> "$GITHUB_OUTPUT"; test "$(cat word.txt)" != bad
+  after:
+    needs: dup
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{run: 'echo "DIFF::after=${{ needs.dup.result }} ${{ needs.dup.outputs.o }}"'}]

@@ -1,0 +1,23 @@
+name: svc
+on: push
+jobs:
+  redis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      cache:
+        image: redis:7-alpine
+        ports: ["6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 15
+    steps:
+      - uses: actions/checkout@v5
+      - env: {PORT: "${{ job.services.cache.ports['6379'] }}"}
+        run: python3 app/check.py
+  box:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: python:3.12-slim
+    steps:
+      - uses: actions/checkout@v5
+      - run: python app/pure.py
+      - run: echo "DIFF::where=$(python -c 'import sys; print(sys.version_info[1])')"

@@ -1,0 +1,31 @@
+name: mono
+on: push
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      pkgs: ${{ steps.l.outputs.pkgs }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: l
+        run: echo "pkgs=$(ls packages | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+  test:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: {pkg: "${{ fromJSON(needs.list.outputs.pkgs) }}"}
+    defaults: {run: {working-directory: "packages/${{ matrix.pkg }}"}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./test.sh
+      - run: 'echo "DIFF::pkg_${{ matrix.pkg }}=$(cat name)"'
+  gate:
+    needs: [list, test]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::gate=${{ needs.test.result }}"; test "${{ needs.test.result }}" = success

@@ -1,0 +1,41 @@
+name: release
+on: push
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      v: ${{ steps.v.outputs.v }}
+      pre: ${{ contains(steps.v.outputs.v, '-') }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        run: echo "v=$(cat VERSION)" >> "$GITHUB_OUTPUT"
+  notes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: grep -q "^## $(cat VERSION)$" CHANGELOG.md
+  package:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {matrix: {kind: [src, doc]}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir -p out && tar cf "out/${{ matrix.kind }}-${{ needs.version.outputs.v }}.tar" ${{ matrix.kind }}
+      - uses: actions/upload-artifact@v4
+        with: {name: "pkg-${{ matrix.kind }}", path: out/*.tar, if-no-files-found: error}
+  publish:
+    needs: [version, notes, package]
+    if: needs.version.outputs.pre == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {pattern: pkg-*, merge-multiple: true, path: in}
+      - run: |
+          echo "DIFF::files=$(ls in | tr '\n' ' ')"
+          test "$(ls in | wc -l)" = 2
+          tar tf "in/src-${{ needs.version.outputs.v }}.tar" | grep -q src/main.txt
