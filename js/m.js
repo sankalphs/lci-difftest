@@ -1,0 +1,1 @@
+const fs=require('fs');const e=process.env;fs.appendFileSync(1,'DIFF::jsnames='+Object.keys(e).sort().join(' ')+'\nDIFF::js='+[e.HOME,e.PATH,e.CI,process.cwd().replace(/(\/__w).*/,'$1'),e.V_ML].join('|')+'\n');
