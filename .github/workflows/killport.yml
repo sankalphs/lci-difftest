@@ -1,0 +1,19 @@
+name: killport
+on: push
+defaults: {run: {working-directory: killport}}
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools of this test
+        working-directory: /tmp
+        run: |
+          mkdir -p /tmp/n && cd /tmp/n && npm init -y > /dev/null && npm install --silent --no-audit --no-fund kill-port && echo /tmp/n/node_modules/.bin >> "$GITHUB_PATH"
+      - run: |
+          npx --no-install kill-port 3000 || true
+          sleep 1
+          python3 -m http.server 3000 > /dev/null 2>&1 &
+          curl -sf --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/a.c > /dev/null
+          npx --no-install kill-port 3000

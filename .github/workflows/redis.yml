@@ -1,0 +1,21 @@
+name: redis
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools of this test
+        working-directory: /tmp
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends redis-server > /dev/null; sudo systemctl stop redis-server epmd 2>/dev/null || true
+      - run: |
+          redis-server --daemonize yes
+          sleep 1
+          redis-cli flushall
+          redis-cli set user:1 ann
+          test "$(redis-cli dbsize)" = 1
+      - if: ${{ !cancelled() }}
+        run: |
+          redis-cli shutdown nosave

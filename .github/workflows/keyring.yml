@@ -1,0 +1,20 @@
+name: keyring
+on: push
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools of this test
+        working-directory: /tmp
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends gnome-keyring libsecret-tools dbus > /dev/null; sudo systemctl stop gnome-keyring libsecret-tools dbus epmd 2>/dev/null || true
+      - run: |
+          [ -n "$DBUS_SESSION_BUS_ADDRESS" ] || { a=$(dbus-daemon --session --fork --print-address); export DBUS_SESSION_BUS_ADDRESS=$a; echo "DBUS_SESSION_BUS_ADDRESS=$a" >> "$GITHUB_ENV"; }
+          printf ci | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+          printf ci-token | timeout 20 secret-tool store --label=t service acme account ci
+          test "$(timeout 20 secret-tool lookup service acme account ci)" = ci-token
+      - if: ${{ !cancelled() }}
+        run: |
+          timeout 20 secret-tool clear service acme

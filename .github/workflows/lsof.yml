@@ -1,0 +1,19 @@
+name: lsof
+on: push
+defaults: {run: {working-directory: lsof}}
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools of this test
+        working-directory: /tmp
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends lsof > /dev/null; sudo systemctl stop lsof epmd 2>/dev/null || true
+      - run: |
+          lsof -ti tcp:3002 | xargs -r kill -9
+          sleep 1
+          python3 -m http.server 3002 > /dev/null 2>&1 &
+          curl -sf --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:3002/a.c > /dev/null
+          lsof -ti tcp:3002 | xargs -r kill -9

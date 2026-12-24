@@ -1,0 +1,19 @@
+name: gpgagent
+on: push
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools of this test
+        working-directory: /tmp
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends gnupg > /dev/null; sudo systemctl stop gnupg epmd 2>/dev/null || true
+      - run: |
+          export GNUPGHOME=$RUNNER_TEMP/g; mkdir -m 700 "$GNUPGHOME"
+          gpg --batch -q --passphrase "" --quick-gen-key "ci <ci@example.invalid>" ed25519 sign never
+          echo 1 > f; gpg --batch --yes --sign f
+      - if: ${{ !cancelled() }}
+        run: |
+          gpgconf --kill gpg-agent
