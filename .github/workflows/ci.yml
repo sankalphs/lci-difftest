@@ -1,0 +1,85 @@
+name: act
+on: push
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sum: ${{ steps.c.outputs.sum }}
+      where: ${{ steps.c.outputs.where }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: c
+        uses: ./.github/actions/comp
+        with: { who: you }
+      - run: |
+          echo "$GITHUB_WORKSPACE/bin" >> "$GITHUB_PATH"
+          echo "REL=${{ steps.c.outputs.where }}" >> "$GITHUB_ENV"
+          { echo 'ML<<X'; echo "one"; echo "two"; echo X; } >> "$GITHUB_ENV"
+      - run: antool "$REL" "$ML"
+      - run: |
+          mkdir -p dist/sub "$HOME/ancache" "$RUNNER_TEMP/out"
+          echo a > dist/a.txt; echo b > dist/sub/b.txt; echo c > dist/skip.log; echo d > "$RUNNER_TEMP/out/d.txt"
+          echo cached > "$HOME/ancache/v"; echo cached2 > dist/cc
+      - uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/ancache
+            dist/cc
+          key: an-${{ hashFiles('data/**') }}-${{ github.run_id }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: |
+            dist/**
+            !dist/skip.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: temp
+          path: ${{ runner.temp }}/out
+      - run: echo "sum ${{ steps.c.outputs.sum }}" >> "$GITHUB_STEP_SUMMARY"
+  use:
+    needs: make
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: { n: [1, 2] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { path: got }
+      - run: echo "DIFF::got${{ matrix.n }}=$(cd got && find . -type f | sort | tr '\n' ' ')"
+      - id: r
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/ancache
+            dist/cc
+          key: an-${{ hashFiles('data/**') }}-${{ github.run_id }}
+      - run: echo "DIFF::cache${{ matrix.n }}=${{ steps.r.outputs.cache-hit }} $(cat "$HOME/ancache/v") $(cat dist/cc)"
+      - run: echo "DIFF::needs${{ matrix.n }}=${{ needs.make.outputs.sum }} ${{ needs.make.outputs.where }}"
+      - if: matrix.n == 2
+        run: exit 7
+  bg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - id: srv
+        background: true
+        run: |
+          echo "v=bg" >> "$GITHUB_OUTPUT"
+          echo "$PWD" > where.txt
+      - wait: [srv]
+      - run: echo "DIFF::bg=${{ steps.srv.outputs.v }} $([ "$(cat where.txt)" = "$PWD" ] && echo same)"
+  call:
+    needs: make
+    uses: ./.github/workflows/callee.yml
+    with: { v: "${{ needs.make.outputs.sum }}" }
+  after:
+    needs: call
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::callout=${{ needs.call.outputs.r }}"
