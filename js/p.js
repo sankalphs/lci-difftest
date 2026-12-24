@@ -1,0 +1,1 @@
+const fs=require('fs');console.log('DIFF::jspost_exists='+fs.existsSync(process.env.INPUT_P));

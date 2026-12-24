@@ -1,0 +1,1 @@
+const fs=require('fs');const p=process.env.INPUT_P;console.log('DIFF::js_exists='+fs.existsSync(p)+' '+p.replace(/^.*\/(?=[^/]+\/[^/]+$)/,''));
