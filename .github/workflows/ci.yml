@@ -1,0 +1,24 @@
+name: ac-min-pulumi
+on: push
+env:
+  PULUMI_CONFIG_PASSPHRASE: dummy
+  PULUMI_SKIP_UPDATE_CHECK: 'true'
+jobs:
+  deploy:                         # planted: this job has no login step and no PULUMI_ACCESS_TOKEN
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: curl -fsSL https://github.com/pulumi/pulumi/releases/download/v3.143.0/pulumi-v3.143.0-linux-x64.tar.gz | tar xz -C "$RUNNER_TEMP" pulumi/pulumi pulumi/pulumi-language-yaml
+      - run: PATH="$RUNNER_TEMP/pulumi:$PATH" pulumi up --yes --stack prod --non-interactive
+  try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: curl -fsSL https://github.com/pulumi/pulumi/releases/download/v3.143.0/pulumi-v3.143.0-linux-x64.tar.gz | tar xz -C "$RUNNER_TEMP" pulumi/pulumi pulumi/pulumi-language-yaml
+      - run: |
+          export PATH="$RUNNER_TEMP/pulumi:$PATH"
+          pulumi login --local
+          pulumi stack init ci --non-interactive
+          pulumi up --yes --stack ci --non-interactive
