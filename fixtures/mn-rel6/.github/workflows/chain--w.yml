@@ -1,0 +1,131 @@
+jobs:
+  zqnode:
+    runs-on: "${{ 'ubuntu-latest' }}"
+    timeout-minutes: "${{ 5 }}"
+    strategy:
+      fail-fast: "${{ false }}"
+      matrix:
+        v: ["20", "22.x"]
+    steps:
+    - {run: ":", working-directory: "/", if: false, name: "zqnoop"}
+    - &id004 {uses: "actions/checkout@v6"}
+    - {run: ":", working-directory: "/", name: "zqnoop", if: "always()"}
+    - name: "${{ 'n' }}"
+      with: {node-version: "${{ format('{0}', matrix['v']) }}"}
+      uses: "actions/setup-node@v6"
+      id: "zqn"
+    - &id005
+      env: {}
+      name: "zqnoop"
+      run: ":"
+      working-directory: "/"
+    - name: "${{ 's' }}"
+      uses: "./.github/a-chain/zqcomp1"
+      with: {zqsh: "bash -e {0}", zqs: "echo \"DIFF::n=$(node -v | cut -d. -f1) ${{ startsWith(steps['zqn']['outputs']['node-version'], 'v2') }} [${{ steps['zqn']['outputs']['cache-hit'] }}] $(which node | grep -c hostedtoolcache\\\\\\|lci)\"", zqwd: "."}
+    - &id001 {run: ":", name: "zqnoop", working-directory: "/"}
+    - name: "${{ 'n2' }}"
+      with: {node-version-file: "${{ 'app/.nvmrc' }}"}
+      uses: "actions/setup-node@v6"
+      id: "zqn2"
+    - &id002 {working-directory: "/", name: "zqnoop", run: ":"}
+    - uses: "./.github/a-chain/zqcomp1"
+      name: "${{ 's2' }}"
+      with: {zqsh: "bash -e {0}", zqs: "echo \"DIFF::n2=$(node -v | cut -d. -f1)\"; npm -v | grep -c . | sed 's/^/DIFF::npm=/'", zqwd: "."}
+    - *id001
+    - id: "zqn3"
+      uses: "actions/setup-node@v6"
+      name: "${{ 'n3' }}"
+      with: {node-version-file: "${{ 'app/package.json' }}", check-latest: "${{ false }}"}
+    - &id003 {name: "zqnoop", run: ":", working-directory: "/"}
+    - uses: "./.github/a-chain/zqcomp1"
+      with: {zqs: "echo \"DIFF::n3=$(node -v | cut -d. -f1) $(node -p 'require(\"./package.json\").name')\"", zqwd: "${{ 'app' }}", zqsh: "bash -e {0}"}
+      name: "${{ 's3' }}"
+    - {working-directory: "/", if: false, name: "zqnoop", run: ":"}
+    - id: "zqbad"
+      uses: "actions/setup-node@v6"
+      name: "${{ 'bad' }}"
+      continue-on-error: "${{ true }}"
+      with: {node-version: "${{ '999' }}"}
+    - *id002
+    - uses: "actions/setup-node@v6"
+      name: "${{ 'bad2' }}"
+      with: {node-version-file: "${{ 'nope' }}"}
+      continue-on-error: "${{ true }}"
+      id: "zqbad2"
+    - {working-directory: "/", run: ":", name: "zqnoop"}
+    - uses: "./.github/a-chain/zqcomp1"
+      name: "${{ 's4' }}"
+      with: {zqwd: ".", zqs: "echo \"DIFF::bad=${{ steps['zqbad']['outcome'] }} ${{ steps['zqbad2']['outcome'] }}\"", zqsh: "bash -e {0}"}
+    - *id003
+    - name: "${{ 'nc' }}"
+      id: "zqnc"
+      uses: "actions/setup-node@v6"
+      with: {node-version: "${{ 22 }}", cache-dependency-path: "${{ 'app/package-lock.json' }}", cache: "${{ 'npm' }}"}
+    - {working-directory: "/", run: ":", if: "always()", name: "zqnoop"}
+    - with: {zqwd: "${{ 'app' }}", zqs: "npm ci --ignore-scripts --no-audit --no-fund > /dev/null; echo \"DIFF::ci=$? [${{ steps['zqnc']['outputs']['cache-hit'] }}]\"", zqsh: "bash -e {0}"}
+      uses: "./.github/a-chain/zqcomp1"
+      name: "${{ 's5' }}"
+  zqpy:
+    timeout-minutes: "${{ 5 }}"
+    steps:
+    - *id003
+    - *id004
+    - &id006 {name: "zqnoop", working-directory: "/", run: ":"}
+    - with: {python-version: "${{ '3.12' }}"}
+      name: "${{ 'p' }}"
+      id: "zqp"
+      uses: "actions/setup-python@v6"
+    - run: ":"
+      env: {}
+      name: "zqnoop"
+      working-directory: "/"
+    - with: {zqwd: ".", zqs: "echo \"DIFF::p=$(python -c 'import sys; print(sys.version_info[:2])') ${{ startsWith(steps['zqp']['outputs']['python-version'], '3.12') }} $(python -c 'import sys,os; print(os.path.exists(sys.executable))')\"", zqsh: "bash -e {0}"}
+      uses: "./.github/a-chain/zqcomp1"
+      name: "${{ 's' }}"
+    - env: {}
+      name: "zqnoop"
+      working-directory: "/"
+      run: ":"
+    - name: "${{ 'q' }}"
+      with:
+        python-version: "${{ '3.11\n3.12\n' }}"
+      uses: "actions/setup-python@v6"
+    - *id002
+    - name: "${{ 's2' }}"
+      with: {zqwd: ".", zqsh: "bash -e {0}", zqs: "echo \"DIFF::q=$(python -c 'import sys; print(sys.version_info[1])') $(python3.11 -c 'import sys; print(sys.version_info[1])')\""}
+      uses: "./.github/a-chain/zqcomp1"
+    - {name: "zqnoop", working-directory: "/", if: "always()", run: ":"}
+    - name: "${{ 's3' }}"
+      with:
+        zqs: "import sys\nprint('DIFF::r=%d' % sys.version_info[1])\n"
+        zqsh: "python"
+        zqwd: "."
+      uses: "./.github/a-chain/zqcomp1"
+    - {run: ":", working-directory: "/", name: "zqnoop"}
+    - with: {update-environment: "${{ false }}", python-version: "${{ '3.12' }}"}
+      uses: "actions/setup-python@v6"
+      id: "zqu"
+      name: "${{ 'u' }}"
+    - *id001
+    - uses: "./.github/a-chain/zqcomp1"
+      name: "${{ 's4' }}"
+      with: {zqwd: ".", zqsh: "bash -e {0}", zqs: "echo \"DIFF::u=${{ steps['zqu']['outputs']['python-path'] != '' }}\""}
+    runs-on: "${{ 'ubuntu-latest' }}"
+  zqgo:
+    timeout-minutes: "${{ 5 }}"
+    steps:
+    - *id005
+    - with: {path: "${{ 'x' }}"}
+      uses: "actions/checkout@v6"
+    - *id006
+    - with: {go-version-file: "${{ 'x/app/go.mod' }}", cache: "${{ false }}"}
+      id: "zqg"
+      uses: "actions/setup-go@v6"
+      name: "${{ 'g' }}"
+    - *id006
+    - with: {zqs: "echo \"DIFF::g=$(go env GOVERSION | cut -d. -f1,2) ${{ startsWith(steps['zqg']['outputs']['go-version'], '1.2') }} $(ls x | tr '\\n' ' ')\"; rm -rf x", zqwd: ".", zqsh: "bash -e {0}"}
+      name: "${{ 's' }}"
+      uses: "./.github/a-chain/zqcomp1"
+    runs-on: "${{ 'ubuntu-latest' }}"
+name: "b4 setup"
+on: "push"

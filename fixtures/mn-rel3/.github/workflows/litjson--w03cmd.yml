@@ -1,0 +1,108 @@
+name: w03 commands
+on: push
+env:
+  TOP: ${{ fromJSON('"t ''q'' \"d\" $HOME ü"') }}
+  ML: ${{ fromJSON('"l1\nl2\n"') }}
+jobs:
+  c:
+    runs-on: ${{ fromJSON('"ubuntu-latest"') }}
+    timeout-minutes: ${{ 5 }}
+    outputs:
+      a: ${{ format('{0}', steps.o.outputs.a) }}
+      x: ${{ format('{0}', steps.o.outputs.x) }}
+      j: ${{ format('{0}', steps.o.outputs.j) }}
+    steps:
+    - uses: actions/checkout@v6
+    - id: o
+      name: ${{ fromJSON('"o"') }}
+      run: |
+        printf 'a=1\nx=k=v=w\na=2\n' >> "$GITHUB_OUTPUT"
+        printf 'j<<X\n{"p": [1, 2.50, "é"], "q": null}\nX\n' >> "$GITHUB_OUTPUT"
+        printf 'EV<<Y Z\n one\n\n two \nY Z\nEW=  lead\n' >> "$GITHUB_ENV"
+        echo "::group::g"; echo "in group"; echo "::endgroup::"
+        echo "::set-output name=old::ov%25%0Anl"
+        printf 'no newline at end'
+    - name: ${{ fromJSON('"r"') }}
+      run: |
+        echo "DIFF::ev=$(printf %s "$EV" | tr '\n' '~')|$EW|$TOP|$(printf %s "$ML" | tr '\n' '~')"
+        echo "DIFF::old=$(printf %s '${{ steps.o.outputs.old }}' | tr '\n' '~') ${{ steps.o.outputs.a }} ${{ steps.o.outputs.x }} ${{ fromJSON(steps.o.outputs.j).p[1] }} ${{ fromJSON(steps.o.outputs.j).q == null }}"
+    - name: ${{ fromJSON('"m"') }}
+      run: |
+        cat > "$RUNNER_TEMP/pm.json" <<'X'
+        {"problemMatcher":[{"owner":"mn","severity":"warning","pattern":[{"regexp":"^(\\S+):(\\d+):(\\d+): (E\\d+) (.*)$","file":1,"line":2,"column":3,"code":4,"message":5}]}]}
+        X
+        echo "::add-matcher::$RUNNER_TEMP/pm.json"
+        echo "data/a.txt:1:2: E10 bad thing"
+        echo "::remove-matcher owner=mn::"
+        echo "data/a.txt:1:2: E11 not seen"
+    - name: ${{ fromJSON('"stop"') }}
+      run: |
+        echo '::stop-commands::tok123'
+        echo '::error::not an error'
+        echo '::tok123::'
+        echo '::error file=data/a.txt,line=1,endLine=2,title=A%3AB::real%0Dx, y'
+        echo '::notice::'
+        echo '::debug::d'
+        echo '::add-mask::sek-mn'
+        echo 'DIFF::k=a sek-mn b'
+    - name: ${{ fromJSON('"sum"') }}
+      run: echo '# hi' >> "$GITHUB_STEP_SUMMARY"; echo "DIFF::sum=$(wc -c < "$GITHUB_STEP_SUMMARY")"
+    - name: ${{ fromJSON('"sh py"') }}
+      shell: python
+      run: |
+        import os
+        print('DIFF::py=' + os.environ['TOP'] + repr(os.environ['ML']))
+    - name: ${{ fromJSON('"sh node"') }}
+      shell: node {0}
+      run: |
+        console.log('DIFF::nd=' + process.argv.length + ${{ toJSON(steps.o.outputs.x) }})
+    - name: ${{ fromJSON('"sh sh"') }}
+      shell: sh
+      run: |
+        false || echo "DIFF::sh=$TOP $0" | sed 's/ [^ ]*$//'
+    - name: ${{ fromJSON('"sh cust"') }}
+      shell: bash -u -o pipefail {0}
+      run: |
+        false | true
+        echo "DIFF::cu=$? $-"
+    - name: ${{ fromJSON('"envs"') }}
+      env:
+        TOP: ${{ format('{0}+', env.TOP) }}
+        NE: ${{ format('{0}', env.NOPE) }}
+        EMP: ''
+        NL: ~
+        Y: ${{ fromJSON('"yes"') }}
+        N: 0777
+        F: 1.0
+        B: True
+      run: echo "DIFF::es=$TOP [$NE] [${EMP-unset}] [${NL-unset}] $Y $N $F $B ${{ env.Y }} ${{ env.N }}"
+    - name: ${{ fromJSON('"bad"') }}
+      continue-on-error: ${{ steps.o.outputs.a == 2 }}
+      run: echo 'DIFF::bad=1'; kill -9 $$
+    - name: ${{ fromJSON('"bad2"') }}
+      id: b2
+      continue-on-error: ${{ true }}
+      shell: python
+      run: import sys; sys.exit('msg')
+    - name: ${{ fromJSON('"bad3"') }}
+      id: b3
+      continue-on-error: ${{ true }}
+      working-directory: ${{ fromJSON('"nope"') }}
+      run: 'true'
+    - name: ${{ fromJSON('"bad4"') }}
+      id: b4
+      continue-on-error: ${{ true }}
+      shell: nosuch {0}
+      run: 'true'
+    - name: ${{ fromJSON('"res"') }}
+      run: echo "DIFF::res=${{ steps.b2.outcome }} ${{ steps.b3.outcome }} ${{ steps.b4.outcome }} ${{ steps.b2.conclusion }} ${{ job.status }}"
+  u:
+    needs: c
+    runs-on: ${{ fromJSON('"ubuntu-latest"') }}
+    timeout-minutes: ${{ 5 }}
+    env:
+      J: ${{ format('{0}', needs.c.outputs.j) }}
+      A: ${{ format('{0}{1}', needs.c.outputs.a, needs.c.outputs.x) }}
+    steps:
+    - name: ${{ fromJSON('"s"') }}
+      run: echo "DIFF::j=$J $A ${{ fromJSON(needs.c.outputs.j).p[2] }}"

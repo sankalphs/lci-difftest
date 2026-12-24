@@ -1,0 +1,64 @@
+env:
+  CWE: cwe ${{ inputs.s }}
+jobs:
+  one:
+    runs-on: ubuntu-latest
+    outputs:
+      o: ${{ steps.o.outputs.v }}
+      big: ${{ steps.o.outputs.big }}
+    steps:
+    - run: |
+        echo "DIFF::in=$(echo "$I" | tr -d '\n' | tr -s ' ') $CWE [$WE1] [${{ env.WE1 }}]"
+        echo "DIFF::t=${{ inputs.b && 'B' || 'nb' }} ${{ github.event_name }}"
+      env:
+        I: ${{ toJSON(inputs) }}
+      name: show
+    - name: out
+      id: o
+      run: |
+        echo "v=co-${{ inputs.req }}" >> "$GITHUB_OUTPUT"
+        echo "big=x" >> "$GITHUB_OUTPUT"
+    name: One ${{ inputs.n }}
+    timeout-minutes: 5
+  two:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        k:
+        - 1
+        - 2
+        include:
+        - k: 2
+          z: zz
+    if: inputs.b
+    timeout-minutes: 5
+    steps:
+    - run: |
+        echo "DIFF::two=${{ matrix.k }} ${{ matrix.z }} ${{ needs.one.outputs.o }} ${{ strategy.job-index }}"
+      name: m
+    - if: matrix.k == inputs.n && inputs.s == 'fail'
+      name: f
+      run: exit 5
+    needs: one
+name: called c
+on:
+  workflow_call:
+    inputs:
+      s:
+        type: string
+        default: ds
+      b:
+        type: boolean
+        default: true
+      n:
+        type: number
+        default: 2
+      req:
+        type: string
+        required: true
+    outputs:
+      o:
+        value: ${{ jobs.one.outputs.o }}
+      r:
+        value: ${{ jobs.two.result }} ${{ inputs.s }}

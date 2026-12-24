@@ -1,0 +1,230 @@
+name: mn w1
+run-name: rn ${{ github.event_name }}
+on: push
+env:
+  WE1: ${{ join(fromJSON('["we1"]'), '') }}
+  WE2: ${{ format('{0}', github.ref_type) }}
+defaults:
+  run:
+    shell: bash
+    working-directory: src
+jobs:
+  a:
+    name: ${{ join(fromJSON('["A job"]'), '') }}
+    runs-on: ${{ join(fromJSON('["ubuntu-latest"]'), '') }}
+    timeout-minutes: ${{ 5 }}
+    env:
+      E1: ${{ format('job-{0}', github.event_name) }}
+      E2: ${{ join(fromJSON('["e2"]'), '') }}
+      WE2: ${{ join(fromJSON('["over"]'), '') }}
+    outputs:
+      v: ${{ format('{0}', steps.s1.outputs.v) }}
+      c: ${{ format('{0}', steps.c1.outputs.v) }}
+      st: ${{ format('{0}-{1}', steps.bad.outcome, steps.bad.conclusion) }}
+      ml: ${{ format('{0}', steps.s1.outputs.ml) }}
+      j: ${{ join(fromJSON('["[\"p\",\"q r\"]"]'), '') }}
+      e: ${{ format('{0}|{1}', env.E1, env.LATE) }}
+    steps:
+    - uses: actions/checkout@v6
+    - id: s1
+      name: ${{ join(fromJSON('["s1"]'), '') }}
+      run: |
+        echo "DIFF::s1=$WE1 $WE2 $E1 $E2 $(basename "$PWD") ${{ env.WE2 }} $-"
+        echo "v=val 1" >> "$GITHUB_OUTPUT"
+        { echo 'ml<<EOF_X'; printf 'l1\n  l2 é\n\nl4\n'; echo EOF_X; } >> "$GITHUB_OUTPUT"
+        echo "LATE=late1" >> "$GITHUB_ENV"
+        mkdir -p "$RUNNER_TEMP/bin"; printf '#!/bin/sh\necho tool\n' > "$RUNNER_TEMP/bin/mntool"; chmod +x "$RUNNER_TEMP/bin/mntool"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+    - id: c1
+      name: ${{ join(fromJSON('["c1"]'), '') }}
+      uses: ./.github/a-litjoin/comp
+      with:
+        tag: ${{ join(fromJSON('["c1"]'), '') }}
+    - id: n1
+      name: ${{ join(fromJSON('["n1"]'), '') }}
+      uses: ./.github/a-litjoin/node
+      with:
+        tag: ${{ join(fromJSON('["n1"]'), '') }}
+        n: 0x10
+      env:
+        E1: ${{ join(fromJSON('["stepenv"]'), '') }}
+    - id: bad
+      name: ${{ join(fromJSON('["bad"]'), '') }}
+      continue-on-error: ${{ true }}
+      working-directory: ${{ join(fromJSON('["sub/d e"]'), '') }}
+      env:
+        ONLYBAD: '${{ join(fromJSON(''["ob: 1 # x"]''), '''') }}'
+      run: |
+        echo "DIFF::bad=$(basename "$PWD") $ONLYBAD $(mntool) $LATE $FROMC"
+        false | true
+        exit 3
+    - id: nst
+      name: ${{ join(fromJSON('["nst"]'), '') }}
+      uses: ./.github/a-litjoin/nest
+      with:
+        tag: ${{ join(fromJSON('["nst"]'), '') }}
+    - name: ${{ join(fromJSON('["see"]'), '') }}
+      if: ${{ steps.bad.outcome == 'failure' && !failure() }}
+      shell: python
+      env:
+        S: ${{ format('{0}', toJSON(steps)) }}
+        M: ${{ format('{0}', steps.s1.outputs.ml) }}
+      run: |
+        import os, json
+        s = json.loads(os.environ['S'])
+        print('DIFF::see=' + json.dumps({k: [v['outcome'], v['conclusion'], {a: b for a, b in sorted(v['outputs'].items()) if b and a in ('v', 's')}] for k, v in sorted(s.items())}, sort_keys=True))
+        print('DIFF::ml=' + repr(os.environ['M']) + os.path.basename(os.getcwd()))
+    - name: ${{ join(fromJSON('["skipped"]'), '') }}
+      if: steps.bad.conclusion == 'failure'
+      run: echo DIFF::skipped=ran
+    - name: ${{ join(fromJSON('["mask"]'), '') }}
+      run: |
+        echo '::add-mask::mn-dummy-value'
+        echo "DIFF::mask=a mn-dummy-value b"
+        echo '::warning title=T,file=src/a.txt,line=1,col=2::warn%0Atwo'
+    - name: ${{ join(fromJSON('["hf"]'), '') }}
+      run: echo "DIFF::hf=${{ hashFiles('src/a.txt') != '' }} ${{ hashFiles('nope') == '' }} ${{ contains(fromJSON('["a","b"]'), 'B') }} ${{ format('{0}{{}}', 1.50) }}"
+  m:
+    needs:
+    - a
+    runs-on: ${{ join(fromJSON('["ubuntu-latest"]'), '') }}
+    timeout-minutes: ${{ 5 }}
+    strategy:
+      fail-fast: ${{ false }}
+      max-parallel: ${{ 2 }}
+      matrix:
+        x:
+        - 1
+        - two
+        - true
+        y: ${{ fromJSON(needs.a.outputs.j) }}
+        exclude:
+        - x: 1
+          y: p
+        include:
+        - x: two
+          extra: ex
+        - x: new
+          y: 1.50
+    continue-on-error: ${{ matrix.x == 'new' }}
+    outputs:
+      last: ${{ format('m-{0}', matrix.x) }}
+    defaults:
+      run:
+        working-directory: ${{ join(fromJSON('["."]'), '') }}
+    steps:
+    - uses: actions/checkout@v6
+    - id: r
+      name: ${{ join(fromJSON('["r"]'), '') }}
+      run: |
+        echo "DIFF::r=${{ matrix.x }} ${{ matrix.y }} ${{ matrix.extra }} $(basename "$PWD" | wc -l) ${{ needs.a.outputs.v }} ${{ needs.a.result }}"
+    - name: ${{ join(fromJSON('["f"]'), '') }}
+      if: matrix.x == 'new' || matrix.x == true && matrix.y == 'p'
+      run: exit 6
+    - name: ${{ join(fromJSON('["onf"]'), '') }}
+      if: failure()
+      run: echo "DIFF::onf=${{ job.status }} ${{ steps.r.outcome }}"
+    - name: ${{ join(fromJSON('["alw"]'), '') }}
+      if: '!cancelled() && steps.r.outcome == ''success'''
+      run: echo "DIFF::alw=${{ job.status }}"
+  call:
+    needs: a
+    uses: ./.github/workflows/litjoin--_c.yml
+    with:
+      s: ${{ format('s {0}', needs.a.outputs.v) }}
+      b: ${{ true }}
+      n: ${{ 2 }}
+      req: ${{ format('r-{0}', needs.a.outputs.st) }}
+  callf:
+    needs: a
+    name: ${{ join(fromJSON('["Call F"]'), '') }}
+    if: needs.a.result == 'success'
+    uses: ./.github/workflows/litjoin--_c.yml
+    with:
+      s: ${{ join(fromJSON('["fail"]'), '') }}
+      req: ${{ join(fromJSON('["lit"]'), '') }}
+  calls:
+    needs:
+    - a
+    - callf
+    uses: ./.github/workflows/litjoin--_c.yml
+    with:
+      req: ${{ join(fromJSON('["never"]'), '') }}
+  skipd:
+    needs: callf
+    runs-on: ${{ join(fromJSON('["ubuntu-latest"]'), '') }}
+    timeout-minutes: ${{ 5 }}
+    steps:
+    - name: ${{ join(fromJSON('["no"]'), '') }}
+      run: echo DIFF::skipd=ran
+  after:
+    needs:
+    - skipd
+    - a
+    if: ${{ !cancelled() && needs.skipd.result == 'skipped' }}
+    runs-on:
+    - ubuntu-latest
+    timeout-minutes: ${{ 5 }}
+    defaults:
+      run:
+        shell: ${{ join(fromJSON('["sh"]'), '') }}
+        working-directory: ${{ join(fromJSON('["/"]'), '') }}
+    env:
+      EX: ${{ format('{0}', needs.a.outputs.e) }}
+      EMPTY: ''
+    steps:
+    - name: ${{ join(fromJSON('["no wd"]'), '') }}
+      id: q
+      run: |
+        echo "DIFF::after=$EX [$EMPTY] $PWD ${{ needs.skipd.result }}"
+        echo "v=q" >> "$GITHUB_OUTPUT"
+    - name: ${{ join(fromJSON('["posix"]'), '') }}
+      run: |
+        false | true
+        echo DIFF::posix=$?
+    - name: ${{ join(fromJSON('["boom"]'), '') }}
+      shell: bash {0}
+      run: |
+        false
+        echo DIFF::boom=on
+        exit 9
+    - name: ${{ join(fromJSON('["nxt"]'), '') }}
+      run: echo DIFF::nxt=ran
+    - name: ${{ join(fromJSON('["fin"]'), '') }}
+      if: always()
+      env:
+        EX: ${{ join(fromJSON('["over"]'), '') }}
+      run: echo "DIFF::fin=$EX ${{ env.EX }} ${{ job.status }} ${{ steps.q.outputs.v }}"
+  all:
+    needs:
+    - a
+    - m
+    - call
+    - callf
+    - calls
+    - skipd
+    - after
+    if: always()
+    runs-on: ${{ join(fromJSON('["ubuntu-latest"]'), '') }}
+    timeout-minutes: ${{ 5 }}
+    env:
+      N: ${{ format('{0}', toJSON(needs)) }}
+    steps:
+    - name: ${{ join(fromJSON('["res"]'), '') }}
+      shell: python
+      working-directory: ${{ join(fromJSON('["/"]'), '') }}
+      run: |
+        import os, json
+        for k, v in sorted(json.loads(os.environ['N']).items()):
+            print('DIFF::n.' + k + '=' + v['result'] + ' ' + json.dumps({a: b for a, b in sorted(v['outputs'].items()) if b and a != 'zqin'}))
+    - name: ${{ join(fromJSON('["st"]'), '') }}
+      working-directory: ${{ join(fromJSON('["/"]'), '') }}
+      run: echo "DIFF::st=${{ join(needs.*.result, ',') }} ${{ contains(needs.*.result, 'failure') }}"
+    - name: ${{ join(fromJSON('["stf"]'), '') }}
+      if: failure()
+      working-directory: ${{ join(fromJSON('["/"]'), '') }}
+      run: echo DIFF::stf=ran
+    - name: ${{ join(fromJSON('["sts"]'), '') }}
+      if: success()
+      working-directory: ${{ join(fromJSON('["/"]'), '') }}
+      run: echo DIFF::sts=ran

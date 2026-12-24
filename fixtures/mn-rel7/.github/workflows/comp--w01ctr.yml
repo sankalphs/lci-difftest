@@ -1,0 +1,145 @@
+name: w01 containers
+on: push
+env:
+  WE1: we1
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: debian:12-slim
+    env:
+      E1: e1
+      HOSTV: a b
+    outputs:
+      o: ${{ steps.o.outputs.v }}
+      w: ${{ github.workspace }}
+    steps:
+    - uses: actions/checkout@v6
+    - id: o
+      name: o
+      run: |
+        echo "DIFF::o=$WE1 $E1 $HOSTV $(pwd) $HOME $(. /etc/os-release; echo $ID$VERSION_ID) $0" | sed 's/ [^ ]*$//'
+        echo v=vv >> "$GITHUB_OUTPUT"
+        echo LATE=l >> "$GITHUB_ENV"
+    - name: p
+      working-directory: src
+      env:
+        E1: s1
+      run: |
+        echo "DIFF::p=$(pwd) $E1 $LATE ${{ github.workspace }} ${{ runner.temp }} ${{ job.container.id != '' }} $GITHUB_WORKSPACE $RUNNER_TEMP"
+    - name: f
+      continue-on-error: true
+      run: |
+        echo 'DIFF::f=1'
+        false
+        echo no
+    - name: hf
+      run: echo "DIFF::hf=${{ hashFiles('src/*') != '' }}"
+    - name: nd
+      id: nd
+      uses: ./.github/a-comp/node
+      with:
+        tag: nd
+    - name: sh2
+      shell: sh -xe {0}
+      run: echo DIFF::sh2=$-
+    - name: root
+      run: echo "DIFF::u=$(id -u) $(stat -c %u src/a.txt | wc -l)"; mkdir -p outc; echo z > outc/f
+  e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      image: alpine:3.20
+      env:
+        CE: ce ${{ github.event_name }}
+        E1: fromct
+      options: --hostname mnhost --cpus 1
+      volumes:
+      - mnvol:/mnv
+    env:
+      E1: jobenv
+    defaults:
+      run:
+        shell: sh
+        working-directory: src
+    steps:
+    - uses: actions/checkout@v6
+    - name: s
+      run: echo "DIFF::s=$CE $E1 $(hostname) $(pwd) $(ls -d /mnv)"
+    - name: d
+      run: echo "DIFF::d=${{ env.CE }}[${{ env.E1 }}]"
+  svc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      web:
+        image: nginx:1.27-alpine
+        ports:
+        - '80'
+        options: --health-cmd "wget -q -O /dev/null http://127.0.0.1/" --health-interval 1s
+      fix:
+        image: redis:7-alpine
+        ports:
+        - 26391:6379
+    steps:
+    - name: s
+      run: |
+        echo "DIFF::s=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:${{ job.services.web.ports['80'] }}/) ${{ job.services.fix.ports['6379'] }} ${{ job.services.web.id != '' }}"
+        (exec 3<>/dev/tcp/127.0.0.1/26391; printf 'PING\r\n' >&3; head -c 5 <&3) | tr -d '\r\n' | sed 's/^/DIFF::ping=/'; echo
+  d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      E1: je
+    steps:
+    - uses: actions/checkout@v6
+    - id: dk
+      name: dk
+      uses: ./.github/a-comp/dock
+      with:
+        who: w x
+        m: a
+    - name: dk2
+      uses: ./.github/a-comp/dock
+      env:
+        E1: se
+      with:
+        m: b
+    - id: bad
+      name: bad
+      uses: ./.github/a-comp/dock
+      continue-on-error: true
+      with:
+        who: bad
+        m: c
+    - name: hub
+      uses: docker://alpine:3.20
+      env:
+        Q: q 1
+      with:
+        entrypoint: /bin/sh
+        args: -c "echo DIFF::hub=$Q $E1 $FROMD $(pwd)"
+    - name: r
+      uses: ./.github/a-comp/zqcomp1
+      with:
+        zqs: echo "DIFF::r=${{ steps.dk.outputs.v }} ${{ steps.bad.outcome }} ${{ steps.bad.conclusion }} $FROMD"
+        zqsh: bash -e {0}
+        zqwd: .
+  mx:
+    needs:
+    - c
+    - d
+    if: needs.c.outputs.o == 'vv'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        i:
+        - alpine:3.20
+        - busybox:1.36
+        - ''
+    container: ${{ matrix.i }}
+    steps:
+    - name: s
+      run: echo "DIFF::m=$(ls /etc/alpine-release 2>/dev/null) ${{ matrix.i }}"

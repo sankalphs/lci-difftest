@@ -1,0 +1,19 @@
+name: control step names
+on: push
+env: {W: wf}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env: {X: job}
+    strategy: {matrix: {v: [m1]}}
+    steps:
+      - {id: s, name: "run ${{ env.X }}", run: 'echo "v=o1" >> "$GITHUB_OUTPUT"; echo "X=late" >> "$GITHUB_ENV"'}
+      - {id: b1, name: "b1 ${{ env.X }}", background: true, run: sleep 1}
+      - {id: b2, name: "b2 ${{ matrix.v }}", background: true, run: sleep 60}
+      - {name: "wait ${{ env.X }} ${{ env.W }} ${{ matrix.v }} ${{ steps.s.outputs.v }} ${{ github.event_name }}", wait: b1}
+      - {name: "stop ${{ env.X }} ${{ env.W }} ${{ matrix.v }} ${{ steps.s.outputs.v }} ${{ github.event_name }}", cancel: b2}
+      - {name: "all ${{ env.X }} ${{ matrix.v }}", wait-all: true}
+      - parallel:
+          - {name: "p1 ${{ env.X }}", id: p1, run: "true"}
+      - {name: s2, env: {S: "${{ toJSON(steps) }}"}, run: "echo \"DIFF::k=$(jq -c keys <<<\"$S\")\""}

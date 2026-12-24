@@ -1,0 +1,39 @@
+name: b4 setup
+on: push
+jobs:
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {fail-fast: false, matrix: {v: ["20", "22.x"]}}
+    steps:
+      - {uses: actions/checkout@v6}
+      - {id: n, name: n, uses: actions/setup-node@v6, with: {node-version: "${{ matrix.v }}"}}
+      - {name: s, run: "echo \"DIFF::n=$(node -v | cut -d. -f1) ${{ startsWith(steps.n.outputs.node-version, 'v2') }} [${{ steps.n.outputs.cache-hit }}] $(which node | grep -c hostedtoolcache\\\\\\|lci)\""}
+      - {id: n2, name: n2, uses: actions/setup-node@v6, with: {node-version-file: app/.nvmrc}}
+      - {name: s2, run: "echo \"DIFF::n2=$(node -v | cut -d. -f1)\"; npm -v | grep -c . | sed 's/^/DIFF::npm=/'"}
+      - {id: n3, name: n3, uses: actions/setup-node@v6, with: {node-version-file: app/package.json, check-latest: false}}
+      - {name: s3, working-directory: app, run: "echo \"DIFF::n3=$(node -v | cut -d. -f1) $(node -p 'require(\"./package.json\").name')\""}
+      - {id: bad, name: bad, uses: actions/setup-node@v6, continue-on-error: true, with: {node-version: "999"}}
+      - {id: bad2, name: bad2, uses: actions/setup-node@v6, continue-on-error: true, with: {node-version-file: nope}}
+      - {name: s4, run: "echo \"DIFF::bad=${{ steps.bad.outcome }} ${{ steps.bad2.outcome }}\""}
+      - {name: nc, id: nc, uses: actions/setup-node@v6, with: {node-version: 22, cache: npm, cache-dependency-path: app/package-lock.json}}
+      - {name: s5, working-directory: app, run: "npm ci --ignore-scripts --no-audit --no-fund > /dev/null; echo \"DIFF::ci=$? [${{ steps.nc.outputs.cache-hit }}]\""}
+  py:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {uses: actions/checkout@v6}
+      - {id: p, name: p, uses: actions/setup-python@v6, with: {python-version: "3.12"}}
+      - {name: s, run: "echo \"DIFF::p=$(python -c 'import sys; print(sys.version_info[:2])') ${{ startsWith(steps.p.outputs.python-version, '3.12') }} $(python -c 'import sys,os; print(os.path.exists(sys.executable))')\""}
+      - {name: q, uses: actions/setup-python@v6, with: {python-version: "3.11\n3.12\n"}}
+      - {name: s2, run: "echo \"DIFF::q=$(python -c 'import sys; print(sys.version_info[1])') $(python3.11 -c 'import sys; print(sys.version_info[1])')\""}
+      - {name: s3, shell: python, run: "import sys\nprint('DIFF::r=%d' % sys.version_info[1])\n"}
+      - {id: u, name: u, uses: actions/setup-python@v6, with: {python-version: "3.12", update-environment: false}}
+      - {name: s4, run: "echo \"DIFF::u=${{ steps.u.outputs.python-path != '' }}\""}
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {uses: actions/checkout@v6, with: {path: x}}
+      - {id: g, name: g, uses: actions/setup-go@v6, with: {go-version-file: x/app/go.mod, cache: false}}
+      - {name: s, run: "echo \"DIFF::g=$(go env GOVERSION | cut -d. -f1,2) ${{ startsWith(steps.g.outputs.go-version, '1.2') }} $(ls x | tr '\\n' ' ')\"; rm -rf x"}

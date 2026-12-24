@@ -1,0 +1,293 @@
+name: mn w1
+run-name: rn ${{ github.event_name }}
+on: push
+env:
+  WE1: we1
+  WE2: ${{ github.ref_type }}
+defaults:
+  run:
+    shell: bash
+    working-directory: src
+jobs:
+  a:
+    name: A job
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      E1: job-${{ github.event_name }}
+      E2: e2
+      WE2: over
+    outputs:
+      v: ${{ steps.s1.outputs.v }}
+      c: ${{ steps.c1.outputs.v }}
+      st: ${{ steps.bad.outcome }}-${{ steps.bad.conclusion }}
+      ml: ${{ steps.s1.outputs.ml }}
+      j: '["p","q r"]'
+      e: ${{ env.E1 }}|${{ env.LATE }}
+    steps:
+    - name: zqnoop
+      id: zqlit
+      shell: bash
+      working-directory: /
+      run: |
+        { echo "l0<<ZQ_EOF"; cat <<'ZQ_IN'
+        c1
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l1<<ZQ_EOF"; cat <<'ZQ_IN'
+        stepenv
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l2<<ZQ_EOF"; cat <<'ZQ_IN'
+        n1
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l3<<ZQ_EOF"; cat <<'ZQ_IN'
+        sub/d e
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l4<<ZQ_EOF"; cat <<'ZQ_IN'
+        true
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l5<<ZQ_EOF"; cat <<'ZQ_IN'
+        ob: 1 # x
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l6<<ZQ_EOF"; cat <<'ZQ_IN'
+        nst
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+    - uses: actions/checkout@v6
+    - id: s1
+      name: s1
+      run: |
+        echo "DIFF::s1=$WE1 $WE2 $E1 $E2 $(basename "$PWD") ${{ env.WE2 }} $-"
+        echo "v=val 1" >> "$GITHUB_OUTPUT"
+        { echo 'ml<<EOF_X'; printf 'l1\n  l2 é\n\nl4\n'; echo EOF_X; } >> "$GITHUB_OUTPUT"
+        echo "LATE=late1" >> "$GITHUB_ENV"
+        mkdir -p "$RUNNER_TEMP/bin"; printf '#!/bin/sh\necho tool\n' > "$RUNNER_TEMP/bin/mntool"; chmod +x "$RUNNER_TEMP/bin/mntool"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+    - id: c1
+      name: c1
+      uses: ./.github/a-steplit/comp
+      with:
+        tag: ${{ steps.zqlit.outputs.l0 }}
+    - id: n1
+      name: n1
+      uses: ./.github/a-steplit/node
+      with:
+        tag: ${{ steps.zqlit.outputs.l2 }}
+        n: 0x10
+      env:
+        E1: ${{ steps.zqlit.outputs.l1 }}
+    - id: bad
+      name: bad
+      continue-on-error: ${{ fromJSON(steps.zqlit.outputs.l4) }}
+      working-directory: ${{ steps.zqlit.outputs.l3 }}
+      env:
+        ONLYBAD: ${{ steps.zqlit.outputs.l5 }}
+      run: |
+        echo "DIFF::bad=$(basename "$PWD") $ONLYBAD $(mntool) $LATE $FROMC"
+        false | true
+        exit 3
+    - id: nst
+      name: nst
+      uses: ./.github/a-steplit/nest
+      with:
+        tag: ${{ steps.zqlit.outputs.l6 }}
+    - name: see
+      if: ${{ steps.bad.outcome == 'failure' && !failure() }}
+      shell: python
+      env:
+        S: ${{ toJSON(steps) }}
+        M: ${{ steps.s1.outputs.ml }}
+      run: |
+        import os, json
+        s = json.loads(os.environ['S'])
+        print('DIFF::see=' + json.dumps({k: [v['outcome'], v['conclusion'], {a: b for a, b in sorted(v['outputs'].items()) if b and a in ('v', 's')}] for k, v in sorted(s.items())}, sort_keys=True))
+        print('DIFF::ml=' + repr(os.environ['M']) + os.path.basename(os.getcwd()))
+    - name: skipped
+      if: steps.bad.conclusion == 'failure'
+      run: echo DIFF::skipped=ran
+    - name: mask
+      run: |
+        echo '::add-mask::mn-dummy-value'
+        echo "DIFF::mask=a mn-dummy-value b"
+        echo '::warning title=T,file=src/a.txt,line=1,col=2::warn%0Atwo'
+    - name: hf
+      run: echo "DIFF::hf=${{ hashFiles('src/a.txt') != '' }} ${{ hashFiles('nope') == '' }} ${{ contains(fromJSON('["a","b"]'), 'B') }} ${{ format('{0}{{}}', 1.50) }}"
+  m:
+    needs:
+    - a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        x:
+        - 1
+        - two
+        - true
+        y: ${{ fromJSON(needs.a.outputs.j) }}
+        exclude:
+        - x: 1
+          y: p
+        include:
+        - x: two
+          extra: ex
+        - x: new
+          y: 1.50
+    continue-on-error: ${{ matrix.x == 'new' }}
+    outputs:
+      last: m-${{ matrix.x }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+    - uses: actions/checkout@v6
+    - id: r
+      name: r
+      run: |
+        echo "DIFF::r=${{ matrix.x }} ${{ matrix.y }} ${{ matrix.extra }} $(basename "$PWD" | wc -l) ${{ needs.a.outputs.v }} ${{ needs.a.result }}"
+    - name: f
+      if: matrix.x == 'new' || matrix.x == true && matrix.y == 'p'
+      run: exit 6
+    - name: onf
+      if: failure()
+      run: echo "DIFF::onf=${{ job.status }} ${{ steps.r.outcome }}"
+    - name: alw
+      if: '!cancelled() && steps.r.outcome == ''success'''
+      run: echo "DIFF::alw=${{ job.status }}"
+  call:
+    needs: a
+    uses: ./.github/workflows/steplit--_c.yml
+    with:
+      s: s ${{ needs.a.outputs.v }}
+      b: true
+      n: 2
+      req: r-${{ needs.a.outputs.st }}
+  callf:
+    needs: a
+    name: Call F
+    if: needs.a.result == 'success'
+    uses: ./.github/workflows/steplit--_c.yml
+    with:
+      s: fail
+      req: lit
+  calls:
+    needs:
+    - a
+    - callf
+    uses: ./.github/workflows/steplit--_c.yml
+    with:
+      req: never
+  skipd:
+    needs: callf
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - name: no
+      run: echo DIFF::skipd=ran
+  after:
+    needs:
+    - skipd
+    - a
+    if: ${{ !cancelled() && needs.skipd.result == 'skipped' }}
+    runs-on:
+    - ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: sh
+        working-directory: /
+    env:
+      EX: ${{ needs.a.outputs.e }}
+      EMPTY: ''
+    steps:
+    - name: zqnoop
+      id: zqlit
+      shell: bash
+      working-directory: /
+      run: |
+        { echo "l0<<ZQ_EOF"; cat <<'ZQ_IN'
+        over
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+    - name: no wd
+      id: q
+      run: |
+        echo "DIFF::after=$EX [$EMPTY] $PWD ${{ needs.skipd.result }}"
+        echo "v=q" >> "$GITHUB_OUTPUT"
+    - name: posix
+      run: |
+        false | true
+        echo DIFF::posix=$?
+    - name: boom
+      shell: bash {0}
+      run: |
+        false
+        echo DIFF::boom=on
+        exit 9
+    - name: nxt
+      run: echo DIFF::nxt=ran
+    - name: fin
+      if: always()
+      env:
+        EX: ${{ steps.zqlit.outputs.l0 }}
+      run: echo "DIFF::fin=$EX ${{ env.EX }} ${{ job.status }} ${{ steps.q.outputs.v }}"
+  all:
+    needs:
+    - a
+    - m
+    - call
+    - callf
+    - calls
+    - skipd
+    - after
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      N: ${{ toJSON(needs) }}
+    steps:
+    - name: zqnoop
+      id: zqlit
+      shell: bash
+      working-directory: /
+      run: |
+        { echo "l0<<ZQ_EOF"; cat <<'ZQ_IN'
+        /
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l1<<ZQ_EOF"; cat <<'ZQ_IN'
+        /
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l2<<ZQ_EOF"; cat <<'ZQ_IN'
+        /
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l3<<ZQ_EOF"; cat <<'ZQ_IN'
+        /
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+    - name: res
+      shell: python
+      working-directory: ${{ steps.zqlit.outputs.l0 }}
+      run: |
+        import os, json
+        for k, v in sorted(json.loads(os.environ['N']).items()):
+            print('DIFF::n.' + k + '=' + v['result'] + ' ' + json.dumps({a: b for a, b in sorted(v['outputs'].items()) if b and a != 'zqin'}))
+    - name: st
+      working-directory: ${{ steps.zqlit.outputs.l1 }}
+      run: echo "DIFF::st=${{ join(needs.*.result, ',') }} ${{ contains(needs.*.result, 'failure') }}"
+    - name: stf
+      if: failure()
+      working-directory: ${{ steps.zqlit.outputs.l2 }}
+      run: echo DIFF::stf=ran
+    - name: sts
+      if: success()
+      working-directory: ${{ steps.zqlit.outputs.l3 }}
+      run: echo DIFF::sts=ran

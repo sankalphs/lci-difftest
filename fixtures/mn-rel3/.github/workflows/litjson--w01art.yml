@@ -1,0 +1,126 @@
+name: w01 artifacts
+on: push
+jobs:
+  up:
+    runs-on: ${{ fromJSON('"ubuntu-latest"') }}
+    timeout-minutes: ${{ 5 }}
+    strategy:
+      matrix:
+        n:
+        - 1
+        - 2
+    outputs:
+      id: ${{ format('{0}', steps.u.outputs.artifact-id != '') }}
+      nm: ${{ format('mn-w01-{0}', matrix.n) }}
+    steps:
+    - uses: actions/checkout@v6
+    - name: ${{ fromJSON('"mk"') }}
+      run: mkdir -p o/s; echo "n${{ matrix.n }}" > o/f.txt; echo x > "o/s/ü b.log"; echo h > o/.h; cp data/* o/
+    - id: u
+      name: ${{ fromJSON('"u"') }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: ${{ format('mn-w01-{0}', matrix.n) }}
+        path: ${{ fromJSON('"o/**\n!o/**/*.log\n"') }}
+        if-no-files-found: ${{ fromJSON('"error"') }}
+        compression-level: ${{ 0 }}
+        retention-days: ${{ 1 }}
+    - id: u2
+      name: ${{ fromJSON('"u2"') }}
+      uses: actions/upload-artifact@v6
+      with:
+        name: ${{ format('mn-w01h-{0}', matrix.n) }}
+        path: ${{ fromJSON('"o"') }}
+        include-hidden-files: ${{ true }}
+    - id: u3
+      name: ${{ fromJSON('"u3"') }}
+      uses: actions/upload-artifact@v6
+      continue-on-error: ${{ true }}
+      with:
+        name: ${{ format('mn-w01-z{0}', matrix.n) }}
+        path: ${{ fromJSON('"nope"') }}
+        if-no-files-found: ${{ fromJSON('"error"') }}
+    - name: ${{ fromJSON('"s"') }}
+      if: always()
+      run: echo "DIFF::u=${{ steps.u.outcome }} ${{ steps.u2.outcome }} ${{ steps.u3.outcome }} ${{ steps.u.outputs.artifact-digest != '' }}"
+  down:
+    needs: up
+    runs-on: ${{ fromJSON('"ubuntu-latest"') }}
+    timeout-minutes: ${{ 5 }}
+    steps:
+    - id: d
+      name: ${{ fromJSON('"d"') }}
+      uses: actions/download-artifact@v7
+      with:
+        pattern: ${{ fromJSON('"mn-w01-*"') }}
+        path: ${{ fromJSON('"all"') }}
+    - id: d2
+      name: ${{ fromJSON('"d2"') }}
+      uses: actions/download-artifact@v7
+      with:
+        pattern: ${{ fromJSON('"mn-w01h-*"') }}
+        path: ${{ fromJSON('"m"') }}
+        merge-multiple: ${{ true }}
+    - id: d3
+      name: ${{ fromJSON('"d3"') }}
+      uses: actions/download-artifact@v7
+      with:
+        name: ${{ format('{0}', needs.up.outputs.nm) }}
+        path: ${{ fromJSON('"one"') }}
+    - id: d4
+      name: ${{ fromJSON('"d4"') }}
+      uses: actions/download-artifact@v7
+      with:
+        name: ${{ fromJSON('"nope"') }}
+      continue-on-error: ${{ true }}
+    - name: ${{ fromJSON('"s"') }}
+      run: for i in all m one; do echo "DIFF::l.$i=$(cd $i && find . -type f | LC_ALL=C sort | tr '\n' ' ')"; done; echo "DIFF::o=${{ steps.d4.outcome }} $(basename '${{ steps.d.outputs.download-path }}') $(cat one/f.txt)"; rm -rf all m one o
+  cache:
+    runs-on: ${{ fromJSON('"ubuntu-latest"') }}
+    timeout-minutes: ${{ 5 }}
+    env:
+      K: ${{ format('mn-{0}-{1}-{2}', github.run_id, github.run_attempt, github.workflow) }}
+    steps:
+    - name: ${{ fromJSON('"mk"') }}
+      run: mkdir -p c1/d c2; echo 1 > c1/d/f; echo 2 > c2/g; echo skip > c1/no
+    - id: s1
+      name: ${{ fromJSON('"s1"') }}
+      uses: actions/cache/save@v5
+      with:
+        path: ${{ fromJSON('"c1\nc2/*\n!c1/no\n"') }}
+        key: ${{ format('{0}-A', env.K) }}
+    - name: ${{ fromJSON('"rm"') }}
+      run: rm -rf c1 c2
+    - id: r1
+      name: ${{ fromJSON('"r1"') }}
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ fromJSON('"c1\nc2/*\n!c1/no\n"') }}
+        key: ${{ format('{0}-B', env.K) }}
+        restore-keys: |-
+          ${{ format('zz
+          {0}-
+          ', env.K) }}
+    - id: r2
+      name: ${{ fromJSON('"r2"') }}
+      uses: actions/cache/restore@v5
+      with:
+        path: ${{ fromJSON('"c1"') }}
+        key: ${{ format('{0}-A', env.K) }}
+    - id: r3
+      name: ${{ fromJSON('"r3"') }}
+      uses: actions/cache/restore@v5
+      continue-on-error: ${{ true }}
+      with:
+        path: ${{ fromJSON('"c1\nc2/*\n!c1/no\n"') }}
+        key: ${{ format('{0}-N', env.K) }}
+        fail-on-cache-miss: ${{ true }}
+    - id: r4
+      name: ${{ fromJSON('"r4"') }}
+      uses: actions/cache@v5
+      with:
+        path: ${{ fromJSON('"c1\nc2/*\n!c1/no\n"') }}
+        key: ${{ format('{0}-A', env.K) }}
+        lookup-only: ${{ true }}
+    - name: ${{ fromJSON('"s"') }}
+      run: echo "DIFF::c=${{ steps.r1.outputs.cache-hit }} ${{ steps.r1.outputs.cache-matched-key == format('{0}-A', env.K) }} [${{ steps.r2.outputs.cache-hit }}] ${{ steps.r3.outcome }} ${{ steps.r4.outputs.cache-hit }} $(find c1 c2 -type f | LC_ALL=C sort | tr '\n' ' ')"; rm -rf c1 c2

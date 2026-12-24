@@ -1,0 +1,64 @@
+name: called c
+on:
+  workflow_call:
+    inputs:
+      s:
+        type: string
+        default: ds
+      b:
+        type: boolean
+        default: true
+      n:
+        type: number
+        default: 2
+      req:
+        type: string
+        required: true
+    outputs:
+      o:
+        value: ${{ JOBS.ONE.OUTPUTS.O }}
+      r:
+        value: ${{ JOBS.TWO.RESULT }} ${{ INPUTS.S }}
+env:
+  CWE: cwe ${{ INPUTS.S }}
+jobs:
+  one:
+    name: One ${{ INPUTS.N }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      o: ${{ STEPS.O.OUTPUTS.V }}
+      big: ${{ STEPS.O.OUTPUTS.BIG }}
+    steps:
+    - name: show
+      env:
+        I: ${{ TOJSON(INPUTS) }}
+      run: |
+        echo "DIFF::in=$(echo "$I" | tr -d '\n' | tr -s ' ') $CWE [$WE1] [${{ env.WE1 }}]"
+        echo "DIFF::t=${{ INPUTS.B && 'B' || 'nb' }} ${{ GITHUB.EVENT_NAME }}"
+    - id: o
+      name: out
+      run: |
+        echo "v=co-${{ INPUTS.REQ }}" >> "$GITHUB_OUTPUT"
+        echo "big=x" >> "$GITHUB_OUTPUT"
+  two:
+    needs: one
+    if: INPUTS.B
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        k:
+        - 1
+        - 2
+        include:
+        - k: 2
+          z: zz
+    steps:
+    - name: m
+      run: |
+        echo "DIFF::two=${{ MATRIX.K }} ${{ MATRIX.Z }} ${{ NEEDS.ONE.OUTPUTS.O }} ${{ STRATEGY.JOB-INDEX }}"
+    - name: f
+      if: MATRIX.K == INPUTS.N && INPUTS.S == 'fail'
+      run: exit 5

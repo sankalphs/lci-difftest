@@ -1,0 +1,30 @@
+jobs:
+  zqin:
+    uses: "./.github/workflows/chain--_l2.yml"
+    with: {p: "${{ inputs['p'] }}", r: "${{ inputs['flag'] }}", q: "${{ fromJSON('2.25') }}"}
+    secrets: {S1: "dummyval"}
+  zqmx:
+    needs: ["zqin"]
+    uses: "./.github/workflows/chain--_l2.yml"
+    strategy:
+      fail-fast: "${{ false }}"
+      matrix: {i: "${{ fromJSON(inputs['list']) }}"}
+    with: {p: "${{ matrix['i'] }}", r: "${{ true }}"}
+  zqsk:
+    steps:
+    - {if: false, working-directory: "/", name: "zqnoop", run: ":"}
+    - {run: "echo \"DIFF::sk=${{ needs['zqmx']['outputs']['o'] }}\"", name: "${{ 's' }}"}
+    if: "${{ !(!(inputs['flag'])) }}"
+    timeout-minutes: "${{ 5 }}"
+    needs: ["zqmx"]
+    runs-on: "${{ 'ubuntu-latest' }}"
+on:
+  workflow_call:
+    inputs:
+      p: {type: "string", default: "dp"}
+      list: {type: "string", default: "[\"m1\",\"m2\"]"}
+      flag: {type: "boolean", default: false}
+    outputs:
+      o: {value: "${{ jobs['zqin']['outputs']['o'] }}"}
+      r: {value: "${{ jobs['zqmx']['result'] }}/${{ jobs['zqin']['result'] }}/${{ jobs['zqsk']['result'] }}"}
+name: "l1"

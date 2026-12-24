@@ -1,0 +1,70 @@
+runs:
+  using: composite
+  steps:
+  - working-directory: /
+    run: |
+      { echo "l0<<ZQ_EOF"; cat <<'ZQ_IN'
+      false
+      ZQ_IN
+      echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+      { echo "l1<<ZQ_EOF"; cat <<'ZQ_IN'
+      false
+      ZQ_IN
+      echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+      { echo "l2<<ZQ_EOF"; cat <<'ZQ_IN'
+      sub
+      ZQ_IN
+      echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+      { echo "l3<<ZQ_EOF"; cat <<'ZQ_IN'
+      false
+      ZQ_IN
+      echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+    name: zqnoop
+    shell: bash
+    id: zqlit
+  - shell: bash
+    env:
+      CE: ce ${{ inputs.tag }}
+    id: a
+    run: |
+      echo "DIFF::${{ inputs.tag }}.ca=$CE E1=$E1 E2=$E2 ${{ env.E1 }} $(basename "$PWD") ${{ runner.os }} ${{ job.status }}"
+      echo "v=out ${{ inputs.tag }}" >> "$GITHUB_OUTPUT"
+      echo "FROMC=${{ inputs.tag }}" >> "$GITHUB_ENV"
+    name: ca
+    continue-on-error: ${{ fromJSON(steps.zqlit.outputs.l0) }}
+  - id: n
+    uses: ./.github/a-chain4/node
+    if: inputs.tag != 'skipnode'
+    with:
+      tag: ${{ inputs.tag }}-in
+    name: cn
+    continue-on-error: ${{ fromJSON(steps.zqlit.outputs.l1) }}
+  - working-directory: ${{ steps.zqlit.outputs.l2 }}
+    run: |
+      echo "DIFF::${{ inputs.tag }}.cf=$(basename "$PWD") $FROMC"
+      exit ${{ inputs.code }}
+    name: cf
+    continue-on-error: ${{ inputs.code == '7' }}
+    id: f
+    shell: bash
+  - name: cz
+    run: echo "DIFF::${{ inputs.tag }}.cz=${{ steps.f.outcome }} ${{ steps.f.conclusion }} ${{ job.status }}"
+    continue-on-error: ${{ fromJSON(steps.zqlit.outputs.l3) }}
+    if: failure() || steps.f.outcome == 'failure'
+    shell: sh
+name: mn comp
+description: c
+inputs:
+  tag:
+    description: t
+    required: true
+  code:
+    description: c
+    default: '0'
+outputs:
+  v:
+    description: v
+    value: ${{ steps.a.outputs.v }}-${{ steps.n.outputs.v }}
+  s:
+    description: s
+    value: ${{ steps.f.outcome }}/${{ steps.f.conclusion }}

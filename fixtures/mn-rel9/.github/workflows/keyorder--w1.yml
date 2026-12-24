@@ -1,0 +1,230 @@
+defaults:
+  run:
+    shell: bash
+    working-directory: src
+on: push
+env:
+  WE1: we1
+  WE2: ${{ github.ref_type }}
+name: mn w1
+jobs:
+  a:
+    steps:
+    - uses: actions/checkout@v6
+    - run: |
+        echo "DIFF::s1=$WE1 $WE2 $E1 $E2 $(basename "$PWD") ${{ env.WE2 }} $-"
+        echo "v=val 1" >> "$GITHUB_OUTPUT"
+        { echo 'ml<<EOF_X'; printf 'l1\n  l2 é\n\nl4\n'; echo EOF_X; } >> "$GITHUB_OUTPUT"
+        echo "LATE=late1" >> "$GITHUB_ENV"
+        mkdir -p "$RUNNER_TEMP/bin"; printf '#!/bin/sh\necho tool\n' > "$RUNNER_TEMP/bin/mntool"; chmod +x "$RUNNER_TEMP/bin/mntool"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      id: s1
+      name: s1
+    - with:
+        tag: c1
+      name: c1
+      uses: ./.github/a-keyorder/comp
+      id: c1
+    - uses: ./.github/a-keyorder/node
+      env:
+        E1: stepenv
+      with:
+        n: 0x10
+        tag: n1
+      name: n1
+      id: n1
+    - name: bad
+      working-directory: sub/d e
+      continue-on-error: true
+      run: |
+        echo "DIFF::bad=$(basename "$PWD") $ONLYBAD $(mntool) $LATE $FROMC"
+        false | true
+        exit 3
+      id: bad
+      env:
+        ONLYBAD: 'ob: 1 # x'
+    - id: nst
+      name: nst
+      uses: ./.github/a-keyorder/nest
+      with:
+        tag: nst
+    - name: see
+      shell: python
+      if: ${{ steps.bad.outcome == 'failure' && !failure() }}
+      run: |
+        import os, json
+        s = json.loads(os.environ['S'])
+        print('DIFF::see=' + json.dumps({k: [v['outcome'], v['conclusion'], {a: b for a, b in sorted(v['outputs'].items()) if b and a in ('v', 's')}] for k, v in sorted(s.items())}, sort_keys=True))
+        print('DIFF::ml=' + repr(os.environ['M']) + os.path.basename(os.getcwd()))
+      env:
+        S: ${{ toJSON(steps) }}
+        M: ${{ steps.s1.outputs.ml }}
+    - if: steps.bad.conclusion == 'failure'
+      run: echo DIFF::skipped=ran
+      name: skipped
+    - run: |
+        echo '::add-mask::mn-dummy-value'
+        echo "DIFF::mask=a mn-dummy-value b"
+        echo '::warning title=T,file=src/a.txt,line=1,col=2::warn%0Atwo'
+      name: mask
+    - run: echo "DIFF::hf=${{ hashFiles('src/a.txt') != '' }} ${{ hashFiles('nope') == '' }} ${{ contains(fromJSON('["a","b"]'), 'B') }} ${{ format('{0}{{}}', 1.50) }}"
+      name: hf
+    outputs:
+      ml: ${{ steps.s1.outputs.ml }}
+      e: ${{ env.E1 }}|${{ env.LATE }}
+      st: ${{ steps.bad.outcome }}-${{ steps.bad.conclusion }}
+      v: ${{ steps.s1.outputs.v }}
+      j: '["p","q r"]'
+      c: ${{ steps.c1.outputs.v }}
+    runs-on: ubuntu-latest
+    env:
+      E2: e2
+      WE2: over
+      E1: job-${{ github.event_name }}
+    timeout-minutes: 5
+    name: A job
+  m:
+    steps:
+    - uses: actions/checkout@v6
+    - id: r
+      name: r
+      run: |
+        echo "DIFF::r=${{ matrix.x }} ${{ matrix.y }} ${{ matrix.extra }} $(basename "$PWD" | wc -l) ${{ needs.a.outputs.v }} ${{ needs.a.result }}"
+    - name: f
+      if: matrix.x == 'new' || matrix.x == true && matrix.y == 'p'
+      run: exit 6
+    - name: onf
+      run: echo "DIFF::onf=${{ job.status }} ${{ steps.r.outcome }}"
+      if: failure()
+    - run: echo "DIFF::alw=${{ job.status }}"
+      name: alw
+      if: '!cancelled() && steps.r.outcome == ''success'''
+    defaults:
+      run:
+        working-directory: .
+    continue-on-error: ${{ matrix.x == 'new' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        x:
+        - 1
+        - two
+        - true
+        y: ${{ fromJSON(needs.a.outputs.j) }}
+        exclude:
+        - x: 1
+          y: p
+        include:
+        - x: two
+          extra: ex
+        - x: new
+          y: 1.50
+    needs:
+    - a
+    outputs:
+      last: m-${{ matrix.x }}
+  call:
+    with:
+      b: true
+      n: 2
+      req: r-${{ needs.a.outputs.st }}
+      s: s ${{ needs.a.outputs.v }}
+    needs: a
+    uses: ./.github/workflows/keyorder--_c.yml
+  callf:
+    with:
+      req: lit
+      s: fail
+    uses: ./.github/workflows/keyorder--_c.yml
+    needs: a
+    if: needs.a.result == 'success'
+    name: Call F
+  calls:
+    needs:
+    - a
+    - callf
+    with:
+      req: never
+    uses: ./.github/workflows/keyorder--_c.yml
+  skipd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: callf
+    steps:
+    - run: echo DIFF::skipd=ran
+      name: no
+  after:
+    env:
+      EX: ${{ needs.a.outputs.e }}
+      EMPTY: ''
+    if: ${{ !cancelled() && needs.skipd.result == 'skipped' }}
+    needs:
+    - skipd
+    - a
+    runs-on:
+    - ubuntu-latest
+    defaults:
+      run:
+        shell: sh
+        working-directory: /
+    steps:
+    - name: no wd
+      id: q
+      run: |
+        echo "DIFF::after=$EX [$EMPTY] $PWD ${{ needs.skipd.result }}"
+        echo "v=q" >> "$GITHUB_OUTPUT"
+    - run: |
+        false | true
+        echo DIFF::posix=$?
+      name: posix
+    - run: |
+        false
+        echo DIFF::boom=on
+        exit 9
+      name: boom
+      shell: bash {0}
+    - name: nxt
+      run: echo DIFF::nxt=ran
+    - if: always()
+      env:
+        EX: over
+      name: fin
+      run: echo "DIFF::fin=$EX ${{ env.EX }} ${{ job.status }} ${{ steps.q.outputs.v }}"
+    timeout-minutes: 5
+  all:
+    needs:
+    - a
+    - m
+    - call
+    - callf
+    - calls
+    - skipd
+    - after
+    steps:
+    - name: res
+      run: |
+        import os, json
+        for k, v in sorted(json.loads(os.environ['N']).items()):
+            print('DIFF::n.' + k + '=' + v['result'] + ' ' + json.dumps({a: b for a, b in sorted(v['outputs'].items()) if b and a != 'zqin'}))
+      shell: python
+      working-directory: /
+    - name: st
+      working-directory: /
+      run: echo "DIFF::st=${{ join(needs.*.result, ',') }} ${{ contains(needs.*.result, 'failure') }}"
+    - if: failure()
+      working-directory: /
+      name: stf
+      run: echo DIFF::stf=ran
+    - run: echo DIFF::sts=ran
+      name: sts
+      if: success()
+      working-directory: /
+    if: always()
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    env:
+      N: ${{ toJSON(needs) }}
+run-name: rn ${{ github.event_name }}

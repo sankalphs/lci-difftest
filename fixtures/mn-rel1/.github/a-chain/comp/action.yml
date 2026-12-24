@@ -1,0 +1,35 @@
+outputs:
+  v: {description: "v", value: "${{ format('{0}-{1}', steps['zqa']['outputs']['v'], steps['zqn']['outputs']['v']) }}"}
+  s: {description: "s", value: "${{ format('{0}/{1}', steps['zqf']['outcome'], steps['zqf']['conclusion']) }}"}
+inputs:
+  tag: {description: "t", required: true}
+  code: {description: "c", default: "0"}
+name: "mn comp"
+runs:
+  using: "composite"
+  steps:
+  - run: ":"
+    env: {}
+    shell: "bash"
+    name: "zqnoop"
+  - shell: "bash"
+    id: "zqa"
+    run: "echo \"DIFF::${{ inputs['tag'] }}.ca=$CE E1=$E1 E2=$E2 ${{ env['E1'] }} $(basename \"$PWD\") ${{ runner['os'] }} ${{ job['status'] }}\"\necho \"v=out ${{ inputs['tag'] }}\" >> \"$GITHUB_OUTPUT\"\necho \"FROMC=${{ inputs['tag'] }}\" >> \"$GITHUB_ENV\"\n"
+    name: "${{ 'ca' }}"
+    env: {CE: "${{ format('ce {0}', inputs['tag']) }}"}
+  - {name: "zqnoop", shell: "bash", run: ":"}
+  - with: {tag: "${{ format('{0}-in', inputs['tag']) }}"}
+    if: "${{ !(!(inputs['tag'] != 'skipnode')) }}"
+    name: "${{ 'cn' }}"
+    uses: "./.github/a-chain/node"
+    id: "zqn"
+  - {run: ":", if: "always()", shell: "bash", name: "zqnoop"}
+  - shell: "bash"
+    continue-on-error: "${{ inputs['code'] == '7' }}"
+    working-directory: "${{ 'sub' }}"
+    id: "zqf"
+    run: "echo \"DIFF::${{ inputs['tag'] }}.cf=$(basename \"$PWD\") $FROMC\"\nexit ${{ inputs['code'] }}\n"
+    name: "${{ 'cf' }}"
+  - {run: ":", name: "zqnoop", shell: "bash"}
+  - {name: "${{ 'cz' }}", if: "${{ !(!(failure() || steps['zqf']['outcome'] == 'failure')) }}", shell: "sh", run: "echo \"DIFF::${{ inputs['tag'] }}.cz=${{ steps['zqf']['outcome'] }} ${{ steps['zqf']['conclusion'] }} ${{ job['status'] }}\""}
+description: "c"

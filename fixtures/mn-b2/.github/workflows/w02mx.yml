@@ -1,0 +1,44 @@
+name: w02 matrix
+on: push
+jobs:
+  num:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        v: [1.50, 0x1F, 1e3, true, null, "007", -0.0, 12345678901234567890]
+    steps:
+      - {name: s, env: {M: "${{ toJSON(matrix) }}", V: "${{ matrix.v }}"}, run: "echo \"DIFF::v=$(echo $M) [$V] ${{ matrix.v == '1.5' }} ${{ matrix.v == 31 }} ${{ matrix.v == null }} ${{ strategy.job-index }}\""}
+  obj:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        c: [{os: l, v: [1, 2]}, {os: w, v: []}, plain]
+        d: [a, b]
+        exclude: [{c: {os: w}, d: b}, {c: plain, d: a}]
+        include: [{c: plain, extra: 1}, {d: a, extra2: {x: [y]}}, {d: z}, {c: {os: l, v: [1, 2]}, d: a, extra3: "ü"}]
+    outputs: {last: "${{ matrix.d }}"}
+    steps:
+      - {name: s, env: {M: "${{ toJSON(matrix) }}"}, run: "echo \"DIFF::m=$(echo $M) ${{ matrix.c.os }} ${{ matrix.c.v[1] }} ${{ join(matrix.c.v, '+') }} ${{ matrix.extra2.x[0] }}\""}
+  inc:
+    name: "inc ${{ matrix.a }}/${{ matrix.b.c }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        include:
+          - {a: 1, b: {c: x}}
+          - {a: '1', b: {c: 'y z'}, coe: true}
+          - {b: {c: false}}
+    continue-on-error: ${{ matrix.coe || false }}
+    steps:
+      - {name: s, env: {M: "${{ toJSON(matrix) }}"}, run: "echo \"DIFF::m=$(echo $M) ${{ strategy.fail-fast }} ${{ strategy.max-parallel }} ${{ strategy.job-total }}\"\n[ '${{ matrix.coe }}' != true ]\n"}
+  aft:
+    needs: [num, obj, inc]
+    if: "!cancelled()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{name: s, run: "echo \"DIFF::r=${{ needs.num.result }} ${{ needs.obj.result }} ${{ needs.inc.result }}\""}]

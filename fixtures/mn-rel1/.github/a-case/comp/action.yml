@@ -1,0 +1,46 @@
+name: mn comp
+description: c
+inputs:
+  tag:
+    description: t
+    required: true
+  code:
+    description: c
+    default: '0'
+outputs:
+  v:
+    description: v
+    value: ${{ STEPS.A.OUTPUTS.V }}-${{ STEPS.N.OUTPUTS.V }}
+  s:
+    description: s
+    value: ${{ STEPS.F.OUTCOME }}/${{ STEPS.F.CONCLUSION }}
+runs:
+  using: composite
+  steps:
+  - id: a
+    name: ca
+    shell: bash
+    env:
+      CE: ce ${{ INPUTS.TAG }}
+    run: |
+      echo "DIFF::${{ INPUTS.TAG }}.ca=$CE E1=$E1 E2=$E2 ${{ env.E1 }} $(basename "$PWD") ${{ RUNNER.OS }} ${{ JOB.STATUS }}"
+      echo "v=out ${{ INPUTS.TAG }}" >> "$GITHUB_OUTPUT"
+      echo "FROMC=${{ INPUTS.TAG }}" >> "$GITHUB_ENV"
+  - id: n
+    name: cn
+    if: INPUTS.TAG != 'skipnode'
+    uses: ./.github/a-case/node
+    with:
+      tag: ${{ INPUTS.TAG }}-in
+  - id: f
+    name: cf
+    shell: bash
+    working-directory: sub
+    continue-on-error: ${{ INPUTS.CODE == '7' }}
+    run: |
+      echo "DIFF::${{ INPUTS.TAG }}.cf=$(basename "$PWD") $FROMC"
+      exit ${{ INPUTS.CODE }}
+  - name: cz
+    if: FAILURE() || STEPS.F.OUTCOME == 'failure'
+    shell: sh
+    run: echo "DIFF::${{ INPUTS.TAG }}.cz=${{ STEPS.F.OUTCOME }} ${{ STEPS.F.CONCLUSION }} ${{ JOB.STATUS }}"

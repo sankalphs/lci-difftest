@@ -1,0 +1,97 @@
+on:
+  workflow_call:
+    inputs:
+      p:
+        type: string
+        default: dp
+      list:
+        type: string
+        default: '["m1","m2"]'
+      flag:
+        type: boolean
+        default: false
+      zql0:
+        type: boolean
+        default: false
+      zql1:
+        type: string
+        default: ubuntu-latest
+      zql2:
+        type: string
+        default: ubuntu-latest
+      zql3:
+        type: string
+        default: zqnoop
+      zql4:
+        type: string
+        default: /
+      zql5:
+        type: string
+        default: s
+      zql6:
+        type: string
+        default: /
+    outputs:
+      o:
+        value: ${{ jobs.in.outputs.o }}
+      r:
+        value: ${{ jobs.mx.result }}/${{ jobs.in.result }}/${{ jobs.sk.result }}
+jobs:
+  in:
+    secrets:
+      S1: dummyval
+    uses: ./.github/workflows/chain4--_l2.yml
+    with:
+      r: ${{ inputs.flag }}
+      p: ${{ inputs.p }}
+      q: ${{ fromJSON('2.25') }}
+  mx:
+    uses: ./.github/workflows/chain4--_l2.yml
+    with:
+      p: ${{ matrix.i }}
+      r: ${{ fromJSON(needs.zqgen.outputs.l0) }}
+    needs:
+    - in
+    - zqgen
+    strategy:
+      fail-fast: ${{ fromJSON(needs.zqgen.outputs.l1) }}
+      matrix:
+        i: ${{ fromJSON(inputs.list) }}
+  sk:
+    if: inputs.flag
+    runs-on: ${{ inputs.zql1 }}
+    timeout-minutes: 5
+    continue-on-error: ${{ inputs.zql0 }}
+    steps:
+    - shell: bash
+      working-directory: ${{ inputs.zql4 }}
+      id: zqlit
+      run: |
+        { echo "l0<<ZQ_EOF"; cat <<'ZQ_IN'
+        false
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+      name: ${{ inputs.zql3 }}
+    - run: echo "DIFF::sk=${{ needs.mx.outputs.o }}"
+      name: ${{ inputs.zql5 }}
+      continue-on-error: ${{ fromJSON(steps.zqlit.outputs.l0) }}
+    needs: mx
+  zqgen:
+    runs-on: ${{ inputs.zql2 }}
+    outputs:
+      l1: ${{ steps.g.outputs.l1 }}
+      l0: ${{ steps.g.outputs.l0 }}
+    steps:
+    - working-directory: ${{ inputs.zql6 }}
+      shell: bash
+      run: |
+        { echo "l0<<ZQ_EOF"; cat <<'ZQ_IN'
+        true
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+        { echo "l1<<ZQ_EOF"; cat <<'ZQ_IN'
+        false
+        ZQ_IN
+        echo ZQ_EOF; } >> "$GITHUB_OUTPUT"
+      id: g
+name: l1

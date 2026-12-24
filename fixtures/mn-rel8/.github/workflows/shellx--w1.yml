@@ -1,0 +1,247 @@
+name: mn w1
+run-name: rn ${{ github.event_name }}
+on: push
+env:
+  WE1: we1
+  WE2: ${{ github.ref_type }}
+defaults:
+  run:
+    shell: bash
+    working-directory: src
+jobs:
+  a:
+    name: A job
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      E1: job-${{ github.event_name }}
+      E2: e2
+      WE2: over
+    outputs:
+      v: ${{ steps.s1.outputs.v }}
+      c: ${{ steps.c1.outputs.v }}
+      st: ${{ steps.bad.outcome }}-${{ steps.bad.conclusion }}
+      ml: ${{ steps.s1.outputs.ml }}
+      j: '["p","q r"]'
+      e: ${{ env.E1 }}|${{ env.LATE }}
+    steps:
+    - uses: actions/checkout@v6
+    - id: s1
+      name: s1
+      run: |
+        echo "DIFF::s1=$WE1 $WE2 $E1 $E2 $(basename "$PWD") ${{ env.WE2 }} $-"
+        echo "v=val 1" >> "$GITHUB_OUTPUT"
+        { echo 'ml<<EOF_X'; printf 'l1\n  l2 é\n\nl4\n'; echo EOF_X; } >> "$GITHUB_OUTPUT"
+        echo "LATE=late1" >> "$GITHUB_ENV"
+        mkdir -p "$RUNNER_TEMP/bin"; printf '#!/bin/sh\necho tool\n' > "$RUNNER_TEMP/bin/mntool"; chmod +x "$RUNNER_TEMP/bin/mntool"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      shell: bash --noprofile --norc -eo pipefail {0}
+    - id: c1
+      name: c1
+      uses: ./.github/a-shellx/comp
+      with:
+        tag: c1
+    - id: n1
+      name: n1
+      uses: ./.github/a-shellx/node
+      with:
+        tag: n1
+        n: 0x10
+      env:
+        E1: stepenv
+    - id: bad
+      name: bad
+      continue-on-error: true
+      working-directory: sub/d e
+      env:
+        ONLYBAD: 'ob: 1 # x'
+      run: |
+        echo "DIFF::bad=$(basename "$PWD") $ONLYBAD $(mntool) $LATE $FROMC"
+        false | true
+        exit 3
+      shell: bash --noprofile --norc -eo pipefail {0}
+    - id: nst
+      name: nst
+      uses: ./.github/a-shellx/nest
+      with:
+        tag: nst
+    - name: see
+      if: ${{ steps.bad.outcome == 'failure' && !failure() }}
+      shell: python {0}
+      env:
+        S: ${{ toJSON(steps) }}
+        M: ${{ steps.s1.outputs.ml }}
+      run: |
+        import os, json
+        s = json.loads(os.environ['S'])
+        print('DIFF::see=' + json.dumps({k: [v['outcome'], v['conclusion'], {a: b for a, b in sorted(v['outputs'].items()) if b and a in ('v', 's')}] for k, v in sorted(s.items())}, sort_keys=True))
+        print('DIFF::ml=' + repr(os.environ['M']) + os.path.basename(os.getcwd()))
+    - name: skipped
+      if: steps.bad.conclusion == 'failure'
+      run: echo DIFF::skipped=ran
+      shell: bash --noprofile --norc -eo pipefail {0}
+    - name: mask
+      run: |
+        echo '::add-mask::mn-dummy-value'
+        echo "DIFF::mask=a mn-dummy-value b"
+        echo '::warning title=T,file=src/a.txt,line=1,col=2::warn%0Atwo'
+      shell: bash --noprofile --norc -eo pipefail {0}
+    - name: hf
+      run: echo "DIFF::hf=${{ hashFiles('src/a.txt') != '' }} ${{ hashFiles('nope') == '' }} ${{ contains(fromJSON('["a","b"]'), 'B') }} ${{ format('{0}{{}}', 1.50) }}"
+      shell: bash --noprofile --norc -eo pipefail {0}
+  m:
+    needs:
+    - a
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        x:
+        - 1
+        - two
+        - true
+        y: ${{ fromJSON(needs.a.outputs.j) }}
+        exclude:
+        - x: 1
+          y: p
+        include:
+        - x: two
+          extra: ex
+        - x: new
+          y: 1.50
+    continue-on-error: ${{ matrix.x == 'new' }}
+    outputs:
+      last: m-${{ matrix.x }}
+    defaults:
+      run:
+        working-directory: .
+    steps:
+    - uses: actions/checkout@v6
+    - id: r
+      name: r
+      run: |
+        echo "DIFF::r=${{ matrix.x }} ${{ matrix.y }} ${{ matrix.extra }} $(basename "$PWD" | wc -l) ${{ needs.a.outputs.v }} ${{ needs.a.result }}"
+      shell: bash --noprofile --norc -eo pipefail {0}
+    - name: f
+      if: matrix.x == 'new' || matrix.x == true && matrix.y == 'p'
+      run: exit 6
+      shell: bash --noprofile --norc -eo pipefail {0}
+    - name: onf
+      if: failure()
+      run: echo "DIFF::onf=${{ job.status }} ${{ steps.r.outcome }}"
+      shell: bash --noprofile --norc -eo pipefail {0}
+    - name: alw
+      if: '!cancelled() && steps.r.outcome == ''success'''
+      run: echo "DIFF::alw=${{ job.status }}"
+      shell: bash --noprofile --norc -eo pipefail {0}
+  call:
+    needs: a
+    uses: ./.github/workflows/shellx--_c.yml
+    with:
+      s: s ${{ needs.a.outputs.v }}
+      b: true
+      n: 2
+      req: r-${{ needs.a.outputs.st }}
+  callf:
+    needs: a
+    name: Call F
+    if: needs.a.result == 'success'
+    uses: ./.github/workflows/shellx--_c.yml
+    with:
+      s: fail
+      req: lit
+  calls:
+    needs:
+    - a
+    - callf
+    uses: ./.github/workflows/shellx--_c.yml
+    with:
+      req: never
+  skipd:
+    needs: callf
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - name: no
+      run: echo DIFF::skipd=ran
+      shell: bash --noprofile --norc -eo pipefail {0}
+  after:
+    needs:
+    - skipd
+    - a
+    if: ${{ !cancelled() && needs.skipd.result == 'skipped' }}
+    runs-on:
+    - ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        shell: sh
+        working-directory: /
+    env:
+      EX: ${{ needs.a.outputs.e }}
+      EMPTY: ''
+    steps:
+    - name: no wd
+      id: q
+      run: |
+        echo "DIFF::after=$EX [$EMPTY] $PWD ${{ needs.skipd.result }}"
+        echo "v=q" >> "$GITHUB_OUTPUT"
+      shell: sh -e {0}
+    - name: posix
+      run: |
+        false | true
+        echo DIFF::posix=$?
+      shell: sh -e {0}
+    - name: boom
+      shell: bash {0}
+      run: |
+        false
+        echo DIFF::boom=on
+        exit 9
+    - name: nxt
+      run: echo DIFF::nxt=ran
+      shell: sh -e {0}
+    - name: fin
+      if: always()
+      env:
+        EX: over
+      run: echo "DIFF::fin=$EX ${{ env.EX }} ${{ job.status }} ${{ steps.q.outputs.v }}"
+      shell: sh -e {0}
+  all:
+    needs:
+    - a
+    - m
+    - call
+    - callf
+    - calls
+    - skipd
+    - after
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      N: ${{ toJSON(needs) }}
+    steps:
+    - name: res
+      shell: python {0}
+      working-directory: /
+      run: |
+        import os, json
+        for k, v in sorted(json.loads(os.environ['N']).items()):
+            print('DIFF::n.' + k + '=' + v['result'] + ' ' + json.dumps({a: b for a, b in sorted(v['outputs'].items()) if b and a != 'zqin'}))
+    - name: st
+      working-directory: /
+      run: echo "DIFF::st=${{ join(needs.*.result, ',') }} ${{ contains(needs.*.result, 'failure') }}"
+      shell: bash --noprofile --norc -eo pipefail {0}
+    - name: stf
+      if: failure()
+      working-directory: /
+      run: echo DIFF::stf=ran
+      shell: bash --noprofile --norc -eo pipefail {0}
+    - name: sts
+      if: success()
+      working-directory: /
+      run: echo DIFF::sts=ran
+      shell: bash --noprofile --norc -eo pipefail {0}
