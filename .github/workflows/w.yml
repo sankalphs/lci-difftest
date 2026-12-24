@@ -1,0 +1,44 @@
+on: push
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    services:
+      redis:
+        image: redis:7-alpine
+        options: >
+          --health-cmd "redis-cli ping"
+          --health-interval 1s
+          --health-retries 20
+    steps:
+      - run: echo "DIFF::service=healthy"
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    container:
+      image: alpine:3.20
+      options: |
+        --cpus 1 --memory 256m
+    steps:
+      - run: echo "DIFF::container=ran"
+  command:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    services:
+      redis:
+        image: redis:7-alpine
+        command: >
+          redis-server
+          --port 6380
+    steps:
+      - run: sleep 1; docker exec ${{ job.services.redis.id }} redis-cli -p 6380 ping | sed 's/^/DIFF::command=/'
+  docker_step:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: docker://alpine:3.20
+        with:
+          args: >
+            grep -c root
+            /etc/passwd
+      - run: echo "DIFF::docker_step=passed"
