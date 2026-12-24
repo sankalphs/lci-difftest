@@ -1,0 +1,51 @@
+name: ci
+on: push
+permissions: {contents: read}
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - shell: bash
+        run: |
+          t() { n=$1; shift; "$@" >/dev/null 2>&1 && echo "DIFF::$n=ok" || echo "DIFF::$n=no"; }
+          cp /bin/true ./x; echo d > f; mkdir -p ro && echo 1 > ro/f && chmod 555 ro
+          t chown_other chown 1234 f
+          t chown_self chown "$(id -u):$(id -g)" f
+          t chgrp0 chgrp 0 f
+          t setcap setcap cap_net_bind_service=+ep ./x
+          t mknod mknod ./n c 1 3
+          t mkfifo mkfifo ./p
+          t nice_minus nice -n -5 true
+          nice -n -5 sh -c 'echo "DIFF::nice=$(nice)"' 2>/dev/null
+          t nofile_up sh -c 'ulimit -Hn unlimited'
+          t core0 sh -c 'ulimit -c 0'
+          t mount mount -t tmpfs t ./ro
+          t chroot chroot / true
+          t unshare_net unshare -n true
+          t su su nobody -s /bin/sh -c true
+          t hostname hostname lx-test-name
+          t date date -s "$(date)"
+          t sysctl sysctl -w vm.swappiness=60
+          t kill1 kill -0 1
+          t rm_in_ro rm -f ro/f
+          t write_in_ro touch ro/g
+          t cp_p_over_444 sh -c 'echo a > q; chmod 444 q; echo b > q'
+          t mv_over_444 sh -c 'echo c > q2; mv -f q2 q'
+          t read_000 sh -c 'echo a > z; chmod 000 z; cat z'
+          t append_000 sh -c 'echo a >> z'
+          t cd_no_x sh -c 'mkdir -p nx; chmod 600 nx; cd nx'
+          t git_clean git clean -ffdxq
+          echo "DIFF::left=$(ls -d ro z q nx 2>/dev/null | tr '\n' ' ')"
+          t listen80 timeout 5 python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",80))'
+          t listen1024 timeout 5 python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",21024))'
+          t suid sh -c 'cp /bin/true s; chmod 4755 s; test -u s'
+          t etc touch /etc/lx-test
+          t usrbin touch /usr/bin/lx-test
+          t varlog touch /var/log/lx-test
+          t vartmp sh -c 'touch /var/tmp/lx-test && rm /var/tmp/lx-test'
+          t run touch /run/lx-test
+          t shm sh -c 'touch /dev/shm/lx-test && rm /dev/shm/lx-test'
+          echo "DIFF::umask=$(umask)"
+          echo "DIFF::user=$([ "$USER" = "$(id -un 2>/dev/null)" ] && echo same || echo other) logname=${LOGNAME:+set} home=$([ -w "$HOME" ] && echo w) shell=${SHELL:+set}"
