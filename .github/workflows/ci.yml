@@ -1,0 +1,32 @@
+name: ci
+on: push
+jobs:
+  yaml:                             # can each YAML file be read?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: find . -name '*.yml' -exec cat {} + > "$RUNNER_TEMP/all.txt"
+  words:                            # no debugger statement in the code (the workflow itself is left out)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: '! grep -rn "debugger;" --exclude=ci.yml .'
+  key:                              # the key of a cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::hash=${{ hashFiles('**/*.json') }}"
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: mkdir -p out && echo "<testsuite/>" > out/junit.xml
+      - uses: actions/upload-artifact@v4
+        with: {name: junit, path: out/junit.xml}
+      - run: |
+          echo "DIFF::reports=$(find . -name 'junit.xml' | wc -l)"
+          test "$(find . -name 'junit.xml' | wc -l)" = 1
