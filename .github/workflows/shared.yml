@@ -1,0 +1,23 @@
+name: shared name
+on:
+  push:
+  workflow_call:
+    inputs: {tag: {type: string, default: dflt}}
+    outputs: {o: {value: "${{ jobs.pack.outputs.o }}"}}
+concurrency: {group: "shared-${{ github.workflow }}-${{ inputs.tag }}-${{ github.sha }}", cancel-in-progress: true}
+jobs:
+  pack:
+    name: pack ${{ inputs.tag || 'direct' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {o: "${{ steps.x.outputs.o }}"}
+    steps:
+      - id: x
+        run: |
+          t='${{ inputs.tag || 'direct' }}'
+          echo "o=<$t>" >> $GITHUB_OUTPUT
+          echo "DIFF::shared.$t.wf=$GITHUB_WORKFLOW ${GITHUB_WORKFLOW_REF#*/workflows/} $GITHUB_EVENT_NAME '$TOP' $GITHUB_JOB"
+          echo "DIFF::shared.$t.job=$(basename '${{ job.workflow_file_path }}')"
+          mkdir -p o; echo "$t" > "o/$t.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: "pkg-${{ inputs.tag || 'direct' }}", path: o}
