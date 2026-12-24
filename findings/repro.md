@@ -41,7 +41,7 @@ Outside of the temp folder:
 - docker: the images that the workflows use (alpine, nginx, postgres, redis, ...) and the ones that lci builds for docker actions (`lci-action-<hash>`)
   stay. Containers, networks and volumes of a case are removed.
 - `--rustup-home <folder>` uses that folder: the rust cases may install toolchains there and change its default toolchain. Without it each one
-  downloads its own.
+  gets an own folder with a link to the default toolchain of the user, and downloads what else it asks for.
 - Ports: some workflows listen on fixed local ports. Use `--jobs 1` when a case is `unclear` because of a port.
 
 Nothing is pushed, except to bare repositories in the case folder, and no status is posted.

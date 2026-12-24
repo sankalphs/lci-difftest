@@ -111,3 +111,12 @@ I found no repro that is wrong on e0abca6 when it is followed as written, in a t
 - Comments with a possible repro that have no case: #933 (1), #966 (4), #1006 (1), #1038 (1), #1060 (1), #1079 (2), #1099 (1), #1110 (1), #1122 (2), #1144 (2), #1147 (1), #1188 (1), #1199 (1), #1252 (1), #1264 (1), #1287 (1), #1288 (1), #1358 (1). Only a part: #1098 comment 4 (`breakpoint`), #1137 comment 1 (`uv`), #1141 comment 1 (bash, ruby).
 - #945 tests one of its rows (the whole fixture takes more than the limit of 180 s), #1250 only the four workflow files, #1033, #967 and #1356 only one of two forms.
 - No Windows, macOS or WSL result.
+
+## 7. One run of all files from start to end (orchestrator)
+
+e0abca6, 2026-12-24 09:27 to about 10:20 UTC, as root, `--jobs 2`, no `--rustup-home`, two to four other children busy on the machine: 530 `still`, 2 `fixed`, 6 `unclear`, 27 `not-run`.
+
+- The 27: the 19 of section 2 and the 8 that need a normal user.
+- `fixed`: #870 and #1080. Both said `still` when they ran again at once; they depend on chance or time. `unclear`: #1212 (the limit of 180 s) also said `still` then. So one `fixed` for a case with a race is no proof: run it three times.
+- `unclear`: #936, #1125, #1189, #1230-c1 and #1266. The private rustup folder was empty, so `cargo` had no toolchain. `repro.py` now links the default toolchain of the user into it; all five say `still`.
+- #1158 had said `unclear` before that run because a word was missing in its check; corrected.

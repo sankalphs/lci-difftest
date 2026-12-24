@@ -200,6 +200,18 @@ def judge(case, steps):
 
 
 # ---------- running ----------
+def link_rustup(rustup):
+    """A private rustup home with the default toolchain of the user as a link: cargo works, and nothing is written there."""
+    src = os.environ.get('RUSTUP_HOME') or os.path.expanduser('~/.rustup')
+    if os.path.exists(rustup) or not os.path.isfile(src + '/settings.toml'):
+        return
+    m = re.search(r'^default_toolchain = "(.+)"', open(src + '/settings.toml').read(), re.M)
+    if m and os.path.isdir(src + '/toolchains/' + m.group(1)):
+        os.makedirs(rustup + '/toolchains')
+        os.symlink(src + '/toolchains/' + m.group(1), rustup + '/toolchains/' + m.group(1))
+        open(rustup + '/settings.toml', 'w').write('version = "12"\ndefault_toolchain = "%s"\nprofile = "minimal"\n' % m.group(1))
+
+
 def own_env(top, lci, cache, rustup, url, old):
     env = {k: v for k, v in os.environ.items() if not SCRUB.search(k)}
     home, tmp, bindir = (os.path.join(top, d) for d in ('home', 'tmp', 'bin'))
@@ -293,6 +305,8 @@ def run_case(case, a, base, worker):
     cache = os.path.join(base, 'toolcache-%d' % worker)
     os.makedirs(cache, exist_ok=True)
     os.makedirs(top)
+    if not a.rustup_home and {'cargo', 'rustup'} & set(case.get('needs') or []):
+        link_rustup(os.path.join(top, 'rustup'))
     env, steps, limit = own_env(top, a.lci, cache, a.rustup_home or os.path.join(top, 'rustup'), a.url, a.old_lci), [], case.get('limit', a.limit)
     folder = case.get('dir', 'r')
     repo = os.path.join(top, folder)
