@@ -1,0 +1,30 @@
+{
+ "issue": "1460",
+ "title": "Release jobs work on the user's real `~/.gnupg`, also with --isolate and --hosted: the clean-up of `ghaction-import-gpg` deletes their only secret key (data loss, run green, no warning), and a signature check passes with keys that GitHub does not have",
+ "class": "damage",
+ "group": "home-files",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51578756618",
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51577317610"
+ ],
+ "fixture": "ls-min-importgpg",
+ "commit": "f3ba833879f659893bc0c269bdaa88d05f5fb62b",
+ "needs": [
+  "gpg"
+ ],
+ "note": "A throwaway key in the private home folder. The socket of gpg-agent needs a short temp path (--tmp).",
+ "after": [
+  "gpgconf --kill all"
+ ],
+ "run": [
+  "mkdir -m 700 ~/.gnupg; O=\"--batch -q --pinentry-mode loopback --passphrase pw-dummy\"; gpg $O --quick-gen-key \"me <me@example.invalid>\" ed25519 sign never; export LS_GPG_KEY=\"$(gpg $O --armor --export-secret-keys me@example.invalid)\"; n() { gpg --list-secret-keys --with-colons 2>/dev/null | grep -c ^sec; }; echo \"DIFF::before=$(n)\"; lci run --json --no-cache --isolate --secret LS_GPG_KEY; echo \"DIFF::after=$(n)\""
+ ],
+ "guard": [
+  {"fact": "marker before", "is": "1"},
+  {"fact": "job ci.yml/release step 4", "is": "success"}
+ ],
+ "check": [
+  {"fact": "marker after", "still": "0", "fixed": "1"}
+ ]
+}

@@ -1,0 +1,28 @@
+{
+ "issue": "1474",
+ "title": "(Linux) A container that a step starts on the network of the services (`docker run -d --network ${{ job.services.x.network }}`) makes each green run leave its `github_network_...` behind for ever; at about 30 networks Docker has no addresses left",
+ "class": "damage",
+ "group": "docker-owner",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51589034597"
+ ],
+ "fixture": "lt-min-netleak",
+ "commit": "afcf6e83c92c9a1c4cc4cc2edf3b3c73033d66aa",
+ "needs": [
+  "docker"
+ ],
+ "after": [
+  "[ -s net ] && docker network rm \"$(cat net)\""
+ ],
+ "run": [
+  "lci run --json --no-cache | tee ../o.json; n=$(cat .git/lci/runs/*/w.yml/app/0/1.log | grep -o \"github_network_[0-9a-f]*\" | sort -u | head -1); echo \"$n\" > ../net; [ -n \"$n\" ] && echo DIFF::name=yes && for c in $(docker ps -q --filter \"network=$n\"); do docker rm -f \"$c\" > /dev/null; done; sleep 1; echo \"DIFF::network=$(docker network inspect \"$n\" > /dev/null 2>&1 && echo left || echo removed)\""
+ ],
+ "guard": [
+  {"fact": "job w.yml/app", "is": "success"},
+  {"fact": "marker name", "is": "yes"}
+ ],
+ "check": [
+  {"fact": "marker network", "still": "left", "fixed": "removed"}
+ ]
+}

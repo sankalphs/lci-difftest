@@ -1,0 +1,28 @@
+{
+ "issue": "1416",
+ "title": "task_cache: the identity of a tool is the file on PATH, which is `rustup` for cargo and rustc: after `rustup update` or `rustup default` the job reuses the pass of the old compiler, and new warnings with `-D warnings` do not show (false green)",
+ "class": "false green",
+ "group": "task-cache-files",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51533610034"
+ ],
+ "fixture": "lg-min-rustproxy",
+ "commit": "288375e2dcf7ff66eb7f38f0e453bd15a23f4106",
+ "needs": [
+  "rustup"
+ ],
+ "note": "Two stub toolchains (scripts) stand for Rust 1.83 and 1.90: the new one refuses the code.",
+ "run": [
+  "for v in old new; do mkdir -p \"$TOP/$v/bin\" \"$TOP/$v/lib\"; printf '#!/bin/sh\\ncase $1 in --version|-V|-vV) echo \"rustc 1.%s (stub)\"; exit 0;; esac\\necho \"stub %s\"; exit %s\\n' \"$([ $v = old ] && echo 83.0 || echo 90.0)\" $v \"$([ $v = old ] && echo 0 || echo 1)\" > \"$TOP/$v/bin/rustc\"; chmod +x \"$TOP/$v/bin/rustc\"; cp \"$TOP/$v/bin/rustc\" \"$TOP/$v/bin/cargo\"; rustup toolchain link $v \"$TOP/$v\"; done; rustup default old; lci run --json",
+  "rustup default new; echo more >> README.md; git commit -qam docs; lci run --json",
+  "lci run --json --no-cache"
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/test", "is": "success"},
+  {"step": 3, "fact": "job ci.yml/test", "is": "failure"}
+ ],
+ "check": [
+  {"step": 2, "fact": "job ci.yml/test", "still": "success", "fixed": "failure"}
+ ]
+}

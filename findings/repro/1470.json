@@ -1,0 +1,22 @@
+{
+ "issue": "1470",
+ "title": "`--actions-cache persist`: a restore of `~/.m2/repository` or `~/.cache/bazel` writes the files of an old run over the newer ones in the home folder of the user: a SNAPSHOT goes back to its old version, `bazel` of the user crashes, no warning",
+ "class": "damage",
+ "group": "home-files",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51573216209"
+ ],
+ "note": "A text file stands for the SNAPSHOT of another project of the user.",
+ "run": [
+  "git init -q . && mkdir -p .github/workflows ~/.m2/repository/app && printf 'on: push\\njobs:\\n  build:\\n    runs-on: ubuntu-latest\\n    steps:\\n      - uses: actions/cache@v4\\n        with: {path: ~/.m2/repository, key: maven-1}\\n      - run: echo build\\n' > .github/workflows/ci.yml && git add -A && git commit -qm app; echo one > ~/.m2/repository/app/app-1.0-SNAPSHOT.jar; lci run --json --no-cache --isolate --actions-cache persist",
+  "echo two > ~/.m2/repository/app/app-1.0-SNAPSHOT.jar; lci run --json --no-cache --isolate --actions-cache persist; echo \"DIFF::jar=$(cat ~/.m2/repository/app/app-1.0-SNAPSHOT.jar)\""
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/build", "is": "success"},
+  {"step": 2, "fact": "job ci.yml/build", "is": "success"}
+ ],
+ "check": [
+  {"step": 2, "fact": "marker jar", "still": "one", "fixed": "two"}
+ ]
+}

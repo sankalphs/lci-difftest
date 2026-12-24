@@ -1,0 +1,25 @@
+{
+ "issue": "1393",
+ "title": "(low, main only) A step replaces `~/.gitconfig` and the disk is full at the end of the run: lci empties the file and then cannot write it back, so the end of the git config of the user is lost for good",
+ "class": "damage",
+ "group": "home-files",
+ "main_only": true,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51523883878"
+ ],
+ "fixture": "lb-min-homefull",
+ "commit": "e77ba411ed6926d306b12515082d0eb027eaf5e5",
+ "needs": [
+  "unshare"
+ ],
+ "run": [
+  "mkdir \"$TOP/h\"; H=$TOP/h unshare -rm bash -c 'mount -t tmpfs -o size=32M none \"$H\" || exit 9; export HOME=$H; { printf \"[user]\\n\\tname = Dev\\n\\temail = d@example.invalid\\n[alias]\\n\"; for i in $(seq 100); do printf \"\\ta$i = log --oneline --graph --decorate -n $i\\n\"; done; } > ~/.gitconfig; cp ~/.gitconfig ../before; lci run --json --no-cache; cmp -s ~/.gitconfig ../before && echo DIFF::config=kept || echo \"DIFF::config=lost at $(wc -c < ~/.gitconfig) bytes\"'"
+ ],
+ "guard": [
+  {"fact": "job ci.yml/build step 2", "is": "success"},
+  {"fact": "job ci.yml/build step 3", "is": "failure"}
+ ],
+ "check": [
+  {"fact": "marker config", "still": {"re": "^lost"}, "fixed": "kept"}
+ ]
+}

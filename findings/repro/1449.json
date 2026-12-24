@@ -1,0 +1,26 @@
+{
+ "issue": "1449",
+ "title": "`lci run --hosted` deletes the user's own repository: once lci has made `~/work`, it empties `~/work/<repo>` before and after each run, also a clone of the user with commits that are not pushed (the clone: main only; `~/work/_temp`: both versions)",
+ "class": "damage",
+ "group": "shared-left-files",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51559842687"
+ ],
+ "fixture": "lo-min-work",
+ "commit": "4f5af50508b737be40b6a78a828a3ea86426651b",
+ "note": "All in the private home folder. 5b2d0a9 deletes only _temp, so there the verdict is \"still, only in part\".",
+ "run": [
+  "lci run --json --no-cache --hosted",
+  "u=$(git remote get-url origin); n=$(basename \"$u\" .git); mkdir -p ~/work; git clone -q \"$PWD\" ~/work/\"$n\"; cd ~/work/\"$n\"; git remote set-url origin \"$u\"; echo \"two days of work\" > feature.txt; git add .; git commit -qm \"my feature\"; mkdir -p ~/work/_temp; echo mine > ~/work/_temp/notes.txt; [ -e feature.txt ] && echo DIFF::before=there; lci run --json --no-cache --hosted; cd ~; echo \"DIFF::clone=$(git -C ~/work/\"$n\" log -1 --format=%s 2>/dev/null | grep -q \"my feature\" && echo kept || echo gone)\"; echo \"DIFF::temp=$([ -e ~/work/_temp/notes.txt ] && echo kept || echo gone)\""
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/test", "is": "success"},
+  {"step": 2, "fact": "marker before", "is": "there"},
+  {"step": 2, "fact": "answer lci/", "is": true}
+ ],
+ "check": [
+  {"step": 2, "fact": "marker clone", "still": "gone", "fixed": "kept"},
+  {"step": 2, "fact": "marker temp", "still": "gone", "fixed": "kept"}
+ ]
+}

@@ -1,12 +1,12 @@
 # repro.py: which open issues still happen in an lci binary
 
-One case for each open issue of sankalphs/lci from #859 to #1387 (without #1285), and some cases for comments that have
+One case for each open issue of sankalphs/lci from #859 to #1493 (without #1285 and the pull requests #1444 and #1484), #1514, and some cases for comments that have
 a repro of their own (`949-c2` is comment 2 of #949). A case runs the commands of the issue with your binary and compares exit
 codes, job results, `DIFF::` lines, warnings and texts with two values: what the issue describes and what GitHub did.
 
 ```sh
 git clone --single-branch https://github.com/sankalphs/lci-difftest.git && cd lci-difftest
-python3 findings/repro.py --lci /path/to/lci                        # all, about an hour with --jobs 2
+python3 findings/repro.py --lci /path/to/lci                        # all 709 cases, well over an hour with --jobs 2
 python3 findings/repro.py --lci lci --only 1288,1300-1310           # before and after a fix
 python3 findings/repro.py --lci lci --group leg-cache-key           # one root cause (findings/la.md)
 python3 findings/repro.py --lci lci --class damage --json out.json
@@ -30,6 +30,13 @@ Linux, Python 3.9 or later, git, bash, and access to github.com and the package 
 npm, go, java, cargo and others; without the tool a case is `not-run`. Cases with `needs: user` need a normal user and those with `needs: root` need
 root, so no single run covers all. `--old-lci <binary>` gives the few cases about an upgrade an older lci (5b2d0a9).
 
+- `--tmp` should be short: gpg-agent puts its socket below the private HOME, and a path of more than about 100 characters fails
+  (#1460, #1463, #1074-c3 are `unclear` then).
+- #1394, #1395, #1397, #1398, #1400, #1401, #1451-c1, #1489 and #1491 to #1493 are about a normal user; #1394 and #1491 need that user in the group `docker` too.
+- Some cases make a mount or network namespace of their own (`unshare`), which needs root on many systems. `openssl`, `Xvfb`, `dbus-run-session`,
+  `gdbus`, `uv`, `rustup`, `python3.12` and `java` are used by single cases.
+- #1405, #1410, #1409, #1418, #1080-c1, #1122-c4 and #1480 to #1482 take 40 to 100 seconds each, and #1101-c1 depends on the advisories of the day.
+
 ## What it changes on the machine
 
 Each case has its own folder below one temp folder (`--tmp`), with a private HOME, TMPDIR, RUSTUP_HOME and git config. Tokens, `GIT_*`, `LCI_*`
@@ -42,7 +49,7 @@ Outside of the temp folder:
   stay. Containers, networks and volumes of a case are removed.
 - `--rustup-home <folder>` uses that folder: the rust cases may install toolchains there and change its default toolchain. Without it each one
   gets an own folder with a link to the default toolchain of the user, and downloads what else it asks for.
-- Ports: some workflows listen on fixed local ports. Use `--jobs 1` when a case is `unclear` because of a port.
+- Ports: some workflows listen on fixed local ports (6379, 8912, 15055, 15056, 18490, 18744 and 55439 among them). Use `--jobs 1` when a case is `unclear` because of a port.
 
 Nothing is pushed, except to bare repositories in the case folder, and no status is posted.
 
@@ -72,3 +79,7 @@ the same with ` step 2`, ` steps`, ` codes`, ` reason`, ` error`, ` cached`, ` n
 ## Batch 13 (8d724e65), full run on 2026-12-24
 
 491 `still`, 46 `fixed`, 2 `unclear`, 26 `not-run`. Of the 35 issues that the pull request names, 31 say `fixed`; #927 in part, #1074 warns only, #1055 not run, #1073-c1 is a hook written by hand. `fixed` for #908-c1, #1063, #1094, #1095 and #1313 means that the case of the file is gone, not the issue (findings/lp.md): the case of #1094 uses SIGHUP, and SIGKILL still leaves the server; the case of #1095 looks at the path `/tmp`, which only moved.
+
+## #1388 to #1493 and comments, added on 2026-12-24
+
+143 cases more: 104 issues and 39 comments, 708 in all. State on main 0816af9d, the `fixed` side of each case and the doubts: findings/ab.md.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the repro of each open issue (sankalphs/lci #859 to #1387) with one lci binary and say if it still happens.
+"""Run the repro of each open issue (sankalphs/lci #859 to #1493) with one lci binary and say if it still happens.
 
   python3 findings/repro.py --lci /path/to/lci                       all cases
   python3 findings/repro.py --lci lci --only 1288,1300-1310,949-c1   some issues
@@ -17,7 +17,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CASES = os.path.join(HERE, 'repro')
 URL = 'https://github.com/sankalphs/lci-difftest.git'
 SCRUB = re.compile(r'TOKEN|SECRET|PASSWORD|API_?KEY|ACCESS_KEY|ASKPASS|^CLAUDE|^AI_AGENT$|^CCR_|^ANTHROPIC|^GH_|^GITHUB_'
-                   r'|^GIT_|^LCI_|^RUNNER_|^MAKE|^npm_|^XDG_|^VIRTUAL_ENV$|^NODE_PATH$|^PYTHONPATH$|^BASH_ENV$|^CDPATH$|^CI$|^TMUX|^SSH_', re.I)
+                   r'|^GIT_|^LCI_|^AWS_|^RUNNER_|^MAKE|^npm_|^XDG_|^VIRTUAL_ENV$|^NODE_PATH$|^PYTHONPATH$|^BASH_ENV$|^CDPATH$|^CI$|^TMUX|^SSH_', re.I)
 MARK = re.compile(r'^DIFF::([A-Za-z0-9_.\-]+)=(.*)$', re.M)
 MISSING = '<no value>'
 # a failure for one of these reasons is no proof of the right behaviour
@@ -201,15 +201,16 @@ def judge(case, steps):
 
 # ---------- running ----------
 def link_rustup(rustup):
-    """A private rustup home with the default toolchain of the user as a link: cargo works, and nothing is written there."""
+    """A private rustup home with the default toolchain of the user as a link: cargo works. The link has a name of its own
+    (`repro-host`): under the real name `rustup toolchain install stable` in a case would update the toolchain of the user."""
     src = os.environ.get('RUSTUP_HOME') or os.path.expanduser('~/.rustup')
     if os.path.exists(rustup) or not os.path.isfile(src + '/settings.toml'):
         return
     m = re.search(r'^default_toolchain = "(.+)"', open(src + '/settings.toml').read(), re.M)
     if m and os.path.isdir(src + '/toolchains/' + m.group(1)):
         os.makedirs(rustup + '/toolchains')
-        os.symlink(src + '/toolchains/' + m.group(1), rustup + '/toolchains/' + m.group(1))
-        open(rustup + '/settings.toml', 'w').write('version = "12"\ndefault_toolchain = "%s"\nprofile = "minimal"\n' % m.group(1))
+        os.symlink(src + '/toolchains/' + m.group(1), rustup + '/toolchains/repro-host')
+        open(rustup + '/settings.toml', 'w').write('version = "12"\ndefault_toolchain = "repro-host"\nprofile = "minimal"\n')
 
 
 def own_env(top, lci, cache, rustup, url, old):
@@ -223,7 +224,7 @@ def own_env(top, lci, cache, rustup, url, old):
             os.symlink(old, os.path.join(bindir, 'lci-old'))
     with open(os.path.join(home, '.gitconfig'), 'w') as f:
         f.write('[user]\n\tname = difftest\n\temail = difftest@example.invalid\n')
-    env.update(HOME=home, FIXTURES=url, TMPDIR=tmp, LCI_TOOL_CACHE=cache, RUSTUP_HOME=rustup, PATH=bindir + os.pathsep + env.get('PATH', ''),
+    env.update(HOME=home, LANG='C.UTF-8', FIXTURES=url, TMPDIR=tmp, LCI_TOOL_CACHE=cache, RUSTUP_HOME=rustup, PATH=bindir + os.pathsep + env.get('PATH', ''),
                GRADLE_USER_HOME=os.path.join(home, '.gradle'), TOP=top,
                JAVA_TOOL_OPTIONS=(env.get('JAVA_TOOL_OPTIONS', '') + ' -Duser.home=' + home).strip())
     return env
@@ -406,6 +407,7 @@ def main():
     a.lci = os.path.realpath(found)
     if a.old_lci:
         a.old_lci = os.path.realpath(shutil.which(a.old_lci) or p.error('--old-lci: no such program'))
+    os.umask(0o022)
     base = os.path.realpath(tempfile.mkdtemp(prefix='lci-repro-', dir=a.tmp))
     results, free = [], list(range(max(1, a.jobs)))
 

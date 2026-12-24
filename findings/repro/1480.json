@@ -1,0 +1,27 @@
+{
+ "issue": "1480",
+ "title": "`airflow db reset` or `db migrate` in a job works on the Airflow of the user (`~/airflow`), also with --isolate and --hosted: variables, connections and DAG runs are deleted without a word, and a DAG that GitHub fails passes (data loss, false green)",
+ "class": "damage",
+ "group": "home-files",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51590070026"
+ ],
+ "fixture": "lu-min-airflowhome",
+ "commit": "240104803153f20399b646ea37092b9e7179ff27",
+ "needs": [
+  "python3.12"
+ ],
+ "limit": 400,
+ "run": [
+  "python3.12 -m venv ../venv && ../venv/bin/pip install -q apache-airflow==2.10.4 -c https://raw.githubusercontent.com/apache/airflow/constraints-2.10.4/constraints-3.12.txt; ../venv/bin/airflow db migrate > /dev/null 2>&1; ../venv/bin/airflow variables set bucket prod > /dev/null 2>&1; n() { ../venv/bin/airflow variables list -o plain 2>/dev/null | grep -c bucket; }; echo \"DIFF::before=$(n)\"; lci run --json --no-cache --isolate; echo \"DIFF::after=$(n)\""
+ ],
+ "guard": [
+  {"fact": "marker before", "is": "1"},
+  {"fact": "job ci.yml/dags step 4", "is": "success"}
+ ],
+ "check": [
+  {"fact": "marker after", "still": "0", "fixed": "1"},
+  {"fact": "job ci.yml/dags", "still": "success", "fixed": "failure"}
+ ]
+}

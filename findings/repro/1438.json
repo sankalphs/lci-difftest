@@ -1,0 +1,24 @@
+{
+ "issue": "1438",
+ "title": "(low) Two `lci run --hosted` with a different `TMPDIR` (a `nix develop` shell, a coding agent, a sandbox) run at the same time in `~/work`: one deletes the workspace of the other and fails, the other passes with the files of the wrong run",
+ "class": "false red",
+ "group": "slot-place",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51543724452"
+ ],
+ "fixture": "lh-min-hostedlock",
+ "commit": "8f9db7d5ad3a76db5c6a919cbefbe0fbf55dc702",
+ "note": "Which of the two runs fails depends on the time.",
+ "run": [
+  "cp -r ../r ../two; git -C ../two checkout -q -b other; mkdir ../t1 ../t2; TMPDIR=$TOP/t1 lci run --json --no-cache --hosted > ../one.json & p=$!; sleep 2; (cd ../two; TMPDIR=$TOP/t2 lci run --json --no-cache --hosted > ../two.json); wait $p; python3 -c 'import json; r=[json.load(open(\"../%s.json\" % n)) for n in (\"one\",\"two\")]; c=[(x.get(\"error\") or {}).get(\"code\",\"ok\") for x in r]; print(\"DIFF::codes=\" + \" \".join(c)); print(\"DIFF::runs=\" + (\"one failed\" if \"run.job_failed\" in c else \"both good\" if \"ok\" in c else \"none\"))'",
+  "cat ../one.json",
+  "cat ../two.json"
+ ],
+ "guard": [
+  {"step": 2, "fact": "job ci.yml/build step 1", "is": "success"}
+ ],
+ "check": [
+  {"step": 1, "fact": "marker runs", "still": "one failed", "fixed": "both good"}
+ ]
+}

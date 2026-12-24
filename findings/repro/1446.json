@@ -1,0 +1,22 @@
+{
+ "issue": "1446",
+ "title": "Leg cache: the depth of the local clone is not in the key: a pass from a shallow clone is reused after `git fetch --unshallow`, so a `fetch-depth: 0` job that checks all commits stays green (false green, default mode)",
+ "class": "false green",
+ "group": "leg-cache-key",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51269918868"
+ ],
+ "run": [
+  "mkdir ../full; cd ../full; git init -q -b main .; mkdir -p .github/workflows; printf 'on: push\\njobs:\\n  commits:\\n    runs-on: ubuntu-latest\\n    steps:\\n      - uses: actions/checkout@v4\\n        with: {fetch-depth: 0}\\n      - run: |\\n          echo \"DIFF::n=$(git rev-list --count HEAD)\"\\n          ! git log --format=%%s | grep WIP\\n' > .github/workflows/ci.yml; git add -A; git commit -qm \"WIP one\"; git commit -q --allow-empty -m two; git clone -q --depth 1 \"file://$PWD\" ../s; cd ../s; lci run --json",
+  "cd ../s; git fetch -q --unshallow; lci run --json",
+  "cd ../s; lci run --json --no-cache"
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/commits step 1", "is": "success"},
+  {"step": 3, "fact": "job ci.yml/commits", "is": "failure"}
+ ],
+ "check": [
+  {"step": 2, "fact": "job ci.yml/commits", "still": "success", "fixed": "failure"}
+ ]
+}

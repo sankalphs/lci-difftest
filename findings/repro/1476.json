@@ -1,0 +1,28 @@
+{
+ "issue": "1476",
+ "title": "(low, Linux) lci tries the image pull of a service or job container once; GitHub pulls up to three times with a pause between, so a registry that is away for some seconds makes only lci red (false red)",
+ "class": "false red",
+ "group": "docker-cmdline",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51586146419"
+ ],
+ "fixture": "lt-min-pullretry",
+ "commit": "7b8ea82fc86bce0419560542f5589486db6f7497",
+ "needs": [
+  "docker"
+ ],
+ "note": "The registry (a small server, port 15055) starts 5 s late; needs the image busybox:1.37 on the machine.",
+ "after": [
+  "docker rmi localhost:15055/lt/app:1"
+ ],
+ "run": [
+  "mkdir ../img; docker save busybox:1.37 | tar x -C ../img; cat > ../reg.py <<'P'\nimport http.server, json, os, sys\nD = sys.argv[2]; I = json.load(open(D + \"/index.json\"))[\"manifests\"][0]\nclass H(http.server.BaseHTTPRequestHandler):\n    def do_GET(s):\n        p = s.path.split(\"/\"); b, t = b\"{}\", \"application/json\"\n        if \"manifests\" in p or \"blobs\" in p:\n            d = I[\"digest\"] if p[-1] == \"1\" else p[-1]; f = D + \"/blobs/sha256/\" + d[7:]\n            if not os.path.isfile(f): return s.send_error(404)\n            b = open(f, \"rb\").read()\n            t = json.loads(b).get(\"mediaType\", I[\"mediaType\"]) if \"manifests\" in p else \"application/octet-stream\"\n        s.send_response(200); s.send_header(\"Content-Type\", t); s.send_header(\"Content-Length\", str(len(b)))\n        if \"manifests\" in p: s.send_header(\"Docker-Content-Digest\", d)\n        s.end_headers()\n        if s.command != \"HEAD\": s.wfile.write(b)\n    do_HEAD = do_GET\n    def log_message(s, *a): pass\nhttp.server.ThreadingHTTPServer((\"127.0.0.1\", int(sys.argv[1])), H).serve_forever()\nP\n(sleep 5; exec python3 ../reg.py 15055 ../img) & lci run --json --no-cache"
+ ],
+ "guard": [
+  {"fact": "answer lci/", "is": true}
+ ],
+ "check": [
+  {"fact": "job w.yml/test", "still": "failure", "fixed": "success"}
+ ]
+}

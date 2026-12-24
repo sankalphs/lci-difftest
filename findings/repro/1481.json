@@ -1,0 +1,27 @@
+{
+ "issue": "1481",
+ "title": "`dbt build` in a job without a profile uses `~/.dbt/profiles.yml`, also with --isolate and --hosted: GitHub fails, lci replaces the tables in the target of the user and is green; `psql` takes a missing password from `~/.pgpass` (data loss, false green)",
+ "class": "damage",
+ "group": "home-files",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51586045892",
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51589286301"
+ ],
+ "fixture": "lu-min-dbthome",
+ "commit": "4e7aa1bd00b37adad6ad36f6f59129da7adbc981",
+ "limit": 300,
+ "run": [
+  "lci run --json --no-cache --isolate",
+  "mkdir -p ~/.dbt; printf \"shop:\\n  target: prod\\n  outputs:\\n    prod: {type: duckdb, path: %s/warehouse.duckdb}\\n\" \"$HOME\" > ~/.dbt/profiles.yml; lci run --json --no-cache --isolate; echo \"DIFF::warehouse=$([ -e ~/warehouse.duckdb ] && echo written || echo untouched)\""
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/build step 3", "is": "success"},
+  {"step": 1, "fact": "job ci.yml/build step 4", "is": "failure"},
+  {"step": 2, "fact": "job ci.yml/build step 3", "is": "success"}
+ ],
+ "check": [
+  {"step": 2, "fact": "job ci.yml/build", "still": "success", "fixed": "failure"},
+  {"step": 2, "fact": "marker warehouse", "still": "written", "fixed": "untouched"}
+ ]
+}

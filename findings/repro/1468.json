@@ -1,0 +1,32 @@
+{
+ "issue": "1468",
+ "title": "Nx 24 keeps its task cache in `~/.nx`, shared by all clones and slots: `nx run-many -t test` passes a commit that breaks a test, and a Node 22 leg passes from the cache of the Node 24 leg in the first run, also with --isolate and --hosted (false green)",
+ "class": "false green",
+ "group": "home-results",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51569987116",
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51569760835"
+ ],
+ "fixture": "lr-min-nxmatrix",
+ "commit": "788840752cec8ded595d5fff5cc88715b6f08aae",
+ "needs": [
+  "unshare",
+  "npm"
+ ],
+ "limit": 300,
+ "note": "Nx shares no cache when the home folder is below /tmp, so the case folder is mounted at /mnt in a mount namespace of its own.",
+ "run": [
+  "unshare -rm bash -c 'mount --bind \"$TOP\" /mnt && cd /mnt/r && export HOME=/mnt/home TMPDIR=/mnt/tmp XDG_CACHE_HOME=/mnt/home/.cache && lci run --json --no-cache --isolate' | sed \"s#/mnt/r/#$TOP/r/#g\"",
+  "unshare -rm bash -c 'mount --bind \"$TOP\" /mnt && cd /mnt/r && export HOME=/mnt/home TMPDIR=/mnt/tmp XDG_CACHE_HOME=/mnt/home/.cache && rm -r ~/.nx; NX_SKIP_NX_CACHE=true lci run --json --no-cache --isolate' | sed \"s#/mnt/r/#$TOP/r/#g\""
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/test (24)", "is": "success"},
+  {"step": 2, "fact": "job ci.yml/test (24)", "is": "success"},
+  {"step": 2, "fact": "job ci.yml/test (22)", "is": "failure"}
+ ],
+ "check": [
+  {"step": 1, "fact": "job ci.yml/test (22)", "still": "success", "fixed": "failure"},
+  {"step": 1, "fact": "job ci.yml/prod", "still": "success", "fixed": "failure"}
+ ]
+}

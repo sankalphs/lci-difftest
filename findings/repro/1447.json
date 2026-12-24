@@ -1,0 +1,23 @@
+{
+ "issue": "1447",
+ "title": "Leg cache: a gap that the user has fixed stays: after `git submodule update --init` (the command that lci prints) or `git fetch --tags`, the next run is `success:cached` with the same gap, `guard.incomplete` blocks the post, and the job is not tested",
+ "class": "false green",
+ "group": "leg-cache-key",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51242529441"
+ ],
+ "run": [
+  "git config --global protocol.file.allow always; git init -q -b main ../sub; (cd ../sub; echo BAD > f.txt; git add -A; git commit -qm s); git init -q -b main .; mkdir -p .github/workflows; printf 'on: push\\njobs:\\n  lint:\\n    runs-on: ubuntu-latest\\n    steps:\\n      - uses: actions/checkout@v4\\n        with: {submodules: true}\\n      - run: ls -a vendor; ! grep -r BAD vendor\\n' > .github/workflows/ci.yml; git submodule --quiet add -q \"$TOP/sub\" vendor; git add -A; git commit -qm one; git submodule -q deinit -f vendor; lci run --json",
+  "git submodule -q update --init; lci run --json",
+  "lci run --json --no-cache"
+ ],
+ "guard": [
+  {"step": 1, "fact": "gap checkout-submodules", "is": true},
+  {"step": 3, "fact": "job ci.yml/lint", "is": "failure"}
+ ],
+ "check": [
+  {"step": 2, "fact": "job ci.yml/lint", "still": "success", "fixed": "failure"},
+  {"step": 2, "fact": "gap checkout-submodules", "still": true, "fixed": false}
+ ]
+}

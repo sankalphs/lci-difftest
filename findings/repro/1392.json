@@ -1,0 +1,20 @@
+{
+ "issue": "1392",
+ "title": "(low) `lci hook install --chain` that fails to write its hook (full disk) leaves the pre-push hook of the user switched off: it stays renamed to `pre-push.lci-chained`, which git does not run, and the message does not say so",
+ "class": "damage",
+ "group": "crash-recovery",
+ "main_only": false,
+ "needs": [
+  "unshare"
+ ],
+ "run": [
+  "git init -q . && unshare -rm bash -c 'mount -t tmpfs -o size=16k none .git/hooks || exit 9; printf \"#!/bin/sh\\necho user hook\\n\" > .git/hooks/pre-push; chmod 755 .git/hooks/pre-push; head -c 100k /dev/zero > .git/hooks/fill 2>/dev/null; lci hook install --chain --json; echo \"DIFF::install=$?\"; grep -q \"user hook\" .git/hooks/pre-push && echo DIFF::hook=runs || echo DIFF::hook=off; ls .git/hooks | tr \"\\n\" \" \"'"
+ ],
+ "guard": [
+  {"fact": "marker install", "is": {"re": "^[1-9]"}},
+  {"fact": "error.code", "is": {"re": "^[a-z]"}}
+ ],
+ "check": [
+  {"fact": "marker hook", "still": "off", "fixed": "runs"}
+ ]
+}

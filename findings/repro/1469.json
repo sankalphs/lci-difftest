@@ -1,0 +1,30 @@
+{
+ "issue": "1469",
+ "title": "`turbo login` and `~/.bazelrc` of the user reach the legs: `turbo run test` and `bazel test` pass a broken commit from the remote or disk cache in the first run, and legs upload to the remote cache, also with --isolate and --hosted (false green)",
+ "class": "false green",
+ "group": "home-results",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51570671527",
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51570677692"
+ ],
+ "fixture": "lr-min-homecache-a",
+ "commit": "7aacd126734af92833766c9f5cc67a459bdd0c97",
+ "needs": [
+  "npm"
+ ],
+ "limit": 240,
+ "note": "Only the turbo job; the bazel job has the same cause. Uses port 18744 of the machine.",
+ "run": [
+  "mkdir -p ~/.config/turborepo; echo '{\"token\":\"dummy\"}' > ~/.config/turborepo/config.json; python3 tools/remote_cache.py 18744 \"$TOP/remote\" > \"$TOP/requests.log\" 2>&1 & sleep 1; npm ci --no-audit --no-fund > /dev/null && npx turbo run test > /dev/null 2>&1; echo \"DIFF::a=$?\"; git fetch -q \"$FIXTURES\" fx/lr-min-homecache-b && git checkout -q FETCH_HEAD -- . && git commit -qm \"new prices\" && echo DIFF::b=yes; lci run --json --no-cache --isolate --job turbo",
+  "mv ~/.config/turborepo/config.json \"$TOP/away.json\"; lci run --json --no-cache --isolate --job turbo"
+ ],
+ "guard": [
+  {"step": 1, "fact": "marker a", "is": "0"},
+  {"step": 1, "fact": "marker b", "is": "yes"},
+  {"step": 2, "fact": "job ci.yml/turbo step 3", "is": "failure"}
+ ],
+ "check": [
+  {"step": 1, "fact": "job ci.yml/turbo", "still": "success", "fixed": "failure"}
+ ]
+}
