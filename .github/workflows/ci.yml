@@ -1,0 +1,25 @@
+name: ci
+on: push
+permissions: {contents: read}
+jobs:
+  run:            # planted bug: the user of the image (node, uid 1000) is not the runner user (uid 1001)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker run --rm -u node -v "$PWD:/app" -w /app node:22-alpine sh -c 'mkdir dist && cp a.txt dist/'
+      - run: ls dist/a.txt
+  action:         # planted bug: the image of the action has `USER node`
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - {id: a, uses: ./act}
+      - run: test "${{ steps.a.outputs.n }}" = 1
+  root:           # the right way: passes on both
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/app" -w /app node:22-alpine sh -c 'mkdir dist && cp a.txt dist/'
+      - run: ls dist/a.txt
