@@ -1,0 +1,75 @@
+name: aa-srv
+run-name: "r ${{ github.job }}-${{ github.workspace }}-${{ github.ref_name }}"
+on: push
+permissions: {contents: read}
+concurrency: {group: "wf-${{ github.run_id }}-${{ github.workspace }}-${{ github.job }}"}
+jobs:
+  call:
+    uses: ./.github/workflows/c.yml
+    with: {x: "${{ format('{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10},{11},{12},{13},{14},{15},{16},{17},{18},{19},{20},{21},{22},{23},{24},{25}', github.job == null && 1 || 0, github.workspace == null && 1 || 0, github.token == null && 1 || 0, github.action == null && 1 || 0, github.action_path == null && 1 || 0, github.action_ref == null && 1 || 0, github.action_repository == null && 1 || 0, github.action_status == null && 1 || 0, github.event_path == null && 1 || 0, github.env == null && 1 || 0, github.path == null && 1 || 0, github.output == null && 1 || 0, github.state == null && 1 || 0, github.step_summary == null && 1 || 0, github.workflow_ref == null && 1 || 0, github.workflow_sha == null && 1 || 0, github.actor_id == null && 1 || 0, github.triggering_actor == null && 1 || 0, github.retention_days == null && 1 || 0, github.server_url == null && 1 || 0, github.ref_name == null && 1 || 0, github.repository_owner_id == null && 1 || 0, github.run_attempt == null && 1 || 0, github.ref_protected == null && 1 || 0, github.head_ref == null && 1 || 0, github.secret_source == null && 1 || 0) }}", job: "${{ github.job }}", b: "${{ github.job == null }}", n: "${{ github.workspace == null && 7 || 8 }}"}
+    secrets: {S: "s${{ github.job }}t"}
+  callm:
+    strategy: {matrix: {k: [1]}}
+    uses: ./.github/workflows/c.yml
+    with: {x: "${{ matrix.k }}${{ github.job }}", job: "${{ strategy.job-total }}${{ github.workspace }}", b: true, n: 1}
+    secrets: {S: "s${{ github.workspace }}t"}
+  timeout:
+    timeout-minutes: ${{ github.workspace == null && 3 || fromJSON('x') }}
+    cancel-timeout-minutes: ${{ github.job == null && 1 || fromJSON('x') }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo DIFF::timeout=ran
+
+  outs:
+    outputs: {j: "${{ github.job }}", w: "${{ github.workspace != null }}", e: "${{ env.JOBENV }}"}
+    env: {JOBENV: "${{ github.job }}-${{ github.workspace != null }}"}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::jobenv=$JOBENV"
+
+  dflt:
+    defaults: {run: {working-directory: "${{ github.job }}", shell: "${{ github.job == 'dflt' && 'bash' || 'nosuch' }}"}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {run: 'pwd | sed "s#.*/#DIFF::pwd=#"', working-directory: .}
+      - {run: 'mkdir dflt', working-directory: .}
+      - run: pwd | sed 's#.*/#DIFF::pwd2=#'
+
+  ctr:
+    container: {image: "${{ github.job == 'ctr' && 'alpine:3.20' || 'nosuch:tag' }}", env: {C: "${{ github.job }}"}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::c=$C"
+
+  envi:
+    environment: {name: "aa-${{ github.job }}x", url: "https://example.invalid/${{ github.job }}"}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo DIFF::e=ran
+
+  s1:
+    concurrency: {group: "aa-${{ github.run_id }}-s${{ github.workspace }}", cancel-in-progress: "${{ github.job != null }}"}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo DIFF::s1=ran
+
+  s2:
+    needs: s1
+    concurrency: "aa-${{ github.run_id }}-s${{ github.job }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo DIFF::s2=ran
+
+  sum:
+    needs: [call, callm, outs]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {env: {N: '${{ toJSON(needs) }}'}, run: 'echo "$N" | jq -r ''to_entries[] | "DIFF::" + .key + "=" + (.value|tojson)'''}
