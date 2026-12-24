@@ -1,0 +1,1 @@
+import {registerRootComponent} from 'expo'; import {Text} from 'react-native'; import React from 'react'; registerRootComponent(() => React.createElement(Text, null, 'api ' + process.env.EXPO_PUBLIC_API));
