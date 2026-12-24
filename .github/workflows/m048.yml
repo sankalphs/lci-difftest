@@ -1,0 +1,75 @@
+name: cache m048
+on: [push]
+env:
+  CACHE_VERSION: v1
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      key: ${{ steps.deps.outputs.cache-primary-key }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Cache deps
+        id: deps
+        uses: actions/cache@v4
+        with:
+          path: vendor
+          key: m048-deps-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ hashFiles('**/deps.lock') }}
+          restore-keys: |
+            m048-deps-${{ runner.os }}-${{ env.CACHE_VERSION }}-
+      - name: Install
+        if: steps.deps.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p vendor
+          while read -r name version; do
+            echo "$name@$version" > "vendor/$name"
+          done < data/deps.lock
+          echo "DIFF::installed=yes"
+  use:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Restore deps
+        id: restore
+        uses: actions/cache/restore@v4
+        with:
+          path: vendor
+          key: m048-deps-${{ runner.os }}-${{ env.CACHE_VERSION }}-${{ hashFiles('**/deps.lock') }}
+          Fail-On-Cache-Miss: true
+      - name: Check deps
+        run: |
+          echo "DIFF::hit=${{ steps.restore.outputs.cache-hit }}"
+          echo "DIFF::vendor=$(ls vendor | tr '\n' ',')"
+          test "$(cat vendor/left)" = "left@1.0.0"
+      - name: Save index
+        if: ${{ success() }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            vendor/left
+            data/*.json
+          key: m048-index-${{ github.sha }}
+  consume:
+    needs: [prepare, use]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Restore index
+        id: idx
+        uses: actions/cache@v4
+        with:
+          path: |
+            vendor/left
+            data/*.json
+          key: m048-index-none
+          restore-keys: |
+            m048-index-
+            m048-
+      - name: Result
+        run: |
+          echo "DIFF::hit=${{ steps.idx.outputs.cache-hit }}"
+          echo "DIFF::files=$(ls vendor/left data/a.json 2>/dev/null | tr '\n' ',')"
+          echo "DIFF::same=${{ needs.prepare.outputs.key != '' && steps.idx.outputs.cache-matched-key != steps.idx.outputs.cache-primary-key }}"
