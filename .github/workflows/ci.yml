@@ -1,0 +1,163 @@
+{
+ "name": "mx-g2",
+ "on": "push",
+ "jobs": {
+  "j0": {
+   "uses": "./.github/workflows/lib.yml",
+   "with": {
+    "name": "j0-${{ matrix.k }}",
+    "fail": "false"
+   },
+   "strategy": {
+    "fail-fast": false,
+    "matrix": {
+     "k": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  "j1": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "strategy": {
+    "fail-fast": false,
+    "matrix": {
+     "leg": [
+      1,
+      2
+     ]
+    }
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "uses": "actions/setup-python@v5",
+     "with": {
+      "python-version": "3.12"
+     }
+    },
+    {
+     "run": "echo \"DIFF::s0=$(python -c \"import sys; print(sys.version_info[1], sys.prefix != None)\")\""
+    },
+    {
+     "uses": "./nodeact",
+     "with": {
+      "who": "j1-${{ matrix.leg }}-s1"
+     }
+    },
+    {
+     "run": "echo \"MXE=$MXE:s2-${{ matrix.leg }}\" >> \"$GITHUB_ENV\""
+    },
+    {
+     "run": "sleep 0.0; echo \"DIFF::s2=$MXE $JE\""
+    },
+    {
+     "uses": "actions/setup-python@v5",
+     "with": {
+      "python-version": "3.12"
+     }
+    },
+    {
+     "run": "echo \"DIFF::s3=$(python -c \"import sys; print(sys.version_info[1], sys.prefix != None)\")\""
+    },
+    {
+     "uses": "actions/setup-node@v4",
+     "with": {
+      "node-version": "22"
+     }
+    },
+    {
+     "run": "echo \"DIFF::s4=$(node -p \"process.versions.node.split('.')[0]\")\""
+    },
+    {
+     "id": "s5",
+     "uses": "actions/cache@v4",
+     "with": {
+      "path": "cc/j1",
+      "key": "mx2-${{ github.run_id }}-j1-${{ matrix.leg }}"
+     }
+    },
+    {
+     "run": "mkdir -p cc/j1; sleep 0.1; echo data-j1 > cc/j1/f"
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::end=${{ job.status }} ${{ strategy.job-index }}/${{ strategy.job-total }}\""
+    }
+   ]
+  },
+  "j2": {
+   "uses": "./.github/workflows/lib.yml",
+   "with": {
+    "name": "j2-${{ matrix.k }}",
+    "fail": "false"
+   },
+   "needs": [
+    "j1"
+   ],
+   "if": "failure()",
+   "strategy": {
+    "fail-fast": false,
+    "matrix": {
+     "k": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  "j3": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "strategy": {
+    "fail-fast": false,
+    "matrix": {
+     "leg": [
+      1,
+      2,
+      3,
+      4
+     ]
+    }
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "run": "echo \"### j3-${{ matrix.leg }} s6\" >> \"$GITHUB_STEP_SUMMARY\""
+    },
+    {
+     "run": "mkdir -p up/j3-${{ matrix.leg }}/d; echo j3-${{ matrix.leg }} > up/j3-${{ matrix.leg }}/f-j3-${{ matrix.leg }}.txt; echo dj3-${{ matrix.leg }} > up/j3-${{ matrix.leg }}/d/g-j3-${{ matrix.leg }}"
+    },
+    {
+     "uses": "actions/upload-artifact@v4",
+     "with": {
+      "name": "a-j3-${{ matrix.leg }}",
+      "path": "up/j3-${{ matrix.leg }}"
+     }
+    },
+    {
+     "run": "sleep 1.1"
+    },
+    {
+     "uses": "./nodeact",
+     "with": {
+      "who": "j3-${{ matrix.leg }}-s9"
+     }
+    },
+    {
+     "run": "echo \"::group::s10\"; for i in 1 2 3; do echo \"j3-${{ matrix.leg }} $i\"; sleep 0.05; done; echo \"::endgroup::\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::end=${{ job.status }} ${{ strategy.job-index }}/${{ strategy.job-total }}\""
+    }
+   ]
+  }
+ }
+}
