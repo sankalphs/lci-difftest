@@ -1,0 +1,44 @@
+name: jstests
+on: push
+jobs:
+  checkout:             # in the checkout itself, depth 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22, package-manager-cache: false}
+      - run: npm i --no-save --no-package-lock --no-audit --no-fund jest@29.7.0
+      - run: |
+          rc=0; npx jest -o > o.log 2>&1 || rc=$?; echo "DIFF::only_changed=$rc $(grep -E '^(PASS|FAIL|No tests)' o.log | sort | xargs)"
+          rc=0; npx jest --lastCommit > o.log 2>&1 || rc=$?; echo "DIFF::last_commit=$rc $(grep -E '^(PASS|FAIL|No tests)' o.log | sort | xargs)"
+          exit $rc
+  history:              # in a repository that the job makes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {fail-fast: false, matrix: {s: [full, shallow, edit]}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22, package-manager-cache: false}
+      - run: |
+          export GIT_AUTHOR_NAME=a GIT_AUTHOR_EMAIL=a@example.invalid GIT_COMMITTER_NAME=a GIT_COMMITTER_EMAIL=a@example.invalid
+          mkdir "$RUNNER_TEMP/s"; cp -r a b vt package.json .gitignore "$RUNNER_TEMP/s"; cd "$RUNNER_TEMP/s"
+          git init -q -b main; git add -A; git commit -qm base; git switch -qc feat; echo '//' >> b/b.js; echo '//' >> vt/w.mjs; git commit -qam c1; echo '//' >> a/a.js; git commit -qam c2
+          d=; [ ${{ matrix.s }} = shallow ] && d="--depth 1"
+          git clone -q $d -b feat "file://$RUNNER_TEMP/s" "$RUNNER_TEMP/w"
+      - run: cd "$RUNNER_TEMP/w" && npm i --no-save --no-package-lock --no-audit --no-fund jest@29.7.0 vitest@2.1.8
+      - run: |
+          cd "$RUNNER_TEMP/w"; [ ${{ matrix.s }} = edit ] && echo '//' >> vt/v.mjs && echo '//' >> b/b.js
+          t() { local k=$1; shift; rc=0; "$@" > o.log 2>&1 || rc=$?; echo "DIFF::$k=$rc $(sed 's/\x1b\[[0-9;]*m//g' o.log | grep -oE '^(PASS|FAIL) [^ ]*|No tests? f[a-z]*|[✓❯] [a-z/.]*spec.mjs|bad revision|unknown revision' | sort -u | xargs)"; }
+          t j_only npx jest -o
+          t j_last npx jest --lastCommit
+          t j_since npx jest --changedSince=origin/main
+          t j_related npx jest --findRelatedTests b/b.js
+          t j_all npx jest
+          t j_failed npx jest --onlyFailures
+          t v_changed npx vitest run --changed --passWithNoTests
+          t v_since npx vitest run --changed origin/main
+          t v_last npx vitest run --changed HEAD~1
+          t v_related npx vitest related --run vt/w.mjs
+          npx vitest run
