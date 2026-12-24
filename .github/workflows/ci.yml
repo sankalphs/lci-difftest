@@ -1,0 +1,96 @@
+name: lo-sys
+on: push
+permissions: {contents: read}
+jobs:
+  hosts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          echo "127.0.0.1 app.lo.test" | sudo tee -a /etc/hosts
+          echo "DIFF::n=$(grep -c app.lo.test /etc/hosts)"
+  zone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          sudo ln -sf /usr/share/zoneinfo/Asia/Tokyo /etc/localtime
+          echo Asia/Tokyo | sudo tee /etc/timezone > /dev/null
+          echo "DIFF::tz=$(date +%Z)"
+  zoneafter:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    needs: zone
+    if: always()
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          # planted bug: the test needs Tokyo time and this job does not set it
+          test "$(date +%Z)" = JST
+  user:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          sudo useradd --system --create-home --shell /bin/bash loapp
+          sudo -u loapp id -un | sed "s/^/DIFF::user=/"
+  files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          sudo mkdir /srv/loapp && sudo chown "$USER" /srv/loapp
+          echo data > /srv/loapp/state
+          echo "DIFF::files=$(ls /srv/loapp | wc -l)"
+  limits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          echo "* soft nofile 4096" | sudo tee -a /etc/security/limits.conf > /dev/null
+          echo "fs.inotify.max_user_watches=524288" | sudo tee -a /etc/sysctl.conf > /dev/null
+          sudo sysctl -q -p || true
+          echo "DIFF::lines=$(grep -c "^fs.inotify" /etc/sysctl.conf)"
+  swap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 64M /mnt/lo-swapfile
+          sudo chmod 600 /mnt/lo-swapfile
+          sudo mkswap /mnt/lo-swapfile > /dev/null
+          sudo swapon /mnt/lo-swapfile || true
+          echo "DIFF::swap=$(stat -c %s /mnt/lo-swapfile)"
+  alternatives:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          sudo update-alternatives --install /usr/bin/python python /usr/bin/python3 100
+          sudo ln -sf /bin/dash /bin/sh
+          echo "DIFF::python=$(readlink -f /usr/bin/python | cut -c1-16)"
+  cron:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          echo "0 3 * * * /usr/bin/true # lo" | crontab -
+          crontab -l | sed "s/^/DIFF::cron=/"
