@@ -1,0 +1,36 @@
+name: 'Hello World'
+description: 'Greet someone'
+inputs:
+  who-to-greet: {description: 'Who to greet', required: true, default: 'World'}
+  octocat-eye-color: {description: 'Eye color', required: false}
+outputs:
+  random-number: {description: "Random number", value: "${{ steps.random-number-generator.outputs.random-number }}"}
+runs:
+  using: "composite"
+  steps:
+    - name: Set Greeting
+      run: echo "DIFF::greet=Hello $INPUT_WHO_TO_GREET. [$INPUT_WHO-TO-GREET]"
+      shell: bash
+      env: {INPUT_WHO_TO_GREET: "${{ inputs.who-to-greet }}"}
+    - id: random-number-generator
+      run: echo "random-number=42" >> $GITHUB_OUTPUT
+      shell: bash
+    - run: echo "$GITHUB_ACTION_PATH" >> $GITHUB_PATH
+      shell: bash
+      env: {GITHUB_ACTION_PATH: "${{ github.action_path }}"}
+    - run: goodbye.sh
+      shell: bash
+    - run: ${{ github.action_path }}/goodbye.sh; $GITHUB_ACTION_PATH/goodbye.sh
+      shell: bash
+    - id: f
+      continue-on-error: true
+      run: exit 1
+      shell: bash
+    - if: ${{ steps.f.outcome == 'failure' }}
+      run: |
+        echo "DIFF::cwd=${{ github.action_status }} ${{ job.status }} ${{ inputs.octocat-eye-color }}|"
+        echo "DIFF::wd=${PWD#$GITHUB_WORKSPACE}"
+      shell: bash
+      working-directory: ./t
+    - uses: ./.github/actions/js
+      with: {who-to-greet: Nested}

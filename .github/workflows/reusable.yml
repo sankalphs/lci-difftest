@@ -1,0 +1,36 @@
+name: Reusable
+on:
+  workflow_call:
+    inputs:
+      config-path: {required: true, type: string}
+      username: {default: 'john-doe', required: false, type: string}
+      num: {type: number}
+      flag: {type: boolean}
+      noflag: {type: boolean}
+    secrets:
+      envPAT: {required: true}
+      other: {required: false}
+    outputs:
+      firstword: {description: "The first output string", value: "${{ jobs.example_job.outputs.output1 }}"}
+      secondword: {value: "${{ jobs.example_job.outputs.output2 }}"}
+env: {CALLED: "${{ inputs.username }}"}
+jobs:
+  example_job:
+    name: Generate output
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      output1: ${{ steps.step1.outputs.firstword }}
+      output2: ${{ steps.step2.outputs.secondword }}
+    steps:
+      - id: step1
+        run: echo "firstword=hello" >> $GITHUB_OUTPUT
+      - id: step2
+        run: echo "secondword=world" >> $GITHUB_OUTPUT
+      - run: |
+          echo "DIFF::in=${{ inputs.config-path }} ${{ inputs.username }} ${{ inputs.num == 7 }} ${{ inputs.flag }} ${{ inputs.noflag }}"
+          echo "DIFF::inputs=$(echo '${{ toJSON(inputs) }}' | tr -d ' \n')"
+          echo "DIFF::env=[$CALLER_ENV] $CALLED"
+          echo "DIFF::wf=${{ github.workflow }}|${{ github.event_name }}|${{ github.job }}|${{ job.workflow_file_path }}|${{ endsWith(github.workflow_ref, '/caller.yml@refs/heads/fx/lv-reuse') }}"
+          echo "DIFF::jw=${{ job.workflow_repository }}|${{ job.workflow_sha == github.sha }}|${{ endsWith(job.workflow_ref, '/reusable.yml@refs/heads/fx/lv-reuse') }}"
+          echo "DIFF::sec=${{ secrets.envPAT != '' }} ${{ secrets.other == '' }}"
