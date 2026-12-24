@@ -1,0 +1,104 @@
+name: db
+on: push
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {DB_URL: "sqlite:///app.db"}
+    defaults: {run: {working-directory: py}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q alembic==1.14.0 sqlalchemy==2.0.36 django==5.1.4
+      - name: alembic
+        run: |
+          t() { local k=$1; shift; rc=0; "$@" > o.log 2>&1 || rc=$?; echo "DIFF::$k=$rc $(tail -1 o.log | cut -c1-110)"; }
+          echo "DIFF::fresh=$([ -e app.db ] && echo old || echo new)"
+          echo "DIFF::heads=$(alembic heads 2>/dev/null | sort | xargs)"
+          t two_heads alembic upgrade head
+          t heads_empty alembic upgrade b2
+          t down alembic downgrade a1
+          python -c 'import sqlite3; c = sqlite3.connect("app.db"); c.execute("insert into users (name) values (?)", ("x",)); c.commit()'
+          t with_rows alembic upgrade b2
+          t age alembic upgrade c3
+          t stamp alembic stamp --purge c3
+          t check alembic check
+      - name: django
+        if: always()
+        working-directory: py/dj
+        run: |
+          t() { local k=$1; shift; rc=0; "$@" > o.log 2>&1 || rc=$?; echo "DIFF::$k=$rc $(tail -1 o.log | cut -c1-110)"; }
+          t dj_two python manage.py makemigrations --check --dry-run
+          t dj_migrate python manage.py migrate
+          t dj_merge python manage.py makemigrations --merge --noinput
+          echo "DIFF::dj_files=$(ls app/migrations | grep -v pycache | xargs)"
+          t dj_check python manage.py makemigrations --check --dry-run
+          t dj_test python manage.py test
+          python manage.py makemigrations --check --dry-run
+      - if: always()
+        run: git status --short | sed 's/^/DIFF::st=/'
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {fail-fast: false, matrix: {pg: [16]}}
+    services:
+      db:
+        image: postgres:${{ matrix.pg }}-alpine
+        env: {POSTGRES_PASSWORD: dummy}
+        ports: [5432]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22, package-manager-cache: false}
+      - run: npm i --no-save --no-package-lock --no-audit --no-fund knex@3.1.0 pg@8.13.1 prisma@6.1.0
+      - name: knex
+        working-directory: js
+        env: {PG_URL: "postgres://postgres:dummy@localhost:${{ job.services.db.ports[5432] }}/postgres"}
+        run: |
+          t() { local k=$1; shift; rc=0; "$@" > o.log 2>&1 || rc=$?; echo "DIFF::$k=$rc $(grep -v '^$' o.log | head -${N:-3} | tail -1 | cut -c1-110)"; }
+          t knex_list npx knex migrate:list
+          t knex_latest npx knex migrate:latest
+          t knex_up npx knex migrate:up 1_t.js
+          t knex_up2 npx knex migrate:up 2_u.js
+          t knex_latest2 npx knex migrate:latest
+          t knex_rollback npx knex migrate:rollback --all
+          t knex_status npx knex migrate:status
+      - name: sql files in glob order
+        run: |
+          echo "DIFF::order=$(ls sql | xargs)"; i=0
+          for f in sql/*.sql; do i=$((i+1)); rc=0; docker exec -i ${{ job.services.db.id }} psql -U postgres -v ON_ERROR_STOP=1 -q < $f 2> e.log || rc=$?; echo "DIFF::sql$i=$f $rc $(head -1 e.log | cut -c1-90)"; done
+      - name: prisma
+        env: {CHECKPOINT_DISABLE: 1, PRISMA_HIDE_UPDATE_MESSAGE: 1}
+        run: |
+          t() { local k=$1; shift; rc=0; "$@" > o.log 2>&1 || rc=$?; echo "DIFF::$k=$rc $(grep -v '^$' o.log | tail -1 | cut -c1-110)"; }
+          t pr_validate npx prisma validate
+          t pr_deploy npx prisma migrate deploy
+          t pr_deploy2 npx prisma migrate deploy
+          t pr_status npx prisma migrate status
+          t pr_diff npx prisma migrate diff --from-migrations prisma/migrations --to-schema-datamodel prisma/schema.prisma --shadow-database-url file:./s.db --exit-code
+          npx prisma migrate diff --from-url file:./prisma/p.db --to-schema-datamodel prisma/schema.prisma --exit-code
+  java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: java}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: {distribution: temurin, java-version: 21}
+      - run: |
+          m() { local k=$1; shift; rc=0; mvn -B -ntp -Durl="jdbc:h2:$RUNNER_TEMP/$DB" "$@" > o.log 2>&1 || rc=$?; echo "DIFF::$k=$rc $(grep -E "$G" o.log | tail -1 | sed -E 's/\(execution.*//; s/\[INFO\]|\[ERROR\]//' | cut -c1-150 | xargs -0)"; }
+          export DB=fly G='Current version|Successfully|up to date|Migration checksum|Detected|ignored|not resolved'
+          m fly_migrate flyway:migrate -Dloc=fly
+          m fly_again flyway:migrate -Dloc=fly
+          m fly_validate flyway:validate -Dloc=flybad
+          m fly_bad flyway:migrate -Dloc=flybad
+          export DB=liq G='Total change sets|Run:|Previously run|checksum|update.* success|was: |is up to date|not been applied'
+          m liq_update liquibase:update
+          m liq_again liquibase:update
+          sed -i 's/varchar(9)/varchar(8)/' liq/c.sql
+          m liq_changed liquibase:update
+          mvn -B -ntp -q -Durl="jdbc:h2:$RUNNER_TEMP/liq" liquibase:update
+      - if: always()
+        run: git checkout -q -- liq
