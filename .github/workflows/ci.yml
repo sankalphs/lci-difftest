@@ -1,0 +1,97 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { k: [a, b, c] } }
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-docs" >> "$GITHUB_OUTPUT"
+  gate:
+    needs: [docs]
+    if: "github.ref_type == 'branch'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { k: [a, b, c] } }
+    concurrency: grp-gate
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "docs=${{ needs.docs.result }}/${{ needs.docs.outputs.v }}" }
+      - id: o
+        run: echo "v=v-gate" >> "$GITHUB_OUTPUT"
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  build:
+    needs: [gate, docs]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "gate=${{ needs.gate.result }}/${{ needs.gate.outputs.v }} docs=${{ needs.docs.result }}/${{ needs.docs.outputs.v }}" }
+      - id: o
+        run: echo "v=v-build" >> "$GITHUB_OUTPUT"
+      - run: echo build > "$GITHUB_WORKSPACE/f-build.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "build", path: "f-build.txt" }
+      - run: exit 5
+        continue-on-error: true
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-lint" >> "$GITHUB_OUTPUT"
+      - run: echo lint > "$GITHUB_WORKSPACE/f-lint.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "lint", path: "f-lint.txt" }
+  test:
+    needs: [lint]
+    if: "always()"
+    uses: ./.github/workflows/_c.yml
+    with: { who: "test-one", bad: "yes", up: "${{ needs.lint.outputs.v }}" }
+  scan:
+    needs: [build, gate, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "build=${{ needs.build.result }}/${{ needs.build.outputs.v }} gate=${{ needs.gate.result }}/${{ needs.gate.outputs.v }} test=${{ needs.test.result }}/${{ needs.test.outputs.v }}" }
+      - id: o
+        run: echo "v=v-scan" >> "$GITHUB_OUTPUT"
+      - run: echo scan > "$GITHUB_WORKSPACE/f-scan.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "scan", path: "f-scan.txt" }
+      - run: exit 5
+        continue-on-error: true
+  pack:
+    needs: [build]
+    uses: ./.github/workflows/_c.yml
+    with: { who: "pack-one", bad: "no", up: "${{ needs.build.outputs.v }}" }
+  e2e:
+    name: e2e of ${{ github.event_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    continue-on-error: ${{ github.event_name == 'push' }}
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-e2e" >> "$GITHUB_OUTPUT"
+  report:
+    needs: [build, gate]
+    if: "always() && needs.gate.result != 'success'"
+    strategy: { fail-fast: false, matrix: { m: [p, q] } }
+    uses: ./.github/workflows/_c.yml
+    with: { who: "report-${{ matrix.m }}", bad: "no", up: "${{ needs.build.outputs.v }}" }
