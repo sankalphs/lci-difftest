@@ -80,3 +80,6 @@ Comments (one new fact each): #1034 (fails in run 1), #1265 (run 1 is wrong too)
 - The scratch folder reached 958 MB before the first cleanup; it is 27 MB now (scripts, logs and two lci binaries).
 - Branch `fx/mu-min-unshallow2` has no fixture folder any more (the folder is now `mu-min-deepen`). `mu-min-crlfleft` and `mu-min-autocrlf` are published but replaced.
 - No containers, images or processes are left.
+
+## Filing (orchestrator)
+- #1353-#1356 (mu1 #1353, mu2 #1354, mu3 #1355, mu4 #1356). Comments #966, #1028, #1034, #1060, #1265. All repro blocks repeated on e0abca6 and 5b2d0a9 from fresh clones, mu3 as a normal user. Obsolete branches: fx/mu-min-unshallow2, fx/mu-min-crlfleft, fx/mu-min-autocrlf.
