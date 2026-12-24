@@ -1,0 +1,65 @@
+name: lo-cli
+on: push
+permissions: {contents: read}
+jobs:
+  jq:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          curl -fsSL https://github.com/jqlang/jq/releases/download/jq-1.7.1/jq-linux-amd64 -o "$RUNNER_TEMP/jq"
+          sudo install -m 755 "$RUNNER_TEMP/jq" /usr/local/bin/jq
+          echo "DIFF::jq=$(jq --version)"
+  acme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          mkdir -p ~/.local/bin
+          printf "#!/bin/sh\necho acme 0.1 of the job\n" > ~/.local/bin/acme
+          chmod +x ~/.local/bin/acme
+          echo "DIFF::acme=$(~/.local/bin/acme)"
+  own:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          # the tool cache of npm belongs to root
+          sudo chown -R "$USER" /usr/local/lib/node_modules /usr/local/bin
+          echo "DIFF::own=$(test -w /usr/local/bin && echo yes)"
+  path:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - run: |
+          echo "export PATH=\"\$HOME/.lo-tool/bin:\$PATH\"" >> ~/.bashrc
+          echo "export LO_MODE=ci" >> ~/.profile
+          echo "DIFF::rc=$(grep -c lo-tool ~/.bashrc)"
+  sudows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - run: |
+          sudo mkdir build && echo x | sudo tee build/out.txt > /dev/null
+          echo "DIFF::owner=$(stat -c %U build/out.txt)"
+  chownws:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Only on a machine that is thrown away
+        run: test -f /.lo-throwaway || test "$(id -un)" = runner
+      - uses: actions/checkout@v5
+      - run: |
+          sudo chown -R 1234:1234 data
+          echo "DIFF::owner=$(stat -c %u data/a.txt)"
