@@ -1,0 +1,109 @@
+name: rest
+on: push
+env: {GITHUB_SHA: mine, RUNNER_OS: mine, CI: mine, LVL: wf, GITHUB_FOO: foo, RUNNER_FOO: bar}
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {LVL: job}
+    steps:
+      - run: echo "DIFF::a1=$GITHUB_ACTION"
+      - run: echo "DIFF::a2=$GITHUB_ACTION"
+      - id: named
+        run: echo "DIFF::a3=$GITHUB_ACTION ${{ github.action }}"
+      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        id: co
+      - uses: actions/checkout@v6
+      - run: echo "DIFF::a4=$GITHUB_ACTION"
+      - uses: ./st
+        with: {octocat-eye-color: red}
+      - uses: ./st
+        with: {octocat-eye-color: blue, num-octocats: 3, old: x}
+      - uses: ./cm
+        id: c1
+      - uses: ./cm
+        with: {who: x}
+      - run: echo "DIFF::cm=${{ steps.c1.outputs.rnd }} $CMENV ${{ env.CMENV }}"
+      - run: echo "DIFF::over=${#GITHUB_SHA} $RUNNER_OS $CI $LVL $GITHUB_FOO $RUNNER_FOO"
+        env: {LVL: step}
+      - run: echo "DIFF::ctx=${{ env.GITHUB_SHA }} ${{ env.CI }} ${{ env.LVL }} ${{ env.HOME }}|"
+      - run: |
+          echo "GITHUB_SHA=x" >> "$GITHUB_ENV"; echo "RUNNER_OS=x" >> "$GITHUB_ENV"; echo "CI=no" >> "$GITHUB_ENV"
+      - run: echo "DIFF::over2=${#GITHUB_SHA} $RUNNER_OS $CI"
+      - run: |
+          echo "$RUNNER_TEMP/p1" >> "$GITHUB_PATH"; echo "$RUNNER_TEMP/p2" >> "$GITHUB_PATH"
+      - run: echo "DIFF::path=$(echo "$PATH" | tr ':' '\n' | sed "s|$RUNNER_TEMP/||" | head -2 | tr '\n' ' ')"
+  bg10:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {id: s1, background: true, run: 'mkdir -p "$RUNNER_TEMP/n"; : > "$RUNNER_TEMP/n/1"; sleep 4; ls "$RUNNER_TEMP/n" | wc -l; rm "$RUNNER_TEMP/n/1"'}
+      - {id: s2, background: true, run: 'mkdir -p "$RUNNER_TEMP/n"; : > "$RUNNER_TEMP/n/2"; sleep 4; rm "$RUNNER_TEMP/n/2"'}
+      - {id: s3, background: true, run: 'mkdir -p "$RUNNER_TEMP/n"; : > "$RUNNER_TEMP/n/3"; sleep 4; rm "$RUNNER_TEMP/n/3"'}
+      - run: sleep 2; echo "DIFF::live=$(ls "$RUNNER_TEMP/n" | tr '\n' ' ')"
+      - wait-all:
+      - run: echo "DIFF::end=$(ls "$RUNNER_TEMP/n" | wc -l)"
+  bgvis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: b
+        background: true
+        run: echo "o=1" >> "$GITHUB_OUTPUT"; echo "BV=1" >> "$GITHUB_ENV"; echo "$RUNNER_TEMP/bp" >> "$GITHUB_PATH"
+      - run: sleep 3; echo "DIFF::before=[${{ steps.b.outputs.o }}][$BV]"
+      - wait: b
+      - run: echo "DIFF::after=[${{ steps.b.outputs.o }}][$BV] ${{ steps.b.outcome }}"; case "$PATH" in "$RUNNER_TEMP/bp"*) echo "DIFF::bp=yes";; esac
+  bgfail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {r: '${{ steps.e.outputs.r }}'}
+    steps:
+      - {id: f, background: true, run: exit 4}
+      - run: sleep 2; echo "DIFF::next=ran"
+      - wait: f
+      - run: echo "DIFF::skipped=ran"
+      - {id: e, if: always(), run: 'echo "r=${{ steps.f.outcome }}/${{ steps.f.conclusion }}/${{ job.status }}" >> "$GITHUB_OUTPUT"'}
+  bgcoe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {id: f, background: true, continue-on-error: true, run: exit 4}
+      - wait: [f]
+      - run: echo "DIFF::coe=${{ steps.f.outcome }}/${{ steps.f.conclusion }}/${{ job.status }}"
+  bgimpl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {id: f, background: true, run: sleep 2; exit 4}
+      - run: echo "DIFF::impl=ran"
+  bguses:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - {id: u, background: true, uses: ./cm, with: {who: bg}}
+      - wait: u
+      - run: echo "DIFF::u=${{ steps.u.outputs.rnd }}"
+      - parallel:
+          - {id: p1, name: p1, uses: ./st, with: {octocat-eye-color: par}}
+          - {id: p2, name: p2, run: 'echo "x=2" >> "$GITHUB_OUTPUT"'}
+      - run: echo "DIFF::p=${{ steps.p2.outputs.x }}"
+  sum:
+    needs: [bgfail, bgcoe, bgimpl]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::res=${{ join(needs.*.result, ',') }} ${{ needs.bgfail.outputs.r }}"
+      - id: big
+        run: |
+          head -c 1100000 /dev/zero | tr '\0' x >> "$GITHUB_STEP_SUMMARY"
+      - run: echo "DIFF::big=${{ steps.big.outcome }}"
+  half:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - {id: h, run: sleep 90, timeout-minutes: 1, continue-on-error: true}
+      - run: echo "DIFF::h=${{ steps.h.outcome }}/${{ steps.h.conclusion }}"
