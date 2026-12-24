@@ -1,0 +1,45 @@
+name: CI
+on: push
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: test -d .svelte-kit && echo "DIFF::synced=yes"
+      - run: npm run check
+  strict:
+    runs-on: ubuntu-latest
+    env: { PUBLIC_SHOP: Shop }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: sed -i "s/state('3')/state(3)/" src/routes/+page.svelte
+      - run: npm run check
+      - run: npm run check -- --fail-on-warnings
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      # planted bug: PUBLIC_SHOP is only in the ignored .env
+      - run: npm run build
+  buildenv:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: echo 'PUBLIC_SHOP=Env Shop' > .env
+      - run: npm run build
+      - run: npm run preview -- --port 4273 & npx --yes wait-on@8 -t 20000 http://localhost:4273
+      - run: |
+          echo "DIFF::h1=$(curl -s http://localhost:4273/ | grep -o '<h1>.*</h1>')"
+          echo "DIFF::st=$(git status --short | xargs)"
