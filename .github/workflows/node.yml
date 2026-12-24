@@ -1,0 +1,46 @@
+name: node
+on: push
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22}
+      - run: npm ci
+      - run: node scripts/lint.js
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: {node: [22, 24]}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: "${{ matrix.node }}"}
+      - run: npm ci
+      - run: npm test
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22}
+      - run: npm ci --omit=dev
+      - run: node scripts/build.js && echo "DIFF::mods=$(ls node_modules | tr '\n' ' ')"
+      - uses: actions/upload-artifact@v4
+        with: {name: dist, path: dist, if-no-files-found: error}
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: dist, path: dist}
+      - run: |
+          echo "DIFF::out=$(node dist/app.js 5)"
+          test "$(node dist/app.js 5)" = "5 is in range"
