@@ -1,0 +1,1010 @@
+name: lw-python
+on: push
+permissions:
+  contents: read
+jobs:
+  basic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "v a"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::a.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "check a"
+        if: always()
+        shell: bash
+        run: |
+          bash __tests__/check-python-path.sh '${{ steps.a.outputs.python-path }}'
+      - name: "env a"
+        if: always()
+        shell: bash
+        run: |
+          for v in pythonLocation Python_ROOT_DIR Python2_ROOT_DIR Python3_ROOT_DIR PKG_CONFIG_PATH LD_LIBRARY_PATH AGENT_TOOLSDIRECTORY PIP_DISABLE_PIP_VERSION_CHECK; do x="${!v-unset}"; echo "DIFF::a.env.$v=$(echo "$x" | sed -E "s#$RUNNER_TOOL_CACHE#<tc>#g; s#/opt/hostedtoolcache#<tc>#g; s#(3\.[0-9]+)\.[0-9]+#\1.V#g")"; done
+      - name: "pip --version | sed -E \"s/^pip ([0-9]+).*(python [0-9.]+).*/"
+        if: always()
+        shell: bash
+        run: |
+          pip --version | sed -E "s/^pip ([0-9]+).*(python [0-9.]+).*/DIFF::a.pip=\2/"; command -v pip python3 python3.12 | xargs -n1 basename | tr "\n" " " | sed "s/^/DIFF::a.bins=/"
+      - id: b
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.13"
+          update-environment: false
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - name: "v b"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::b.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "env b"
+        if: always()
+        shell: bash
+        run: |
+          for v in pythonLocation Python_ROOT_DIR Python2_ROOT_DIR Python3_ROOT_DIR PKG_CONFIG_PATH LD_LIBRARY_PATH AGENT_TOOLSDIRECTORY PIP_DISABLE_PIP_VERSION_CHECK; do x="${!v-unset}"; echo "DIFF::b.env.$v=$(echo "$x" | sed -E "s#$RUNNER_TOOL_CACHE#<tc>#g; s#/opt/hostedtoolcache#<tc>#g; s#(3\.[0-9]+)\.[0-9]+#\1.V#g")"; done
+      - id: c
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: |
+            3.13
+            3.12
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+      - name: "v c"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::c.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "for p in python3.12 python3.13; do command -v $p >/dev/null "
+        if: always()
+        shell: bash
+        run: |
+          for p in python3.12 python3.13; do command -v $p >/dev/null && echo "DIFF::c.$p=yes"; done
+  files:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - name: "w pv"
+        if: always()
+        shell: bash
+        run: |
+          cat > .python-version <<'X'
+          3.12
+          X
+      - id: pv
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version-file: ".python-version"
+      - name: p pv
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.pv.outputs) }}
+          C: ${{ steps.pv.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" pv
+      - name: "v pv"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::pv.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "w tv"
+        if: always()
+        shell: bash
+        run: |
+          cat > .tool-versions <<'X'
+          python 3.12
+          X
+      - id: tv
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version-file: ".tool-versions"
+      - name: p tv
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.tv.outputs) }}
+          C: ${{ steps.tv.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" tv
+      - name: "v tv"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::tv.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "w pp"
+        if: always()
+        shell: bash
+        run: |
+          cat > pyproject.toml <<'X'
+          [project]
+          requires-python = "3.12"
+          X
+      - id: pp
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version-file: "pyproject.toml"
+      - name: p pp
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.pp.outputs) }}
+          C: ${{ steps.pp.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" pp
+      - name: "v pp"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::pp.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "w po"
+        if: always()
+        shell: bash
+        run: |
+          cat > pyproject.toml <<'X'
+          [tool.poetry.dependencies]
+          python = "3.12"
+          X
+      - id: po
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version-file: "pyproject.toml"
+      - name: p po
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.po.outputs) }}
+          C: ${{ steps.po.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" po
+      - name: "v po"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::po.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "w pf"
+        if: always()
+        shell: bash
+        run: |
+          cat > Pipfile <<'X'
+          [requires]
+          python_version = "3.12"
+          X
+      - id: pf
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version-file: "Pipfile"
+      - name: p pf
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.pf.outputs) }}
+          C: ${{ steps.pf.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" pf
+      - name: "v pf"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::pf.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "w pc"
+        if: always()
+        shell: bash
+        run: |
+          cat > .python-version <<'X'
+          # comment
+          3.12
+          3.13
+          X
+      - id: pc
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version-file: ".python-version"
+      - name: p pc
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.pc.outputs) }}
+          C: ${{ steps.pc.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" pc
+      - name: "v pc"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::pc.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "w pd"
+        if: always()
+        shell: bash
+        run: |
+          cat > .python-version-default <<'X'
+          3.12
+          X
+      - id: pd
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version-file: ".python-version-default"
+      - name: p pd
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.pd.outputs) }}
+          C: ${{ steps.pd.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" pd
+      - name: "v pd"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::pd.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "w pq"
+        if: always()
+        shell: bash
+        run: |
+          cat > pyproject.toml <<'X'
+          [project]
+          requires-python = ">=3.12,<3.13"
+          X
+      - id: pq
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version-file: "pyproject.toml"
+      - name: p pq
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.pq.outputs) }}
+          C: ${{ steps.pq.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" pq
+      - name: "v pq"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::pq.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "w pg"
+        if: always()
+        shell: bash
+        run: |
+          cat > pyproject.toml <<'X'
+          [project]
+          requires-python = "~=3.12.0"
+          X
+      - id: pg
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version-file: "pyproject.toml"
+      - name: p pg
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.pg.outputs) }}
+          C: ${{ steps.pg.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" pg
+      - name: "v pg"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::pg.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - id: nofile
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version-file: "nofile"
+      - name: p nofile
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.nofile.outputs) }}
+          C: ${{ steps.nofile.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" nofile
+      - id: both
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version-file: ".python-version"
+          python-version: "3.12"
+      - name: p both
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.both.outputs) }}
+          C: ${{ steps.both.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" both
+      - name: "gone"
+        if: always()
+        shell: bash
+        run: |
+          mv .python-version keep-pv; mv pyproject.toml keep-pp
+      - id: none
+        uses: actions/setup-python@v7
+        continue-on-error: true
+      - name: p none
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.none.outputs) }}
+          C: ${{ steps.none.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" none
+      - name: "echo 3.12 > .python-version"
+        if: always()
+        shell: bash
+        run: |
+          echo 3.12 > .python-version
+      - id: dflt
+        uses: actions/setup-python@v7
+        continue-on-error: true
+      - name: p dflt
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.dflt.outputs) }}
+          C: ${{ steps.dflt.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" dflt
+      - name: "v dflt"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::dflt.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+  forms:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12 - 3.13"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "v a"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::a.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - id: b
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.13-dev"
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - name: "v b"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::b.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - id: c
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          allow-prereleases: true
+          check-latest: true
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+      - name: "v c"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::c.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - id: d
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.99"
+      - name: p d
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d.outputs) }}
+          C: ${{ steps.d.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d
+      - id: e
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.99"
+          allow-prereleases: true
+      - name: p e
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.e.outputs) }}
+          C: ${{ steps.e.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" e
+      - id: f
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.x"
+      - name: p f
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.f.outputs) }}
+          C: ${{ steps.f.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" f
+      - id: g
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "~3.12.0-0"
+      - name: p g
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.g.outputs) }}
+          C: ${{ steps.g.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" g
+      - name: "v g"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::g.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - id: h
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          architecture: "x32"
+      - name: p h
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.h.outputs) }}
+          C: ${{ steps.h.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" h
+      - id: i
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          architecture: "x64"
+      - name: p i
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.i.outputs) }}
+          C: ${{ steps.i.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" i
+      - id: k
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "x3.12"
+      - name: p k
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.k.outputs) }}
+          C: ${{ steps.k.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" k
+      - id: l
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.9"
+      - name: p l
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.l.outputs) }}
+          C: ${{ steps.l.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" l
+  ft:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.13t"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "python -c \"import sys;print('DIFF::a.gil=',sys._is_gil_enabl"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys;print('DIFF::a.gil=',sys._is_gil_enabled())"
+      - id: b
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.13"
+          freethreaded: true
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - name: "python -c \"import sys;print('DIFF::b.gil=',sys._is_gil_enabl"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys;print('DIFF::b.gil=',sys._is_gil_enabled())"
+          python __tests__/verify-freethreaded.py && echo DIFF::vft=ok
+      - name: "check b"
+        if: always()
+        shell: bash
+        run: |
+          bash __tests__/check-python-path.sh '${{ steps.b.outputs.python-path }}'
+  pypy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "pypy3.11-v7.3.x"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "v a"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::a.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "pypy3.11 --version | head -1 | cut -c1-8 | sed \"s/^/DIFF::a."
+        if: always()
+        shell: bash
+        run: |
+          pypy3.11 --version | head -1 | cut -c1-8 | sed "s/^/DIFF::a.bin=/"
+      - id: g
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "graalpy-24.2"
+      - name: p g
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.g.outputs) }}
+          C: ${{ steps.g.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" g
+      - name: "v g"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::g.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+  cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "__tests__/data/requirements.txt"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - id: b
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "none/*.txt"
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - id: c
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          cache: "conda"
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+      - id: d
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          cache: "pip"
+      - name: p d
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d.outputs) }}
+          C: ${{ steps.d.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d
+      - id: e
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          cache: "poetry"
+      - name: p e
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.e.outputs) }}
+          C: ${{ steps.e.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" e
+      - name: "mkdir em; mv __tests__ em/; true"
+        if: always()
+        shell: bash
+        run: |
+          mkdir em; mv __tests__ em/; true
+  pip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          pip-version: "24.0"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "pip --version | cut -d\" \" -f2 | sed \"s/^/DIFF::a.pip=/\""
+        if: always()
+        shell: bash
+        run: |
+          pip --version | cut -d" " -f2 | sed "s/^/DIFF::a.pip=/"
+      - id: b
+        uses: actions/setup-python@v6.1.0
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          pip-install: "six==1.16.0"
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - name: "python -c \"import six;print('DIFF::b.six='+six.__version__)\""
+        if: always()
+        shell: bash
+        run: |
+          python -c "import six;print('DIFF::b.six='+six.__version__)"
+      - id: c
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          mirror: "https://raw.githubusercontent.com/actions/python-versions/main"
+          mirror-token: ""
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+      - id: d
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          token: ""
+      - name: p d
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d.outputs) }}
+          C: ${{ steps.d.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d
+      - id: e
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          pip-version: "1.2.3.4"
+      - name: p e
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.e.outputs) }}
+          C: ${{ steps.e.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" e
+      - id: f
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+          pip-version: "x y"
+      - name: p f
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.f.outputs) }}
+          C: ${{ steps.f.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" f
+  matcher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/setup-python@v7
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "trace"
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p src; printf "def f():\n    raise ValueError(\"planted\")\nf()\n" > src/bad.py; python src/bad.py
+  v4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/setup-python@v4
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "v a"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::a.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "env a"
+        if: always()
+        shell: bash
+        run: |
+          for v in pythonLocation Python_ROOT_DIR Python2_ROOT_DIR Python3_ROOT_DIR PKG_CONFIG_PATH LD_LIBRARY_PATH AGENT_TOOLSDIRECTORY PIP_DISABLE_PIP_VERSION_CHECK; do x="${!v-unset}"; echo "DIFF::a.env.$v=$(echo "$x" | sed -E "s#$RUNNER_TOOL_CACHE#<tc>#g; s#/opt/hostedtoolcache#<tc>#g; s#(3\.[0-9]+)\.[0-9]+#\1.V#g")"; done
+      - name: "echo 3.12 > .python-version"
+        if: always()
+        shell: bash
+        run: |
+          echo 3.12 > .python-version
+      - id: b
+        uses: actions/setup-python@v4
+        continue-on-error: true
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - id: c
+        uses: actions/setup-python@v4
+        continue-on-error: true
+        with:
+          python-version: "3.13-dev"
+          update-environment: false
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+  v5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/setup-python@v5
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "v a"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::a.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "env a"
+        if: always()
+        shell: bash
+        run: |
+          for v in pythonLocation Python_ROOT_DIR Python2_ROOT_DIR Python3_ROOT_DIR PKG_CONFIG_PATH LD_LIBRARY_PATH AGENT_TOOLSDIRECTORY PIP_DISABLE_PIP_VERSION_CHECK; do x="${!v-unset}"; echo "DIFF::a.env.$v=$(echo "$x" | sed -E "s#$RUNNER_TOOL_CACHE#<tc>#g; s#/opt/hostedtoolcache#<tc>#g; s#(3\.[0-9]+)\.[0-9]+#\1.V#g")"; done
+      - name: "echo 3.12 > .python-version"
+        if: always()
+        shell: bash
+        run: |
+          echo 3.12 > .python-version
+      - id: b
+        uses: actions/setup-python@v5
+        continue-on-error: true
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - id: c
+        uses: actions/setup-python@v5
+        continue-on-error: true
+        with:
+          python-version: "3.13-dev"
+          update-environment: false
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+  v6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: a
+        uses: actions/setup-python@v6
+        continue-on-error: true
+        with:
+          python-version: "3.12"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - name: "v a"
+        if: always()
+        shell: bash
+        run: |
+          python -c "import sys,platform;print('DIFF::a.py=%s.%s %s %s'%(sys.version_info[0],sys.version_info[1],platform.python_implementation(),sys.version_info[3]))"
+      - name: "env a"
+        if: always()
+        shell: bash
+        run: |
+          for v in pythonLocation Python_ROOT_DIR Python2_ROOT_DIR Python3_ROOT_DIR PKG_CONFIG_PATH LD_LIBRARY_PATH AGENT_TOOLSDIRECTORY PIP_DISABLE_PIP_VERSION_CHECK; do x="${!v-unset}"; echo "DIFF::a.env.$v=$(echo "$x" | sed -E "s#$RUNNER_TOOL_CACHE#<tc>#g; s#/opt/hostedtoolcache#<tc>#g; s#(3\.[0-9]+)\.[0-9]+#\1.V#g")"; done
+      - name: "echo 3.12 > .python-version"
+        if: always()
+        shell: bash
+        run: |
+          echo 3.12 > .python-version
+      - id: b
+        uses: actions/setup-python@v6
+        continue-on-error: true
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - id: c
+        uses: actions/setup-python@v6
+        continue-on-error: true
+        with:
+          python-version: "3.13-dev"
+          update-environment: false
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c

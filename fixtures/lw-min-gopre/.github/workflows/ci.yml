@@ -1,0 +1,43 @@
+name: lw-min-gopre
+on: push
+jobs:
+  rc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-go@v7
+        with: {go-version: 1.25.0-rc.3, cache: false}
+      - run: echo "DIFF::rc=$(go env GOVERSION)"
+  release:
+    needs: rc
+    strategy:
+      fail-fast: false
+      matrix:
+        want: ['1.25', '1.25.x', '^1.25', '>=1.25.0-0 <1.26']
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-go@v7
+        with: {go-version: "${{ matrix.want }}", cache: false}
+      - run: go env GOVERSION | sed -E 's/^go[0-9.]+$/release/; s/^/DIFF::go=/'
+      - run: "! go env GOVERSION | grep rc"
+  gomod:
+    needs: rc
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: {go-version-file: go.mod, cache: false}
+      - run: go env GOVERSION | sed -E 's/^go[0-9.]+$/release/; s/^/DIFF::go=/'
+      - run: "! go env GOVERSION | grep rc"
+  onejob:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-go@v7
+        with: {go-version: 1.25.0-rc.3, cache: false}
+      - uses: actions/setup-go@v7
+        with: {go-version: '1.25', cache: false}
+      - run: go env GOVERSION | sed -E 's/^go[0-9.]+$/release/; s/^/DIFF::go=/'
+      - run: "! go env GOVERSION | grep rc"

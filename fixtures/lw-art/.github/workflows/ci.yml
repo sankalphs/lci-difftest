@@ -1,0 +1,2595 @@
+name: lw-art
+on: push
+permissions:
+  contents: read
+jobs:
+  e2e7:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - name: "files"
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p path/to/dir-1 path/to/dir-2 path/to/dir-3 symlink
+          echo "Lorem ipsum dolor sit amet" > path/to/dir-1/file1.txt
+          echo "Hello world from file #2" > path/to/dir-2/file2.txt
+          echo "three" > path/to/dir-3/file3.txt; echo "md" > path/to/dir-3/keep.md
+          echo "Hello from a symlinked file" > symlink/original.txt
+          ln -s $(pwd)/symlink/original.txt symlink/abs.txt
+          ln -s original.txt symlink/rel.txt
+      - id: u1
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-7"
+          path: "path/to/dir-1/file1.txt"
+      - name: p u1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u1.outputs) }}
+          C: ${{ steps.u1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u1
+      - id: u2
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-Wildcard-7"
+          path: "path/**/dir*/"
+      - name: p u2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u2.outputs) }}
+          C: ${{ steps.u2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u2
+      - id: u3
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Multi-Path-Artifact-7"
+          path: |
+            path/to/dir-1/*
+            path/to/dir-[23]/*
+            !path/to/dir-3/*.txt
+      - name: p u3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u3.outputs) }}
+          C: ${{ steps.u3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u3
+      - id: u4
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Symlinked-Artifact-7"
+          path: |
+            symlink/abs.txt
+            symlink/rel.txt
+      - name: p u4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u4.outputs) }}
+          C: ${{ steps.u4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u4
+      - id: d1
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-7"
+          path: "some/new/path"
+      - name: p d1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d1.outputs) }}
+          C: ${{ steps.d1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d1
+      - name: "ls d1"
+        if: always()
+        shell: bash
+        run: |
+          cd "some/new/path" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d1.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d2
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-Wildcard-7"
+          path: "some/other/path"
+      - name: p d2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d2.outputs) }}
+          C: ${{ steps.d2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d2
+      - name: "ls d2"
+        if: always()
+        shell: bash
+        run: |
+          cd "some/other/path" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d2.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d3
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Multi-Path-Artifact-7"
+          path: "multi/artifact"
+      - name: p d3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d3.outputs) }}
+          C: ${{ steps.d3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d3
+      - name: "ls d3"
+        if: always()
+        shell: bash
+        run: |
+          cd "multi/artifact" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d3.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d4
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Symlinked-Artifact-7"
+          path: "from/symlink"
+      - name: p d4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d4.outputs) }}
+          C: ${{ steps.d4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d4
+      - name: "ls d4"
+        if: always()
+        shell: bash
+        run: |
+          cd "from/symlink" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d4.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - name: "alter"
+        if: always()
+        shell: bash
+        run: |
+          echo "This file has changed" > path/to/dir-1/file1.txt
+      - id: u5
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-7"
+          path: "path/to/dir-1/file1.txt"
+      - name: p u5
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u5.outputs) }}
+          C: ${{ steps.u5.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u5
+      - id: u6
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-7"
+          path: "path/to/dir-1/file1.txt"
+          overwrite: true
+      - name: p u6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u6.outputs) }}
+          C: ${{ steps.u6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u6
+      - id: d6
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-7"
+          path: "overwrite/some/new/path"
+      - name: p d6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d6.outputs) }}
+          C: ${{ steps.d6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d6
+      - name: "echo \"DIFF::d6.text=$(cat overwrite/some/new/path/file1.txt)"
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::d6.text=$(cat overwrite/some/new/path/file1.txt)"
+      - id: d7
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-7"
+          path: "~/some/path/with/a/tilde"
+      - name: p d7
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d7.outputs) }}
+          C: ${{ steps.d7.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d7
+      - name: "ls d7"
+        if: always()
+        shell: bash
+        run: |
+          cd "$HOME/some/path/with/a/tilde" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d7.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d8
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          pattern: "Artifact-*-7"
+          path: "single/directory"
+          merge-multiple: true
+      - name: p d8
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d8.outputs) }}
+          C: ${{ steps.d8.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d8
+      - name: "ls d8"
+        if: always()
+        shell: bash
+        run: |
+          cd "single/directory" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d8.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d9
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          pattern: "*-7"
+          path: "all"
+      - name: p d9
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d9.outputs) }}
+          C: ${{ steps.d9.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d9
+      - name: "ls d9"
+        if: always()
+        shell: bash
+        run: |
+          cd "all" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d9.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d10
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          artifact-ids: "${{ steps.u6.outputs.artifact-id }}"
+          path: "byid"
+      - name: p d10
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d10.outputs) }}
+          C: ${{ steps.d10.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d10
+      - name: "ls d10"
+        if: always()
+        shell: bash
+        run: |
+          cd "byid" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d10.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d11
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          artifact-ids: "${{ steps.u6.outputs.artifact-id }},${{ steps.u3.outputs.artifact-id }}"
+          path: "byids"
+      - name: p d11
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d11.outputs) }}
+          C: ${{ steps.d11.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d11
+      - name: "ls d11"
+        if: always()
+        shell: bash
+        run: |
+          cd "byids" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d11.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d12
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "nope-7"
+          path: "x"
+      - name: p d12
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d12.outputs) }}
+          C: ${{ steps.d12.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d12
+  e2e6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - name: "files"
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p path/to/dir-1 path/to/dir-2 path/to/dir-3 symlink
+          echo "Lorem ipsum dolor sit amet" > path/to/dir-1/file1.txt
+          echo "Hello world from file #2" > path/to/dir-2/file2.txt
+          echo "three" > path/to/dir-3/file3.txt; echo "md" > path/to/dir-3/keep.md
+          echo "Hello from a symlinked file" > symlink/original.txt
+          ln -s $(pwd)/symlink/original.txt symlink/abs.txt
+          ln -s original.txt symlink/rel.txt
+      - id: u1
+        uses: actions/upload-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-6"
+          path: "path/to/dir-1/file1.txt"
+      - name: p u1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u1.outputs) }}
+          C: ${{ steps.u1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u1
+      - id: u2
+        uses: actions/upload-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-Wildcard-6"
+          path: "path/**/dir*/"
+      - name: p u2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u2.outputs) }}
+          C: ${{ steps.u2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u2
+      - id: u3
+        uses: actions/upload-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Multi-Path-Artifact-6"
+          path: |
+            path/to/dir-1/*
+            path/to/dir-[23]/*
+            !path/to/dir-3/*.txt
+      - name: p u3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u3.outputs) }}
+          C: ${{ steps.u3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u3
+      - id: u4
+        uses: actions/upload-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Symlinked-Artifact-6"
+          path: |
+            symlink/abs.txt
+            symlink/rel.txt
+      - name: p u4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u4.outputs) }}
+          C: ${{ steps.u4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u4
+      - id: d1
+        uses: actions/download-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-6"
+          path: "some/new/path"
+      - name: p d1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d1.outputs) }}
+          C: ${{ steps.d1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d1
+      - name: "ls d1"
+        if: always()
+        shell: bash
+        run: |
+          cd "some/new/path" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d1.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d2
+        uses: actions/download-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-Wildcard-6"
+          path: "some/other/path"
+      - name: p d2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d2.outputs) }}
+          C: ${{ steps.d2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d2
+      - name: "ls d2"
+        if: always()
+        shell: bash
+        run: |
+          cd "some/other/path" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d2.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d3
+        uses: actions/download-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Multi-Path-Artifact-6"
+          path: "multi/artifact"
+      - name: p d3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d3.outputs) }}
+          C: ${{ steps.d3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d3
+      - name: "ls d3"
+        if: always()
+        shell: bash
+        run: |
+          cd "multi/artifact" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d3.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d4
+        uses: actions/download-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Symlinked-Artifact-6"
+          path: "from/symlink"
+      - name: p d4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d4.outputs) }}
+          C: ${{ steps.d4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d4
+      - name: "ls d4"
+        if: always()
+        shell: bash
+        run: |
+          cd "from/symlink" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d4.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - name: "alter"
+        if: always()
+        shell: bash
+        run: |
+          echo "This file has changed" > path/to/dir-1/file1.txt
+      - id: u5
+        uses: actions/upload-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-6"
+          path: "path/to/dir-1/file1.txt"
+      - name: p u5
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u5.outputs) }}
+          C: ${{ steps.u5.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u5
+      - id: u6
+        uses: actions/upload-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-6"
+          path: "path/to/dir-1/file1.txt"
+          overwrite: true
+      - name: p u6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u6.outputs) }}
+          C: ${{ steps.u6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u6
+      - id: d6
+        uses: actions/download-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-6"
+          path: "overwrite/some/new/path"
+      - name: p d6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d6.outputs) }}
+          C: ${{ steps.d6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d6
+      - name: "echo \"DIFF::d6.text=$(cat overwrite/some/new/path/file1.txt)"
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::d6.text=$(cat overwrite/some/new/path/file1.txt)"
+      - id: d7
+        uses: actions/download-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-6"
+          path: "~/some/path/with/a/tilde"
+      - name: p d7
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d7.outputs) }}
+          C: ${{ steps.d7.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d7
+      - name: "ls d7"
+        if: always()
+        shell: bash
+        run: |
+          cd "$HOME/some/path/with/a/tilde" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d7.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d8
+        uses: actions/download-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          pattern: "Artifact-*-6"
+          path: "single/directory"
+          merge-multiple: true
+      - name: p d8
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d8.outputs) }}
+          C: ${{ steps.d8.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d8
+      - name: "ls d8"
+        if: always()
+        shell: bash
+        run: |
+          cd "single/directory" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d8.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d9
+        uses: actions/download-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          pattern: "*-6"
+          path: "all"
+      - name: p d9
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d9.outputs) }}
+          C: ${{ steps.d9.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d9
+      - name: "ls d9"
+        if: always()
+        shell: bash
+        run: |
+          cd "all" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d9.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d10
+        uses: actions/download-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          artifact-ids: "${{ steps.u6.outputs.artifact-id }}"
+          path: "byid"
+      - name: p d10
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d10.outputs) }}
+          C: ${{ steps.d10.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d10
+      - name: "ls d10"
+        if: always()
+        shell: bash
+        run: |
+          cd "byid" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d10.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d11
+        uses: actions/download-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          artifact-ids: "${{ steps.u6.outputs.artifact-id }},${{ steps.u3.outputs.artifact-id }}"
+          path: "byids"
+      - name: p d11
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d11.outputs) }}
+          C: ${{ steps.d11.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d11
+      - name: "ls d11"
+        if: always()
+        shell: bash
+        run: |
+          cd "byids" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d11.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d12
+        uses: actions/download-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "nope-6"
+          path: "x"
+      - name: p d12
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d12.outputs) }}
+          C: ${{ steps.d12.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d12
+  e2e5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - name: "files"
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p path/to/dir-1 path/to/dir-2 path/to/dir-3 symlink
+          echo "Lorem ipsum dolor sit amet" > path/to/dir-1/file1.txt
+          echo "Hello world from file #2" > path/to/dir-2/file2.txt
+          echo "three" > path/to/dir-3/file3.txt; echo "md" > path/to/dir-3/keep.md
+          echo "Hello from a symlinked file" > symlink/original.txt
+          ln -s $(pwd)/symlink/original.txt symlink/abs.txt
+          ln -s original.txt symlink/rel.txt
+      - id: u1
+        uses: actions/upload-artifact@v5
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-5"
+          path: "path/to/dir-1/file1.txt"
+      - name: p u1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u1.outputs) }}
+          C: ${{ steps.u1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u1
+      - id: u2
+        uses: actions/upload-artifact@v5
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-Wildcard-5"
+          path: "path/**/dir*/"
+      - name: p u2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u2.outputs) }}
+          C: ${{ steps.u2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u2
+      - id: u3
+        uses: actions/upload-artifact@v5
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Multi-Path-Artifact-5"
+          path: |
+            path/to/dir-1/*
+            path/to/dir-[23]/*
+            !path/to/dir-3/*.txt
+      - name: p u3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u3.outputs) }}
+          C: ${{ steps.u3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u3
+      - id: u4
+        uses: actions/upload-artifact@v5
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Symlinked-Artifact-5"
+          path: |
+            symlink/abs.txt
+            symlink/rel.txt
+      - name: p u4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u4.outputs) }}
+          C: ${{ steps.u4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u4
+      - id: d1
+        uses: actions/download-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-5"
+          path: "some/new/path"
+      - name: p d1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d1.outputs) }}
+          C: ${{ steps.d1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d1
+      - name: "ls d1"
+        if: always()
+        shell: bash
+        run: |
+          cd "some/new/path" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d1.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d2
+        uses: actions/download-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-Wildcard-5"
+          path: "some/other/path"
+      - name: p d2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d2.outputs) }}
+          C: ${{ steps.d2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d2
+      - name: "ls d2"
+        if: always()
+        shell: bash
+        run: |
+          cd "some/other/path" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d2.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d3
+        uses: actions/download-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Multi-Path-Artifact-5"
+          path: "multi/artifact"
+      - name: p d3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d3.outputs) }}
+          C: ${{ steps.d3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d3
+      - name: "ls d3"
+        if: always()
+        shell: bash
+        run: |
+          cd "multi/artifact" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d3.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d4
+        uses: actions/download-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Symlinked-Artifact-5"
+          path: "from/symlink"
+      - name: p d4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d4.outputs) }}
+          C: ${{ steps.d4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d4
+      - name: "ls d4"
+        if: always()
+        shell: bash
+        run: |
+          cd "from/symlink" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d4.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - name: "alter"
+        if: always()
+        shell: bash
+        run: |
+          echo "This file has changed" > path/to/dir-1/file1.txt
+      - id: u5
+        uses: actions/upload-artifact@v5
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-5"
+          path: "path/to/dir-1/file1.txt"
+      - name: p u5
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u5.outputs) }}
+          C: ${{ steps.u5.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u5
+      - id: u6
+        uses: actions/upload-artifact@v5
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-5"
+          path: "path/to/dir-1/file1.txt"
+          overwrite: true
+      - name: p u6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u6.outputs) }}
+          C: ${{ steps.u6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u6
+      - id: d6
+        uses: actions/download-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-5"
+          path: "overwrite/some/new/path"
+      - name: p d6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d6.outputs) }}
+          C: ${{ steps.d6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d6
+      - name: "echo \"DIFF::d6.text=$(cat overwrite/some/new/path/file1.txt)"
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::d6.text=$(cat overwrite/some/new/path/file1.txt)"
+      - id: d7
+        uses: actions/download-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-5"
+          path: "~/some/path/with/a/tilde"
+      - name: p d7
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d7.outputs) }}
+          C: ${{ steps.d7.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d7
+      - name: "ls d7"
+        if: always()
+        shell: bash
+        run: |
+          cd "$HOME/some/path/with/a/tilde" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d7.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d8
+        uses: actions/download-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          pattern: "Artifact-*-5"
+          path: "single/directory"
+          merge-multiple: true
+      - name: p d8
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d8.outputs) }}
+          C: ${{ steps.d8.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d8
+      - name: "ls d8"
+        if: always()
+        shell: bash
+        run: |
+          cd "single/directory" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d8.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d9
+        uses: actions/download-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          pattern: "*-5"
+          path: "all"
+      - name: p d9
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d9.outputs) }}
+          C: ${{ steps.d9.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d9
+      - name: "ls d9"
+        if: always()
+        shell: bash
+        run: |
+          cd "all" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d9.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d10
+        uses: actions/download-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          artifact-ids: "${{ steps.u6.outputs.artifact-id }}"
+          path: "byid"
+      - name: p d10
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d10.outputs) }}
+          C: ${{ steps.d10.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d10
+      - name: "ls d10"
+        if: always()
+        shell: bash
+        run: |
+          cd "byid" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d10.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d11
+        uses: actions/download-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          artifact-ids: "${{ steps.u6.outputs.artifact-id }},${{ steps.u3.outputs.artifact-id }}"
+          path: "byids"
+      - name: p d11
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d11.outputs) }}
+          C: ${{ steps.d11.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d11
+      - name: "ls d11"
+        if: always()
+        shell: bash
+        run: |
+          cd "byids" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d11.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d12
+        uses: actions/download-artifact@v6
+        if: always()
+        continue-on-error: true
+        with:
+          name: "nope-5"
+          path: "x"
+      - name: p d12
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d12.outputs) }}
+          C: ${{ steps.d12.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d12
+  e2e4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - name: "files"
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p path/to/dir-1 path/to/dir-2 path/to/dir-3 symlink
+          echo "Lorem ipsum dolor sit amet" > path/to/dir-1/file1.txt
+          echo "Hello world from file #2" > path/to/dir-2/file2.txt
+          echo "three" > path/to/dir-3/file3.txt; echo "md" > path/to/dir-3/keep.md
+          echo "Hello from a symlinked file" > symlink/original.txt
+          ln -s $(pwd)/symlink/original.txt symlink/abs.txt
+          ln -s original.txt symlink/rel.txt
+      - id: u1
+        uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-4"
+          path: "path/to/dir-1/file1.txt"
+      - name: p u1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u1.outputs) }}
+          C: ${{ steps.u1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u1
+      - id: u2
+        uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-Wildcard-4"
+          path: "path/**/dir*/"
+      - name: p u2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u2.outputs) }}
+          C: ${{ steps.u2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u2
+      - id: u3
+        uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Multi-Path-Artifact-4"
+          path: |
+            path/to/dir-1/*
+            path/to/dir-[23]/*
+            !path/to/dir-3/*.txt
+      - name: p u3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u3.outputs) }}
+          C: ${{ steps.u3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u3
+      - id: u4
+        uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Symlinked-Artifact-4"
+          path: |
+            symlink/abs.txt
+            symlink/rel.txt
+      - name: p u4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u4.outputs) }}
+          C: ${{ steps.u4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u4
+      - id: d1
+        uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-4"
+          path: "some/new/path"
+      - name: p d1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d1.outputs) }}
+          C: ${{ steps.d1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d1
+      - name: "ls d1"
+        if: always()
+        shell: bash
+        run: |
+          cd "some/new/path" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d1.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d2
+        uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-Wildcard-4"
+          path: "some/other/path"
+      - name: p d2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d2.outputs) }}
+          C: ${{ steps.d2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d2
+      - name: "ls d2"
+        if: always()
+        shell: bash
+        run: |
+          cd "some/other/path" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d2.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d3
+        uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Multi-Path-Artifact-4"
+          path: "multi/artifact"
+      - name: p d3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d3.outputs) }}
+          C: ${{ steps.d3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d3
+      - name: "ls d3"
+        if: always()
+        shell: bash
+        run: |
+          cd "multi/artifact" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d3.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d4
+        uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Symlinked-Artifact-4"
+          path: "from/symlink"
+      - name: p d4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d4.outputs) }}
+          C: ${{ steps.d4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d4
+      - name: "ls d4"
+        if: always()
+        shell: bash
+        run: |
+          cd "from/symlink" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d4.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - name: "alter"
+        if: always()
+        shell: bash
+        run: |
+          echo "This file has changed" > path/to/dir-1/file1.txt
+      - id: u5
+        uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-4"
+          path: "path/to/dir-1/file1.txt"
+      - name: p u5
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u5.outputs) }}
+          C: ${{ steps.u5.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u5
+      - id: u6
+        uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-4"
+          path: "path/to/dir-1/file1.txt"
+          overwrite: true
+      - name: p u6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u6.outputs) }}
+          C: ${{ steps.u6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u6
+      - id: d6
+        uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-4"
+          path: "overwrite/some/new/path"
+      - name: p d6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d6.outputs) }}
+          C: ${{ steps.d6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d6
+      - name: "echo \"DIFF::d6.text=$(cat overwrite/some/new/path/file1.txt)"
+        if: always()
+        shell: bash
+        run: |
+          echo "DIFF::d6.text=$(cat overwrite/some/new/path/file1.txt)"
+      - id: d7
+        uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Artifact-A-4"
+          path: "~/some/path/with/a/tilde"
+      - name: p d7
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d7.outputs) }}
+          C: ${{ steps.d7.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d7
+      - name: "ls d7"
+        if: always()
+        shell: bash
+        run: |
+          cd "$HOME/some/path/with/a/tilde" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d7.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d8
+        uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          pattern: "Artifact-*-4"
+          path: "single/directory"
+          merge-multiple: true
+      - name: p d8
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d8.outputs) }}
+          C: ${{ steps.d8.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d8
+      - name: "ls d8"
+        if: always()
+        shell: bash
+        run: |
+          cd "single/directory" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d8.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d9
+        uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          pattern: "*-4"
+          path: "all"
+      - name: p d9
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d9.outputs) }}
+          C: ${{ steps.d9.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d9
+      - name: "ls d9"
+        if: always()
+        shell: bash
+        run: |
+          cd "all" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d9.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d10
+        uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          artifact-ids: "${{ steps.u6.outputs.artifact-id }}"
+          path: "byid"
+      - name: p d10
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d10.outputs) }}
+          C: ${{ steps.d10.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d10
+      - name: "ls d10"
+        if: always()
+        shell: bash
+        run: |
+          cd "byid" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d10.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d11
+        uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          artifact-ids: "${{ steps.u6.outputs.artifact-id }},${{ steps.u3.outputs.artifact-id }}"
+          path: "byids"
+      - name: p d11
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d11.outputs) }}
+          C: ${{ steps.d11.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d11
+      - name: "ls d11"
+        if: always()
+        shell: bash
+        run: |
+          cd "byids" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d11.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d12
+        uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "nope-4"
+          path: "x"
+      - name: p d12
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d12.outputs) }}
+          C: ${{ steps.d12.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d12
+  direct:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - name: "echo -n \"direct file upload content\" > direct-upload.txt; pr"
+        if: always()
+        shell: bash
+        run: |
+          echo -n "direct file upload content" > direct-upload.txt; printf "<!DOCTYPE html><html></html>" > report.html; printf "{\"a\":1}\n" > r.json
+      - id: u1
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Direct-File"
+          path: "direct-upload.txt"
+          archive: false
+      - name: p u1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u1.outputs) }}
+          C: ${{ steps.u1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u1
+      - id: d1
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "direct-upload.txt"
+          path: "direct-download"
+      - name: p d1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d1.outputs) }}
+          C: ${{ steps.d1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d1
+      - name: "ls d1"
+        if: always()
+        shell: bash
+        run: |
+          cd "direct-download" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d1.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d1b
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "Direct-File"
+          path: "xx"
+      - name: p d1b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d1b.outputs) }}
+          C: ${{ steps.d1b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d1b
+      - id: u2
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "test-report"
+          path: "report.html"
+          archive: false
+      - name: p u2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u2.outputs) }}
+          C: ${{ steps.u2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u2
+      - id: d2
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "report.html"
+      - name: p d2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d2.outputs) }}
+          C: ${{ steps.d2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d2
+      - id: u3
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: |
+            direct-upload.txt
+            r.json
+          archive: false
+      - name: p u3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u3.outputs) }}
+          C: ${{ steps.u3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u3
+      - id: u4
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "no-such"
+          archive: false
+      - name: p u4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u4.outputs) }}
+          C: ${{ steps.u4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u4
+      - id: u5
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "ci/"
+          archive: false
+      - name: p u5
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u5.outputs) }}
+          C: ${{ steps.u5.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u5
+      - id: u6
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "r.*"
+          archive: false
+      - name: p u6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u6.outputs) }}
+          C: ${{ steps.u6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u6
+      - id: d6
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "r.json"
+          path: "raw"
+          skip-decompress: true
+      - name: p d6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d6.outputs) }}
+          C: ${{ steps.d6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d6
+      - name: "ls d6"
+        if: always()
+        shell: bash
+        run: |
+          cd "raw" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d6.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d7
+        uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "r.json"
+          path: "old"
+      - name: p d7
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d7.outputs) }}
+          C: ${{ steps.d7.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d7
+      - name: "ls d7"
+        if: always()
+        shell: bash
+        run: |
+          cd "old" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d7.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: d8
+        uses: actions/download-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "r.json"
+          path: "old7"
+      - name: p d8
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d8.outputs) }}
+          C: ${{ steps.d8.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d8
+      - name: "ls d8"
+        if: always()
+        shell: bash
+        run: |
+          cd "old7" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d8.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: m1
+        uses: actions/upload-artifact/merge@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "merged-direct"
+          pattern: "r*.*"
+      - name: p m1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.m1.outputs) }}
+          C: ${{ steps.m1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" m1
+      - id: d9
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "merged-direct"
+          path: "md"
+      - name: p d9
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d9.outputs) }}
+          C: ${{ steps.d9.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d9
+      - name: "ls d9"
+        if: always()
+        shell: bash
+        run: |
+          cd "md" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d9.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+  raw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - name: "files"
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p path/to/dir-1 path/to/dir-2 path/to/dir-3 symlink
+          echo "Lorem ipsum dolor sit amet" > path/to/dir-1/file1.txt
+          echo "Hello world from file #2" > path/to/dir-2/file2.txt
+          echo "three" > path/to/dir-3/file3.txt; echo "md" > path/to/dir-3/keep.md
+          echo "Hello from a symlinked file" > symlink/original.txt
+          ln -s $(pwd)/symlink/original.txt symlink/abs.txt
+          ln -s original.txt symlink/rel.txt
+      - id: u1
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "zraw-A"
+          path: "path/to/dir-1"
+      - name: p u1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u1.outputs) }}
+          C: ${{ steps.u1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u1
+      - id: d1
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "zraw-A"
+          path: "skip"
+          skip-decompress: true
+      - name: p d1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d1.outputs) }}
+          C: ${{ steps.d1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d1
+      - name: "ls skip | sed \"s/^/DIFF::skip=/\""
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          ls skip | sed "s/^/DIFF::skip=/"
+      - id: u2
+        uses: actions/upload-artifact@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "zreport.txt-1.json"
+          path: "path/to/dir-3/keep.md"
+      - name: p u2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u2.outputs) }}
+          C: ${{ steps.u2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u2
+      - id: d2
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "zreport.txt-1.json"
+          path: "ext"
+          skip-decompress: true
+      - name: p d2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d2.outputs) }}
+          C: ${{ steps.d2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d2
+      - name: "ls ext | sed \"s/^/DIFF::ext=/\""
+        if: always()
+        continue-on-error: true
+        shell: bash
+        run: |
+          ls ext | sed "s/^/DIFF::ext=/"
+  dm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - name: "files"
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p path/to/dir-1 path/to/dir-2 path/to/dir-3 symlink
+          echo "Lorem ipsum dolor sit amet" > path/to/dir-1/file1.txt
+          echo "Hello world from file #2" > path/to/dir-2/file2.txt
+          echo "three" > path/to/dir-3/file3.txt; echo "md" > path/to/dir-3/keep.md
+          echo "Hello from a symlinked file" > symlink/original.txt
+          ln -s $(pwd)/symlink/original.txt symlink/abs.txt
+          ln -s original.txt symlink/rel.txt
+      - id: u1
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yraw-A"
+          path: "path/to/dir-1"
+      - name: p u1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u1.outputs) }}
+          C: ${{ steps.u1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u1
+      - id: d4
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yraw-A"
+          path: "dm"
+          digest-mismatch: "ignore"
+      - name: p d4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d4.outputs) }}
+          C: ${{ steps.d4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d4
+      - id: d5
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yraw-A"
+          path: "dm2"
+          digest-mismatch: "nope"
+      - name: p d5
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d5.outputs) }}
+          C: ${{ steps.d5.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d5
+      - id: d6
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yraw-A"
+          path: "dm3"
+          digest-mismatch: "warn"
+      - name: p d6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d6.outputs) }}
+          C: ${{ steps.d6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d6
+      - id: d7
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yraw-A"
+          path: "dm4"
+          skip-decompress: false
+      - name: p d7
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d7.outputs) }}
+          C: ${{ steps.d7.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d7
+      - id: d8
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yraw-A"
+          path: "dm5"
+          skip-decompress: "maybe"
+      - name: p d8
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d8.outputs) }}
+          C: ${{ steps.d8.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d8
+      - id: d9
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yraw-A"
+          path: "dm6"
+          merge-multiple: "maybe"
+      - name: p d9
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d9.outputs) }}
+          C: ${{ steps.d9.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d9
+      - id: u2
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yb"
+          path: "path/to/dir-1"
+          archive: "maybe"
+      - name: p u2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u2.outputs) }}
+          C: ${{ steps.u2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u2
+      - id: u3
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yc"
+          path: "path/to/dir-1"
+          compression-level: "x"
+      - name: p u3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u3.outputs) }}
+          C: ${{ steps.u3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u3
+      - id: u4
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yd"
+          path: "path/to/dir-1"
+          compression-level: 12
+      - name: p u4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u4.outputs) }}
+          C: ${{ steps.u4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u4
+      - id: u5
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "ye"
+          path: "path/to/dir-1"
+          retention-days: "x"
+      - name: p u5
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u5.outputs) }}
+          C: ${{ steps.u5.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u5
+      - id: u6
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yf"
+          path: "path/to/dir-1"
+          if-no-files-found: "boo"
+      - name: p u6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u6.outputs) }}
+          C: ${{ steps.u6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u6
+      - id: u7
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yg"
+      - name: p u7
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u7.outputs) }}
+          C: ${{ steps.u7.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u7
+      - id: d10
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          artifact-ids: "abc"
+      - name: p d10
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d10.outputs) }}
+          C: ${{ steps.d10.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d10
+      - id: d11
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          artifact-ids: "1"
+          name: "yraw-A"
+      - name: p d11
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d11.outputs) }}
+          C: ${{ steps.d11.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d11
+      - id: d12
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          pattern: "zz-none"
+          path: "zz"
+      - name: p d12
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d12.outputs) }}
+          C: ${{ steps.d12.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d12
+      - id: d13
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "yraw-A"
+          repository: "sankalphs/lci-difftest"
+      - name: p d13
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d13.outputs) }}
+          C: ${{ steps.d13.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d13
+  cjk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - name: "cjk"
+        if: always()
+        shell: bash
+        run: |
+          mkdir cjk; echo "Content for 土" > "cjk/file-土.txt"; echo "Content for 中文测试" > "cjk/file-中文测试.txt"; echo "Content for テスト" > "cjk/file-テスト.txt"; echo "Content for 東京タワー" > "cjk/file-東京タワー.txt"; echo "Content for 테스트" > "cjk/file-테스트.txt"; echo "Content for 서울시" > "cjk/file-서울시.txt"
+      - id: c0
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "cjk/file-土.txt"
+          archive: false
+      - name: p c0
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c0.outputs) }}
+          C: ${{ steps.c0.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c0
+      - id: e0
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "file-土.txt"
+          path: "cjk-download/土"
+      - name: p e0
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.e0.outputs) }}
+          C: ${{ steps.e0.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" e0
+      - name: "ls e0"
+        if: always()
+        shell: bash
+        run: |
+          cd "cjk-download/土" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::e0.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: c1
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "cjk/file-中文测试.txt"
+          archive: false
+      - name: p c1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c1.outputs) }}
+          C: ${{ steps.c1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c1
+      - id: e1
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "file-中文测试.txt"
+          path: "cjk-download/中文测试"
+      - name: p e1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.e1.outputs) }}
+          C: ${{ steps.e1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" e1
+      - name: "ls e1"
+        if: always()
+        shell: bash
+        run: |
+          cd "cjk-download/中文测试" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::e1.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: c2
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "cjk/file-テスト.txt"
+          archive: false
+      - name: p c2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c2.outputs) }}
+          C: ${{ steps.c2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c2
+      - id: e2
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "file-テスト.txt"
+          path: "cjk-download/テスト"
+      - name: p e2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.e2.outputs) }}
+          C: ${{ steps.e2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" e2
+      - name: "ls e2"
+        if: always()
+        shell: bash
+        run: |
+          cd "cjk-download/テスト" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::e2.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: c3
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "cjk/file-東京タワー.txt"
+          archive: false
+      - name: p c3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c3.outputs) }}
+          C: ${{ steps.c3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c3
+      - id: e3
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "file-東京タワー.txt"
+          path: "cjk-download/東京タワー"
+      - name: p e3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.e3.outputs) }}
+          C: ${{ steps.e3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" e3
+      - name: "ls e3"
+        if: always()
+        shell: bash
+        run: |
+          cd "cjk-download/東京タワー" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::e3.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: c4
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "cjk/file-테스트.txt"
+          archive: false
+      - name: p c4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c4.outputs) }}
+          C: ${{ steps.c4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c4
+      - id: e4
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "file-테스트.txt"
+          path: "cjk-download/테스트"
+      - name: p e4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.e4.outputs) }}
+          C: ${{ steps.e4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" e4
+      - name: "ls e4"
+        if: always()
+        shell: bash
+        run: |
+          cd "cjk-download/테스트" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::e4.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: c5
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "cjk/file-서울시.txt"
+          archive: false
+      - name: p c5
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c5.outputs) }}
+          C: ${{ steps.c5.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c5
+      - id: e5
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "file-서울시.txt"
+          path: "cjk-download/서울시"
+      - name: p e5
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.e5.outputs) }}
+          C: ${{ steps.e5.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" e5
+      - name: "ls e5"
+        if: always()
+        shell: bash
+        run: |
+          cd "cjk-download/서울시" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::e5.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+  readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - name: "files"
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p path/to/artifact path/.hid w; echo hello > path/to/artifact/world.txt; echo h > path/.hid/x; echo e > path/.env; echo s > path/to/run.sh; chmod +x path/to/run.sh; head -c 200000 /dev/urandom > w/r.bin; ln -s nowhere w/dead
+      - id: a
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "my-artifact"
+          path: "${{ github.workspace }}/path/to/artifact/world.txt"
+      - name: p a
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.a.outputs) }}
+          C: ${{ steps.a.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" a
+      - id: b
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "my-dir"
+          path: "path/"
+      - name: p b
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.b.outputs) }}
+          C: ${{ steps.b.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" b
+      - id: c
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "my-hid"
+          path: "path/"
+          include-hidden-files: true
+      - name: p c
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.c.outputs) }}
+          C: ${{ steps.c.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" c
+      - id: d
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "my-glob"
+          path: "path/**/[abc]rtifac?/*"
+      - name: p d
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d.outputs) }}
+          C: ${{ steps.d.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d
+      - id: e
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "my-many"
+          path: |
+            path/to/artifact/
+            path/.env
+            !path/**/*.sh
+      - name: p e
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.e.outputs) }}
+          C: ${{ steps.e.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" e
+      - id: f
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "nf"
+          path: "nope/"
+          if-no-files-found: "warn"
+      - name: p f
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.f.outputs) }}
+          C: ${{ steps.f.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" f
+      - id: g
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "nf"
+          path: "nope/"
+          if-no-files-found: "error"
+      - name: p g
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.g.outputs) }}
+          C: ${{ steps.g.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" g
+      - id: h
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "nf"
+          path: "nope/"
+          if-no-files-found: "ignore"
+      - name: p h
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.h.outputs) }}
+          C: ${{ steps.h.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" h
+      - id: i
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "c0"
+          path: "w/r.bin"
+          compression-level: 0
+      - name: p i
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.i.outputs) }}
+          C: ${{ steps.i.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" i
+      - id: k
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "c9"
+          path: "w/r.bin"
+          compression-level: 9
+          retention-days: 5
+      - name: p k
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.k.outputs) }}
+          C: ${{ steps.k.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" k
+      - id: l
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "ret"
+          path: "w/r.bin"
+          retention-days: 400
+      - name: p l
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.l.outputs) }}
+          C: ${{ steps.l.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" l
+      - id: m
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "dead"
+          path: "w/"
+      - name: p m
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.m.outputs) }}
+          C: ${{ steps.m.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" m
+      - id: n
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          path: "path/to/artifact/world.txt"
+      - name: p n
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.n.outputs) }}
+          C: ${{ steps.n.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" n
+      - id: o
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "my-artifact"
+          path: "path/to/artifact/world.txt"
+      - name: p o
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.o.outputs) }}
+          C: ${{ steps.o.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" o
+      - id: q
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "a/b"
+          path: "path/"
+      - name: p q
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.q.outputs) }}
+          C: ${{ steps.q.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" q
+      - id: r
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "tilde"
+          path: "~/nothere/*"
+      - name: p r
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.r.outputs) }}
+          C: ${{ steps.r.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" r
+      - name: "home"
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p ~/lwh; echo x > ~/lwh/f.txt; tar -cvf perm.tar path/to/run.sh
+      - id: s
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "tilde2"
+          path: |
+            ~/lwh/f.txt
+            perm.tar
+      - name: p s
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.s.outputs) }}
+          C: ${{ steps.s.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" s
+      - id: zd
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          path: "dl"
+          pattern: "my-*"
+      - name: p zd
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.zd.outputs) }}
+          C: ${{ steps.zd.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" zd
+      - name: "ls zd"
+        if: always()
+        shell: bash
+        run: |
+          cd "dl" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::zd.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: ze
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "tilde2"
+          path: "dl2"
+      - name: p ze
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.ze.outputs) }}
+          C: ${{ steps.ze.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" ze
+      - name: "find dl2 -type f | sed -E \"s#(home/).*(/lwh)#\\1..\\2#; s#(roo"
+        if: always()
+        shell: bash
+        run: |
+          find dl2 -type f | sed -E "s#(home/).*(/lwh)#\1..\2#; s#(root|tmp)/.*/lwh#home/../lwh#" | sort | tr "\n" " " | sed "s/^/DIFF::ze.ls=/"
+      - id: zf
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "artifact"
+      - name: p zf
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.zf.outputs) }}
+          C: ${{ steps.zf.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" zf
+      - name: "ls world.txt && echo DIFF::zf.here=yes"
+        if: always()
+        shell: bash
+        run: |
+          ls world.txt && echo DIFF::zf.here=yes
+  mk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      matrix:
+        v: [one, two]
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - name: "mkdir o; echo ${{ matrix.v }} > o/file.txt; echo same > o/sa"
+        if: always()
+        shell: bash
+        run: |
+          mkdir o; echo ${{ matrix.v }} > o/file.txt; echo same > o/same.txt
+      - id: u
+        uses: actions/upload-artifact@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "mm-${{ matrix.v }}"
+          path: "o/"
+      - name: p u
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.u.outputs) }}
+          C: ${{ steps.u.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" u
+  merge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    needs: mk
+    steps:
+      - uses: actions/checkout@v7
+      - name: boot
+        run: cp ci/p.sh "$RUNNER_TEMP/p.sh"
+      - id: m1
+        uses: actions/upload-artifact/merge@v7
+        if: always()
+        continue-on-error: true
+        with:
+          pattern: "mm-*"
+      - name: p m1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.m1.outputs) }}
+          C: ${{ steps.m1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" m1
+      - id: d1
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "merged-artifacts"
+          path: "m1"
+      - name: p d1
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d1.outputs) }}
+          C: ${{ steps.d1.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d1
+      - name: "ls m1 | sort | tr \"\\n\" \" \" | sed \"s/^/DIFF::m1.ls=/\""
+        if: always()
+        shell: bash
+        run: |
+          ls m1 | sort | tr "\n" " " | sed "s/^/DIFF::m1.ls=/"
+      - id: m2
+        uses: actions/upload-artifact/merge@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "sep"
+          pattern: "mm-*"
+          separate-directories: true
+      - name: p m2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.m2.outputs) }}
+          C: ${{ steps.m2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" m2
+      - id: d2
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "sep"
+          path: "m2"
+      - name: p d2
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d2.outputs) }}
+          C: ${{ steps.d2.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d2
+      - name: "ls d2"
+        if: always()
+        shell: bash
+        run: |
+          cd "m2" 2>/dev/null && find . -mindepth 1 \( -type f -o -type l -o -type d -empty \) | LC_ALL=C sort | while read -r f; do echo "DIFF::d2.f$((++i))=$f $([ -L "$f" ] && echo link || { [ -f "$f" ] && stat -c "%a %s" "$f" || echo dir; })"; done; true
+      - id: m3
+        uses: actions/upload-artifact/merge@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "none"
+          pattern: "zz-*"
+      - name: p m3
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.m3.outputs) }}
+          C: ${{ steps.m3.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" m3
+      - id: m4
+        uses: actions/upload-artifact/merge@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "sep"
+          pattern: "mm-*"
+      - name: p m4
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.m4.outputs) }}
+          C: ${{ steps.m4.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" m4
+      - id: m5
+        uses: actions/upload-artifact/merge@v7
+        if: always()
+        continue-on-error: true
+        with:
+          name: "del"
+          pattern: "mm-*"
+          delete-merged: true
+          retention-days: 1
+          compression-level: 9
+      - name: p m5
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.m5.outputs) }}
+          C: ${{ steps.m5.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" m5
+      - id: d5
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          pattern: "mm-*"
+          path: "m5"
+      - name: p d5
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d5.outputs) }}
+          C: ${{ steps.d5.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d5
+      - id: m6
+        uses: actions/upload-artifact/merge@v4
+        if: always()
+        continue-on-error: true
+        with:
+          name: "again"
+          pattern: "{sep,del}"
+      - name: p m6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.m6.outputs) }}
+          C: ${{ steps.m6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" m6
+      - id: d6
+        uses: actions/download-artifact@v8
+        if: always()
+        continue-on-error: true
+        with:
+          name: "again"
+          path: "m6"
+      - name: p d6
+        if: always()
+        shell: bash
+        env:
+          O: ${{ toJSON(steps.d6.outputs) }}
+          C: ${{ steps.d6.outcome }}
+        run: bash "$RUNNER_TEMP/p.sh" d6
+      - name: "ls m6 | sort | tr \"\\n\" \" \" | sed \"s/^/DIFF::m6.ls=/\""
+        if: always()
+        shell: bash
+        run: |
+          ls m6 | sort | tr "\n" " " | sed "s/^/DIFF::m6.ls=/"

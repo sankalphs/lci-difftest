@@ -1,0 +1,45 @@
+name: lw-min-pymirror
+on: push
+jobs:
+  invalid:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v7
+        with: {python-version: 3.12.5, mirror: not a url}
+      - run: python -V
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: a mirror with no versions
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/m"
+          cat > "$RUNNER_TEMP/m/s.py" <<'P'
+          import http.server, os
+          class H(http.server.BaseHTTPRequestHandler):
+              def do_GET(s):
+                  open(os.environ['LOG'], 'a').write('%s auth=%s\n' % (s.path, s.headers.get('Authorization')))
+                  s.send_response(200); s.end_headers(); s.wfile.write(b'[]')
+          h = http.server.HTTPServer(('127.0.0.1', 0), H)
+          open(os.environ['LOG'] + '.port', 'w').write(str(h.server_port))
+          h.timeout = 60
+          for _ in range(3): h.handle_request()
+          P
+          LOG="$RUNNER_TEMP/m/log" nohup python3 "$RUNNER_TEMP/m/s.py" > /dev/null 2>&1 &
+          for i in $(seq 50); do [ -s "$RUNNER_TEMP/m/log.port" ] && break; sleep 0.1; done
+          echo "url=http://127.0.0.1:$(cat "$RUNNER_TEMP/m/log.port")/py" >> "$GITHUB_ENV"
+      - id: s
+        continue-on-error: true
+        uses: actions/setup-python@v7
+        with:
+          python-version: 3.12.5
+          mirror: ${{ env.url }}
+          mirror-token: Bearer dummy
+      - name: requests that the mirror got
+        shell: bash
+        run: |
+          echo "DIFF::outcome=${{ steps.s.outcome }}"
+          sort -u "$RUNNER_TEMP/m/log" 2>/dev/null | sed 's/^/DIFF::request=/'
+          test -s "$RUNNER_TEMP/m/log"
