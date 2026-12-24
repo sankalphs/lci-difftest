@@ -1,0 +1,1 @@
+print(",".join({"a","b","c","d"}) == ",".join(sorted("abcd")) , hash("a") == int(__import__("subprocess").run([__import__("sys").executable,"-c","print(hash(\"a\"))"],capture_output=True,text=True).stdout))

@@ -1,0 +1,153 @@
+name: mz-corpus
+on: push
+defaults: { run: { shell: bash } }
+jobs:
+  sort:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: sort sh/names.txt | diff - sh/names.sorted
+      - if: always()
+        run: python3 -c "import locale; locale.setlocale(locale.LC_ALL,''); print('DIFF::pysort=' + ','.join(sorted(open('sh/names.txt').read().split(), key=locale.strxfrm)))"
+  shell:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir d && echo x > d/f && tar cf t.tar d && echo "DIFF::tar=$(tar tvf t.tar | cut -c1-10 | xargs)"
+          echo "DIFF::stdin=$(wc -c)"
+          echo "DIFF::cols=${COLUMNS:-none} editor=${EDITOR:-${VISUAL:-none}} pager=${PAGER:-none}"
+          echo "DIFF::unset=${version-none},${name-none},${out-none},${src-none},${system-none},${PORT-none},${DEBUG-none},${VERBOSE-none}"
+      - run: yes | head -1
+      - if: always()
+        run: |
+          trap 'echo DIFF::int=yes' INT; kill -INT $$; trap 'echo DIFF::hup=yes' HUP; kill -HUP $$; trap 'echo DIFF::term=yes' TERM; kill -TERM $$
+          sh -c 'kill -INT $$; echo DIFF::intsurvived=yes' || echo "DIFF::intrc=$?"
+      - if: always()
+        run: echo "DIFF::color=$(ls --color=auto | grep -c $'\e') $(git -c color.ui=auto log --oneline | grep -c $'\e') $(grep --color=auto a sh/names.txt | grep -c $'\e')"
+  git:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          mkdir "$RUNNER_TEMP/g" && cd "$RUNNER_TEMP/g" && git init -q . && git config user.name t && git config user.email t@example.invalid
+          git commit -q --allow-empty -m one && echo "DIFF::log=$(git log --format=%s | paste -sd,)"
+          git commit --amend -q     # planted bug: opens an editor
+      - if: always()
+        run: git config --list --show-origin | grep -E '^command line' | grep -v -E 'credential|insteadof' | wc -l | sed 's/^/DIFF::gitcmdline=/'
+  nodetest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: node --test js/        # planted bug: a test fails
+  nodedev:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: cd js && node app.js   # planted bug: leftpad is not installed
+      - if: always()
+        run: node -p "'DIFF::nodeenv=' + process.env.NODE_ENV + ' ' + process.execArgv.length + ' ' + (process.env.FORCE_COLOR ?? '') + (process.env.NO_COLOR ?? '')"
+      - if: always()
+        run: cd js && say-hi        # planted bug: no npx
+  pytest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/pip" install -q pytest==8.3.4 coverage==7.6.9
+      - name: test
+        run: cd py && "$RUNNER_TEMP/v/bin/pytest" -q      # planted bug: one test fails, no mail server
+      - name: cov
+        if: always()
+        run: cd py && "$RUNNER_TEMP/v/bin/coverage" run ok.py && "$RUNNER_TEMP/v/bin/coverage" report --fail-under=100 && ls .coverage*
+  py:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - name: import
+        run: python3 -c 'import acme_local'     # planted bug: not installed
+      - name: tool
+        if: always()
+        run: acme-lint                          # planted bug: not installed
+      - name: warn
+        if: always()
+        run: python3 py/warn.py 2>&1 | sed 's/.*Warning/DIFF::w=Warning/' ; echo "DIFF::hash=$(python3 py/hash.py)"; echo "DIFF::unbuf=${PYTHONUNBUFFERED-none} enc=$(python3 -c 'import sys;print(sys.stdout.encoding, sys.flags.utf8_mode, sys.flags.dev_mode, sys.flags.dont_write_bytecode)')"
+      - name: pip
+        if: always()
+        run: pip install --no-index acme 2>&1 | grep -o -m1 externally-managed-environment
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: build
+        run: cd go && go build ./...      # planted bug: go.mod needs `go mod tidy`
+      - name: test
+        if: always()
+        run: cd go/ok && go test ./...    # planted bug: a test fails
+      - if: always()
+        run: cd go/ok && echo "DIFF::go=$(go env GOOS GOARCH GOFLAGS GOWORK CGO_ENABLED | paste -sd,)"
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: build
+        run: cd rs && cargo build -q && ./target/debug/rs
+      - name: test
+        if: always()
+        run: cd rs && cargo test -q       # planted bug: a test fails
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - name: make
+        run: make -C c app                # planted bug: unused variable, -Werror
+      - name: lib
+        if: always()
+        run: cd c && gcc -shared -fPIC -o libx.so x.c && gcc -o m m.c -L. -lx && ./m       # planted bug: no LD_LIBRARY_PATH / rpath
+      - name: version
+        if: always()
+        run: echo "v=$(make -C c -s version)" >> "$GITHUB_OUTPUT"
+      - name: macro
+        if: always()
+        run: cd c && make -s dbg && ./dbg
+  perl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - name: prove
+        run: cd perl && prove t           # planted bug: no -l
+      - name: author
+        if: always()
+        run: cd perl && perl author.pl
+  ruby:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: ruby -e 'require "acme_gem"' # planted bug: no bundle install
+      - if: always()
+        run: ruby -e 'puts "DIFF::rb=#{$VERBOSE.inspect} #{ENV["RAILS_ENV"].inspect} #{ENV["RACK_ENV"].inspect} #{ENV["RUBYOPT"].inspect}"'
+  java:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: cd java && javac -d out lib/L.java && javac -cp out -d app App.java && java -cp app App      # planted bug: out is not on the run class path
+      - if: always()
+        run: cd java && java -cp app:out App
+  cmake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: cd c && cmake -S . -B b > /dev/null && grep -E '^CMAKE_(GENERATOR|C_FLAGS|BUILD_TYPE|C_COMPILER):' b/CMakeCache.txt | sed 's/:[A-Z]*=/=/; s/^/DIFF::/' && test -f b/Makefile
