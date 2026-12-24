@@ -400,6 +400,7 @@ LI (commands that only look, hostile names, settings files of the repository, Li
 LL (what the jobs of one repository leave for another one: leg cache, .NET, Rust, Go, Java, docker layers, Linux only): #1430-#1433 (ll1 #1430, ll2 #1431, ll3 #1432, ll4 #1433), comments #1022, #1189. findings/ll.md has the table of shared places.
 LJ (desktop session and GUI tests: Electron, browsers, Tk, Swing, JavaFX, Go and Rust GUI crates, Linux only): #1434-#1435 (lj1 #1434, lj2 #1435), comments #1097, #1098, #1193, #1338. From a plain shell 56 of 56 steps agree, from a desktop session 27 differ.
 LH (.NET and JVM code bases in depth, Linux only): #1436-#1438 (lh1 #1436, lh2 #1437, lh3 #1438), comments #1098, #1189, #1211, #1230, #1252, #1266.
+LF (executable suite of the open issues #859 to #1387: findings/repro.py, findings/repro/, findings/repro.md, Linux only): no new issue, comment #1050. Every case that ran still happens on main e0abca6.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
