@@ -1,0 +1,20 @@
+name: a10-exclall
+on: push
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {m: "${{ steps.x.outputs.m }}"}
+    steps: [{id: x, run: "echo 'm={\"v\":[1,2],\"exclude\":[{\"v\":1},{\"v\":2}]}' >> \"$GITHUB_OUTPUT\""}]
+  leg:
+    needs: gen
+    strategy: {matrix: "${{ fromJSON(needs.gen.outputs.m) }}"}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{run: 'echo "DIFF::leg=${{ toJSON(matrix) }} ${{ strategy.job-total }}"'}]
+  after:
+    needs: leg
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{run: 'echo "DIFF::r=${{ needs.leg.result }}"'}]

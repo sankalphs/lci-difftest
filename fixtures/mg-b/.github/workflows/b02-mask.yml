@@ -1,0 +1,38 @@
+name: b02-mask
+on: push
+jobs:
+  m:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          h=0123456789abcdef; u=0123456789ABCDEF; t=abcdefghijklmnopqrstuvwxyz0123456789
+          echo "DIFF::v1low=v1.$h$h${h:0:8}"
+          echo "DIFF::v1up=v1.$u$u${u:0:8}"
+          echo "DIFF::V1=V1.$h$h${h:0:8}"
+          echo "DIFF::v1mix=v1.$h$u${h:0:8}"
+          for c in - + = '~' @ : , '|' '!' '#' '%'; do echo "DIFF::ghsdot$(printf %02x "'$c")=ghs_$t.a${c}b"; done
+          echo "DIFF::ghs37=ghs_${t}a"
+          echo "DIFF::ghsdots=ghs_$t.a.b.c"
+          echo "DIFF::ghpdot=ghp_$t.abc"
+          echo "DIFF::ghpnodigits=ghp_${t/0123456789/abcdefghij}"
+          echo "DIFF::npmup=npm_${t^^}"
+          echo "DIFF::ghr76=ghr_$t$t$t"
+          echo "DIFF::patshort=github_pat_$t"
+          echo "DIFF::patlong=github_pat_${t:0:22}_$t${t:0:23}"
+          echo "DIFF::basic=Basic YWJjOmRlZg=="
+          echo "DIFF::akia=AKIA${t^^}"
+          echo "DIFF::sig=https://x.blob.core.windows.net/a?sig=abc%2Bdef%3D&se=1"
+          echo "DIFF::jwtshort=eyJhbGciOi.eyJ.x"
+          echo "DIFF::jwt2=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0"
+          echo "DIFF::glpat=glp${x:-at}-abcdefghij0123456789"
+          echo "DIFF::xoxb=xo${x:-xb}-123456789012-123456789012-abcdefghijabcdefghijabcd"
+          echo "DIFF::skant=sk-ant-api03-$t$t$t"
+          echo "DIFF::pem=-----BEGIN RSA ${x:-PRIVATE} KEY-----"
+      - name: regex mask hints of the job message (GitHub only)
+        if: runner.environment == 'github-hosted'
+        run: |
+          f=$(find / -name 'Worker_*.log' -path '*_diag*' 2>/dev/null | tail -1)
+          [ -n "$f" ] || { echo no worker log; exit 0; }
+          grep -nE '"(timeoutInMinutes|cancelTimeoutInMinutes|jobCancelTimeoutInMinutes)"|"type": "regex"' "$f" | head -60
+          grep -A1 -E '"type": "regex"' "$f" | grep '"value"' | head -60 | sed 's/^/HINT /'

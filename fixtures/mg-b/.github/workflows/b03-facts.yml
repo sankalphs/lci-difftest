@@ -1,0 +1,21 @@
+name: b03-facts
+on: push
+jobs:
+  f:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "DIFF::umask=$(umask)"
+          echo "DIFF::oom=$(cat /proc/self/oom_score_adj)"
+          echo "DIFF::consts=${{ github.secret_source }} ${{ github.retention_days }} ${{ github.artifact_cache_size_limit }} ${{ github.repository_visibility }} ${{ github.repositoryUrl }} ${{ github.ref_protected }} ${{ github.ref_type }} ${{ github.api_url }} ${{ github.graphql_url }} ${{ github.server_url }}"
+          echo "DIFF::types=${{ toJSON(github.retention_days) }} ${{ toJSON(github.ref_protected) }} ${{ toJSON(github.run_id) == format('"{0}"', github.run_id) }} ${{ toJSON(github.run_attempt) }} ${{ toJSON(github.actor_id) == format('"{0}"', github.actor_id) }} ${{ toJSON(github.artifact_cache_size_limit) }}"
+          echo "DIFF::empty=${{ fromJSON('[1]')[5] == null }} [${{ github.head_ref }}] [${{ github.base_ref }}] ${{ toJSON(github.head_ref) }} ${{ toJSON(github.action_ref) }} ${{ toJSON(github.action_repository) }} ${{ toJSON(github.triggering_actor) == toJSON(github.actor) }}"
+      - run: |
+          python3 - <<'P'
+          import json,os
+          for n in ('R','J','S'):
+              d=json.loads(os.environ[n]); print('KEYS',n,' '.join(sorted(d)))
+          P
+        env: {R: "${{ toJSON(runner) }}", J: "${{ toJSON(job) }}", S: "${{ toJSON(strategy) }}"}
+      - run: env | grep -oE '^(GITHUB|RUNNER|ACTIONS|CI|Image)[A-Za-z0-9_]*' | sort | tr '\n' ' ' | sed 's/^/ENVNAMES /'

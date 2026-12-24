@@ -1,0 +1,30 @@
+name: w
+on: push
+jobs:
+  login:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      app: ${{ steps.t.outputs.app }}
+      jwt: ${{ steps.t.outputs.jwt }}
+    steps:
+      - id: t
+        run: |
+          p=gh; r=abcdefghijklmnopqrstuvwxyz0123456789
+          app="${p}s_123456_$r"                                                    # GitHub App token of the new format
+          jwt="$(printf '{"typ":"JWT","alg":"none"}' | base64 | tr -d '=\n').e30.c2ln"
+          echo "DIFF::app=$app"
+          echo "DIFF::jwt=$jwt"
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "jwt=$jwt" >> "$GITHUB_OUTPUT"
+  deploy:
+    needs: login
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          APP: ${{ needs.login.outputs.app }}
+          JWT: ${{ needs.login.outputs.jwt }}
+        run: |
+          echo "DIFF::len=${#APP} ${#JWT}"
+          test -n "$APP$JWT"

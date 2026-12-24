@@ -1,0 +1,22 @@
+name: a13-bg
+on: push
+jobs:
+  ff:
+    strategy: {matrix: {k: [fail, bg]}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: matrix.k == 'fail'
+        run: sleep 30; exit 3
+      - if: matrix.k == 'bg'
+        run: |
+          (for i in $(seq 1 200); do echo $i > "$RUNNER_TEMP/tick"; sleep 1; done) &
+          setsid nohup sleep 291 > /dev/null 2>&1 &
+          echo $! > "$RUNNER_TEMP/pid"
+          sleep 200
+      - if: always() && matrix.k == 'bg'
+        run: |
+          a=$(cat "$RUNNER_TEMP/tick"); sleep 4; b=$(cat "$RUNNER_TEMP/tick")
+          [ "$a" != "$b" ] && s=alive || s=dead
+          kill -0 "$(cat "$RUNNER_TEMP/pid")" 2>/dev/null && t=alive || t=dead
+          echo "DIFF::bg=$s setsid=$t job=${{ job.status }} step=${{ steps.none.outcome }}"
