@@ -1,0 +1,48 @@
+name: release m011
+on:
+  push:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      channel: ${{ steps.v.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        run: |
+          echo "version=$(cat version.txt)" >> "$GITHUB_OUTPUT"
+          echo "channel=beta" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    uses: ./.github/workflows/call.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+      target: linux
+      publish: true
+      retries: 2
+    secrets:
+      deploy-token: ln-dummy-secret-123
+  docs:
+    needs: plan
+    uses: ./.github/workflows/call.yml
+    with:
+      version: ${{ needs.plan.outputs.version }}
+    secrets: inherit
+  finish:
+    needs: [plan, build, docs]
+    if: ${{ always() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Show
+        run: |
+          echo "DIFF::artifact=${{ needs.build.outputs.artifact }}"
+          echo "DIFF::docs=${{ needs.docs.outputs.artifact }}"
+          echo "DIFF::channel=${{ needs.plan.outputs.channel }}"
+      - name: Published
+        if: needs.build.outputs.published == 'true'
+        run: echo "DIFF::published=yes"
