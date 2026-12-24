@@ -1,0 +1,67 @@
+name: monorepo m029
+on:
+  push:
+    branches: ["**"]
+    tags-ignore: ["v*"]
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.set.outputs.matrix }}
+      any: ${{ steps.set.outputs.any }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 1
+      - name: Set matrix
+        id: set
+        shell: python
+        run: |
+          import json, os
+          names = sorted(n for n in os.listdir("services") if os.path.exists(f"services/{n}/service.json"))
+          m = {"service": names, "include": [{"service": "api", "port": 8080}]}
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("matrix=" + json.dumps(m) + "\n")
+              f.write("any=" + ("true" if names else "false") + "\n")
+  service:
+    needs: detect
+    if: needs.detect.outputs.any == 'true'
+    name: ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.detect.outputs.matrix) }}
+    defaults:
+      run:
+        working-directory: services/${{ matrix.service }}
+    env:
+      PORT: ${{ matrix.port || 3000 }}
+      SERVICE_NAME: ${{ matrix.service }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Validate
+        run: |
+          python3 -c 'import json,os; assert json.load(open("service.json"))["name"] == os.environ["SERVICE_NAME"]'
+      - name: Port
+        run: echo "DIFF::port=$PORT"
+      - name: Lock hash
+        run: echo "DIFF::hash=${{ hashFiles(format('services/{0}/*.json', matrix.service)) }}"
+      - name: Api only
+        if: startsWith(matrix.service, 'api')
+        run: echo "DIFF::api=${{ strategy.job-index }}"
+  done:
+    needs: [detect, service]
+    if: always() && needs.detect.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Decide
+        run: |
+          case "${{ needs.service.result }}" in
+            success|skipped) echo "DIFF::done=ok" ;;
+            *) exit 1 ;;
+          esac
+      - name: Matrix
+        run: echo 'DIFF::services=${{ join(fromJSON(steps.detect.outputs.matrix).service, '+') }}'
