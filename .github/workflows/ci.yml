@@ -1,0 +1,95 @@
+name: lintpy
+on: push
+env:
+  REQ: ruff==0.8.4 mypy==1.14.0 black==24.10.0 pytest==8.3.4 coverage==7.6.10
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {failed: "${{ steps.t.outputs.failed }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q $REQ
+      - run: |
+          echo "DIFF::had=$(ls -d .c .*_cache 2>/dev/null | wc -l)"
+          ruff check --cache-dir .c/ruff pkg; echo "DIFF::ruff=$?"
+          black --check pkg; echo "DIFF::black=$?"
+          mypy --cache-dir .c/mypy pkg; echo "DIFF::mypy=$?"
+      - id: t
+        run: |
+          rc=0; pytest -o cache_dir=.c/pytest || rc=$?; echo "DIFF::pytest=$rc"
+          python - <<'P' >> "$GITHUB_OUTPUT"
+          import json
+          print('failed=' + json.dumps(sorted(json.load(open('.c/pytest/v/cache/lastfailed')))))
+          P
+          exit $rc
+      - if: always()
+        uses: actions/cache/save@v4
+        with: {key: "py-${{ github.run_id }}-${{ github.run_attempt }}", path: .c}
+  again:
+    needs: seed
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        change: [none, fix, api, init, order, ff, sw, lfnone]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q $REQ
+      - {id: c, uses: actions/cache/restore@v4, with: {key: "py-${{ github.run_id }}-${{ github.run_attempt }}", path: .c}}
+      - run: |
+          a="--lf"
+          case ${{ matrix.change }} in
+            fix) sed -i 's/== -2  # planted/== 0/' tests/test_core.py; sed -i 's/== "2"/== "3"/' tests/test_core.py;;  # --lf does not see the new failure
+            api) sed -i 's/n: int) -> int/n: str) -> str/' pkg/core.py;;
+            init) rm pkg/__init__.py;;                # ruff INP001 for the unchanged files
+            order) printf 'import sys\nimport os\n' >> pkg/app.py;;
+            ff) a="--ff";; sw) a="--sw";; lfnone) a="--lf --lfnf=none --cache-clear";;
+          esac
+          echo "DIFF::hit=${{ steps.c.outputs.cache-hit }} failed=$FAILED"
+          r=0
+          ruff check --cache-dir .c/ruff pkg > r.log || r=1; cat r.log; echo "DIFF::ruff=$(grep -oE '\b[A-Z]+[0-9]{3}\b' r.log | sort | uniq -c | xargs)"
+          black --check pkg || { r=1; echo "DIFF::black=bad"; }
+          mypy --cache-dir .c/mypy pkg > m.log || r=1; echo "DIFF::mypy=$(tail -1 m.log)"
+          pytest -o cache_dir=.c/pytest $a -v > p.log || r=1; cat p.log
+          echo "DIFF::ran=$(grep -oE '::test_[a-z]+ (PASSED|FAILED)' p.log | xargs)"
+          echo "DIFF::end=$(tail -1 p.log | sed 's/ in [0-9.]*s//')"
+          exit $r
+        env: {FAILED: "${{ needs.seed.outputs.failed }}"}
+      - if: always()
+        run: git checkout -q -- . 
+  cov:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {matrix: {k: [total, label, bug]}, fail-fast: false}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q $REQ
+      - run: coverage run -m pytest -k ${{ matrix.k }} -p no:cacheprovider
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: "cov-${{ matrix.k }}", path: ".coverage.*", include-hidden-files: true}
+  combine:
+    needs: cov
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q $REQ
+      - uses: actions/download-artifact@v5
+        with: {pattern: cov-*, merge-multiple: true}
+      - run: |
+          echo "DIFF::files=$(ls .coverage.* | wc -l)"
+          coverage combine; coverage report --fail-under=100 > c.log; rc=$?; cat c.log
+          echo "DIFF::cov=$(tail -1 c.log | xargs) rc=$rc"; exit $rc
