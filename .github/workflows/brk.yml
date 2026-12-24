@@ -1,0 +1,114 @@
+on: push
+jobs:
+  kafka:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      kafka:
+        image: apache/kafka-native:3.9.0
+        ports: ['19092:19092']
+        env:
+          KAFKA_NODE_ID: 1
+          KAFKA_PROCESS_ROLES: broker,controller
+          KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+          KAFKA_LISTENERS: INTERNAL://:9092,EXTERNAL://:19092,CONTROLLER://:9093
+          KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:19092
+          KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+          KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+          KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+          KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+          KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+        options: --health-cmd "echo > /dev/null" --health-interval 2s
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv v && v/bin/pip -q install kafka-python==2.0.2 six
+      - name: wait
+        run: for i in $(seq 40); do nc -z localhost 19092 && break; sleep 1; done; nc -z localhost 19092 && echo DIFF::up=1
+      - run: v/bin/python t/kafka_t.py localhost:19092 good
+      - {name: planted, if: '!cancelled()', run: v/bin/python t/kafka_t.py localhost:19092 bad x}
+      - {name: alias from the host, if: '!cancelled()', run: 'getent hosts kafka || echo DIFF::alias=none; exit 0'}
+      - {name: log, if: failure(), run: 'echo "DIFF::log=$(docker logs ${{ job.services.kafka.id }} 2>&1 | grep -c "Kafka Server started")"'}
+  rabbit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      rabbitmq:
+        image: rabbitmq:4-management-alpine
+        env: {RABBITMQ_DEFAULT_USER: ci, RABBITMQ_DEFAULT_PASS: 'p@ss/w0rd', RABBITMQ_DEFAULT_VHOST: /app}
+        ports: ['5672', '15672']
+        options: --hostname rmq --health-cmd "rabbitmq-diagnostics -q check_port_connectivity && rabbitmqctl list_vhosts | grep -q ^/app" --health-interval 3s --health-timeout 20s --health-retries 30 --health-start-period 5s
+    env: {}
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv v && v/bin/pip -q install pika==1.3.2
+      - run: echo "DIFF::api=$(curl --noproxy '*' -s -u 'ci:p@ss/w0rd' http://localhost:${{ job.services.rabbitmq.ports[15672] }}/api/vhosts | python3 -c 'import json,sys;print([x["name"] for x in json.load(sys.stdin)])')"
+      - run: v/bin/python t/rabbit_t.py "amqp://ci:p%40ss%2Fw0rd@localhost:${{ job.services.rabbitmq.ports['5672'] }}/%2Fapp"
+      - if: always()
+        run: docker exec ${{ job.services.rabbitmq.id }} rabbitmqctl -q list_queues -p /app name messages | sed 's/\t/ /' | tail -1 | sed 's/^/DIFF::queue=/'
+  nats:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      nats: {image: 'nats:2.10-alpine', command: --jetstream --store_dir /data --user ci --pass s3cret --http_port 8222, ports: ['4222:4222', '8222:8222'], options: --tmpfs /data --health-cmd "wget -q --spider http://localhost:8222/healthz" --health-interval 1s}
+      mqtt: {image: 'eclipse-mosquitto:2', command: mosquitto -c /mosquitto-no-auth.conf, ports: ['1883:1883']}
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv v && v/bin/pip -q install nats-py==2.9.0
+      - run: |
+          M=${{ job.services.mqtt.id }}
+          docker exec -d $M mosquitto_pub -t a/b -m 'hello ü' -r; sleep 1
+          echo "DIFF::mqtt=$(docker exec $M mosquitto_sub -t 'a/#' -C 1 -W 5)"
+          echo "DIFF::mqttnet=$(docker run --rm --network ${{ job.services.mqtt.network }} eclipse-mosquitto:2 mosquitto_sub -h mqtt -t a/b -C 1 -W 5)"
+      - run: v/bin/python t/nats_t.py
+  aws:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      aws: {image: 'motoserver/moto:latest', ports: ['4566:5000'], env: {MOTO_PORT: 5000}}
+    env: {AWS_ENDPOINT_URL: 'http://localhost:4566'}
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv v && v/bin/pip -q install boto3==1.35.0
+      - run: timeout 60 bash -c 'until curl --noproxy "*" -sf localhost:4566/moto-api/ >/dev/null; do sleep 1; done'
+      - run: v/bin/python t/s3_t.py
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      meili: {image: 'getmeili/meilisearch:v1.11', env: {MEILI_MASTER_KEY: 'key-1234567890abcdef', MEILI_ENV: production, MEILI_NO_ANALYTICS: true}, ports: ['7700:7700'], options: --health-cmd "curl -sf http://localhost:7700/health" --health-interval 1s --health-retries 30}
+      wm: {image: 'wiremock/wiremock:3.9.2-alpine', ports: ['8080'], command: --port 8080 --verbose, options: --memory 400m}
+      mail: {image: 'axllent/mailpit:latest', ports: ['1025:1025', '8025:8025'], env: {MP_SMTP_AUTH_ACCEPT_ANY: 1, MP_SMTP_AUTH_ALLOW_INSECURE: 1}}
+    env:
+      MEILI: http://localhost:7700
+
+      MAIL: http://localhost:8025
+      KEY: key-1234567890abcdef
+      NO_PROXY: localhost
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          python3 - <<'P'
+          import smtplib
+          s = smtplib.SMTP('localhost', 1025); s.ehlo(); s.login('a', 'b')
+          s.sendmail('a@example.test', ['b@example.test'], 'Subject: hi\r\n\r\nbody'); s.quit()
+          P
+      - run: timeout 60 bash -c 'until curl --noproxy "*" -sf localhost:${{ job.services.wm.ports['8080'] }}/__admin/health >/dev/null; do sleep 1; done'
+      - env: {WM: 'http://localhost:${{ job.services.wm.ports[8080] }}'}
+        run: node t/web_t.mjs
+  registry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    services:
+      registry: {image: 'registry:2', ports: ['15000:5000'], env: {REGISTRY_STORAGE_DELETE_ENABLED: 'true'}}
+    steps:
+      - run: |
+          docker pull -q alpine:3.20
+          printf 'FROM alpine:3.20\nRUN echo v1 > /v\n' | docker build -q -t localhost:15000/lt/app:1 - >/dev/null
+          docker push -q localhost:15000/lt/app:1
+          docker rmi localhost:15000/lt/app:1 >/dev/null
+          echo "DIFF::run=$(docker run --rm localhost:15000/lt/app:1 cat /v)"
+          echo "DIFF::cat=$(curl --noproxy '*' -s localhost:15000/v2/_catalog)"
+          docker rmi localhost:15000/lt/app:1 >/dev/null
+      - {uses: 'docker://localhost:15000/lt/app:1', with: {args: cat /v}, if: false}
+      - name: planted
+        run: docker run --rm localhost:15000/lt/app:2 cat /v
