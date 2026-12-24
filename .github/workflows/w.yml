@@ -1,0 +1,42 @@
+on: push
+jobs:
+  job_env:                       # the usual set-up for a docker:dind service
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    container: alpine:3.20
+    env: {DOCKER_HOST: 'tcp://docker:2375'}
+    steps:
+      - run: echo "DIFF::job_env=ran"
+  container_env:                 # the form that works on GitHub
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    container: {image: 'alpine:3.20', env: {DOCKER_HOST: 'tcp://docker:2375'}}
+    steps:
+      - run: echo "DIFF::container_env=$DOCKER_HOST"
+  steps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    container: alpine:3.20
+    steps:
+      - {id: tls, continue-on-error: true, env: {DOCKER_TLS_VERIFY: '1'}, run: echo ran}
+      - {id: context, continue-on-error: true, env: {DOCKER_CONTEXT: staging}, run: echo ran}
+      - {id: file, continue-on-error: true, run: 'echo "DOCKER_HOST=tcp://docker:2375" >> "$GITHUB_ENV"'}
+      - {id: next, continue-on-error: true, run: echo ran}
+      - {id: undo, continue-on-error: true, env: {DOCKER_HOST: ''}, run: echo ran}
+      - if: always()
+        env: {DOCKER_HOST: ''}
+        run: echo "DIFF::steps=${{ steps.tls.outcome }} ${{ steps.context.outcome }} ${{ steps.next.outcome }} ${{ steps.undo.outcome }}"
+  docker_step:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env: {DOCKER_HOST: 'tcp://docker:2375'}
+    steps:
+      - uses: docker://alpine:3.20
+        with: {args: 'echo DIFF::docker_step=ran'}
+  platform:                      # set for a later docker build
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env: {DOCKER_DEFAULT_PLATFORM: linux/arm64}
+    steps:
+      - uses: docker://alpine:3.20
+        with: {args: 'echo DIFF::platform=ran'}
