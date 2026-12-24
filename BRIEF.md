@@ -405,6 +405,7 @@ LK (the stored corpus in the default mode, twice in one clone, and with --hosted
 LM (random walks over commits with the cache on, 94 walks, 2,371 steps, compared with a clean run, Linux only): #1445-#1448 (lm1 #1445, lm2 #1446, lm3 #1447, lm4 #1448), comment #1148. findings/lm_walk.py is the driver, lm_twice.py runs fixtures twice.
 LO (what one run changes on the machine, 64 fixtures in throwaway containers, full file list before and after, Linux only): #1449-#1452 (lo1 #1449, lo2 #1450, lo3 #1451, lo4 #1452), comments #1173, #1207. Driver in findings/lo_dev/ (umask 022 is needed for the sudo cases).
 LN (mutation testing of workflows, 12 bases, 660 mutants on GitHub, Linux only): #1453-#1453 (ln1 #1453), comments #1047, #1252. No new parity bug class; findings/ln_mut.py makes and compares the mutants.
+LQ (the user works while lci runs: 33 actions x moments x modes, Linux only): #1454-#1459 (lq5 #1454, lq2 #1455, lq3 #1456, lq4 #1457, lq6 #1458, lq7 #1459), comments #220 (closed), #1083, #1116, #1174, #1439. Driver findings/lq_drv.py; gates (files that a step waits for) make the order certain.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
