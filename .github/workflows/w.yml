@@ -1,0 +1,129 @@
+name: aa-setup
+on: push
+permissions: {contents: read}
+jobs:
+  ok:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {run: 'echo DIFF::before=ran'}
+      - {uses: sankalphs/lci-difftest/aal/ok@fx/aa-lib}
+  badiff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {run: 'echo DIFF::before=ran'}
+      - {if: false, uses: sankalphs/lci-difftest/aal/bad@fx/aa-lib}
+  badcoe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: true
+    outputs: {a: lit, b: '${{ github.ref_name }}'}
+    steps:
+      - {run: 'echo DIFF::before=ran'}
+      - {continue-on-error: true, uses: sankalphs/lci-difftest/aal/bad@fx/aa-lib}
+      - {if: always(), run: 'echo DIFF::always=ran'}
+  badout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {a: lit}
+    steps:
+      - {run: 'echo DIFF::before=ran'}
+      - {uses: sankalphs/lci-difftest/aal/nomain@fx/aa-lib}
+  n1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {run: 'echo DIFF::before=ran'}
+      - {uses: sankalphs/lci-difftest/aal/n1@fx/aa-lib}
+  n2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {run: 'echo DIFF::before=ran'}
+      - {uses: sankalphs/lci-difftest/aal/n2@fx/aa-lib}
+  nloc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {run: 'echo DIFF::before=ran'}
+      - {uses: sankalphs/lci-difftest/aal/nloc@fx/aa-lib}
+  nshim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {run: 'echo DIFF::before=ran'}
+      - {uses: sankalphs/lci-difftest/aal/nshim@fx/aa-lib}
+  ndock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {run: 'echo DIFF::before=ran'}
+      - {uses: sankalphs/lci-difftest/aal/ndock@fx/aa-lib}
+  yaml:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {uses: sankalphs/lci-difftest/aal/selfyaml@fx/aa-lib}
+  both:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {uses: sankalphs/lci-difftest/aal/both@fx/aa-lib}
+  skipjob:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.ref_name == 'x'
+    steps:
+      - {uses: sankalphs/lci-difftest/aal/bad@fx/aa-lib}
+  needfail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: badout
+    steps:
+      - {uses: sankalphs/lci-difftest/aal/bad@fx/aa-lib}
+  mcoe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: ${{ matrix.x == 1 }}
+    strategy: {matrix: {x: [1]}}
+    outputs: {a: 'm${{ matrix.x }}'}
+    steps:
+      - {run: 'echo DIFF::before=ran'}
+      - {uses: sankalphs/lci-difftest/aal/noshell@fx/aa-lib}
+  mff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: ${{ matrix.x == 1 }}
+    strategy: {matrix: {x: [1, 2]}}
+    steps:
+      - {uses: sankalphs/lci-difftest/aal/noshell@fx/aa-lib}
+      - {run: 'true'}
+  coestr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: ${{ needs.ok.result == 'success' }}
+    needs: ok
+    steps:
+      - {uses: sankalphs/lci-difftest/aal/bad@fx/aa-lib}
+  call:
+    uses: ./.github/workflows/c.yml
+  loccoe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {id: a, continue-on-error: true, uses: ./acts/l1}
+      - {id: b, continue-on-error: true, uses: ./acts/l2}
+      - {id: c, continue-on-error: true, uses: ./acts/l3}
+      - {id: d, continue-on-error: true, uses: ./acts/l4}
+      - {id: e, continue-on-error: true, uses: ./acts/l5}
+      - run: echo 'DIFF::loc=${{ steps.a.outcome }} ${{ steps.b.outcome }} ${{ steps.c.outcome }} ${{ steps.d.outcome }} ${{ steps.e.outcome }}'
+  sum:
+    needs: [ok, badiff, badcoe, badout, n1, n2, nloc, nshim, ndock, yaml, both, skipjob, needfail, mcoe, mff, coestr, call, loccoe]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: {N: '${{ toJSON(needs) }}'}
+        run: echo "$N" | jq -r 'to_entries[] | "DIFF::" + .key + "=" + .value.result + " " + (.value.outputs|tojson)'
