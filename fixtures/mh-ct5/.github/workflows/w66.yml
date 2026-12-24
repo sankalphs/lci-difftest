@@ -1,0 +1,111 @@
+﻿name: mh 66
+'on': push
+permissions:
+  contents: read
+env:
+  T: 1.1
+  N: null
+  K: false
+defaults:
+  run:
+    shell: sh
+    working-directory: d/ef
+jobs:
+  top:
+    runs-on: ubuntu-latest
+    outputs:
+      val: ${{ steps.o.outputs.val }}
+      mx: ${{ steps.o.outputs.mx }}
+      img: ${{ steps.o.outputs.img }}
+    steps:
+    - id: o
+      env:
+        V: 'a  b "q" ''z'' $HOME %25 \n #c'
+        MX: '{"i": [1, 2], "v": ["a  b \"q\" ''z'' $HOME %25 \\n #c"]}'
+      run: |
+        { echo "val<<__D"; printf "%s\n" "$V"; echo "__D"; printf "mx=%s\n" "$MX"; echo "img=python:3.12-slim"; } >> "$GITHUB_OUTPUT"
+    defaults:
+      run:
+        working-directory: .
+  call:
+    needs: top
+    uses: ./.github/workflows/_c66.yml
+    with:
+      tag: t
+      val: 'a  b "q" ''z'' $HOME %25 \n #c'
+      num: 2.5
+      flag: true
+      q: lit
+    if: github.event_name == 'push' && needs.top.outputs.val != ''
+    permissions:
+      contents: read
+    secrets:
+      TOK: mh-dummy-tok
+  post:
+    needs:
+    - call
+    - top
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    if: always() && needs.call.outputs.o1 != ''
+    steps:
+    - name: needs
+      env:
+        N: ${{ toJSON(needs.call) }}
+        O2: ${{ needs.call.outputs.o2 }}
+        R: ${{ needs.call.result }} ${{ contains(needs.*.result, 'failure') }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p post.n "$N"
+        p post.o2 "$O2"
+        p post.r "$R"
+    - name: download
+      id: dl
+      if: always()
+      continue-on-error: true
+      uses: actions/download-artifact@v5
+      with:
+        pattern: mh-66-*
+        merge-multiple: true
+        path: ${{ runner.temp }}/dl
+    - name: list
+      if: always()
+      env:
+        O: ${{ steps.dl.outcome }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        cd "$RUNNER_TEMP"
+        p dl.o "$O"
+        p dl.l "$(find dl -type f | LC_ALL=C sort | while read -r f; do printf "%s:%s " "$f" "$(cksum < "$f" | cut -d" " -f1)"; done)"
+  noti:
+    needs: call
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+    - env:
+        R: ${{ join(needs.*.result, ',') }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p noti.r "$R"
+    defaults:
+      run:
+        working-directory: .
+  fan:
+    needs: call
+    if: always() && needs.call.outputs.list != ''
+    strategy:
+      matrix:
+        q: ${{ fromJSON(needs.call.outputs.list) }}
+      max-parallel: 1
+    runs-on: ubuntu-latest
+    steps:
+    - env:
+        Q: ${{ matrix.q }} ${{ strategy.job-total }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p fan.q "$Q"
+    defaults:
+      run:
+        working-directory: .

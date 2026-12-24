@@ -1,0 +1,31 @@
+name: w
+on: push
+jobs:
+  cancel:
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    steps:
+      - id: srv
+        background: true
+        run: python -m http.server 8000
+      - run: sleep 3; python -c "import urllib.request as u; u.urlopen('http://localhost:8000')"
+      - cancel: srv
+      - run: |                       # a second server on the same port
+          python - <<'X'
+          import socket
+          s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+          s.bind(('', 8000)); print('DIFF::cancel=port is free')
+          X
+  timeout:
+    runs-on: ubuntu-latest
+    container: python:3.12-slim
+    steps:
+      - timeout-minutes: 1
+        continue-on-error: true
+        run: python -m http.server 8000
+      - run: |
+          python - <<'X'
+          import socket
+          s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+          s.bind(('', 8000)); print('DIFF::timeout=port is free')
+          X

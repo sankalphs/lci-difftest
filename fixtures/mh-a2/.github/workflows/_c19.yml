@@ -1,0 +1,465 @@
+name: 'Ablauf ü: 19 #x'
+'on':
+  workflow_call:
+    inputs:
+      val:
+        type: string
+        default: defval3
+      tag:
+        type: string
+        required: true
+      num:
+        type: number
+        default: 1.5
+      flag:
+        type: boolean
+        required: false
+      q:
+        type: string
+        default: calldef
+    secrets:
+      TOK:
+        required: false
+    outputs:
+      o1:
+        value: ${{ jobs.main.outputs.o1 }}
+      o2:
+        value: ${{ jobs.main.outputs.o2 || 'none' }}
+      list:
+        value: ${{ jobs.main.outputs.list }}
+      r:
+        value: ${{ jobs.main.result }}
+env:
+  K: w-${{ github.ref_type }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  pre:
+    runs-on: ubuntu-latest
+    outputs:
+      val: ${{ steps.o.outputs.val }}
+      mx: ${{ steps.o.outputs.mx }}
+      img: ${{ steps.o.outputs.img }}
+    steps:
+    - id: o
+      env:
+        V: |-
+          line1 x
+          zwei ü
+
+            last9
+        MX: '{"i": [1, 2], "v": ["line1 x\nzwei ü\n\n  last9"]}'
+      run: |
+        { echo "val<<__D"; printf "%s\n" "$V"; echo "__D"; printf "mx=%s\n" "$MX"; echo "img=python:3.12-slim"; } >> "$GITHUB_OUTPUT"
+  bad:
+    runs-on: ubuntu-latest
+    outputs:
+      z: ${{ steps.z.outputs.z }}
+    steps:
+    - id: z
+      run: |
+        echo "z=zz" >> "$GITHUB_OUTPUT"
+        exit 5
+  main:
+    name: main [${{ format('{0}', needs.pre.outputs.val) }}]
+    needs:
+    - pre
+    - bad
+    if: ${{ !cancelled() && needs.pre.result == 'success' }}
+    runs-on:
+    - ubuntu-latest
+    container:
+      image: ${{ needs.pre.outputs.img }}
+      env:
+        CENV: c1
+        K: fromcontainer
+      options: --cpus 1
+    services:
+      r:
+        image: redis:7-alpine
+        ports:
+        - '6379'
+    environment:
+      name: nu-env
+      url: ${{ steps.out.outputs.u }}
+    timeout-minutes: 6
+    defaults:
+      run:
+        shell: python
+    outputs:
+      o1: ${{ steps.out.outputs.o1 }}
+      list: ${{ steps.out.outputs.list }}
+      res: ${{ job.status }} ${{ steps.r.outcome }}
+      o2: ${{ steps.out.outputs.o2 }}
+    steps:
+    - name: checkout
+      uses: actions/checkout@v4
+      with:
+        ref: ${{ github.sha }}
+    - name: git
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        cd "$GITHUB_WORKSPACE"
+        p co.ls "$(ls -d d co src 2>/dev/null | tr "\n" " ")"
+      shell: sh
+    - name: probe p1
+      if: always()
+      env:
+        PV: ${{ format('{0}', needs.pre.outputs.val) }}
+        PK: ${{ env.K }}
+        PS: ${{ job.status }}
+        PO: ${{ steps.r.outcome }}/${{ steps.r.conclusion }}/${{ steps.boom.conclusion }}
+        PI: ${{ inputs.q }}/${{ github.event_name }}
+      run: |
+        import os, sys
+        def p(k, v): print("DIFF::" + k + "=" + v.replace("\n", "|"), flush=True)
+        e = os.environ.get
+        w = os.environ["GITHUB_WORKSPACE"]
+        p("p1.cwd", os.getcwd().replace(w, "W"))
+        p("p1.K", e("K", "unset") + " " + e("PK", ""))
+        p("p1.T", e("T", "unset") + "/" + e("N", "unset"))
+        p("p1.v", e("PV", ""))
+        p("p1.st", e("PS", "") + " " + e("PO", "") + " " + e("PI", ""))
+        p("p1.env", " ".join(sorted(q for q in os.environ if q.startswith("MH_"))))
+    - name: mask
+      if: success() || failure()
+      env:
+        SV: ${{ format('{0}', needs.pre.outputs.val) }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        M=$(printf %s "$SV" | sed "s/%/%25/g" | tr "\n" "\001" | sed "s/\x01/%0A/g")
+        echo "::add-mask::$M"
+        p mask.a "x $SV y"
+      shell: sh
+    - if: success() || failure()
+      env:
+        SV: ${{ format('{0}', needs.pre.outputs.val) }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p mask.b "sekret-55 mline-one ${#SV} $SV"
+      shell: sh
+    - name: annotate
+      id: ann
+      if: success() || failure()
+      env:
+        SV: ${{ format('{0}', needs.pre.outputs.val) }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        SV1=$(printf %s "$SV" | head -n 1)
+        echo "::add-matcher::.github/m.json"
+        echo "d/a.txt:1:2: error: bad thing $SV1"
+        echo "d/a.txt:2: warning: meh"
+        echo "::remove-matcher owner=mh::"
+        echo "d/a.txt:1:2: error: not seen"
+        p ann.done 1
+      shell: sh
+    - id: node
+      if: success() || failure()
+      uses: ./.github/actions/mhpost
+      with:
+        a: ${{ format('{0}', needs.pre.outputs.val) }}
+        B-c: ${{ env.K }}
+    - name: after node
+      if: success() || failure()
+      env:
+        O: ${{ steps.node.outputs.v }} ${{ steps.node.outcome }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p node.o "$O"
+        p node.env "${MH_NODE-unset}"
+      shell: sh
+    - name: svc
+      if: success() || failure()
+      env:
+        C: ${{ job.services.r.id != '' }} ${{ job.services.r.ports['6379'] != '' }} ${{ job.services.r.network != '' }} ${{ job.container.id != '' }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p svc.s "$C"
+      shell: sh
+    - id: bg1a
+      if: success() || failure()
+      background: true
+      env:
+        SV2: ${{ env.K }}
+      continue-on-error: true
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        sleep 0.4
+        { echo "v<<__D"; printf "bg %s\n" "$SV2"; echo "__D"; } >> "$GITHUB_OUTPUT"
+        echo "MH_BG=1" >> "$GITHUB_ENV"
+        p bg.in "${K-unset}"
+        exit 4
+      shell: sh
+    - wait-all: true
+    - name: after bg
+      if: success() || failure()
+      env:
+        O: ${{ steps.bg1a.outputs.v }} ${{ steps.bg1a.outcome || 'skipped' }}/${{ steps.bg1a.conclusion || 'skipped' }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p bg.o "$O"
+        p bg.env "${MH_BG-unset}"
+      shell: sh
+    - name: dact
+      id: dact
+      if: success() || failure()
+      uses: ./.github/actions/mhdock
+      env:
+        DE: ${{ env.K }}
+      with:
+        a: ${{ format('{0}', needs.pre.outputs.val) }}
+    - name: after dact
+      if: success() || failure()
+      env:
+        O: ${{ steps.dact.outputs.v }} ${{ steps.dact.outcome }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p dact.o "$O"
+        p dact.env "${MH_DOCK-unset}"
+      shell: sh
+    - name: set path
+      if: success() || failure()
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        mkdir -p "$RUNNER_TEMP/bin"
+        printf '#!/bin/sh\necho tool-19\n' > "$RUNNER_TEMP/bin/mhtool"
+        chmod +x "$RUNNER_TEMP/bin/mhtool"
+        echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      shell: sh
+    - name: see path
+      if: success() || failure()
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p gpath.t "$(mhtool)"
+      shell: sh
+    - name: comp nested
+      id: comp
+      if: success() || failure()
+      uses: ./.github/actions/mhnest
+      env:
+        CE: ce-${{ env.K }}
+      with:
+        a: '${{ toJSON(fromJSON(''{"k": [1, true, null]}'')) }}'
+    - name: after comp
+      if: success() || failure()
+      env:
+        O: ${{ steps.comp.outputs.o }} ${{ steps.comp.outputs.w }} ${{ steps.comp.outcome }}/${{ steps.comp.conclusion }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p comp.o "$O"
+        p comp.env "${MH_COMP-unset} ${CE-unset}"
+      shell: sh
+    - name: probe p2
+      if: always()
+      env:
+        PV: ${{ format('{0}', needs.pre.outputs.val) }}
+        PK: ${{ env.K }}
+        PS: ${{ job.status }}
+        PO: ${{ steps.r.outcome }}/${{ steps.r.conclusion }}/${{ steps.boom.conclusion }}
+        PI: ${{ inputs.q }}/${{ github.event_name }}
+      run: |
+        import os, sys
+        def p(k, v): print("DIFF::" + k + "=" + v.replace("\n", "|"), flush=True)
+        e = os.environ.get
+        w = os.environ["GITHUB_WORKSPACE"]
+        p("p2.cwd", os.getcwd().replace(w, "W"))
+        p("p2.K", e("K", "unset") + " " + e("PK", ""))
+        p("p2.T", e("T", "unset") + "/" + e("N", "unset"))
+        p("p2.v", e("PV", ""))
+        p("p2.st", e("PS", "") + " " + e("PO", "") + " " + e("PI", ""))
+        p("p2.env", " ".join(sorted(q for q in os.environ if q.startswith("MH_"))))
+    - name: hash
+      if: success() || failure()
+      env:
+        H: ${{ hashFiles('zz/**') }}
+        H2: ${{ format('{0}{1}', hashFiles('zz/**'), '-') }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p hash.v "$H $H2"
+      shell: sh
+    - name: setup
+      id: setup
+      if: success() || failure()
+      uses: actions/setup-node@v5
+      with:
+        node-version: 22
+        package-manager-cache: false
+    - name: after setup
+      if: success() || failure()
+      env:
+        O: ${{ startsWith(steps.setup.outputs.node-version, 'v22.') }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p setup.v "$(node -p "process.version.split('.')[0]") $O"
+      shell: sh
+    - name: |-
+        first
+        second ${{ job.status }}
+      id: r
+      if: ${{ false }}
+      shell: python
+      working-directory: ${{ env.NOPE || 'd' }}
+      env:
+        T: 1.5
+        N: null
+        K: true
+      continue-on-error: ${{ env.K != 'zz' && github.event_name == 'push' }}
+      run: |
+        import os, sys
+        def p(k, v): print("DIFF::" + k + "=" + v.replace("\n", "|"), flush=True)
+        e = os.environ.get
+        p("r.cwd", os.getcwd().replace(os.environ["GITHUB_WORKSPACE"], "W"))
+        p("r.K", e("K", "unset") + " " + e("K2", "unset") + " " + e("T", "unset") + "/" + e("N", "unset"))
+        o = open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8")
+        o.write("o<<EOF_X\nz1 ü\nEOF\n\nz3\nEOF_X\n")
+        o.close()
+        sys.exit(3)
+    - name: after r
+      if: success() || failure()
+      env:
+        O: ${{ steps.r.outputs.o }} ${{ steps.r.outcome }}/${{ steps.r.conclusion }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p r.o "$O"
+      shell: sh
+    - name: files
+      if: success() || failure()
+      env:
+        SV: ${{ format('{0}', needs.pre.outputs.val) }}
+        L: ${{ strategy.job-index }}-${{ inputs.tag }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        mkdir -p "$RUNNER_TEMP/up19/sub/ü d"
+        cd "$RUNNER_TEMP/up19"
+        printf "%s" "$SV" > a.txt
+        echo x > x.txt
+        echo "$L" > "leg-$L.txt"
+        : > "sub/ü d/empty"
+        echo s > sub/s.log
+      shell: sh
+    - name: upload
+      id: upl
+      if: success() || failure()
+      uses: actions/upload-artifact@v5
+      with:
+        name: mh-19-ü ${{ strategy.job-index }}-${{ inputs.tag }}
+        path: ${{ runner.temp }}/up19/sub
+    - name: after upload
+      if: success() || failure()
+      env:
+        O: ${{ steps.upl.outputs.artifact-id != '' }} ${{ steps.upl.outcome }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p upl.o "$O"
+      shell: sh
+    - name: dstep
+      if: success() || failure()
+      uses: docker://alpine:3.20
+      env:
+        K: ${{ env.K }}
+      with:
+        args: echo "DIFF::dstep.a=one two"
+    - name: set env
+      if: success() || failure()
+      env:
+        SV: ${{ format('{0}', needs.pre.outputs.val) }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        echo "K=fromgenv" >> "$GITHUB_ENV"
+        echo "MH_E1=k" >> "$GITHUB_ENV"
+        p genv.same "${MH_E1-unset}"
+      shell: sh
+    - name: see env
+      if: success() || failure()
+      env:
+        A: ${{ env.MH_E1 }}
+        B: ${{ env.K }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p genv.e "$MH_E1 $A"
+        p genv.K "${K-unset} $B"
+      shell: sh
+    - name: ctx
+      if: success() || failure()
+      env:
+        C: ${{ toJSON(needs) }}
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p ctx.needs "$C"
+      shell: sh
+    - name: dirty
+      if: success() || failure()
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        cd "$GITHUB_WORKSPACE"
+        echo changed > co/t.txt
+        echo n > new-19.txt
+      shell: sh
+    - name: checkout 2
+      if: success() || failure()
+      uses: actions/checkout@v4
+      with:
+        path: other-19
+    - name: see co2
+      if: always()
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        cd "$GITHUB_WORKSPACE"
+        p co2.s "$(cat co/t.txt) $(ls new-19.txt 2>/dev/null || echo none) $(ls other-19/d 2>/dev/null | tr "\n" " ")"
+      shell: sh
+    - name: undo
+      if: always()
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        cd "$GITHUB_WORKSPACE"
+        printf "orig\n" > co/t.txt
+        rm -rf new-19.txt other-19
+      shell: sh
+    - name: out
+      id: out
+      env:
+        SV: ${{ format('{0}', needs.pre.outputs.val) }}
+      if: always()
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        echo "o1=plain out" >> "$GITHUB_OUTPUT"
+        echo 'list=["a", "b ü"]' >> "$GITHUB_OUTPUT"
+        echo "u=https://example.com/$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+        { echo "o2<<__D"; printf "%s\n" "$SV"; echo "__D"; } >> "$GITHUB_OUTPUT"
+      shell: sh
+    - name: probe p3
+      if: always()
+      env:
+        PV: ${{ format('{0}', needs.pre.outputs.val) }}
+        PK: ${{ env.K }}
+        PS: ${{ job.status }}
+        PO: ${{ steps.r.outcome }}/${{ steps.r.conclusion }}/${{ steps.boom.conclusion }}
+        PI: ${{ inputs.q }}/${{ github.event_name }}
+      run: |
+        import os, sys
+        def p(k, v): print("DIFF::" + k + "=" + v.replace("\n", "|"), flush=True)
+        e = os.environ.get
+        w = os.environ["GITHUB_WORKSPACE"]
+        p("p3.cwd", os.getcwd().replace(w, "W"))
+        p("p3.K", e("K", "unset") + " " + e("PK", ""))
+        p("p3.T", e("T", "unset") + "/" + e("N", "unset"))
+        p("p3.v", e("PV", ""))
+        p("p3.st", e("PS", "") + " " + e("PO", "") + " " + e("PI", ""))
+        p("p3.env", " ".join(sorted(q for q in os.environ if q.startswith("MH_"))))
+    - name: steps
+      env:
+        SJ: ${{ toJSON(steps) }}
+      if: always()
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p s.ctx "$SJ"
+      shell: sh
+    - name: final
+      env:
+        C: ${{ contains(steps.*.outcome, 'failure') }}${{ contains(steps.*.conclusion, 'failure') }}${{ contains(steps.*.outcome, 'skipped') }}
+      if: always()
+      run: |
+        p(){ printf 'DIFF::%s=%s\n' "$1" "$(printf %s "$2" | tr '\n' '|')"; }
+        p s.f "$C"
+      shell: sh

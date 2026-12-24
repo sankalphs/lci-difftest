@@ -1,0 +1,30 @@
+name: w
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    outputs:
+      once: ${{ toJSON(steps.o.outputs.v) }}
+      twice: ${{ toJSON(toJSON(steps.o.outputs.v)) }}
+      text: ${{ steps.t.outputs.v }}
+    steps:
+      - id: o
+        run: echo 'v=pa"ss word' >> "$GITHUB_OUTPUT"
+      - run: echo '::add-mask::pa"ss word'
+      - id: t
+        run: |
+          echo 'v={"env": "{\"p\": \"pa\\\"ss word\"}"}' >> "$GITHUB_OUTPUT"
+      - run: |
+          cat <<'X'
+          DIFF::log0=pa"ss word
+          DIFF::log1=pa\"ss word
+          DIFF::log2=pa\\\"ss word
+          DIFF::log3=pa\\"ss word
+          X
+  b:
+    needs: a
+    runs-on: ubuntu-latest
+    steps:
+      - env: {A: "${{ needs.a.outputs.once }}", B: "${{ needs.a.outputs.twice }}", C: "${{ needs.a.outputs.text }}"}
+        run: |
+          echo "DIFF::out=$A / $B / $C"

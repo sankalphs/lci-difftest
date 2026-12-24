@@ -1,0 +1,45 @@
+name: w
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: ${{ matrix.image }}
+    strategy:
+      matrix: {image: ['', 'debian:12-slim']}
+    steps:
+      - run: |
+          mkdir -p "$RUNNER_TEMP/dist" "$RUNNER_TEMP/docs"
+          echo app > "$RUNNER_TEMP/dist/app.txt"
+          echo key > "$RUNNER_TEMP/dist/secret.key"
+          echo doc > "$RUNNER_TEMP/docs/doc.txt"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: a${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/dist
+            ${{ runner.temp }}/docs
+            !${{ runner.temp }}/dist/*.key
+      - id: c
+        uses: actions/cache/save@v5
+        with:
+          key: mh-${{ github.run_id }}-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/dist
+            ${{ runner.temp }}/docs
+      - run: rm -r "$RUNNER_TEMP/dist" "$RUNNER_TEMP/docs"
+      - uses: actions/cache/restore@v5
+        with:
+          key: mh-${{ github.run_id }}-${{ strategy.job-index }}
+          path: |
+            ${{ runner.temp }}/dist
+            ${{ runner.temp }}/docs
+      - run: echo "DIFF::cache=$(cd "$RUNNER_TEMP" && find dist docs -type f 2>/dev/null | sort | tr '\n' ' ')"
+  read:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with: {path: dl}
+      - run: |
+          echo "DIFF::host=$(find dl/a0 -type f | sort | tr '\n' ' ')"
+          echo "DIFF::container=$(find dl/a1 -type f | sort | tr '\n' ' ')"
