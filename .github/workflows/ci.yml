@@ -1,0 +1,38 @@
+name: ls-actions
+on: push
+jobs:
+  scan:                       # the gate is in a skipped action; the step after it reads its output
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"x"}},"results":[]}]}' > r.sarif
+      - id: up
+        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with: {sarif_file: missing.sarif}
+      - run: |
+          echo "DIFF::upload=${{ steps.up.outcome }},${{ steps.up.conclusion }}"
+          echo "DIFF::sarif_id=${{ steps.up.outputs.sarif-id }}"
+  review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/dependency-review-action@v4
+  attest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v5
+      - id: at
+        uses: actions/attest-build-provenance@v3
+        continue-on-error: true
+        with: {subject-path: r.none}
+      - run: |
+          echo "DIFF::attest=${{ steps.at.outcome }}"
+          echo "DIFF::bundle=${{ steps.at.outputs.bundle-path }}"
+          echo "DIFF::oidc=${ACTIONS_ID_TOKEN_REQUEST_URL:+set}"
