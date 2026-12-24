@@ -1,0 +1,40 @@
+name: mr-min-agentenv
+on: push
+jobs:
+  affected:
+    runs-on: ubuntu-latest
+    outputs: { api: '${{ steps.a.outputs.api }}' }
+    defaults: { run: { working-directory: nx } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - id: a
+        run: |
+          npx nx show projects | tee projects.txt
+          if grep -qx api projects.txt; then echo api=true >> "$GITHUB_OUTPUT"; else echo api=false >> "$GITHUB_OUTPUT"; fi
+      - run: echo "DIFF::api=${{ steps.a.outputs.api }}"
+  api-tests:                        # planted bug: the tests of api fail
+    needs: affected
+    if: needs.affected.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+  reset:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: db } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma migrate reset --force --skip-generate
+  preview:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: astro } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: the server must stay up for 5 seconds
+        run: |
+          code=0; timeout 5 npx astro preview --port 4391 > out.txt 2>&1 || code=$?
+          echo "DIFF::code=$code"
+          cat out.txt
