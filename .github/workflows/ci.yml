@@ -1,0 +1,23 @@
+name: lj-probe
+on: push
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: session variables
+        run: |
+          for v in DISPLAY WAYLAND_DISPLAY XAUTHORITY DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME XDG_DATA_DIRS XDG_SESSION_TYPE XDG_CURRENT_DESKTOP SSH_AUTH_SOCK SSH_ASKPASS BROWSER GTK_MODULES QT_QPA_PLATFORM CHROME_BIN CHROMEWEBDRIVER COLORTERM TERM TMPDIR PULSE_SERVER; do
+            echo "V::$v=${!v-(unset)}"; done
+          ls -la /run/user/$(id -u) || true; ls -la /tmp/.X11-unix || true
+          busctl --user list 2>&1 | head -5 || true; systemctl --user is-system-running || true
+          sysctl kernel.apparmor_restrict_unprivileged_userns || true
+      - name: programs
+        run: |
+          for t in Xvfb xvfb-run xauth dbus-daemon dbus-launch dbus-run-session gnome-keyring-daemon secret-tool notify-send xdg-open xclip xsel wl-copy xdotool import convert magick ffmpeg ffplay google-chrome chromium microsoft-edge firefox gio gdbus pinentry gpg aplay pactl glxinfo; do
+            echo "T::$t=$(command -v $t || echo no)"; done
+          for l in libEGL.so.1 libGL.so.1 libxcb-cursor.so.0 libsecret-1.so.0 libnotify.so.4 libgtk-3.so.0 libgtk-4.so.1 libSDL2-2.0.so.0 libasound.so.2 libpulse.so.0 libxkbcommon-x11.so.0 libX11.so.6 libXtst.so.6 libnss3.so libgbm.so.1; do
+            echo "L::$l=$(ldconfig -p | grep -c "$l ")"; done
+          fc-list | wc -l; for f in sans-serif serif monospace Arial Helvetica system-ui emoji; do echo "F::$f=$(fc-match "$f")"; done
+          ls /usr/include/X11/Xlib.h /usr/include/X11/extensions/Xrandr.h || true
+          google-chrome --version; ls -d /dev/snd /dev/dri || true; cat /etc/os-release | head -2
