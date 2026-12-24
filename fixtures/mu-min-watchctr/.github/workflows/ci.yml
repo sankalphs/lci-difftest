@@ -1,0 +1,25 @@
+name: mu-min-watchctr
+on: push
+permissions: {contents: read}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      # stands for a dev server that builds on each change (docker run -d ... npm run dev); it ends after 30 s
+      - run: >-
+          docker run -d --rm --name mu-watch -v "$PWD:/src" -w /src busybox:1.36
+          sh -c 'for i in $(seq 60); do mkdir -p dist; cp a.txt dist/app 2>/dev/null; sleep 0.5; done'
+      - run: for i in $(seq 50); do [ -f dist/app ] && break; sleep 0.2; done; cp dist/app app.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: app, path: app.txt}
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: app}
+      - run: sleep 1; cat dist/app         # planted bug: no build in this job

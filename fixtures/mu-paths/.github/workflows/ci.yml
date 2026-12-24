@@ -1,0 +1,106 @@
+name: mu-paths
+on: push
+permissions: {contents: read}
+defaults: {run: {shell: bash}}
+jobs:
+  c-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {ws: '${{ steps.o.outputs.ws }}', build: '${{ steps.o.outputs.build }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S c -B build -DCMAKE_INSTALL_PREFIX="$PWD/prefix" > /dev/null && cmake --build build > /dev/null && cmake --install build > /dev/null
+      - id: o
+        run: printf 'ws=%s\nbuild=%s\n' "$GITHUB_WORKSPACE" "$PWD/build" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with: {name: c-build, path: "build\nprefix\n"}
+  c-test:
+    needs: c-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: c-build}
+      - run: chmod +x build/app prefix/bin/app && ctest --test-dir build --no-tests=error | tail -3
+      - run: echo "DIFF::rpath=$(./prefix/bin/app)"
+      - run: echo "DIFF::same=$([ '${{ needs.c-build.outputs.ws }}' = "$GITHUB_WORKSPACE" ] && echo yes || echo no)"
+      - run: cmake --build build | grep -c Building || true
+  c-dest:                  # download-artifact into the absolute path that the first job gave
+    needs: c-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: c-build, path: '${{ needs.c-build.outputs.build }}/..'}
+      - run: echo "DIFF::files=$(ls -d build prefix | paste -sd,)"
+  py-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {matrix: {n: [1, 2]}}
+    defaults: {run: {working-directory: py}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv ../.venv && ../.venv/bin/pip install -q coverage==7.6.10
+      - run: PYTHONPATH=. ../.venv/bin/coverage run tests/run.py ${{ matrix.n }}
+      - uses: actions/upload-artifact@v4
+        with: {name: 'cov-${{ matrix.n }}', path: 'py/.coverage.*', include-hidden-files: true}
+  py-cov:
+    needs: py-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: py}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv ../.venv && ../.venv/bin/pip install -q coverage==7.6.10
+      - uses: actions/download-artifact@v5
+        with: {pattern: 'cov-*', merge-multiple: true, path: py}
+      - run: ../.venv/bin/coverage combine -q && ../.venv/bin/coverage report --fail-under=100
+  venv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -m venv .venv && .venv/bin/pip install -q six==1.17.0 && (cd py && python3 -m compileall -q calc) && tar cf venv.tar .venv py/calc/__pycache__
+      - run: node -e "require('fs').mkdirSync('dist');require('fs').writeFileSync('dist/manifest.json', JSON.stringify({src:process.cwd()+'/js/src/a.mjs'}))"
+      - run: cd go && go test -c -o ../pkg.test ./pkg
+      - uses: actions/upload-artifact@v4
+        with: {name: mixed, path: "venv.tar\ndist\npkg.test\n"}
+  venv-use:
+    needs: venv
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: mixed}
+      - run: tar xf venv.tar && .venv/bin/pip --version > /dev/null && echo "DIFF::six=$(.venv/bin/python -c 'import six; print(six.__version__)')"
+      - run: |
+          python3 - <<'P'
+          import marshal, glob, os
+          co = marshal.loads(open(glob.glob('py/calc/__pycache__/*.pyc')[0], 'rb').read()[16:])
+          print('DIFF::pyc=%s' % os.path.relpath(co.co_filename.replace('calc/', os.getcwd() + '/py/calc/', 1) if not co.co_filename.startswith('/') else co.co_filename))
+          P
+      - run: node --input-type=module -e "import fs from 'fs'; const m = JSON.parse(fs.readFileSync('dist/manifest.json')); const a = await import(m.src); console.log('DIFF::js=' + a.x)"
+      - run: chmod +x pkg.test && cd / && "$GITHUB_WORKSPACE/pkg.test" && echo "DIFF::gotest=ok"
+  mixed:                   # not an artifact job
+    needs: [c-build, venv]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {gen: '${{ steps.g.outputs.gen }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - id: g
+        run: mkdir -p build && echo 7 > build/n && echo "gen=$PWD/build/n" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::same=$([ '${{ needs.c-build.outputs.ws }}' = "$GITHUB_WORKSPACE" ] && echo yes || echo no)"
+      - run: echo "DIFF::left=$(ls -d '${{ needs.c-build.outputs.build }}' 2>/dev/null | wc -l)"
+  last:
+    needs: [mixed, venv]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: mixed, path: in}
+      - run: cat '${{ needs.mixed.outputs.gen }}'       # planted bug: the file is in the workspace of another job

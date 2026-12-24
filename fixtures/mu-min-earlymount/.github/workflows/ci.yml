@@ -1,0 +1,14 @@
+name: mu-min-earlymount
+on: push
+permissions: {contents: read}
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      # a web server that needs time to start, so it is started before the checkout; it ends after 40 s
+      - run: docker run -d --rm --name mu-web -p 127.0.0.1::80 -v "$PWD:/www" busybox:1.36 timeout 40 httpd -f -h /www
+      - uses: actions/checkout@v5
+      - run: curl -fsS --retry 5 --retry-connrefused "http://$(docker port mu-web 80 | head -1)/index.html"
+      - if: always()
+        run: docker stop -t 1 mu-web

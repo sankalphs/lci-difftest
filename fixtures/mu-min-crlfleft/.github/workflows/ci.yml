@@ -1,0 +1,33 @@
+name: mu-min-crlfleft
+on: push
+permissions: {contents: read}
+jobs:
+  crlf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: sha256sum -c sums.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: app, path: app.txt}
+      - run: |      # test with the line ends of a checkout on Windows
+          echo '*.csv text eol=crlf' >> .gitattributes
+          rm data.csv && git checkout -q -- data.csv
+          grep -c "$(printf '\r')" data.csv
+  unit:
+    needs: crlf
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: app, path: in}
+      - run: echo "DIFF::status=$(git status --porcelain -uno | paste -sd,)"
+      - run: sha256sum -c sums.txt
+  alone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: sha256sum -c sums.txt
+      - run: echo '*.csv text eol=crlf' >> .gitattributes && rm data.csv && git checkout -q -- data.csv
