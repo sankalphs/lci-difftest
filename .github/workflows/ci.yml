@@ -1,0 +1,59 @@
+name: ac-min-homedeps
+# planted in each job: something is used that neither the repository nor the job provides
+on: push
+jobs:
+  cmake:                        # the library aclib is not installed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: cmake -S cm -B build && cmake --build build && ./build/app
+  meson:                        # the machine file ci.ini is not in the repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q meson==1.6.0 ninja==1.11.1.1
+      - run: meson setup --native-file ci.ini ms build && meson compile -C build
+  buildflags:                   # a format string bug, an error with the default flags of dpkg
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: gcc $(dpkg-buildflags --get CFLAGS) $(dpkg-buildflags --get CPPFLAGS) -c fl/log.c -o log.o
+  cdk:                          # the context value "stage" is not in cdk.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: {node-version: 22}
+      - run: cd cdk && npm install --no-save --no-audit --no-fund --silent aws-cdk@2.1031.0 && npx cdk synth --no-notices --quiet
+  packer:                       # no "packer init"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: curl -fsSL https://releases.hashicorp.com/packer/1.11.2/packer_1.11.2_linux_amd64.zip -o "$RUNNER_TEMP/p.zip" && unzip -qo "$RUNNER_TEMP/p.zip" packer -d "$RUNNER_TEMP"
+      - run: CHECKPOINT_DISABLE=1 "$RUNNER_TEMP/packer" validate pk
+  conan:                        # mylib/1.0 is in no remote, and there is no profile step
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q conan==2.24.0
+      - run: conan install cn -nr -of out
+  platformio:                   # aclow is not in lib_deps
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q platformio==6.1.16
+      - run: python pio/seed.py       # the build tool of PlatformIO from PyPI, not from its registry
+      - run: cd pio && pio run -e native && .pio/build/native/program
