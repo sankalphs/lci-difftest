@@ -1,0 +1,29 @@
+{
+ "issue": "1512",
+ "title": "`--memory-headroom` in a container: the page cache counts as used memory (cgroup limit minus usage), so after a build or `npm ci` lci sees almost no free memory and runs the legs one at a time",
+ "class": "false red",
+ "group": "single",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51632014156"
+ ],
+ "fixture": "ad-min-memgate2",
+ "commit": "aca5e66facb2f6ab23cae2f306c401aa284a9f87",
+ "needs": [
+  "docker"
+ ],
+ "note": "With the image buildpack-deps:bookworm-scm (150 MB) in place of node:20-bookworm of the issue (400 MB). The container has a limit of 1500 MB; docker must be able to set it.",
+ "after": [
+  "[ -s \"$TOP/cid\" ] && docker rm -f \"$(cat \"$TOP/cid\")\""
+ ],
+ "run": [
+  "docker run --rm --cidfile \"$TOP/cid\" -m 1500m -v \"$PWD\":/r:ro -v \"$(readlink -f \"$(command -v lci)\")\":/usr/local/bin/lci:ro buildpack-deps:bookworm-scm sh /r/in-container.sh > ../o; cat ../o; python3 -c 'import re; t = open(\"../o\").read(); d = re.findall(r\"\\\"delays\\\":(\\d+)\", t) + [\"none\"] * 2; c = [int(x) for x in re.findall(r\"inactive_file (\\d+) MiB\", t)] + [0, 0]; print(\"DIFF::first=%s\\nDIFF::second=%s\\nDIFF::cache=%s\" % (d[0], d[1], \"big\" if c[1] >= 1000 else c[1]))'"
+ ],
+ "guard": [
+  {"fact": "marker first", "is": "0"},
+  {"fact": "marker cache", "is": "big"}
+ ],
+ "check": [
+  {"fact": "marker second", "still": {"re": "^[1-9]"}, "fixed": "0"}
+ ]
+}

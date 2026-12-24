@@ -1,0 +1,28 @@
+{
+ "issue": "1523",
+ "title": "Default mode: `pre-commit run` in a job hides the uncommitted edits of the user while it runs: after Ctrl-C or a step timeout they are gone from the tree, no warning, `git status` is clean; with `--parallel 2` the tests of another job pass without them",
+ "class": "damage",
+ "group": "shared-git-state",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51639479619",
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51639488313"
+ ],
+ "fixture": "ag-min-stash-a",
+ "commit": "619207c306791279643d359f89993979ee6242d2",
+ "pushed": true,
+ "run": [
+  "echo vat=21 > price.sh; lci run --json --no-cache --parallel 2",
+  "echo vat=21 > price.sh; lci run --json --no-cache > ../o.json & p=$!; while grep -q vat=21 price.sh && kill -0 $p 2>/dev/null; do sleep 0.5; done; grep -q vat=21 price.sh || echo DIFF::hidden=yes; kill -TERM $p; wait $p; cat ../o.json; grep -q vat=21 price.sh && echo DIFF::edit=there || echo DIFF::edit=gone"
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/lint", "is": "success"},
+  {"step": 2, "fact": "marker hidden", "is": "yes"},
+  {"step": 2, "fact": "answer run\\.interrupted", "is": true}
+ ],
+ "check": [
+  {"step": 1, "fact": "job ci.yml/test", "still": "success", "fixed": "failure"},
+  {"step": 2, "fact": "marker edit", "still": "gone", "fixed": "there"},
+  {"step": 2, "fact": "answer (?i)pre-commit/patch|uncommitted (edit|change)|price\\.sh", "still": false, "fixed": true, "enough": true}
+ ]
+}

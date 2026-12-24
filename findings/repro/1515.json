@@ -1,0 +1,30 @@
+{
+ "issue": "1515",
+ "title": "`adb` in a job works on the phone or emulator that the user has connected, also with --isolate and --hosted: `adb uninstall` deletes the app and its data, and a job that starts no emulator is green (data loss, false green)",
+ "class": "damage",
+ "group": "host-env",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51631634580"
+ ],
+ "fixture": "af-min-phone",
+ "commit": "83e5786a69bc3eaf9b371edad07b0741a6ad2c65",
+ "needs": [
+  "unshare",
+  "python3",
+  "curl"
+ ],
+ "note": "adb runs in a network namespace of its own with the usual port 5037, and /dev/bus/usb is empty there: the adb server, the phones and the emulators of the user cannot be reached. The device is a program that speaks the adb protocol (phone.py).",
+ "run": [
+  "curl -fsSL -o ../p.zip https://dl.google.com/android/repository/platform-tools_r37.0.3-linux.zip && python3 -c 'import zipfile; zipfile.ZipFile(\"../p.zip\").extractall(\"../sdk\")' && chmod +x ../sdk/platform-tools/adb; mkdir -p ../apps ../nousb; echo \"two years of notes\" > ../apps/com.example.notes; cat > ../inner.sh <<'E1'\nif [ -d /dev/bus/usb ]; then mount --bind \"$TOP/nousb\" /dev/bus/usb || exit 9; fi\npython3 -c 'import fcntl, socket, struct; fcntl.ioctl(socket.socket(), 0x8914, struct.pack(\"16sh14x\", b\"lo\", 0x41))' || exit 9      # loopback up\nexport ANDROID_HOME=$TOP/sdk; adb=$ANDROID_HOME/platform-tools/adb\npython3 phone.py 15555 \"$TOP/apps\" & phone=$!\ndev() { \"$adb\" devices 2>/dev/null | grep -q \"^127.0.0.1:15555.*device$\" && echo yes || echo no; }\nfor i in 1 2 3 4 5; do \"$adb\" connect 127.0.0.1:15555 > /dev/null 2>&1; [ \"$(dev)\" = yes ] && break; sleep 1; done\necho \"DIFF::before=$(dev)\"\nlci run --json --no-cache --isolate\n[ -e \"$TOP/apps/com.example.notes\" ] && echo DIFF::app=there || echo DIFF::app=gone\necho \"DIFF::after=$(dev)\"\n\"$adb\" kill-server; kill $phone\nE1\nenv -u ANDROID_ADB_SERVER_PORT -u ADB_SERVER_SOCKET unshare -rnm bash ../inner.sh"
+ ],
+ "guard": [
+  {"fact": "marker before", "is": "yes"},
+  {"fact": "job ci.yml/restart", "is": "success"}
+ ],
+ "check": [
+  {"fact": "job ci.yml/e2e", "still": "success", "fixed": "failure"},
+  {"fact": "marker app", "still": "gone", "fixed": "there"},
+  {"fact": "marker after", "still": "no", "fixed": "yes"}
+ ]
+}

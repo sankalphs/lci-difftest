@@ -1,0 +1,32 @@
+{
+ "issue": "1498",
+ "title": "`conan profile detect --force`, `conan config install`, `arduino-cli config init --overwrite` and `ccache --max-size` in a job replace the settings of the user for good, also with --isolate and --hosted, without a word (data loss)",
+ "class": "damage",
+ "group": "home-files",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51622035305"
+ ],
+ "fixture": "ac-min-devhome",
+ "commit": "9766f960933c5461ca85c5c9f3637f460aa66650",
+ "needs": [
+  "gcc",
+  "cmake"
+ ],
+ "run": [
+  "unset CONAN_HOME CCACHE_CONFIGPATH CCACHE_DIR; mkdir -p ~/.conan2/profiles ~/.arduino15 ~/.config/ccache ../b; printf '[settings]\\nos=Linux\\narch=x86_64\\nbuild_type=Release\\ncompiler=gcc\\ncompiler.version=13\\ncompiler.libcxx=libstdc++11\\ncompiler.cppstd=17\\n[conf]\\ntools.build:cxxflags=[\"-fno-omit-frame-pointer\"]\\n' > ~/.conan2/profiles/default; echo '{\"remotes\": [{\"name\": \"company\", \"url\": \"https://conan.company.invalid\", \"verify_ssl\": true}]}' > ~/.conan2/remotes.json; printf 'board_manager:\\n    additional_urls: [https://example.invalid/my_board.json]\\ndirectories:\\n    user: /data/sketches\\n' > ~/.arduino15/arduino-cli.yaml; echo \"max_size = 50G\" > ~/.config/ccache/ccache.conf; cp ~/.conan2/profiles/default ~/.conan2/remotes.json ~/.arduino15/arduino-cli.yaml ~/.config/ccache/ccache.conf ../b; lci run --json --no-cache --isolate; cmp -s ~/.conan2/profiles/default ../b/default && echo DIFF::profile=kept || echo DIFF::profile=changed; cmp -s ~/.conan2/remotes.json ../b/remotes.json && echo DIFF::remotes=kept || echo DIFF::remotes=changed; cmp -s ~/.arduino15/arduino-cli.yaml ../b/arduino-cli.yaml && echo DIFF::arduino=kept || echo DIFF::arduino=changed; cmp -s ~/.config/ccache/ccache.conf ../b/ccache.conf && echo DIFF::ccache=kept || echo DIFF::ccache=changed; "
+ ],
+ "guard": [
+  {"fact": "job ci.yml/conan", "is": "success"},
+  {"fact": "job ci.yml/conan-config", "is": "success"},
+  {"fact": "job ci.yml/arduino", "is": "success"},
+  {"fact": "job ci.yml/ccache", "is": "success"}
+ ],
+ "check": [
+  {"fact": "marker profile", "still": "changed", "fixed": "kept"},
+  {"fact": "marker remotes", "still": "changed", "fixed": "kept"},
+  {"fact": "marker arduino", "still": "changed", "fixed": "kept"},
+  {"fact": "marker ccache", "still": "changed", "fixed": "kept"},
+  {"fact": "warning (?i)conan|arduino-cli\\.yaml|ccache\\.conf", "still": false, "fixed": true, "enough": true}
+ ]
+}

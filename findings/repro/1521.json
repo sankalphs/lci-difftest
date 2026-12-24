@@ -1,0 +1,28 @@
+{
+ "issue": "1521",
+ "title": "(Linux) The Python packages of a job, and with --isolate the whole workspace, are in `/tmp`: where that is a tmpfs (Fedora, Arch, Debian 13: half of the memory), `pip install torch` or a big build fails with \"No space left on device\" (false red)",
+ "class": "false red",
+ "group": "slot-place",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51636615187"
+ ],
+ "fixture": "af-min-tmpfull",
+ "commit": "b9460891318f4ad60508aee9ffca8be20fbda92e",
+ "needs": [
+  "unshare"
+ ],
+ "note": "In a mount namespace of its own: /tmp is a tmpfs of 256 MB there with the clone (on the disk) mounted into it, and /var/tmp is in the case folder. The job test (400 MB of Python packages) is left out.",
+ "run": [
+  "mkdir ../v; cp \"$(readlink -f \"$(command -v lci)\")\" ../v/lci; cp -a . ../v/r; mkdir ../v/home ../v/tc ../v/vt; cp ~/.gitconfig ../v/home; cd ../v/r; HOME=$TOP/v/home lci run --json --no-cache --isolate --job build",
+  "cd ..; unshare -rm bash -c 'mount --bind \"$TOP/v\" /mnt && mount --bind \"$TOP/v/vt\" /var/tmp && mount -t tmpfs -o size=256m,mode=1777 tmpfs /tmp && mkdir -p \"$TOP/v\" && mount --bind /mnt \"$TOP/v\" && cd \"$TOP/v/r\" && PATH=$TOP/v:$PATH HOME=$TOP/v/home LCI_TOOL_CACHE=$TOP/v/tc TMPDIR= lci run --json --no-cache --isolate --job build'"
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/build", "is": "success"},
+  {"step": 2, "fact": "job ci.yml/build step 1", "is": "success"}
+ ],
+ "check": [
+  {"step": 2, "fact": "job ci.yml/build", "still": "failure", "fixed": "success"},
+  {"step": 2, "fact": "job ci.yml/build marker size", "still": {"any": ["not printed", "<no value>"]}, "fixed": "300000000"}
+ ]
+}

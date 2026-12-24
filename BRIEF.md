@@ -425,6 +425,7 @@ AE (default mode, repeated runs and --hosted on main 0816af9d against e0abca6: 1
 AH (101 shapes of the local clone x 24 sets of checkout inputs on main 0816af9d; Linux only): #1526-#1527 (ah1 #1526, ah2 #1527), comments #1074, #1445, #1514. Full clones are right; the regressions are in shallow clones. Generator: findings/ah_gen.py, ah_shapes.py.
 AK (can a program trust the failure answer: 103 planted failures of real tools, following each `fix`, from the answer to the log and to a repeat; Linux only): #1528-#1532 (ak1 #1528, ak2 #1529, ak3 #1530, ak4 #1531, ak5 #1532), comments #574, #1252, #1371. Drivers: findings/ak_gen.py, ak_run.py, ak_score.py.
 AJ (front-end tools, desktop apps, service emulators: Puppeteer, Electron, Storybook, Lighthouse, Expo, Capacitor, Angular, Tauri, Vite, pm2, Testcontainers; Linux only): #1533-#1537 (aj1 #1533, aj2 #1534, aj3 #1535, aj4 #1536, aj5 #1537), comments #1060, #1097, #1502, #1518.
+AI (repro suite: cases for #1494 to #1525 and 22 comments, 762 in all, ten older cases corrected; Linux only): no new issues. findings/ai.md has the verdict of each case on three builds; #1099 was never fixed (the old case looked at two of four legs).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

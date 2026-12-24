@@ -9,20 +9,16 @@
  ],
  "fixture": "nd-min-cachehome",
  "commit": "42744a9e45d8a6f2d4231acf3d2298e8fd401a52",
+ "note": "A race: up to 4 of the 4 legs fail, other ones in each run, so the case counts them over three runs.",
  "run": [
-  "lci run --json --os-policy strict --no-cache --isolate --parallel 4"
+  "for i in 1 2 3; do lci run --json --os-policy strict --no-cache --isolate --parallel 4 > ../o$i.json; done; cat ../o3.json; python3 -c 'import json, os, re; r = [json.load(open(\"../o%d.json\" % i))[\"result\"] for i in (1, 2, 3)]; t = \"\".join(open(os.path.join(d, f), errors=\"replace\").read() for x in r for d, _, fs in os.walk(x[\"log_dir\"]) for f in fs if f.endswith(\".log\")); s = [l[\"status\"] for x in r for j in x[\"jobs\"] if j[\"id\"] == \"use\" for l in j.get(\"legs\") or []]; print(\"DIFF::legs=%d\\nDIFF::bad=%d\\nDIFF::good_files=%d\" % (len(s), sum(x not in (\"success\", \"passed\") for x in s), len(re.findall(r\"^DIFF::files=1500 1500$\", t, re.M))))'"
  ],
  "guard": [
-  {"fact": "job ci.yml/seed", "is": "success"}
+  {"fact": "job ci.yml/seed", "is": "success"},
+  {"fact": "marker legs", "is": "12"}
  ],
  "check": [
-  {"fact": "job ci.yml/use (3)", "still": "failure", "fixed": "success"},
-  {"fact": "job ci.yml/use (3) step 1", "still": "failure", "fixed": "success"},
-  {"fact": "job ci.yml/use (3) step 2", "still": "skipped", "fixed": "success"},
-  {"fact": "job ci.yml/use (3) marker files", "still": "not printed", "fixed": "1500 1500"},
-  {"fact": "job ci.yml/use (4)", "still": "failure", "fixed": "success"},
-  {"fact": "job ci.yml/use (4) step 1", "still": "failure", "fixed": "success"},
-  {"fact": "job ci.yml/use (4) step 2", "still": "skipped", "fixed": "success"},
-  {"fact": "job ci.yml/use (4) marker files", "still": "not printed", "fixed": "1500 1500"}
+  {"fact": "marker bad", "still": {"re": "^[1-9]"}, "fixed": "0"},
+  {"fact": "marker good_files", "still": {"re": "^(\\d|1[01])$"}, "fixed": "12"}
  ]
 }

@@ -1,0 +1,25 @@
+{
+ "issue": "1519",
+ "title": "Default mode: steps that write a file from a secret or a template (`base64 -d > release.jks`, `> local.properties`, `cp .env.example .env`) replace the ignored file of the user, often with an empty one; `lci status` says \"ready\" (data loss, false green)",
+ "class": "damage",
+ "group": "ignored-file",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51635319361"
+ ],
+ "fixture": "af-min-localprops",
+ "commit": "4d1652e1d0b1107a469800db34ebaa638bbace0b",
+ "note": "The job release (green, because the files of the user are there) is not checked: a repair may put the files back or only name them.",
+ "run": [
+  "printf 'sdk.dir=/sdk\\nMAPS_KEY=dummy\\n' > local.properties; echo storePassword=dummy > key.properties; echo \"the only copy\" > release.jks; echo STRIPE_KEY=dummy > .env; mkdir ../b; cp local.properties release.jks .env ../b; lci run --json --no-cache; cmp -s release.jks ../b/release.jks && echo DIFF::jks=kept || echo DIFF::jks=changed; cmp -s local.properties ../b/local.properties && echo DIFF::props=kept || echo DIFF::props=changed; cmp -s .env ../b/.env && echo DIFF::env=kept || echo DIFF::env=changed; "
+ ],
+ "guard": [
+  {"fact": "job ci.yml/build", "is": "success"}
+ ],
+ "check": [
+  {"fact": "marker jks", "still": "changed", "fixed": "kept"},
+  {"fact": "marker props", "still": "changed", "fixed": "kept"},
+  {"fact": "marker env", "still": "changed", "fixed": "kept"},
+  {"fact": "warning release\\.jks|local\\.properties|(?i)ignored file", "still": false, "fixed": true, "enough": true}
+ ]
+}

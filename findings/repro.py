@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the repro of each open issue (sankalphs/lci #859 to #1493) with one lci binary and say if it still happens.
+"""Run the repro of each open issue (sankalphs/lci #859 to #1525) with one lci binary and say if it still happens.
 
   python3 findings/repro.py --lci /path/to/lci                       all cases
   python3 findings/repro.py --lci lci --only 1288,1300-1310,949-c1   some issues

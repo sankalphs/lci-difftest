@@ -9,12 +9,19 @@
  ],
  "fixture": "nb-min-daemon",
  "commit": "b90701b4df9a81c5277d677b1be915c6e3f18f26",
+ "needs": [
+  "gradle",
+  "java"
+ ],
+ "limit": 400,
+ "note": "The second job waits for the end of `gradle check` of the first one (in the fixture: sleep 8), so that it takes the same daemon also on a busy machine. The guard daemons proves it: with a daemon of its own the case is unclear.",
  "run": [
-  "lci run --json --os-policy strict --no-cache --isolate --parallel 2"
+  "python3 -c 'p = \".github/workflows/ci.yml\"; a, b = open(p).read().split(\"  test:\", 1); a = a.replace(\"gradle -q check\", \"gradle -q check && touch $TOP/checked\"); b = b.replace(\"sleep 8\", \"until [ -e $TOP/checked ]; do sleep 0.2; done\", 1); open(p, \"w\").write(a + \"  test:\" + b)' && git commit -qam \"wait for the daemon\"; lci run --json --os-policy strict --no-cache --isolate --parallel 2; echo \"DIFF::daemons=$(ls \"$GRADLE_USER_HOME\"/daemon/*/daemon-*.out.log | wc -l)\""
  ],
  "guard": [
   {"fact": "job ci.yml/test step 2", "is": "success"},
-  {"fact": "job ci.yml/lint", "is": "success"}
+  {"fact": "job ci.yml/lint", "is": "success"},
+  {"fact": "marker daemons", "is": "1"}
  ],
  "check": [
   {"fact": "job ci.yml/test", "still": "failure", "fixed": "success"},

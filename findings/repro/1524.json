@@ -1,0 +1,32 @@
+{
+ "issue": "1524",
+ "title": "(Linux) `GPG_TTY` of the user's shell reaches the steps: `gpg --detach-sign` with a passphrase key opens its prompt on the terminal of the user and passes when they answer, else it hangs; GitHub fails at once (\"Inappropriate ioctl for device\", false green)",
+ "class": "false green",
+ "group": "host-env",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51639042965"
+ ],
+ "fixture": "ag-min-gpgtty",
+ "commit": "0522028b4bee04e026d704eef6b2dc2e0a86c83b",
+ "pushed": true,
+ "needs": [
+  "gpg",
+  "script",
+  "pinentry-curses"
+ ],
+ "note": "The socket of gpg-agent needs a short temp path (--tmp).",
+ "run": [
+  "env -u GPG_TTY lci run --json --no-cache --isolate",
+  ": > ../screen; ( for i in $(seq 90); do grep -q Passphrase ../screen && break; [ -e ../end ] && exit; sleep 1; done; printf 'pw-dummy\\r'; sleep 5 ) | script -qfec 'export GPG_TTY=$(tty); lci run --json --no-cache --isolate > ../o.json; touch ../end' ../screen > /dev/null; cat ../o.json; echo \"DIFF::prompt=$(grep -q \"Please enter the passphrase\" ../screen && echo yes || echo no)\""
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/release step 1", "is": "success"},
+  {"step": 1, "fact": "job ci.yml/release log Inappropriate ioctl", "is": true},
+  {"step": 2, "fact": "job ci.yml/release step 1", "is": "success"}
+ ],
+ "check": [
+  {"step": 2, "fact": "job ci.yml/release", "still": "success", "fixed": "failure"},
+  {"step": 2, "fact": "marker prompt", "still": "yes", "fixed": "no"}
+ ]
+}

@@ -1,0 +1,33 @@
+{
+ "issue": "1497",
+ "title": "The second `lci run` takes binaries that the first one built from `~/.conan2`, `~/.cache/vcpkg`, `~/.cache/ccache` and `~/.cache/zig`: a commit with a compile error or a wrong result passes, also with --isolate and --hosted (false green)",
+ "class": "false green",
+ "group": "home-results",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51618422183",
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51618428382"
+ ],
+ "fixture": "ac-min-bincache-a",
+ "commit": "c6dc10b734f81e9f5a528cd99afe61c9172abcab",
+ "needs": [
+  "gcc",
+  "cmake"
+ ],
+ "note": "Two of the four tools: vcpkg clones its whole registry, and zig is a download of 80 MB with the same cause as ccache.",
+ "run": [
+  "unset CONAN_HOME CCACHE_DIR CCACHE_CONFIGPATH; lci run --json --no-cache --isolate --job conan,ccache",
+  "git fetch -q \"$FIXTURES\" fx/ac-min-bincache-b && git checkout -q FETCH_HEAD -- . && git commit -qm b && echo DIFF::b=yes; unset CONAN_HOME CCACHE_DIR CCACHE_CONFIGPATH; lci run --json --no-cache --isolate --job conan,ccache"
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/conan", "is": "success"},
+  {"step": 1, "fact": "job ci.yml/ccache", "is": "success"},
+  {"step": 2, "fact": "marker b", "is": "yes"},
+  {"step": 2, "fact": "job ci.yml/conan step 5", "is": "success"},
+  {"step": 2, "fact": "job ci.yml/ccache step 3", "is": "success"}
+ ],
+ "check": [
+  {"step": 2, "fact": "job ci.yml/conan step 6", "still": "success", "fixed": "failure"},
+  {"step": 2, "fact": "job ci.yml/ccache step 4", "still": "success", "fixed": "failure"}
+ ]
+}

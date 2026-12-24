@@ -1,0 +1,24 @@
+{
+ "issue": "1085-c1",
+ "title": "`lefthook run` in a job (default mode) installs its hooks again: the pre-push hook of lci is renamed to `pre-push.old` and does not run any more, no warning",
+ "class": "damage",
+ "group": "hook-input",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51638171794"
+ ],
+ "needs": [
+  "npm"
+ ],
+ "run": [
+  "git init -q -b main . && mkdir -p .github/workflows; printf 'pre-commit:\\n  jobs:\\n    - run: \"true\"\\npre-push:\\n  jobs:\\n    - run: \"true\"\\n' > lefthook.yml; printf 'on: push\\njobs:\\n  lint:\\n    runs-on: ubuntu-latest\\n    steps:\\n      - uses: actions/checkout@v5\\n      - run: npx --yes lefthook@2.0.4 run pre-commit --all-files\\n' > .github/workflows/ci.yml; git add -A && git commit -qm one; lci hook install > /dev/null; grep -q lci .git/hooks/pre-push && echo DIFF::before=on; lci run --json --no-cache; grep -qs lci .git/hooks/pre-push && echo DIFF::after=on || { [ -e .git/hooks/pre-push.old ] && echo DIFF::after=off; }"
+ ],
+ "guard": [
+  {"fact": "marker before", "is": "on"},
+  {"fact": "job ci.yml/lint", "is": "success"}
+ ],
+ "check": [
+  {"fact": "marker after", "still": "off", "fixed": "on"},
+  {"fact": "warning (?i)hook", "still": false, "fixed": true, "enough": true}
+ ]
+}

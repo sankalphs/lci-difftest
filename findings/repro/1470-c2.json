@@ -1,0 +1,25 @@
+{
+ "issue": "1470-c2",
+ "title": "actions/cache with `path: ~/.conan2`: the restore replaces the package list of the user, and packages that they made since then are gone for Conan",
+ "class": "damage",
+ "group": "home-files",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51623211366"
+ ],
+ "fixture": "ac-min-conancache",
+ "commit": "3088ae0f2353637f0bedbf569f75e9b9eff64d5c",
+ "run": [
+  "unset CONAN_HOME; python3 -m venv ../v && ../v/bin/pip install -q conan==2.24.0 2>/dev/null; mkdir ../mylib; printf 'from conan import ConanFile\\nclass M(ConanFile):\\n    name = \"mylib\"\\n    version = \"1.0\"\\n' > ../mylib/conanfile.py; lci run --json --no-cache --isolate --actions-cache persist",
+  "unset CONAN_HOME; has() { ../v/bin/conan install --requires=mylib/1.0 -nr -of ../o > ../log 2>&1 && echo yes || { grep -q \"not resolved\" ../log && echo no; }; }; ../v/bin/conan create ../mylib -nr > /dev/null 2>&1; echo \"DIFF::before=$(has)\"; lci run --json --no-cache --isolate --actions-cache persist; echo \"DIFF::after=$(has)\""
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/build", "is": "success"},
+  {"step": 2, "fact": "marker before", "is": "yes"},
+  {"step": 2, "fact": "job ci.yml/build", "is": "success"}
+ ],
+ "check": [
+  {"step": 2, "fact": "marker after", "still": "no", "fixed": "yes"},
+  {"step": 2, "fact": "warning \\.conan2", "still": false, "fixed": true, "enough": true}
+ ]
+}

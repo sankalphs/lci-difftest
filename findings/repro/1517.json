@@ -1,0 +1,27 @@
+{
+ "issue": "1517",
+ "title": "Android jobs work in `~/.android` of the user, also with --isolate and --hosted: `cp ci/debug.keystore ~/.android/` replaces their debug key and `avdmanager create avd --force` their emulator, for good and without a warning (data loss, false green)",
+ "class": "damage",
+ "group": "home-files",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51635867321"
+ ],
+ "fixture": "af-min-androidhome3",
+ "commit": "96e7e751a0e398e6a6eec24b2e35378d376faad7",
+ "needs": [
+  "keytool"
+ ],
+ "note": "Only the debug key. The part about the emulator needs an Android SDK, an emulator and a system image (more than 300 MB): run the repro of the issue by hand. ANDROID_HOME is an empty name here, so the steps with sdkmanager fail.",
+ "run": [
+  "mkdir ~/.android; keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey -keyalg RSA -dname \"CN=Android Debug\" > /dev/null 2>&1; cp ~/.android/debug.keystore ../own; [ -s ../own ] && echo DIFF::own=yes; ANDROID_HOME=$TOP/none lci run --json --no-cache --isolate; cmp -s ~/.android/debug.keystore ../own && echo DIFF::key=kept || { cmp -s ~/.android/debug.keystore ci/debug.keystore && echo DIFF::key=replaced; }"
+ ],
+ "guard": [
+  {"fact": "marker own", "is": "yes"},
+  {"fact": "job ci.yml/build step 2", "is": "success"}
+ ],
+ "check": [
+  {"fact": "marker key", "still": "replaced", "fixed": "kept"},
+  {"fact": "job ci.yml/forgot step 1", "still": "success", "fixed": "failure"}
+ ]
+}

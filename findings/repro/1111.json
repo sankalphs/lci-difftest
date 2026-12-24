@@ -10,14 +10,17 @@
  ],
  "fixture": "ng-min-fifo",
  "commit": "bc48107d7f9952fe30d4fcba4c2797054ad43391",
- "note": "GitHub ends after 120 s; lci is stopped after 165 s",
+ "note": "Two runs at the same time: a named pipe, and a link to /dev/zero as in the text of the issue. GitHub ends after 120 s (the step fails, the job goes on); lci is stopped after 140 s.",
  "run": [
-  "timeout -s KILL 165 lci run --json --no-cache > ../o 2>/dev/null; echo \"DIFF::end=$? $(grep -c '\"schema\"' ../o)\"; echo \"DIFF::started=$(ls .git/lci/runs | wc -l)\"; cat ../o"
+  "git clone -q . ../z && (cd ../z && sed -i \"s#mkfifo p.txt#ln -s /dev/zero p.txt#\" .github/workflows/*.yml && git commit -qam zero); one() { (cd $1; timeout -s KILL 140 lci run --json --no-cache > ../$2.json 2>/dev/null; echo \"DIFF::$2_end=$?\"; echo \"DIFF::$2_started=$(ls .git/lci/runs | wc -l)\"; echo \"DIFF::$2=$(grep -rhs \"^DIFF::fifo=\" .git/lci/runs | cut -d= -f2 | tail -1)\"); }; one ../r pipe & one ../z zero; wait"
  ],
  "guard": [
-  {"fact": "marker started", "is": {"re": "^[1-9]"}}
+  {"fact": "marker pipe_started", "is": {"re": "^[1-9]"}},
+  {"fact": "marker zero_started", "is": {"re": "^[1-9]"}}
  ],
  "check": [
-  {"fact": "marker end", "still": "137 0", "fixed": {"re": "^1 [1-9]"}}
- ]
+  {"fact": "marker pipe", "still": "", "fixed": "failure"},
+  {"fact": "marker zero", "still": "", "fixed": "failure"}
+ ],
+ "limit": 300
 }

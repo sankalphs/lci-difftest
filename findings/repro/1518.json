@@ -1,0 +1,29 @@
+{
+ "issue": "1518",
+ "title": "(Linux) Steps get the resource limits of the shell of the user (usually 1024 open files, 8 MB stack), also with --hosted; a GitHub runner has 65536 files and a 16 MB stack: `Too many open files` and segmentation faults only in lci (false red)",
+ "class": "false red",
+ "group": "host-env",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51634505955"
+ ],
+ "fixture": "af-min-ulimit",
+ "commit": "a940f333b46942e724c899fb72cffd1923628999",
+ "needs": [
+  "gcc",
+  "python3"
+ ],
+ "run": [
+  "[ \"$(ulimit -Hn)\" = unlimited ] || [ \"$(ulimit -Hn)\" -ge 4096 ] && [ \"$(ulimit -Hs)\" = unlimited ] && echo DIFF::hard=enough; ulimit -Sn 1024; ulimit -Ss 8192; lci run --json --no-cache --isolate"
+ ],
+ "guard": [
+  {"fact": "marker hard", "is": "enough"},
+  {"fact": "job ci.yml/files step 1", "is": "success"},
+  {"fact": "job ci.yml/stack step 1", "is": "success"}
+ ],
+ "check": [
+  {"fact": "job ci.yml/files", "still": "failure", "fixed": "success"},
+  {"fact": "job ci.yml/stack", "still": "failure", "fixed": "success"},
+  {"fact": "job ci.yml/limits marker limits", "still": {"re": "^files 1024/\\S+ stack 8192/"}, "fixed": {"re": "^files (?!1024/)\\d{4,}/\\S+ stack (?!8192/)"}}
+ ]
+}

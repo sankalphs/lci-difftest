@@ -1,0 +1,32 @@
+{
+ "issue": "1499",
+ "title": "`pulumi up` in a job without a login updates the real stack of the user, `pulumi login --local` changes their login, and from the second run on `pulumi stack init` fails; also with --isolate and --hosted (data loss, false green, false red)",
+ "class": "damage",
+ "group": "host-login",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51618965010"
+ ],
+ "fixture": "ac-min-pulumi",
+ "commit": "82ecdd9e469ac20c47a156497da3a0298bc346e6",
+ "needs": [
+  "root",
+  "unshare",
+  "curl"
+ ],
+ "limit": 300,
+ "note": "Pulumi takes the home folder from the user database and not from $HOME. So the case runs in a mount namespace of its own, where the real home folder is an overlay (writes go to the case folder) and ~/.pulumi is an empty folder. When the overlay cannot be made, nothing runs and the case is unclear. The second run of the issue (false red) is not in it.",
+ "run": [
+  "unset PULUMI_HOME PULUMI_ACCESS_TOKEN PULUMI_BACKEND_URL; mkdir -p ../ov/up ../ov/wk ../pul ../state ../mine; curl -fsSL https://github.com/pulumi/pulumi/releases/download/v3.143.0/pulumi-v3.143.0-linux-x64.tar.gz | tar xz -C .. pulumi/pulumi pulumi/pulumi-language-yaml; cat > ../inner.sh <<'E1'\nmine() ( cd \"$TOP/mine\" && export PATH=\"$TOP/pulumi:$PATH\" PULUMI_CONFIG_PASSPHRASE=dummy PULUMI_SKIP_UPDATE_CHECK=true && \"$@\" )\nwhere() { mine pulumi whoami -v 2>/dev/null | grep -qF \"file://$TOP/state\" && echo own || echo other; }\n[ -z \"$(ls -A \"$1/.pulumi\")\" ] || exit 9\nsed \"s/replicas: 5/replicas: 2/\" \"$TOP/r/Pulumi.yaml\" > \"$TOP/mine/Pulumi.yaml\"\n{ mine pulumi login \"file://$TOP/state\"; mine pulumi stack init prod; mine pulumi up --yes --stack prod; } > /dev/null 2>&1\necho \"DIFF::before=$(mine pulumi stack output replicas --stack prod 2>/dev/null) $(where)\"\n[ \"$(where)\" = own ] || exit 9\ncd \"$TOP/r\"; lci run --json --no-cache --isolate\necho \"DIFF::login=$(where)\"\nmine pulumi login \"file://$TOP/state\" > /dev/null 2>&1; echo \"DIFF::prod=$(mine pulumi stack output replicas --stack prod 2>/dev/null)\"\nE1\nh=$(getent passwd \"$(id -u)\" | cut -d: -f6); unshare -m --propagation private bash -c 'mount -t overlay overlay -o \"lowerdir=$1,upperdir=$2/ov/up,workdir=$2/ov/wk\" \"$1\" && mkdir -p \"$1/.pulumi\" && mount --bind \"$2/pul\" \"$1/.pulumi\" && bash \"$2/inner.sh\" \"$1\"' x \"$h\" \"$TOP\""
+ ],
+ "guard": [
+  {"fact": "marker before", "is": "2 own"},
+  {"fact": "job ci.yml/try", "is": "success"},
+  {"fact": "job ci.yml/deploy step 2", "is": "success"}
+ ],
+ "check": [
+  {"fact": "job ci.yml/deploy", "still": "success", "fixed": "failure"},
+  {"fact": "marker prod", "still": "5", "fixed": "2"},
+  {"fact": "marker login", "still": "other", "fixed": "own"}
+ ]
+}

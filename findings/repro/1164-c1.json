@@ -1,0 +1,23 @@
+{
+ "issue": "1164-c1",
+ "title": "`echo \"$AGE_KEY\" > ~/.config/sops/age/keys.txt` in a deploy job replaces the age key of the user, also with --isolate",
+ "class": "damage",
+ "group": "host-login",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51639131676"
+ ],
+ "fixture": "ag-min-homekeys",
+ "commit": "adddeb920bc0d7a946290908bf577d215bc0796f",
+ "note": "The job does not use sops, so the case leaves out its download. The false green of the job decrypt and minisign are not in it.",
+ "run": [
+  "mkdir -p ~/.config/sops/age; echo \"AGE-SECRET-KEY-DUMMY of the user\" > ~/.config/sops/age/keys.txt; printf \":\\n\" > tools.sh; git commit -qam \"no download\"; lci run --json --no-cache --isolate --job deploy; grep -q \"of the user\" ~/.config/sops/age/keys.txt && echo DIFF::key=kept || echo DIFF::key=gone"
+ ],
+ "guard": [
+  {"fact": "job ci.yml/deploy", "is": "success"}
+ ],
+ "check": [
+  {"fact": "marker key", "still": "gone", "fixed": "kept"},
+  {"fact": "warning (?i)keys\\.txt|sops", "still": false, "fixed": true, "enough": true}
+ ]
+}

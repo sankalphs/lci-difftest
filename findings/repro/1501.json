@@ -1,0 +1,30 @@
+{
+ "issue": "1501",
+ "title": "(enhancement) Default mode: files that a job writes next to the workspace (`dpkg-buildpackage` writes `../*.deb`) stay in the project folder of the user and replace theirs; the next run takes an old package, no warning, `lci status` \"ready\" (false green)",
+ "class": "enhancement",
+ "group": "shared-left-files",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51623732159",
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51623739850"
+ ],
+ "fixture": "ac-min-parent-a",
+ "commit": "34366b23496e420426f25982b5c017ed6b9b8c95",
+ "needs": [
+  "dpkg-buildpackage"
+ ],
+ "run": [
+  "echo \"built and signed by the user\" > ../ac-tool_1.1_all.deb; lci run --json --no-cache; echo \"DIFF::deb=$(head -c 7 ../ac-tool_1.1_all.deb)\"",
+  "git fetch -q \"$FIXTURES\" fx/ac-min-parent-b && git checkout -q FETCH_HEAD -- . && git commit -qm b && echo DIFF::b=yes; lci run --json --no-cache"
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/deb", "is": "success"},
+  {"step": 2, "fact": "marker b", "is": "yes"},
+  {"step": 2, "fact": "job ci.yml/deb step 2", "is": "success"}
+ ],
+ "check": [
+  {"step": 1, "fact": "marker deb", "still": "!<arch>", "fixed": "built a"},
+  {"step": 2, "fact": "job ci.yml/deb", "still": "success", "fixed": "failure"},
+  {"step": 2, "fact": "warning (?i)\\.deb|\\.changes|above the|parent folder|next to", "still": false, "fixed": true, "enough": true}
+ ]
+}
