@@ -1,0 +1,13 @@
+name: ls-event
+on: push
+jobs:
+  keys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          jq -r '[.|del(.repository,.sender)|paths|map(if type=="number" then "0" else . end)|join(".")]|unique|"DIFF::event=" + join(",")' "$GITHUB_EVENT_PATH"
+          jq -r '"DIFF::repo=" + (.repository|keys|join(","))' "$GITHUB_EVENT_PATH"
+          jq -r '"DIFF::nulls=" + ([to_entries[]|select(.value==null)|.key]|join(","))' "$GITHUB_EVENT_PATH"
+          jq -r '"DIFF::lens=" + ([.commits[]|[(.added,.modified,.removed|length),.distinct,(.author|keys|join("/"))]]|tostring)' "$GITHUB_EVENT_PATH"
+          jq -r '"DIFF::compare=" + (.compare|sub("[0-9a-f]{12,40}";"X";"g"))' "$GITHUB_EVENT_PATH"
