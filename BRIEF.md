@@ -387,6 +387,7 @@ MU (artifact pipelines in the shared run workspace of ADR 0195, slots against LC
 MR (24 projects made by framework generators, with planted bugs, Linux only): #1357-#1359 (mr1 #1357, mr2 #1358, mr3 #1359). In 23 of 24 lci --isolate failed the same jobs and steps as GitHub. Remove CLAUDE*, AI_AGENT and other agent variables from the env before you compare.
 MY (1,425 claims of README, the docs, the help and the schema, more than 8,000 JSON outputs validated, Linux only; findings/my_claims.json): #1360-#1374 (my1 #1360, my2 #1361, my3 #1362, my4 #1363, my5 #1364, my6 #1365, my7 #1366, my8 #1367, my9 #1368, my10 #1369, my11 #1370, my12 #1371, my13 #1372, my14 #1373, my15 #1374), comments #1143, #1264.
 MT (each key of .lci.yml over 66 commit states with their own GitHub runs, about 1,450 history runs, Linux only): #1375-#1376 (mt1 #1375, mt2 #1376), comments #1110, #1150. The history states are the branches fx/mt-h-*.
+MW (same red, same reason: failed step, exit code, annotations, error text and repair loop of 780 jobs that are red on both sides, Linux only): #1377-#1383 (mw1 #1377, mw2 #1378, mw3 #1379, mw4 #1380, mw5 #1381, mw6 #1382, mw7 #1383), comments #961, #1048, #1359.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
