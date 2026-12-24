@@ -1,0 +1,82 @@
+name: ci m009
+on:
+  push:
+    branches:
+      - main
+      - 'fx/**'
+permissions:
+  contents: read
+concurrency:
+  group: ci-m009-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  APP_ENV: ci
+  LOG_LEVEL: info
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      files: ${{ steps.count.outputs.files }}
+      run-api: ${{ steps.count.outputs.run-api }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check syntax
+        run: |
+          for f in src/*.js; do
+            node --check "$f"
+          done
+      - name: Count files
+        id: count
+        run: |
+          echo "files=$(ls src/*.js | wc -l)" >> "$GITHUB_OUTPUT"
+          echo "run-api=true" >> "$GITHUB_OUTPUT"
+  test:
+    needs: lint
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        node: [22, 24]
+        suite: [unit, api]
+        exclude:
+          - node: 22
+            suite: api
+        include:
+          - node: 24
+            suite: api
+            coverage: true
+    env:
+      LOG_LEVEL: debug
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Run tests
+        if: matrix.suite == unit || needs.lint.outputs.run-api == 'true'
+        run: npm run "test:$SUITE"
+        env:
+          SUITE: ${{ matrix.suite }}
+      - name: Coverage
+        if: ${{ matrix.coverage }}
+        run: echo "DIFF::coverage=on"
+      - name: Show setup
+        run: |
+          echo "DIFF::node=$(node -p 'process.versions.node.split(".")[0]')"
+          echo "DIFF::env=$APP_ENV/$LOG_LEVEL"
+  report:
+    needs: [lint, test]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report
+        run: |
+          echo "DIFF::files=${{ needs.lint.outputs.files }}"
+          echo "DIFF::result=${{ needs.test.result }}"
+      - name: All green
+        if: needs.lint.result != 'success' || needs.test.result != 'success'
+        run: exit 1
