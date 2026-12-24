@@ -1,0 +1,378 @@
+name: mu5
+on: push
+permissions: {contents: read}
+jobs:
+  j0:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    env: {LEG: "j0"}
+    steps:
+      - name: probe pre
+        shell: bash {0}
+        run: |
+          mkdir -p "$RUNNER_TEMP/_mu"
+          cat > "$RUNNER_TEMP/_mu/probe.sh" <<'MU_EOF'
+          #!/bin/bash
+          # probe.sh <name>: prints P|<name>|<line> and one DIFF:: hash per section
+          n=$1; cd "$GITHUB_WORKSPACE" || { echo "DIFF::${n}_nows=1"; exit 0; }
+          sec() { local k=$1; local t; t=$(cat); printf '%s\n' "$t" | sed "s/^/P|$n|$k|/"; echo "DIFF::${n}_$k=$(printf '%s' "$t" | sha256sum | cut -c1-10)"; }
+          find . -name .git -prune -o -printf '%P|%y|%m|%l|%n\n' 2>&1 | LC_ALL=C sort | sed 's/|\(d\)|\([0-9]*\)|\(.*\)|[0-9]*$/|\1|\2|\3|/' | sec tree
+          find . -name .git -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum | sec hash
+          ls -A "$GITHUB_WORKSPACE/.." | sed "s/^$(basename "$GITHUB_WORKSPACE")\$/WS/" | sec parent
+          ls -A "$RUNNER_TEMP" | grep -v '^_\|^git-credentials-\|\.sh$' | sec temp
+          [ -L "$GITHUB_WORKSPACE" ] && echo link | sec wslink
+          if [ -e .git ]; then
+            { git status --porcelain --ignored 2>&1; git symbolic-ref -q HEAD || echo detached; git stash list; git worktree list | wc -l; } | sec status
+            git for-each-ref --format='%(refname) %(objecttype)' | grep -v '^refs/remotes/origin/' | sec refs
+            git config --local --list | grep -v 'extraheader\|includeif\|^remote.origin.url' | LC_ALL=C sort | sec config
+            { git ls-files -v; git ls-files -s | awk '{print $1,$3,$4}'; } | sec index
+            { ls .git/hooks | grep -v '\.sample$'; ls -A .git | grep -v '^lci-slot$\|^logs$\|^FETCH_HEAD$\|^packed-refs$\|^ORIG_HEAD$\|^branches$\|^COMMIT_EDITMSG$'; cat .git/info/exclude | grep -v '^#'; } | sec gitdir
+            { git rev-list --count HEAD; git log -1 --format=%s; } | sec head
+            find . -name .git -prune -o -newermt '2027-06-01' -print | sec future
+          fi
+          true
+          MU_EOF
+          bash "$RUNNER_TEMP/_mu/probe.sh" pre
+      - uses: actions/checkout@v5
+        with: {"fetch-depth": 0}
+      - name: probe post
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" post
+      - name: probe dl
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" dl
+      - name: work
+        shell: bash {0}
+        run: |
+          mkdir -p dist; echo "$LEG $GITHUB_WORKSPACE/dist" | sed "s,$GITHUB_WORKSPACE,WS," > dist/$LEG.txt; cp a.txt dist/a-$LEG.txt 2>/dev/null; true
+      - uses: actions/upload-artifact@v4
+        with: {name: "art-j0", path: dist}
+      - name: mutate
+        shell: bash {0}
+        run: |
+          touch .git/index.lock .git/HEAD.lock .git/config.lock .git/shallow.lock
+          exit 0
+  j1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [j0]
+    env: {LEG: "j1"}
+    steps:
+      - name: probe pre
+        shell: bash {0}
+        run: |
+          mkdir -p "$RUNNER_TEMP/_mu"
+          cat > "$RUNNER_TEMP/_mu/probe.sh" <<'MU_EOF'
+          #!/bin/bash
+          # probe.sh <name>: prints P|<name>|<line> and one DIFF:: hash per section
+          n=$1; cd "$GITHUB_WORKSPACE" || { echo "DIFF::${n}_nows=1"; exit 0; }
+          sec() { local k=$1; local t; t=$(cat); printf '%s\n' "$t" | sed "s/^/P|$n|$k|/"; echo "DIFF::${n}_$k=$(printf '%s' "$t" | sha256sum | cut -c1-10)"; }
+          find . -name .git -prune -o -printf '%P|%y|%m|%l|%n\n' 2>&1 | LC_ALL=C sort | sed 's/|\(d\)|\([0-9]*\)|\(.*\)|[0-9]*$/|\1|\2|\3|/' | sec tree
+          find . -name .git -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum | sec hash
+          ls -A "$GITHUB_WORKSPACE/.." | sed "s/^$(basename "$GITHUB_WORKSPACE")\$/WS/" | sec parent
+          ls -A "$RUNNER_TEMP" | grep -v '^_\|^git-credentials-\|\.sh$' | sec temp
+          [ -L "$GITHUB_WORKSPACE" ] && echo link | sec wslink
+          if [ -e .git ]; then
+            { git status --porcelain --ignored 2>&1; git symbolic-ref -q HEAD || echo detached; git stash list; git worktree list | wc -l; } | sec status
+            git for-each-ref --format='%(refname) %(objecttype)' | grep -v '^refs/remotes/origin/' | sec refs
+            git config --local --list | grep -v 'extraheader\|includeif\|^remote.origin.url' | LC_ALL=C sort | sec config
+            { git ls-files -v; git ls-files -s | awk '{print $1,$3,$4}'; } | sec index
+            { ls .git/hooks | grep -v '\.sample$'; ls -A .git | grep -v '^lci-slot$\|^logs$\|^FETCH_HEAD$\|^packed-refs$\|^ORIG_HEAD$\|^branches$\|^COMMIT_EDITMSG$'; cat .git/info/exclude | grep -v '^#'; } | sec gitdir
+            { git rev-list --count HEAD; git log -1 --format=%s; } | sec head
+            find . -name .git -prune -o -newermt '2027-06-01' -print | sec future
+          fi
+          true
+          MU_EOF
+          bash "$RUNNER_TEMP/_mu/probe.sh" pre
+      - uses: actions/checkout@v5
+        with: {"fetch-depth": 0}
+      - name: probe post
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" post
+      - uses: actions/download-artifact@v5
+        with: {"pattern": "art-j0*", "path": "in/j0"}
+      - name: probe dl
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" dl
+      - name: work
+        shell: bash {0}
+        run: |
+          mkdir -p dist; echo "$LEG $GITHUB_WORKSPACE/dist" | sed "s,$GITHUB_WORKSPACE,WS," > dist/$LEG.txt; cp a.txt dist/a-$LEG.txt 2>/dev/null; true
+      - uses: actions/upload-artifact@v4
+        with: {name: "art-j1", path: dist}
+      - name: mutate
+        shell: bash {0}
+        run: |
+          (cd ..; rm -rf "$GITHUB_WORKSPACE"; echo f > "$GITHUB_WORKSPACE")
+          exit 0
+  j2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [j0, j1]
+    env: {LEG: "j2"}
+    steps:
+      - name: probe pre
+        shell: bash {0}
+        run: |
+          mkdir -p "$RUNNER_TEMP/_mu"
+          cat > "$RUNNER_TEMP/_mu/probe.sh" <<'MU_EOF'
+          #!/bin/bash
+          # probe.sh <name>: prints P|<name>|<line> and one DIFF:: hash per section
+          n=$1; cd "$GITHUB_WORKSPACE" || { echo "DIFF::${n}_nows=1"; exit 0; }
+          sec() { local k=$1; local t; t=$(cat); printf '%s\n' "$t" | sed "s/^/P|$n|$k|/"; echo "DIFF::${n}_$k=$(printf '%s' "$t" | sha256sum | cut -c1-10)"; }
+          find . -name .git -prune -o -printf '%P|%y|%m|%l|%n\n' 2>&1 | LC_ALL=C sort | sed 's/|\(d\)|\([0-9]*\)|\(.*\)|[0-9]*$/|\1|\2|\3|/' | sec tree
+          find . -name .git -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum | sec hash
+          ls -A "$GITHUB_WORKSPACE/.." | sed "s/^$(basename "$GITHUB_WORKSPACE")\$/WS/" | sec parent
+          ls -A "$RUNNER_TEMP" | grep -v '^_\|^git-credentials-\|\.sh$' | sec temp
+          [ -L "$GITHUB_WORKSPACE" ] && echo link | sec wslink
+          if [ -e .git ]; then
+            { git status --porcelain --ignored 2>&1; git symbolic-ref -q HEAD || echo detached; git stash list; git worktree list | wc -l; } | sec status
+            git for-each-ref --format='%(refname) %(objecttype)' | grep -v '^refs/remotes/origin/' | sec refs
+            git config --local --list | grep -v 'extraheader\|includeif\|^remote.origin.url' | LC_ALL=C sort | sec config
+            { git ls-files -v; git ls-files -s | awk '{print $1,$3,$4}'; } | sec index
+            { ls .git/hooks | grep -v '\.sample$'; ls -A .git | grep -v '^lci-slot$\|^logs$\|^FETCH_HEAD$\|^packed-refs$\|^ORIG_HEAD$\|^branches$\|^COMMIT_EDITMSG$'; cat .git/info/exclude | grep -v '^#'; } | sec gitdir
+            { git rev-list --count HEAD; git log -1 --format=%s; } | sec head
+            find . -name .git -prune -o -newermt '2027-06-01' -print | sec future
+          fi
+          true
+          MU_EOF
+          bash "$RUNNER_TEMP/_mu/probe.sh" pre
+      - uses: actions/checkout@v5
+      - name: probe post
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" post
+      - name: probe dl
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" dl
+      - name: work
+        shell: bash {0}
+        run: |
+          mkdir -p dist; echo "$LEG $GITHUB_WORKSPACE/dist" | sed "s,$GITHUB_WORKSPACE,WS," > dist/$LEG.txt; cp a.txt dist/a-$LEG.txt 2>/dev/null; true
+      - name: mutate
+        shell: bash {0}
+        run: |
+          echo m >> a.txt; git -c user.name=x -c user.email=x@example.invalid commit -qam c; git tag t1; git branch side; echo s >> b.txt; git -c user.name=x -c user.email=x@example.invalid stash -q
+          echo m >> a.txt; git -c user.name=x -c user.email=x@example.invalid commit -qam c; git tag t1; git branch side; echo s >> b.txt; git -c user.name=x -c user.email=x@example.invalid stash -q
+          exit 0
+  j3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [j0, j2]
+    strategy: {fail-fast: false, max-parallel: 1, matrix: {m: [1, 2]}}
+    env: {LEG: "j3-${{ matrix.m }}"}
+    steps:
+      - name: probe pre
+        shell: bash {0}
+        run: |
+          mkdir -p "$RUNNER_TEMP/_mu"
+          cat > "$RUNNER_TEMP/_mu/probe.sh" <<'MU_EOF'
+          #!/bin/bash
+          # probe.sh <name>: prints P|<name>|<line> and one DIFF:: hash per section
+          n=$1; cd "$GITHUB_WORKSPACE" || { echo "DIFF::${n}_nows=1"; exit 0; }
+          sec() { local k=$1; local t; t=$(cat); printf '%s\n' "$t" | sed "s/^/P|$n|$k|/"; echo "DIFF::${n}_$k=$(printf '%s' "$t" | sha256sum | cut -c1-10)"; }
+          find . -name .git -prune -o -printf '%P|%y|%m|%l|%n\n' 2>&1 | LC_ALL=C sort | sed 's/|\(d\)|\([0-9]*\)|\(.*\)|[0-9]*$/|\1|\2|\3|/' | sec tree
+          find . -name .git -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum | sec hash
+          ls -A "$GITHUB_WORKSPACE/.." | sed "s/^$(basename "$GITHUB_WORKSPACE")\$/WS/" | sec parent
+          ls -A "$RUNNER_TEMP" | grep -v '^_\|^git-credentials-\|\.sh$' | sec temp
+          [ -L "$GITHUB_WORKSPACE" ] && echo link | sec wslink
+          if [ -e .git ]; then
+            { git status --porcelain --ignored 2>&1; git symbolic-ref -q HEAD || echo detached; git stash list; git worktree list | wc -l; } | sec status
+            git for-each-ref --format='%(refname) %(objecttype)' | grep -v '^refs/remotes/origin/' | sec refs
+            git config --local --list | grep -v 'extraheader\|includeif\|^remote.origin.url' | LC_ALL=C sort | sec config
+            { git ls-files -v; git ls-files -s | awk '{print $1,$3,$4}'; } | sec index
+            { ls .git/hooks | grep -v '\.sample$'; ls -A .git | grep -v '^lci-slot$\|^logs$\|^FETCH_HEAD$\|^packed-refs$\|^ORIG_HEAD$\|^branches$\|^COMMIT_EDITMSG$'; cat .git/info/exclude | grep -v '^#'; } | sec gitdir
+            { git rev-list --count HEAD; git log -1 --format=%s; } | sec head
+            find . -name .git -prune -o -newermt '2027-06-01' -print | sec future
+          fi
+          true
+          MU_EOF
+          bash "$RUNNER_TEMP/_mu/probe.sh" pre
+      - uses: actions/checkout@v5
+        with: {"ref": "${{ github.sha }}"}
+      - name: probe post
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" post
+      - uses: actions/download-artifact@v5
+        with: {"pattern": "art-j0*", "path": "in/j0"}
+      - name: probe dl
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" dl
+      - name: work
+        shell: bash {0}
+        run: |
+          mkdir -p dist; echo "$LEG $GITHUB_WORKSPACE/dist" | sed "s,$GITHUB_WORKSPACE,WS," > dist/$LEG.txt; cp a.txt dist/a-$LEG.txt 2>/dev/null; true
+      - uses: actions/upload-artifact@v4
+        with: {name: "art-j3-${{ matrix.m }}", path: dist}
+      - name: mutate
+        shell: bash {0}
+        run: |
+          git worktree add -q ../wt HEAD
+          echo n > new.txt; git add new.txt; git rm -q --cached b.txt; git add -N .
+          exit 0
+  j4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [j2, j3]
+    strategy: {fail-fast: false, max-parallel: 1, matrix: {m: [1, 2]}}
+    env: {LEG: "j4-${{ matrix.m }}"}
+    steps:
+      - name: probe pre
+        shell: bash {0}
+        run: |
+          mkdir -p "$RUNNER_TEMP/_mu"
+          cat > "$RUNNER_TEMP/_mu/probe.sh" <<'MU_EOF'
+          #!/bin/bash
+          # probe.sh <name>: prints P|<name>|<line> and one DIFF:: hash per section
+          n=$1; cd "$GITHUB_WORKSPACE" || { echo "DIFF::${n}_nows=1"; exit 0; }
+          sec() { local k=$1; local t; t=$(cat); printf '%s\n' "$t" | sed "s/^/P|$n|$k|/"; echo "DIFF::${n}_$k=$(printf '%s' "$t" | sha256sum | cut -c1-10)"; }
+          find . -name .git -prune -o -printf '%P|%y|%m|%l|%n\n' 2>&1 | LC_ALL=C sort | sed 's/|\(d\)|\([0-9]*\)|\(.*\)|[0-9]*$/|\1|\2|\3|/' | sec tree
+          find . -name .git -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum | sec hash
+          ls -A "$GITHUB_WORKSPACE/.." | sed "s/^$(basename "$GITHUB_WORKSPACE")\$/WS/" | sec parent
+          ls -A "$RUNNER_TEMP" | grep -v '^_\|^git-credentials-\|\.sh$' | sec temp
+          [ -L "$GITHUB_WORKSPACE" ] && echo link | sec wslink
+          if [ -e .git ]; then
+            { git status --porcelain --ignored 2>&1; git symbolic-ref -q HEAD || echo detached; git stash list; git worktree list | wc -l; } | sec status
+            git for-each-ref --format='%(refname) %(objecttype)' | grep -v '^refs/remotes/origin/' | sec refs
+            git config --local --list | grep -v 'extraheader\|includeif\|^remote.origin.url' | LC_ALL=C sort | sec config
+            { git ls-files -v; git ls-files -s | awk '{print $1,$3,$4}'; } | sec index
+            { ls .git/hooks | grep -v '\.sample$'; ls -A .git | grep -v '^lci-slot$\|^logs$\|^FETCH_HEAD$\|^packed-refs$\|^ORIG_HEAD$\|^branches$\|^COMMIT_EDITMSG$'; cat .git/info/exclude | grep -v '^#'; } | sec gitdir
+            { git rev-list --count HEAD; git log -1 --format=%s; } | sec head
+            find . -name .git -prune -o -newermt '2027-06-01' -print | sec future
+          fi
+          true
+          MU_EOF
+          bash "$RUNNER_TEMP/_mu/probe.sh" pre
+      - uses: actions/checkout@v5
+        with: {"fetch-depth": 2}
+      - name: probe post
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" post
+      - name: probe dl
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" dl
+      - name: work
+        shell: bash {0}
+        run: |
+          mkdir -p dist; echo "$LEG $GITHUB_WORKSPACE/dist" | sed "s,$GITHUB_WORKSPACE,WS," > dist/$LEG.txt; cp a.txt dist/a-$LEG.txt 2>/dev/null; true
+      - name: mutate
+        shell: bash {0}
+        run: |
+          rm -rf .git
+          exit 0
+  j5:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [j4]
+    env: {LEG: "j5"}
+    steps:
+      - name: probe pre
+        shell: bash {0}
+        run: |
+          mkdir -p "$RUNNER_TEMP/_mu"
+          cat > "$RUNNER_TEMP/_mu/probe.sh" <<'MU_EOF'
+          #!/bin/bash
+          # probe.sh <name>: prints P|<name>|<line> and one DIFF:: hash per section
+          n=$1; cd "$GITHUB_WORKSPACE" || { echo "DIFF::${n}_nows=1"; exit 0; }
+          sec() { local k=$1; local t; t=$(cat); printf '%s\n' "$t" | sed "s/^/P|$n|$k|/"; echo "DIFF::${n}_$k=$(printf '%s' "$t" | sha256sum | cut -c1-10)"; }
+          find . -name .git -prune -o -printf '%P|%y|%m|%l|%n\n' 2>&1 | LC_ALL=C sort | sed 's/|\(d\)|\([0-9]*\)|\(.*\)|[0-9]*$/|\1|\2|\3|/' | sec tree
+          find . -name .git -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum | sec hash
+          ls -A "$GITHUB_WORKSPACE/.." | sed "s/^$(basename "$GITHUB_WORKSPACE")\$/WS/" | sec parent
+          ls -A "$RUNNER_TEMP" | grep -v '^_\|^git-credentials-\|\.sh$' | sec temp
+          [ -L "$GITHUB_WORKSPACE" ] && echo link | sec wslink
+          if [ -e .git ]; then
+            { git status --porcelain --ignored 2>&1; git symbolic-ref -q HEAD || echo detached; git stash list; git worktree list | wc -l; } | sec status
+            git for-each-ref --format='%(refname) %(objecttype)' | grep -v '^refs/remotes/origin/' | sec refs
+            git config --local --list | grep -v 'extraheader\|includeif\|^remote.origin.url' | LC_ALL=C sort | sec config
+            { git ls-files -v; git ls-files -s | awk '{print $1,$3,$4}'; } | sec index
+            { ls .git/hooks | grep -v '\.sample$'; ls -A .git | grep -v '^lci-slot$\|^logs$\|^FETCH_HEAD$\|^packed-refs$\|^ORIG_HEAD$\|^branches$\|^COMMIT_EDITMSG$'; cat .git/info/exclude | grep -v '^#'; } | sec gitdir
+            { git rev-list --count HEAD; git log -1 --format=%s; } | sec head
+            find . -name .git -prune -o -newermt '2027-06-01' -print | sec future
+          fi
+          true
+          MU_EOF
+          bash "$RUNNER_TEMP/_mu/probe.sh" pre
+      - uses: actions/checkout@v5
+        with: {"clean": "false"}
+      - name: probe post
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" post
+      - name: probe dl
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" dl
+      - name: work
+        shell: bash {0}
+        run: |
+          mkdir -p dist; echo "$LEG $GITHUB_WORKSPACE/dist" | sed "s,$GITHUB_WORKSPACE,WS," > dist/$LEG.txt; cp a.txt dist/a-$LEG.txt 2>/dev/null; true
+      - uses: actions/upload-artifact@v4
+        with: {name: "art-j5", path: dist}
+      - name: mutate
+        shell: bash {0}
+        run: |
+          mv .git ../g; echo "gitdir: ../g" > .git
+          exit 0
+  j6:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    needs: [j3, j5]
+    env: {LEG: "j6"}
+    steps:
+      - name: probe pre
+        shell: bash {0}
+        run: |
+          mkdir -p "$RUNNER_TEMP/_mu"
+          cat > "$RUNNER_TEMP/_mu/probe.sh" <<'MU_EOF'
+          #!/bin/bash
+          # probe.sh <name>: prints P|<name>|<line> and one DIFF:: hash per section
+          n=$1; cd "$GITHUB_WORKSPACE" || { echo "DIFF::${n}_nows=1"; exit 0; }
+          sec() { local k=$1; local t; t=$(cat); printf '%s\n' "$t" | sed "s/^/P|$n|$k|/"; echo "DIFF::${n}_$k=$(printf '%s' "$t" | sha256sum | cut -c1-10)"; }
+          find . -name .git -prune -o -printf '%P|%y|%m|%l|%n\n' 2>&1 | LC_ALL=C sort | sed 's/|\(d\)|\([0-9]*\)|\(.*\)|[0-9]*$/|\1|\2|\3|/' | sec tree
+          find . -name .git -prune -o -type f -print0 | LC_ALL=C sort -z | xargs -0r sha256sum | sec hash
+          ls -A "$GITHUB_WORKSPACE/.." | sed "s/^$(basename "$GITHUB_WORKSPACE")\$/WS/" | sec parent
+          ls -A "$RUNNER_TEMP" | grep -v '^_\|^git-credentials-\|\.sh$' | sec temp
+          [ -L "$GITHUB_WORKSPACE" ] && echo link | sec wslink
+          if [ -e .git ]; then
+            { git status --porcelain --ignored 2>&1; git symbolic-ref -q HEAD || echo detached; git stash list; git worktree list | wc -l; } | sec status
+            git for-each-ref --format='%(refname) %(objecttype)' | grep -v '^refs/remotes/origin/' | sec refs
+            git config --local --list | grep -v 'extraheader\|includeif\|^remote.origin.url' | LC_ALL=C sort | sec config
+            { git ls-files -v; git ls-files -s | awk '{print $1,$3,$4}'; } | sec index
+            { ls .git/hooks | grep -v '\.sample$'; ls -A .git | grep -v '^lci-slot$\|^logs$\|^FETCH_HEAD$\|^packed-refs$\|^ORIG_HEAD$\|^branches$\|^COMMIT_EDITMSG$'; cat .git/info/exclude | grep -v '^#'; } | sec gitdir
+            { git rev-list --count HEAD; git log -1 --format=%s; } | sec head
+            find . -name .git -prune -o -newermt '2027-06-01' -print | sec future
+          fi
+          true
+          MU_EOF
+          bash "$RUNNER_TEMP/_mu/probe.sh" pre
+      - uses: actions/download-artifact@v5
+        with: {"pattern": "art-j5*", "path": "in/j5", "merge-multiple": "true"}
+      - uses: actions/checkout@v5
+        with: {"fetch-tags": "true"}
+      - name: probe post
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" post
+      - uses: actions/download-artifact@v5
+        with: {"pattern": "art-j3*", "path": "in/j3", "merge-multiple": "true"}
+      - name: probe dl
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" dl
+      - name: work
+        shell: bash {0}
+        run: |
+          mkdir -p dist; echo "$LEG $GITHUB_WORKSPACE/dist" | sed "s,$GITHUB_WORKSPACE,WS," > dist/$LEG.txt; cp a.txt dist/a-$LEG.txt 2>/dev/null; true
+      - uses: actions/upload-artifact@v4
+        with: {name: "art-j6", path: dist}
+      - name: mutate
+        shell: bash {0}
+        run: |
+          rm -rf .git
+          exit 0
+      - uses: actions/checkout@v5
+      - name: probe two
+        shell: bash {0}
+        run: bash "$RUNNER_TEMP/_mu/probe.sh" two
