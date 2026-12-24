@@ -1,0 +1,35 @@
+name: af-min-androidhome2
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sign debug builds with the shared key
+        run: mkdir -p ~/.android && cp ci/debug.keystore ~/.android/debug.keystore
+      - name: Make an emulator
+        run: |
+          bin=$ANDROID_HOME/cmdline-tools/latest/bin img="system-images;android-10;default;x86"
+          yes | "$bin/sdkmanager" emulator "$img" > /dev/null
+          echo no | "$bin/avdmanager" create avd --force -n test -k "$img"
+          test -f ~/.android/avd/test.avd/config.ini
+  forgot:                    # mistakes: this job copies no key and makes no emulator
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: keytool -list -keystore ~/.android/debug.keystore -storepass android
+      - if: ${{ !cancelled() }}
+        run: test -d ~/.android/avd/test.avd
+  second:                    # correct on GitHub: no --force needed on a new machine
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - run: |
+          bin=$ANDROID_HOME/cmdline-tools/latest/bin img="system-images;android-10;default;x86"
+          yes | "$bin/sdkmanager" emulator "$img" > /dev/null
+          echo no | "$bin/avdmanager" create avd -n test -k "$img"
