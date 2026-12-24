@@ -1,0 +1,117 @@
+name: setup
+on: push
+jobs:
+  pre:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      bad: ${{ steps.a.outputs.bad }}
+      num: ${{ steps.a.outputs.num }}
+    steps:
+      - id: a
+        run: |
+          echo 'bad={"os": [1,' >> "$GITHUB_OUTPUT"
+          echo 'num=soon' >> "$GITHUB_OUTPUT"
+  env:
+    needs: pre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GOOD: 1
+      CFG: ${{ fromJSON(needs.pre.outputs.bad).os }}
+    steps: [{run: echo hi}]
+  matrix:
+    needs: pre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        os: ${{ fromJSON(needs.pre.outputs.bad) }}
+    steps: [{run: echo hi}]
+  timeout:
+    needs: pre
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ fromJSON(needs.pre.outputs.num) }}
+    steps: [{run: echo hi}]
+  cont:
+    needs: pre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: ${{ needs.pre.outputs.num }}
+    steps: [{run: echo hi}]
+  cond:
+    needs: pre
+    if: fromJSON(needs.pre.outputs.bad).os == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{run: echo hi}]
+  runson:
+    needs: pre
+    runs-on: ${{ fromJSON(needs.pre.outputs.bad).os }}
+    timeout-minutes: 5
+    steps: [{run: echo hi}]
+  image:
+    needs: pre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: alpine:0.0.1-none
+    steps: [{run: echo hi}]
+  cimage:
+    needs: pre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: ${{ fromJSON(needs.pre.outputs.bad).os }}
+    steps: [{run: echo hi}]
+  outputs:
+    needs: pre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      ok: 1
+      list: ${{ fromJSON(needs.pre.outputs.bad).os }}
+    steps: [{run: echo hi}]
+  workdir:
+    needs: pre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: servces/api}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo hi
+  stepenv:
+    needs: pre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: deploy
+        run: echo hi
+        env:
+          CFG: ${{ fromJSON(needs.pre.outputs.bad).os }}
+  stepif:
+    needs: pre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: deploy
+        if: fromJSON(needs.pre.outputs.bad).os == 1
+        run: echo hi
+  steptime:
+    needs: pre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: deploy
+        timeout-minutes: ${{ fromJSON(needs.pre.outputs.num) }}
+        run: echo hi
+  noaction:
+    needs: pre
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setpu
+  call:
+    needs: pre
+    uses: ./.github/workflows/reuse.yml
+    with:
+      port: ${{ fromJSON(needs.pre.outputs.num) }}
