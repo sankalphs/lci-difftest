@@ -1,0 +1,38 @@
+How to read the numbers:
+
+- `isolate` and `reuse-iso` missed one kind of planted edit only: `lock_url` (another host in a `resolved` line of `package-lock.json`), 6 of 6. That is me2.
+- `shared` missed a removed build step in 28 of 28 commits, a removed install step in 5 of 7, and a removed source file of an npm package in 7 of 7 (the old `dist/` is still there). This is the known family of #1230; `--isolate` missed 0.
+- The false reds of `shared` in Python and Rust come from my workflow: it installs `dist/*.whl` and unpacks `target/package/*.crate`, and after a version change two versions match. A real workflow with such a glob has the same problem.
+- Python, one false red in `isolate` and one in `reuse-iso`: both are click, whose pager test (`tests/test_utils.py::test_echo_via_pager`) fails now and then. It failed in 1 of 5 repeated clean runs of one commit. The failing test of these two steps was not kept, so the cause is probable, not proven.
+- Six click steps where a clean run and an isolated mode did not agree, and the six `lock_url` steps, had a second clean run (`me_walk.py recheck`); a job that is green in one of the two clean runs counts as green. This changed five click steps and no other.
+- "clean red" without a planted edit: itsdangerous and packaging, and old iniconfig, pflag and tilt releases, fail in the clean run too. In those steps the test jobs say nothing.
+- 336 steps, 25 packages: seed 12 for all but iniconfig, and older walks with seeds 1 and 2 for some. The `reuse` column (shared with `reuse:`) of go, py, rb and rs has only the older walks. Not complete: npm-send (5 steps, stopped by my clean-up), rs-hex (9, time limit), testify (1, stopped at the end). fnv, pluggy, qs and more-itertools were prepared but not walked.
+
+## What matched
+
+- `me_slotgit.sh`: 20 commits (fetch-depth 0, 1, 2, sparse checkout, filter, moved and deleted tags, orphan, merge, file mode, link to folder) where each job leaves damage in the slot (local config, hooks, tags, branches, stash, worktree, bisect, replace, skip-worktree, lock files, `info/exclude`). The next job in the reused slot saw the same refs, config, files and status as with `LCI_SLOTS=0`. Only the marker `.git/lci-slot` and the empty folder `.git/branches` differ.
+- `me_slotfiles.sh`: 19 commits (tracked to ignored and back, folder to submodule and back, submodule bump, move and removal, `ident`, odd names, link to folder, revert, checkout of an old commit): the same files in the reused slot.
+- `me_seq.py`: renamed workspace, extra package, npm path, `file:` dependency, `.npmrc` and `bin` changes: all modes equal to the clean run.
+- `git bisect run lci run` finds the right commit; `lci run --failed` after a renamed job stops with `usage.unknown_job`; a slot with deleted git files repairs itself.
+- `me-min-cargotime`: a `target` folder from actions/cache is built again when the job has another environment, as on GitHub.
+- `reuse: [npm-ci-snapshot]` is right with `--isolate` in me3, me4 and me6.
+
+## Not verified
+
+- The walk steps themselves on GitHub; only the minimal fixtures ran there.
+- me1: generated files that sort before their source, or that are large (order and time of the checkout on GitHub).
+- me2: `bundle install` with a private source passes at the command line; pnpm and yarn were not tested. me5: hatch and poetry only with lci. me6: the submodule form and the `postinstall` form only with lci.
+- Submodule changes were tested by `me_slotfiles.sh` and by hand, not in the walk. The npm walks use my small checks, as the npm archives have no tests.
+- `actions_cache: persist` over a history, a changed `rust-toolchain`, jobs in containers.
+- `chalk`, `yargs-parser`, `pkg/errors` and `sortedcontainers` could not be used (ESM only, no go.mod, build fails).
+
+## Rule slips
+
+- `yarn install` as root ignored HOME and wrote one entry (`npm-ms-2.1.3-...`) into `/usr/local/share/.cache/yarn/v6`. It is outside my folder, so it was not removed.
+- Disk: my folder was above its limit for a part of the time (4.1 GB at 00:07 UTC, 4.4 GB at 00:46 UTC; often between 2 and 4 GB).
+- I removed the home folder that the driver uses for its commits while walks were running; one walk (npm-send) ended early. The folder was made again.
+- The load of the machine was about 30 at times (up to 4 walks in parallel).
+
+## Duplicate check
+
+Titles and texts of the issues up to #1264 (with those of MB, MD, MF and MG) and of the other findings files. me1 is close to #966 (there: files from actions/cache). me5 is close to #1171 and #1122 (there: a later commit; here: another job of the first run, main only). me6 continues #559. me4 and me5 have their origin in ADR 0195, as finding nc5.
