@@ -1,0 +1,39 @@
+name: CI
+on: push
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run typecheck
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-artifact@v5
+        with: { name: build, path: build, include-hidden-files: true, retention-days: 1 }
+  smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    env: { NODE_ENV: production, SHOP: Corner }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --omit=dev
+      - uses: actions/download-artifact@v5
+        with: { name: build, path: build }
+      - run: |
+          PORT=3407 npm start &
+          for i in $(seq 1 40); do curl -sf localhost:3407 && break; sleep 0.5; done; echo
+      - run: |
+          echo "DIFF::h1=$(curl -s localhost:3407 | grep -o '<h1[^>]*>[^<]*')"
+          echo "DIFF::dev=$(ls node_modules | grep -c '^vite$')"
+          test -d node_modules/typescript    # planted bug: no dev dependencies here
