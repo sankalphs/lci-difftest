@@ -1,0 +1,63 @@
+name: Python package
+on: [push]
+jobs:
+  matrix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        python-version: ["pypy3.10", "3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ matrix.python-version }}"}
+      - run: |
+          python -c "import sys; print('DIFF::v=%d.%d %s' % (sys.version_info[0], sys.version_info[1], sys.implementation.name))"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install pytest -r requirements.txt
+      - run: pytest tests.py --doctest-modules --junitxml=junit/test-results-${{ matrix.python-version }}.xml
+      - uses: actions/upload-artifact@v4
+        with: {name: "pytest-results-${{ matrix.python-version }}", path: "junit/test-results-${{ matrix.python-version }}.xml"}
+        if: ${{ always() }}
+  cov:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12', cache: 'pip', architecture: 'x64'}
+      - run: pip install -r requirements.txt
+      - run: |
+          pip install pytest pytest-cov
+          pytest tests.py --doctest-modules --junitxml=junit/test-results.xml --cov=com --cov-report=xml --cov-report=html
+      - run: echo "DIFF::cov=$(ls -d coverage.xml htmlcov junit | tr '\n' ' ')"
+      - id: piptest
+        run: pip test
+        continue-on-error: true
+      - run: echo "DIFF::pt=${{ steps.piptest.outcome }}"
+  ruff:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.x'}
+      - run: pipx install ruff
+      - run: ruff check --output-format=github --target-version=py39
+      - run: ruff format --diff --target-version=py39
+        continue-on-error: true
+  tox:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix:
+        python: ["3.9", "3.11"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with: {python-version: "${{ matrix.python }}"}
+      - run: pip install tox
+      - run: tox -e py
+      - run: echo "DIFF::tox=$(ls .tox | tr '\n' ' ') $(.tox/py/bin/python -c 'import sys; print(sys.version_info[1])')"

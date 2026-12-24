@@ -1,0 +1,62 @@
+name: services
+on: push
+jobs:
+  container-job:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: node:20-bookworm-slim
+    services:
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - run: |
+          node -e "
+          const s=require('net').connect(process.env.REDIS_PORT, process.env.REDIS_HOST, () => s.write('PING\r\n'));
+          s.on('data', d => { console.log('DIFF::redis=' + String(d).trim()); s.end() })"
+        env: {REDIS_HOST: redis, REDIS_PORT: 6379}
+      - run: echo "DIFF::c=${{ job.container.id != '' }} ${{ job.container.network != '' }} ${{ job.services.redis.id != '' }}"
+  runner-job:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      nginx:
+        image: nginx:1.27-alpine
+        ports: ['8080:80']
+      redis:
+        image: redis:7-alpine
+        ports: [6379/tcp]
+        command: redis-server --databases 3
+        entrypoint: docker-entrypoint.sh
+      off:
+        image: ${{ github.event_name == 'schedule' && 'nginx' || '' }}
+    steps:
+      - run: |
+          for i in 1 2 3 4 5 6 7 8 9 10; do curl -sf localhost:8080 >/dev/null && break; sleep 1; done
+          echo "DIFF::ng=$(curl -s -o /dev/null -w '%{http_code}' localhost:${{ job.services.nginx.ports['80'] }})"
+          exec 3<>/dev/tcp/localhost/${{ job.services.redis.ports['6379'] }}; printf 'CONFIG GET databases\r\nQUIT\r\n' >&3; echo "DIFF::db=$(tr -d '\r' <&3 | tr '\n' ' ')"
+          echo "DIFF::off=[${{ job.services.off.id }}]"
+  cont:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container:
+      image: node:20-bookworm-slim
+      env: {NODE_ENV: development}
+      ports: [80]
+      volumes: [my_docker_volume_lv:/volume_mount]
+      options: --cpus 1
+    steps:
+      - run: (ls /.dockerenv && echo Found /.dockerenv) || (echo No dockerenv)
+      - run: echo "DIFF::c=$NODE_ENV $(test -d /volume_mount && echo vol) $0 $PWD $GITHUB_WORKSPACE"
+      - run: echo "DIFF::b=$BASH_VERSION" | cut -c1-9
+        shell: bash
+  dockstep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: docker://alpine:3.20
+        with: {args: 'echo DIFF::al=ran', entrypoint: ''}

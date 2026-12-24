@@ -1,0 +1,34 @@
+name: Call a reusable workflow
+run-name: caller by lv
+on: push
+env: {CALLER_ENV: nothere}
+jobs:
+  call-workflow-passing-data:
+    permissions: {contents: read}
+    uses: ./.github/workflows/reusable.yml
+    with:
+      config-path: .github/labeler.yml
+      num: 7
+      flag: true
+    secrets:
+      envPAT: dummy
+  matrixed:
+    strategy:
+      matrix:
+        target: [dev, stage, prod]
+    uses: ./.github/workflows/deploy.yml
+    with:
+      target: ${{ matrix.target }}
+  inherit:
+    uses: $/.github/workflows/nest1.yml
+    secrets: inherit
+  use:
+    needs: [call-workflow-passing-data, matrixed, inherit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "DIFF::out=${{ needs.call-workflow-passing-data.outputs.firstword }} ${{ needs.call-workflow-passing-data.outputs.secondword }}"
+          echo "DIFF::mat=${{ needs.matrixed.outputs.t != '' }} ${{ needs.matrixed.result }}"
+          echo "DIFF::nest=${{ needs.inherit.outputs.deep }}"
+          echo "DIFF::cenv=$CALLER_ENV"

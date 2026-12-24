@@ -1,0 +1,171 @@
+name: syntax page
+run-name: Deploy to ${{ github.ref_name }} by lv
+on:
+  push:
+    branches: ['**']
+    paths: ['**', '!docs/**']
+permissions:
+  contents: read
+env:
+  SERVER: production
+  DAY_OF_WEEK: Monday
+defaults:
+  run:
+    shell: bash
+    working-directory: ./scripts
+jobs:
+  defaults:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {SERVER: job, Greeting: Hello}
+    steps:
+      - uses: actions/checkout@v6
+      - run: bash x.sh; echo "DIFF::opts=$-"; set -o | grep pipefail | sed 's/^/DIFF::pf=/'
+      - run: echo "DIFF::env=$Greeting $First_Name $SERVER, today is $DAY_OF_WEEK"
+        if: ${{ env.DAY_OF_WEEK == 'Monday' }}
+        env: {First_Name: Mona, SERVER: step}
+      - run: echo "DIFF::wd=${PWD#$GITHUB_WORKSPACE}"
+        working-directory: ./lib
+      - run: echo "DIFF::sh=$-"
+        shell: sh
+      - run: |
+          import os
+          print("DIFF::py=" + os.path.basename(os.getcwd()))
+        shell: python
+      - run: print "DIFF::perl=ok $ENV{SERVER}\n";
+        shell: perl {0}
+      - run: Write-Output "DIFF::pwsh=$env:SERVER $ErrorActionPreference"
+        shell: pwsh
+      - if: ${{ ! startsWith(github.ref, 'refs/tags/') }}
+        run: echo "DIFF::nottag=ran"
+      - if: (!startsWith(github.ref, 'refs/heads/'))
+        run: echo "DIFF::bad=ran"
+      - id: s
+        continue-on-error: true
+        run: exit 3
+      - run: echo "DIFF::coe=${{ steps.s.outcome }}/${{ steps.s.conclusion }}/${{ job.status }}"
+  job1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: .}}
+    outputs:
+      output1: ${{ steps.step1.outputs.test }}
+      output2: ${{ steps.step2.outputs.test }}
+    steps:
+      - id: step1
+        run: echo "test=hello" >> "$GITHUB_OUTPUT"
+      - id: step2
+        run: echo "test=world" >> "$GITHUB_OUTPUT"
+  job2:
+    runs-on: ubuntu-latest
+    needs: job1
+    timeout-minutes: 5
+    steps:
+      - env:
+          OUTPUT1: ${{needs.job1.outputs.output1}}
+          OUTPUT2: ${{needs.job1.outputs.output2}}
+        working-directory: ${{ github.workspace }}
+        run: echo "DIFF::out=$OUTPUT1 $OUTPUT2"
+  matrix:
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        fruit: [apple, pear]
+        animal: [cat, dog]
+        include:
+          - color: green
+          - color: pink
+            animal: cat
+          - fruit: apple
+            shape: circle
+          - fruit: banana
+          - fruit: banana
+            animal: cat
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::m${{ strategy.job-index }}/${{ strategy.job-total }}/${{ strategy.max-parallel }}/${{ strategy.fail-fast }}=${{ matrix.fruit }},${{ matrix.animal }},${{ matrix.color }},${{ matrix.shape }}"
+        working-directory: /
+  mexcl:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04]
+        version: [12, 14, 16]
+        environment: [staging, production]
+        exclude:
+          - {os: ubuntu-latest, version: 12, environment: production}
+          - {os: ubuntu-24.04, version: 16}
+          - {version: 14}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::x${{ strategy.job-index }}=${{ matrix.os }} ${{ matrix.version }} ${{ matrix.environment }}"
+        working-directory: /
+  mout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      output_1: ${{ steps.gen_output.outputs.output_1 }}
+      output_2: ${{ steps.gen_output.outputs.output_2 }}
+      output_3: ${{ steps.gen_output.outputs.output_3 }}
+    strategy:
+      matrix:
+        version: [1, 2, 3]
+    steps:
+      - id: gen_output
+        working-directory: /
+        run: |
+          version="${{ matrix.version }}"
+          echo "output_${version}=${version}" >> "$GITHUB_OUTPUT"
+  mout2:
+    runs-on: ubuntu-latest
+    needs: [mout]
+    timeout-minutes: 5
+    steps:
+      - run: echo '${{ toJSON(needs.mout.outputs) }}' | tr -d ' \n' | sed 's/^/DIFF::all=/'
+        working-directory: /
+  experimental:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [6, 7]
+        experimental: [false]
+        include:
+          - version: 8
+            experimental: true
+    steps:
+      - run: echo "DIFF::e${{ matrix.version }}=ran"; test ${{ matrix.version }} != 8
+        working-directory: /
+  afterexp:
+    needs: experimental
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::after=${{ needs.experimental.result }}"
+        working-directory: /
+  onlyrepo:
+    if: github.repository == 'octo-org/octo-repo-prod'
+    runs-on: ubuntu-latest
+    steps: [{run: exit 1}]
+  chain1:
+    needs: onlyrepo
+    runs-on: ubuntu-latest
+    steps: [{run: exit 1}]
+  chain2:
+    if: ${{ always() }}
+    needs: [onlyrepo, chain1]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::chain=${{ join(needs.*.result, ',') }}"
+        working-directory: /
+  slim:
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::slim=$RUNNER_OS $RUNNER_ARCH"
+        working-directory: /

@@ -1,0 +1,39 @@
+name: actions
+on: [push]
+jobs:
+  self:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: $/.github/actions/self
+      - run: echo "DIFF::files=$(ls | wc -l)"
+  local:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - id: foo
+        uses: ./.github/actions/hello
+        with: {who-to-greet: 'Mona the Octocat'}
+      - run: goodbye.sh; echo "DIFF::random=random-number $RANDOM_NUMBER"
+        env: {RANDOM_NUMBER: "${{ steps.foo.outputs.random-number }}"}
+      - id: js
+        uses: ./.github/actions/js
+        with: {who-to-greet: Mona, old: x}
+      - run: echo "DIFF::t=${{ steps.js.outputs.time }}"
+      - id: hello
+        uses: ./.github/actions/dock
+        with: {who-to-greet: 'Mona the Octocat'}
+      - run: echo "DIFF::dt=${{ steps.hello.outputs.time }} $fromdock"
+      - uses: docker://alpine:3.20
+        with:
+          entrypoint: /bin/echo
+          args: DIFF::dockeruse=The ${{ github.event_name }} event triggered this step.
+  notgiven:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./.github/actions/js
+      - run: exit 1
+      - run: echo "DIFF::no=ran"

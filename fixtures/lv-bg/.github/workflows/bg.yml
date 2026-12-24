@@ -1,0 +1,77 @@
+name: background
+on: push
+jobs:
+  waitex:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: build-frontend
+        run: echo "v=front" >> $GITHUB_OUTPUT; echo "DIFF::front=ran"
+        background: true
+      - id: build-backend
+        run: echo "v=back" >> $GITHUB_OUTPUT; echo "DIFF::back=ran"
+        background: true
+      - wait: [build-frontend, build-backend]
+      - run: echo "DIFF::w=${{ steps.build-frontend.outputs.v }} ${{ steps.build-backend.outputs.v }}"
+  waitall:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: lint
+        background: true
+        run: exit 1
+      - id: test
+        background: true
+        run: echo "DIFF::test=ran"
+      - wait-all:
+      - run: echo "DIFF::after=ran"
+      - if: failure()
+        run: echo "DIFF::f=${{ steps.lint.outcome }} ${{ steps.test.outcome }}"
+  cancelex:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: server
+        background: true
+        run: |
+          trap 'exit 0' INT TERM
+          for i in $(seq 100); do sleep 1; done
+      - run: echo "DIFF::use=ran"
+      - cancel: server
+      - run: echo "DIFF::c=${{ steps.server.outcome }} ${{ job.status }}"
+  par:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - parallel:
+          - name: a
+            run: echo "DIFF::pa=ran"
+          - name: b
+            id: b
+            run: echo "x=1" >> $GITHUB_OUTPUT
+      - run: echo "DIFF::p=${{ steps.b.outputs.x }}"
+  implicit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - background: true
+        run: sleep 2; echo "DIFF::late=ran"
+      - run: echo "DIFF::first=ran"
+  envs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: {group: lv-bg-prod, queue: max}
+    steps:
+      - run: echo "DIFF::q=ran"
+  envs2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: {group: LV-BG-PROD, queue: max}
+    steps:
+      - run: echo "DIFF::q=ran"
+  envs3:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: {group: lv-bg-prod, queue: max}
+    steps:
+      - run: echo "DIFF::q=ran"

@@ -1,0 +1,97 @@
+name: build
+on: push
+env:
+  continue: true
+  time: 3
+jobs:
+  job1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.set-matrix.outputs.matrix }}
+    steps:
+      - id: set-matrix
+        run: echo "matrix={\"include\":[{\"project\":\"foo\",\"config\":\"Debug\"},{\"project\":\"bar\",\"config\":\"Release\"}]}" >> $GITHUB_OUTPUT
+      - continue-on-error: ${{ fromJSON(env.continue) }}
+        timeout-minutes: ${{ fromJSON(env.time) }}
+        run: echo "DIFF::coe=ran"; exit 1
+  job2:
+    needs: job1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      matrix: ${{ fromJSON(needs.job1.outputs.matrix) }}
+    steps:
+      - run: echo "DIFF::Project ${{ matrix.project }}, Config ${{ matrix.config }}=ok"
+  expr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      myNull: ${{ null }}
+      myBoolean: ${{ false }}
+      myIntegerNumber: ${{ 711 }}
+      myFloatNumber: ${{ -9.2 }}
+      myHexNumber: ${{ 0xff }}
+      myExponentialNumber: ${{ -2.99e-2 }}
+      myString: Mona the Octocat
+      myStringInBraces: ${{ 'It''s open source!' }}
+      MY_ENV_VAR: ${{ case(github.ref == 'refs/heads/main', 'production', 'development') }}
+      MY2: |-
+        ${{ case(
+          github.ref == 'refs/heads/main', 'production',
+          github.ref == 'refs/heads/staging', 'staging',
+          startsWith(github.ref, 'refs/heads/fx/'), 'fixture',
+          'unknown'
+        ) }}
+      fruits: '[{"name":"apple","quantity":1},{"name":"orange","quantity":2},{"name":"pear","quantity":1}]'
+      veg: '{"scallions":{"colors":["green","white","red"],"ediblePortions":["roots","stalks"]},"beets":{"colors":["purple","red","gold","white","pink"],"ediblePortions":["roots","stems","leaves"]},"artichokes":{"colors":["green","purple","red","black"],"ediblePortions":["hearts","stems","leaves"]}}'
+    steps:
+      - uses: actions/checkout@v6
+      - run: |
+          echo "DIFF::lit=$myNull|$myBoolean|$myIntegerNumber|$myFloatNumber|$myHexNumber|$myExponentialNumber|$myString|$myStringInBraces|$MY_ENV_VAR|$MY2"
+          echo "DIFF::cmp=${{ 'ABC' == 'abc' }} ${{ '' == 0 }} ${{ null == false }} ${{ true == '1' }} ${{ 'x' < 1 }} ${{ 'b' > 'A' }} ${{ !'' }} ${{ '0x10' == 16 }}"
+          echo "DIFF::fn=${{ contains('Hello world', 'LLO') }} ${{ contains(fromJSON('["push", "pull_request"]'), github.event_name) }} ${{ startsWith('Hello world', 'He') }} ${{ endsWith('Hello world', 'ld') }}"
+          echo "DIFF::fmt=${{ format('Hello {0} {1} {2}', 'Mona', 'the', 'Octocat') }} ${{ format('{{Hello {0} {1} {2}!}}', 'Mona', 'the', 'Octocat') }}"
+          echo "DIFF::join=${{ join(fromJSON(env.fruits).*.name, ', ') }} ${{ join(fromJSON(env.fruits).*.name) }} ${{ join('one', '-') }}"
+          echo "DIFF::veg=${{ join(fromJSON(env.veg).*.ediblePortions[0], '/') }} ${{ toJSON(fromJSON(env.veg).*.ediblePortions) != '' }}"
+          echo "DIFF::big=${{ 1000000000000000000000 }} ${{ 123456789012 }} ${{ 0.1 }}"
+          echo "DIFF::h1=${{ hashFiles('**/package-lock.json') }}"
+          echo "DIFF::h2=${{ hashFiles('/src/*.js') }}"
+          echo "DIFF::h3=${{ hashFiles('/lib/**/*.rb') }}"
+          echo "DIFF::h4=${{ hashFiles('**/package-lock.json', '**/Gemfile.lock') }}"
+          echo "DIFF::h5=${{ hashFiles('/lib/**/*.rb', '!/lib/foo/*.rb') }}"
+          echo "DIFF::h6=${{ hashFiles('nope/**') }}|"
+      - id: demo
+        continue-on-error: true
+        run: exit 1
+      - if: ${{ failure() && steps.demo.conclusion == 'failure' }}
+        run: echo "DIFF::no=ran"
+      - if: ${{ success() }}
+        run: echo "DIFF::yes=${{ steps.demo.outcome }}"
+      - if: ${{ cancelled() }}
+        run: echo "DIFF::canc=ran"
+  failing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: demo
+        run: exit 1
+      - run: echo "DIFF::skip=ran"
+      - if: ${{ failure() && steps.demo.conclusion == 'failure' }}
+        run: echo "DIFF::failed=${{ job.status }}"
+      - if: ${{ !cancelled() }}
+        run: echo "DIFF::nc=ran"
+  afterfail:
+    needs: failing
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::af=${{ needs.failing.result }}"
+  chainfail:
+    needs: afterfail
+    if: failure()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: echo "DIFF::anc=ancestor failed"

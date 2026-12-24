@@ -1,0 +1,192 @@
+name: cache modes
+on: push
+cache-mode: read
+env: {K: "lv-${{ github.sha }}-${{ github.run_attempt }}"}
+jobs:
+  seed:
+    cache-mode: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: mkdir -p p; echo seed > p/f
+      - uses: actions/cache/save@v4
+        with: {path: p, key: "${{ env.K }}-seed"}
+  m-read:
+    needs: seed
+    cache-mode: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./show
+      - run: echo "DIFF::run=[$ACTIONS_CACHE_MODE]"
+      - id: c
+        uses: actions/cache@v4
+        with: {path: p, key: "${{ env.K }}-new-read", restore-keys: "${{ env.K }}-seed"}
+      - run: echo "DIFF::c=[${{ steps.c.outputs.cache-hit }}] $(cat p/f 2>/dev/null)"; mkdir -p p; echo read > p/f; rm -rf ./q
+      - id: r
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-seed", lookup-only: true}
+      - run: echo "DIFF::r=[${{ steps.r.outputs.cache-hit }}] [${{ steps.r.outputs.cache-matched-key != '' }}] [${{ steps.r.outputs.cache-primary-key != '' }}]"
+      - id: f
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-seed", fail-on-cache-miss: true}
+      - run: echo "DIFF::f=${{ steps.f.outcome }}"
+      - id: s
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: {path: p, key: "${{ env.K }}-save-read"}
+      - run: echo "DIFF::s=${{ steps.s.outcome }}"
+  m-write:
+    needs: seed
+    cache-mode: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./show
+      - run: echo "DIFF::run=[$ACTIONS_CACHE_MODE]"
+      - id: c
+        uses: actions/cache@v4
+        with: {path: p, key: "${{ env.K }}-new-write", restore-keys: "${{ env.K }}-seed"}
+      - run: echo "DIFF::c=[${{ steps.c.outputs.cache-hit }}] $(cat p/f 2>/dev/null)"; mkdir -p p; echo write > p/f; rm -rf ./q
+      - id: r
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-seed", lookup-only: true}
+      - run: echo "DIFF::r=[${{ steps.r.outputs.cache-hit }}] [${{ steps.r.outputs.cache-matched-key != '' }}] [${{ steps.r.outputs.cache-primary-key != '' }}]"
+      - id: f
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-seed", fail-on-cache-miss: true}
+      - run: echo "DIFF::f=${{ steps.f.outcome }}"
+      - id: s
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: {path: p, key: "${{ env.K }}-save-write"}
+      - run: echo "DIFF::s=${{ steps.s.outcome }}"
+  m-write-only:
+    needs: seed
+    cache-mode: write-only
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./show
+      - run: echo "DIFF::run=[$ACTIONS_CACHE_MODE]"
+      - id: c
+        uses: actions/cache@v4
+        with: {path: p, key: "${{ env.K }}-new-write-only", restore-keys: "${{ env.K }}-seed"}
+      - run: echo "DIFF::c=[${{ steps.c.outputs.cache-hit }}] $(cat p/f 2>/dev/null)"; mkdir -p p; echo write-only > p/f; rm -rf ./q
+      - id: r
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-seed", lookup-only: true}
+      - run: echo "DIFF::r=[${{ steps.r.outputs.cache-hit }}] [${{ steps.r.outputs.cache-matched-key != '' }}] [${{ steps.r.outputs.cache-primary-key != '' }}]"
+      - id: f
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-seed", fail-on-cache-miss: true}
+      - run: echo "DIFF::f=${{ steps.f.outcome }}"
+      - id: s
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: {path: p, key: "${{ env.K }}-save-write-only"}
+      - run: echo "DIFF::s=${{ steps.s.outcome }}"
+  m-none:
+    needs: seed
+    cache-mode: none
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./show
+      - run: echo "DIFF::run=[$ACTIONS_CACHE_MODE]"
+      - id: c
+        uses: actions/cache@v4
+        with: {path: p, key: "${{ env.K }}-new-none", restore-keys: "${{ env.K }}-seed"}
+      - run: echo "DIFF::c=[${{ steps.c.outputs.cache-hit }}] $(cat p/f 2>/dev/null)"; mkdir -p p; echo none > p/f; rm -rf ./q
+      - id: r
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-seed", lookup-only: true}
+      - run: echo "DIFF::r=[${{ steps.r.outputs.cache-hit }}] [${{ steps.r.outputs.cache-matched-key != '' }}] [${{ steps.r.outputs.cache-primary-key != '' }}]"
+      - id: f
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-seed", fail-on-cache-miss: true}
+      - run: echo "DIFF::f=${{ steps.f.outcome }}"
+      - id: s
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: {path: p, key: "${{ env.K }}-save-none"}
+      - run: echo "DIFF::s=${{ steps.s.outcome }}"
+  m-inherit:
+    needs: seed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: ./show
+      - run: echo "DIFF::run=[$ACTIONS_CACHE_MODE]"
+      - id: c
+        uses: actions/cache@v4
+        with: {path: p, key: "${{ env.K }}-new-inherit", restore-keys: "${{ env.K }}-seed"}
+      - run: echo "DIFF::c=[${{ steps.c.outputs.cache-hit }}] $(cat p/f 2>/dev/null)"; mkdir -p p; echo inherit > p/f; rm -rf ./q
+      - id: r
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-seed", lookup-only: true}
+      - run: echo "DIFF::r=[${{ steps.r.outputs.cache-hit }}] [${{ steps.r.outputs.cache-matched-key != '' }}] [${{ steps.r.outputs.cache-primary-key != '' }}]"
+      - id: f
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-seed", fail-on-cache-miss: true}
+      - run: echo "DIFF::f=${{ steps.f.outcome }}"
+      - id: s
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with: {path: p, key: "${{ env.K }}-save-inherit"}
+      - run: echo "DIFF::s=${{ steps.s.outcome }}"
+  check:
+    needs: [m-read, m-write, m-write-only, m-none, m-inherit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: new-read
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-new-read", lookup-only: true}
+      - run: echo "DIFF::new-read=[${{ steps.new-read.outputs.cache-hit }}]"
+      - id: save-read
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-save-read", lookup-only: true}
+      - run: echo "DIFF::save-read=[${{ steps.save-read.outputs.cache-hit }}]"
+      - id: new-write
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-new-write", lookup-only: true}
+      - run: echo "DIFF::new-write=[${{ steps.new-write.outputs.cache-hit }}]"
+      - id: save-write
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-save-write", lookup-only: true}
+      - run: echo "DIFF::save-write=[${{ steps.save-write.outputs.cache-hit }}]"
+      - id: new-write-only
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-new-write-only", lookup-only: true}
+      - run: echo "DIFF::new-write-only=[${{ steps.new-write-only.outputs.cache-hit }}]"
+      - id: save-write-only
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-save-write-only", lookup-only: true}
+      - run: echo "DIFF::save-write-only=[${{ steps.save-write-only.outputs.cache-hit }}]"
+      - id: new-none
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-new-none", lookup-only: true}
+      - run: echo "DIFF::new-none=[${{ steps.new-none.outputs.cache-hit }}]"
+      - id: save-none
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-save-none", lookup-only: true}
+      - run: echo "DIFF::save-none=[${{ steps.save-none.outputs.cache-hit }}]"
+      - id: new-inherit
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-new-inherit", lookup-only: true}
+      - run: echo "DIFF::new-inherit=[${{ steps.new-inherit.outputs.cache-hit }}]"
+      - id: save-inherit
+        uses: actions/cache/restore@v4
+        with: {path: p, key: "${{ env.K }}-save-inherit", lookup-only: true}
+      - run: echo "DIFF::save-inherit=[${{ steps.save-inherit.outputs.cache-hit }}]"

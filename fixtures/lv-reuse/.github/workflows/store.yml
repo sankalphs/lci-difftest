@@ -1,0 +1,74 @@
+name: Share data between jobs
+on: [push]
+jobs:
+  job_1:
+    name: Add 3 and 7
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - shell: bash
+        run: expr 3 + 7 > math-homework.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: homework_pre, path: math-homework.txt}
+  job_2:
+    name: Multiply by 9
+    needs: job_1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: homework_pre}
+      - shell: bash
+        run: |
+          value=`cat math-homework.txt`
+          expr $value \* 9 > math-homework.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: homework_final, path: math-homework.txt}
+  job_3:
+    name: Display results
+    needs: job_2
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v5
+        with: {name: homework_final}
+      - run: |
+          value=`cat math-homework.txt`
+          echo "DIFF::result=$value"
+      - uses: actions/download-artifact@v5
+      - run: ls -R | grep . | tr '\n' ' ' | sed 's/^/DIFF::all=/'
+  build_and_test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: mkdir -p output/test dist/x; echo a > output/test/a.txt; echo m > output/test/m.md; echo d > dist/x/d.js; echo t > output/bundle.js
+      - uses: actions/upload-artifact@v4
+        id: up
+        with:
+          name: webpack-artifacts
+          retention-days: 5
+          path: |
+            dist
+            !dist/**/*.md
+            output/bundle.js
+      - uses: actions/upload-artifact@v4
+        with: {name: my-artifact, path: output/test, retention-days: 5}
+      - run: echo "DIFF::id=${{ steps.up.outputs.artifact-id != '' }} ${{ startsWith(steps.up.outputs.artifact-url, 'https') }} digest ${{ steps.up.outputs.artifact-digest != '' }}"
+      - uses: actions/download-artifact@v5
+        with: {path: dl, pattern: '*-artifact*', merge-multiple: true}
+      - run: (cd dl && find . -type f | grep -v homework | sort | tr '\n' ' ') | sed 's/^/DIFF::dl=/'
+  cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    cache-mode: none
+    steps:
+      - id: cache-npm
+        uses: actions/cache@v4
+        with:
+          path: c
+          key: ${{ runner.os }}-build-lv-${{ hashFiles('**/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-build-lv-
+            ${{ runner.os }}-lvx-
+      - if: ${{ steps.cache-npm.outputs.cache-hit != 'true' }}
+        run: mkdir -p c; echo "DIFF::hit=[${{ steps.cache-npm.outputs.cache-hit }}]"

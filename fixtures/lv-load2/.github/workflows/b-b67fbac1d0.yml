@@ -1,0 +1,27 @@
+on: workflow_dispatch
+jobs:
+  check-app-installation:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      CLIENT_ID: ${{ vars.APP_CLIENT_ID }}
+    steps:
+      - name: Check the app's organization installation
+        run: |
+          OIDC_TOKEN=$(curl -sS -G \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            --data-urlencode "audience=$GITHUB_SERVER_URL/login/oauth" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value)
+
+          INSTALLATION=$(curl -sS --fail-with-body \
+            -H "Authorization: Bearer $OIDC_TOKEN" \
+            "$GITHUB_API_URL/orgs/$GITHUB_REPOSITORY_OWNER/installation?client_id=$CLIENT_ID")
+
+          echo "$INSTALLATION" | jq '{id, repository_selection, permissions}'
+
+          if [ "$(echo "$INSTALLATION" | jq -r '.permissions.contents')" != "write" ]; then
+            echo "::error::The app needs write access to repository contents."
+            exit 1
+          fi
