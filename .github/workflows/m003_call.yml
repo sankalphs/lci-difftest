@@ -1,0 +1,59 @@
+name: build one
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version to build
+        required: true
+        type: string
+      target:
+        required: false
+        type: string
+        default: 3
+      publish:
+        type: boolean
+        default: false
+      retries:
+        type: number
+        default: 1
+    secrets:
+      deploy-token:
+        required: false
+    outputs:
+      artifact:
+        description: Name of the build
+        value: ${{ jobs.build.outputs.artifact }}
+      published:
+        value: ${{ jobs.publish.outputs.done }}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      artifact: ${{ steps.pack.outputs.name }}
+    steps:
+      - name: Pack
+        id: pack
+        env:
+          VERSION: ${{ inputs.version }}
+          TARGET: ${{ inputs.target }}
+        run: |
+          test -n "$VERSION"
+          echo "name=app-$VERSION-$TARGET" >> "$GITHUB_OUTPUT"
+          echo "DIFF::retries=$(( ${{ inputs.retries }} + 1 ))"
+  publish:
+    needs: build
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      done: ${{ steps.push.outputs.done }}
+    steps:
+      - name: Push
+        id: push
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::error::no token"; exit 1; fi
+          echo "done=true" >> "$GITHUB_OUTPUT"
+          echo "DIFF::token=${#TOKEN}"
+        env:
+          TOKEN: ${{ secrets.deploy-token }}
