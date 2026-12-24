@@ -1,0 +1,26 @@
+name: ci
+on: push
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: rm -rf deps ~/.lycache
+      - id: c
+        uses: actions/cache@v4
+        with: {path: "deps\n~/.lycache\n/tmp/ly-abs-none", key: "k-${{ hashFiles('lock.txt') }}"}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: mkdir -p deps ~/.lycache; echo built > deps/a; echo home > ~/.lycache/h
+      - run: echo "DIFF::deps=${{ steps.c.outputs.cache-hit }} $(cat deps/a ~/.lycache/h | tr '\n' ' ')"
+  box:
+    needs: save
+    runs-on: ubuntu-latest
+    container: alpine:3.20
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - id: c
+        uses: actions/cache/restore@v4
+        with: {path: "deps\n~/.lycache\n/tmp/ly-abs-none", key: "k-${{ hashFiles('lock.txt') }}"}
+      - run: echo "DIFF::deps=${{ steps.c.outputs.cache-hit }} $(cat deps/a ~/.lycache/h | tr '\n' ' ')"

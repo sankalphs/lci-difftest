@@ -1,0 +1,1 @@
+This issue was closed with the merge of batch 13, but the part that my last comment describes is still there on the merged main 0816af9d (Linux, Ubuntu 24.04): a folder that holds only a named pipe is still missing after the download. The repro block of that comment gives the same output as before the merge. The issue may need to be opened again for it.

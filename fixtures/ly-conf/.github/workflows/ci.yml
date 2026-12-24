@@ -1,0 +1,45 @@
+name: ci
+on: push
+env: {S: '${{ secrets.S }}'}
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {o: '${{ steps.a.outputs.o }}'}
+    steps:
+      - uses: actions/checkout@v5
+      - {id: a, run: 'echo "o=$FOO" >> "$GITHUB_OUTPUT"; mkdir -p gen; echo "$FOO" > gen/x'}
+  use:
+    needs: prep
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::foo=$FOO ${{ vars.FOO }} n=${{ needs.prep.outputs.o }} r=${{ needs.prep.result }} s=${#S}/$(printf %s "$S" | md5sum | cut -c1-6)"
+          echo "DIFF::gen=$(cat gen/x 2>/dev/null)"
+          echo "DIFF::env=${{ runner.environment }} $(basename "$BASH") ${BASH_MARK:-} $(node -v)"
+          echo "DIFF::file=$(cat f.txt | od -c | head -1)"
+          echo "DIFF::sub=$(ls sub | tr '\n' ' ')"
+  solo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "DIFF::foo=$FOO ${{ vars.FOO }} s=${#S}/$(printf %s "$S" | md5sum | cut -c1-6)"
+          echo "DIFF::env=${{ runner.environment }} $(basename "$BASH") ${BASH_MARK:-} $(node -v)"
+          echo "DIFF::file=$(cat f.txt | od -c | head -1)"
+          echo "DIFF::sub=$(ls sub | tr '\n' ' ')"
+          echo "DIFF::repo=$GITHUB_REPOSITORY $GITHUB_REF $(git log -1 --format=%s)"
+          echo "DIFF::cfg=$(git config user.name) $(umask) ${TZ:-}"
+          echo "DIFF::work=$(basename "$(dirname "$PWD")")/$(basename "$PWD")"
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: echo "DIFF::node=$(node -v | cut -d. -f1) $(case "$(command -v node)" in *tc/*|*hostedtoolcache*) echo tc;; *) echo host;; esac)"

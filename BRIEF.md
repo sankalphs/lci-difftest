@@ -413,6 +413,7 @@ LT (brokers, search, object stores and cloud emulators as services, docker compo
 LW (end-to-end workflows and README examples of the official actions checkout, cache, artifacts, setup-*, github-script; Linux only): #1478-#1479 (lw1 #1478, lw2 #1479), comment #1314. Table of all inputs and outputs in findings/lw.md.
 LU (test and data tools that keep state: property tests, snapshots, mutation tests, coverage gates, notebooks, dbt, DVC, Airflow; Linux only): #1480-#1483 (lu1 #1480, lu2 #1481, lu3 #1482, lu4 #1483), comments #1122, #1230, #1267, #1273, #1436, #1470. Run lu-min-airflowhome and lu-min-dbthome only with a private HOME: they replace the data of the user.
 LV (all 624 workflow examples of the official GitHub docs; Linux only): no new issue; loader and semantics match except known differences. Numbers and feature list in findings/lv.md.
+LY (state on disk across lci versions, configuration changes with the leg cache; Linux only): #1485-#1488 (ly1 #1485, ly2 #1486, ly3 #1487, ly4 #1488), comments #1073, #1121. Batch 13 (2e412f57) and batch 14 (0816af9d) are merged: 0816af9d is the new main. Left-overs of batch 13 noted on #862, #886, #927, #947, #948, #1074 (all closed).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

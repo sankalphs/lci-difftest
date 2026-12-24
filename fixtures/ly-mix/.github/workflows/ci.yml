@@ -1,0 +1,78 @@
+name: ci
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {fail-fast: false, matrix: {part: [api, web]}}
+    outputs:
+      api: ${{ steps.b.outputs.api }}
+      web: ${{ steps.b.outputs.web }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::left=$(ls -A out deps built 2>/dev/null | tr '\n' ' ')"
+      - id: b
+        run: |
+          rm -rf out; mkdir -p out; echo "${{ matrix.part }} $(cat app.txt)" > out/${{ matrix.part }}.txt
+          echo "${{ matrix.part }}=$(cat app.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with: {name: 'o-${{ matrix.part }}', path: out}
+      - run: rm -rf out
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {path: got}
+      - run: |
+          echo "DIFF::got=$(cat got/*/*.txt | sort | tr '\n' ' ')"
+          echo "DIFF::need=${{ needs.build.outputs.api }}/${{ needs.build.outputs.web }}"
+          grep -qx good app.txt
+          grep -q good got/o-api/api.txt
+      - {if: 'always()', run: rm -rf got}
+  cache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: rm -rf deps ~/.lycache
+      - id: c
+        uses: actions/cache@v4
+        with: {path: "deps\n~/.lycache", key: "k-${{ hashFiles('lock.txt') }}"}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: mkdir -p deps ~/.lycache; echo "built $(cat lock.txt)" > deps/a; ln deps/a deps/hard; ln -sf a deps/soft; echo home > ~/.lycache/h; chmod 755 deps/a
+      - run: |
+          echo "DIFF::deps=$(cat deps/a deps/hard deps/soft ~/.lycache/h | tr '\n' ' ') $(stat -c %a deps/a)"
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: npm}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: npm ci
+      - run: node t.js
+      - run: echo "DIFF::v=$(cat ../lib/v.txt)"
+  acts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {id: j, uses: ./.github/actions/js, with: {who: me}}
+      - {id: k, uses: ./.github/actions/comp}
+      - run: |
+          echo "DIFF::outs=${{ steps.j.outputs.o }}/${{ steps.k.outputs.v }}"
+          [ "${{ steps.k.outputs.v }}" = good ]
+      - uses: ./.github/actions/dock
+  git:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with: {fetch-depth: 0}
+      - run: |
+          echo "DIFF::status=$(git status --porcelain | tr '\n' ' ')"
+          echo "DIFF::tmp=$(ls -A "$RUNNER_TEMP" | grep -v _runner_file_commands | wc -l)"
+          echo "DIFF::v=$(cat lib/v.txt app.txt | tr '\n' ' ')"
+          echo "DIFF::n=$(git rev-list --count HEAD)"
