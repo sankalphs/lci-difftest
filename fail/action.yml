@@ -1,0 +1,36 @@
+name: fail
+description: d
+inputs: { coe: { default: "false" } }
+outputs:
+  ok: { value: "${{ steps.ok.outputs.o }}" }
+  bad: { value: "${{ steps.bad.outputs.o }}-${{ steps.bad.outcome }}-${{ steps.bad.conclusion }}" }
+  f: { value: "${{ steps.f.outputs.o || 'none' }}" }
+runs:
+  using: composite
+  steps:
+    - id: ok
+      run: echo "o=1" >> $GITHUB_OUTPUT
+      shell: bash
+    - id: tol
+      continue-on-error: true
+      run: echo "o=tol" >> $GITHUB_OUTPUT; exit 4
+      shell: bash
+    - if: steps.tol.outcome == 'failure'
+      run: echo "DIFF::fail.tol=${{ steps.tol.outcome }}|${{ steps.tol.conclusion }}|${{ steps.tol.outputs.o }}|${{ job.status }}|${{ github.action_status }}"
+      shell: bash
+    - id: bad
+      continue-on-error: ${{ inputs.coe == 'true' }}
+      run: echo "o=bad" >> $GITHUB_OUTPUT; echo "x y" >> $GITHUB_STEP_SUMMARY; exit 5
+      shell: bash
+    - run: echo "DIFF::fail.$K.next=ran"
+      shell: bash
+    - if: failure()
+      id: f
+      run: echo "DIFF::fail.$K.onfail=${{ steps.bad.outcome }}|${{ job.status }}|${{ github.action_status }}"; echo "o=f" >> $GITHUB_OUTPUT
+      shell: bash
+    - if: always() && steps.bad.outputs.o == 'bad'
+      run: echo "DIFF::fail.$K.always=ran"; exit 6
+      shell: bash
+    - if: ${{ failure() || cancelled() }}
+      run: echo "DIFF::fail.$K.last=ran"
+      shell: bash

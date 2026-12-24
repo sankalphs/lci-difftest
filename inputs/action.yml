@@ -1,0 +1,34 @@
+name: inputs
+description: d
+inputs:
+  a: { default: "${{ github.event_name }}/${{ github.ref_type }}" }
+  flag: { default: false, type: boolean }
+  num: { default: 10 }
+  dash-ed: { default: "${{ inputs.a }}" }
+  req: { required: true }
+  old: { deprecationMessage: use a, default: o }
+outputs:
+  a: { value: "${{ steps.j.outputs.a }}" }
+  nope: { value: "${{ steps.nope.outputs.x }}" }
+  con: { value: "${{ steps.j.conclusion }}-${{ inputs.flag }}" }
+  lit: { value: text }
+  st: { value: "${{ job.status }}|${{ github.action_status }}|${{ env.K }}|${{ runner.os }}" }
+runs:
+  using: composite
+  steps:
+    - id: j
+      shell: bash
+      env: { I: "${{ toJSON(inputs) }}", A: "${{ inputs.a }}", N: "${{ inputs.nope }}", B: "${{ inputs.flag == true }}|${{ inputs.flag == 'true' }}|${{ inputs.num > 5 }}|${{ inputs['dash-ed'] }}" }
+      run: |
+        echo "DIFF::$K.in=$(jq -cS . <<<"$I")"; echo "DIFF::$K.b=$B|$A|$N"
+        echo "DIFF::$K.envs=$(env | grep -c '^INPUT_')"
+        echo "a=${{ inputs.a }}" >> $GITHUB_OUTPUT
+    - if: inputs.flag
+      shell: bash
+      run: echo "DIFF::$K.flagif=ran"
+    - if: inputs.flag == 'true'
+      shell: bash
+      run: echo "DIFF::$K.flagstr=ran"
+    - if: ${{ !inputs.req }}
+      shell: bash
+      run: echo "DIFF::$K.noreq=ran"; exit 0
