@@ -1,0 +1,30 @@
+name: aa-min-rawrest
+on: push
+jobs:
+  zip:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Make the files
+        run: |
+          mkdir -p s/logs && echo hello > s/a.txt
+          zip -qr site.zip s
+          (echo '#!/bin/sh'; cat site.zip) > installer.zip
+          echo 'no zip at all' > broken.zip
+      - {uses: actions/upload-artifact@v7, with: {path: site.zip, archive: false}}
+      - {uses: actions/upload-artifact@v7, with: {path: installer.zip, archive: false}}
+      - {uses: actions/upload-artifact@v7, with: {path: broken.zip, archive: false}}
+      - {uses: actions/download-artifact@v8, with: {name: site.zip, path: o/site}}
+      - {id: i, continue-on-error: true, uses: actions/download-artifact@v8, with: {name: installer.zip, path: o/installer}}
+      - {id: b, continue-on-error: true, uses: actions/download-artifact@v8, with: {name: broken.zip, path: o/broken}}
+      - run: |
+          echo "DIFF::installer=${{ steps.i.outcome }} DIFF::broken=${{ steps.b.outcome }}"
+          [ -d o/site/s/logs ] && echo DIFF::empty_folder=yes || echo DIFF::empty_folder=no
+  short:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: printf 3 > n.txt
+      - {uses: actions/upload-artifact@v7, with: {path: n.txt, archive: false}}
+      - {uses: actions/download-artifact@v4, with: {name: n.txt, path: o}}
+      - run: echo "DIFF::short=$(cat o/n.txt)"

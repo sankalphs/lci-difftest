@@ -1,0 +1,25 @@
+on:
+  workflow_call:
+    inputs:
+      x: {type: string}
+      job: {type: string}
+      b: {type: boolean}
+      n: {type: number}
+      d: {type: string, default: "${{ github.job }}|${{ github.workspace }}|${{ github.ref_name }}"}
+      db: {type: boolean, default: "${{ github.job == null }}"}
+    secrets: {S: {required: true}}
+    outputs:
+      j: {value: "[${{ github.job }}][${{ github.workspace }}][${{ github.token == null }}][${{ jobs.a.outputs.j }}]"}
+      jj: {value: "${{ toJSON(jobs.a.result) }}"}
+concurrency: {group: "cw-${{ github.run_id }}-${{ inputs.x }}-${{ github.job }}"}
+jobs:
+  a:
+    outputs: {j: "${{ github.job }}"}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env: {S: "${{ secrets.S }}"}
+        run: |
+          echo "DIFF::x=${{ inputs.x }}"
+          echo "DIFF::job=[${{ inputs.job }}] b=${{ inputs.b }} n=${{ inputs.n }} d=${{ inputs.d }} db=${{ inputs.db }}"
+          echo "DIFF::sec=$(printf %s "$S" | sha256sum | cut -c1-8)"

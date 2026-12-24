@@ -1,0 +1,55 @@
+name: aa-cachef
+on: push
+permissions: {contents: read}
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {"run": "mkdir -p d/ok; echo x > d/ok/x; mkfifo d/p; (cd d; python3 -c \"import os\nfor i in range(100): os.mkdir('d'*50); os.chdir('d'*50)\nopen('leaf','w').write('x')\")"}
+      - {"id": "s", "uses": "actions/cache/save@v5", "with": {"key": "aa-deep-${{ github.run_id }}", "path": "d"}}
+      - {"run": "echo 'DIFF::s=${{ steps.s.outcome }}'"}
+      - {"id": "l", "uses": "actions/cache/restore@v5", "with": {"key": "aa-deep-${{ github.run_id }}", "path": "d", "lookup-only": true}}
+      - {"id": "n", "uses": "actions/cache/save@v5", "with": {"key": "aa-none-${{ github.run_id }}", "path": "nope"}}
+      - {"id": "k", "continue-on-error": true, "uses": "actions/cache/save@v5", "with": {"key": "aa,comma", "path": "d/ok"}}
+      - {"id": "k5", "continue-on-error": true, "uses": "actions/cache/save@v5", "with": {"key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk", "path": "d/ok"}}
+      - {"id": "e", "continue-on-error": true, "uses": "actions/cache/save@v5", "with": {"key": "aa-emp-${{ github.run_id }}", "path": ""}}
+      - {"run": "echo 'DIFF::r=${{ steps.s.outcome }} ${{ steps.n.outcome }} ${{ steps.k.outcome }} ${{ steps.k5.outcome }} ${{ steps.e.outcome }}'"}
+  perm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {"run": "mkdir -p d; echo k > d/key; chmod 000 d/key; echo y > d/y"}
+      - {"id": "s", "uses": "actions/cache@v5", "with": {"key": "aa-perm-${{ github.run_id }}", "path": "d"}}
+      - {"run": "echo DIFF::ok=1"}
+  perm2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: perm
+    steps:
+      - {"id": "r", "uses": "actions/cache/restore@v5", "with": {"key": "aa-perm-${{ github.run_id }}", "path": "d"}}
+      - {"run": "echo 'DIFF::hit=[${{ steps.r.outputs.cache-hit }}]'"}
+      - {"id": "f", "continue-on-error": true, "uses": "actions/cache/restore@v5", "with": {"key": "aa-perm-${{ github.run_id }}", "path": "d", "fail-on-cache-miss": true}}
+      - {"run": "echo 'DIFF::r=${{ steps.r.outcome }} ${{ steps.f.outcome }}'"}
+  gone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {"run": "mkdir -p g; echo 1 > g/a"}
+      - {"uses": "actions/cache@v5", "with": {"key": "aa-gone-${{ github.run_id }}", "path": "g\nh"}}
+      - {"run": "rm -rf g"}
+  failed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {"run": "mkdir -p d; echo k > d/key; chmod 000 d/key"}
+      - {"uses": "actions/cache@v5", "with": {"key": "aa-f-${{ github.run_id }}", "path": "d"}}
+      - {"run": "exit 1"}
+  bg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {"run": "mkdir -p d; echo k > d/key; chmod 000 d/key"}
+      - {"id": "s", "background": true, "uses": "actions/cache/save@v5", "with": {"key": "aa-bg-${{ github.run_id }}", "path": "d"}}
+      - {"wait": "s"}
+      - {"run": "echo 'DIFF::r=${{ steps.s.outcome }}'"}

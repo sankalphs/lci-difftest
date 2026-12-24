@@ -1,0 +1,83 @@
+name: aa-order
+on: push
+permissions: {contents: read}
+env:
+  A: '{"z":1,"m":{"y":[{"q":1,"b":2}],"a":{"t":1,"c":2}},"B":3,"b2":4}'
+  L: '[{"os":"u","arch":"x"},{"zz":1,"aa":{"k":1,"d":2}}]'
+  D: '{"b":1,"a":2,"b":3,"c":4}'
+  E: '{"b":1,"a":2,"B":3,"c":4}'
+  M: '{"include":[{"zeta":1,"alpha":2,"obj":{"y":1,"b":2}}]}'
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      j: ${{ steps.s.outputs.j }}
+      t: ${{ toJSON(fromJSON(steps.s.outputs.j)[0].cfg) }}
+      m: ${{ toJSON(fromJSON(steps.s.outputs.m)) }}
+    steps:
+      - {id: s, run: 'echo "j=[{\"cfg\":{\"z\":1,\"a\":{\"y\":1,\"b\":2}}}]" >> $GITHUB_OUTPUT; echo "m={\"include\":[{\"zeta\":1,\"alpha\":2,\"obj\":{\"y\":1,\"b\":2}}]}" >> $GITHUB_OUTPUT'}
+  t:
+    needs: p
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy: {matrix: {i: [1], o: [{y: 1, b: {q: 1, c: 2}}]}}
+    steps:
+      - env:
+          V01: ${{ toJSON(fromJSON(env.L)[matrix.i]) }}
+          V02: ${{ toJSON(fromJSON(env.L)[1].aa) }}
+          V03: ${{ toJSON(fromJSON(env.A).m.y[0]) }}
+          V04: ${{ toJSON(fromJSON(env.L).*.aa) }}
+          V05: ${{ toJSON(fromJSON(env.L)[1].*) }}
+          V06: ${{ toJSON(fromJSON(env.D)) }}
+          V07: ${{ toJSON(fromJSON(env.E)) }}
+          V08: ${{ toJSON(fromJSON(env.D) || 'x') }}
+          V09: ${{ toJSON(false || fromJSON(env.L)[0]) }}
+          V10: ${{ toJSON(true && (fromJSON(env.L)[0])) }}
+          V11: ${{ toJSON(fromJSON(toJSON(fromJSON(env.A).m))) }}
+          V12: ${{ toJSON(fromJSON(format('{0}', env.A)).m.a) }}
+          V13: ${{ toJSON(fromJSON(needs.p.outputs.j)[0].cfg.a) }}
+          V14: ${{ needs.p.outputs.t }}
+          V15: ${{ toJSON(fromJSON(needs.p.outputs.t)) }}
+          V16: ${{ join(fromJSON(env.A).m.a.*, '.') }}
+          V17: ${{ join(fromJSON(env.A)['m'].y[0].*, '.') }}
+          V18: ${{ join(fromJSON(env.L).*.os, '.') }}
+          V19: ${{ toJSON(fromJSON(env.E).b) }}
+          V20: ${{ join(fromJSON(env.E).*, '.') }}
+          V21: ${{ toJSON(fromJSON(env.L)[fromJSON('1')].aa) }}
+          V22: ${{ toJSON(case(false, 1, fromJSON(env.L)[1].aa)) }}
+          V23: ${{ toJSON(case(false, 1, fromJSON(env.A)).m) }}
+          V24: ${{ toJSON(fromJSON(env.A)[format('{0}', 'm')]) }}
+          V25: ${{ toJSON(fromJSON('{"b":{},"a":[],"c":null}')) }}
+          V26: ${{ toJSON(fromJSON(env.A).*) }}
+          V27: ${{ join(fromJSON(env.A).*.*, '.') }}
+          V28: ${{ toJSON(matrix.o) }}
+          V29: ${{ toJSON(matrix.o.b) }}
+          V30: ${{ toJSON(fromJSON(toJSON(matrix)).o) }}
+          V31: ${{ toJSON(fromJSON(env.L)[0] || fromJSON(env.L)[1]) }}
+          V32: ${{ contains(toJSON(fromJSON(env.L)[0]), '"u"') && toJSON(fromJSON(env.L)[1]) }}
+          V33: ${{ toJSON((matrix.i == 1 && fromJSON(env.A) || fromJSON(env.D)).m.a) }}
+          V34: ${{ toJSON(fromJSON(env.A).nope) }}${{ toJSON(fromJSON(env.A).M.A) }}
+          V35: ${{ toJSON(fromJSON('{"k":"a\"b","a":"\u003c"}')) }}
+          V36: ${{ toJSON(fromJSON(env.L)[hashFiles('nofile') == '' && 1 || 0]) }}
+        run: env | grep -E '^V[0-9][0-9]=' | sort > /dev/null; for i in $(seq -w 1 36); do v="V$i"; echo "DIFF::$v=$(printf %s "${!v}" | tr '\n' ' ' | tr -s ' ')"; done
+  inc:
+    needs: p
+    strategy: {matrix: "${{ fromJSON(needs.p.outputs.m) }}"}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps: [{run: 'echo x'}]
+  inc2:
+    needs: p
+    strategy: {matrix: {include: "${{ fromJSON(needs.p.outputs.m).include }}"}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {env: {O: '${{ toJSON(matrix.obj) }}', K: '${{ hashFiles(''x'') }}${{ matrix.zeta }}-${{ matrix.alpha }}'}, run: 'echo "DIFF::o=$(echo $O) $K"'}
+  dim:
+    needs: p
+    strategy: {matrix: {cfg: "${{ fromJSON(needs.p.outputs.j).*.cfg }}", alt: "${{ fromJSON(needs.p.outputs.m).include[0].obj.* }}"}}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {env: {O: '${{ toJSON(matrix.cfg) }}'}, run: 'echo "DIFF::o=$(echo $O)"'}

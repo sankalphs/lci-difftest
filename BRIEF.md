@@ -415,6 +415,7 @@ LU (test and data tools that keep state: property tests, snapshots, mutation tes
 LV (all 624 workflow examples of the official GitHub docs; Linux only): no new issue; loader and semantics match except known differences. Numbers and feature list in findings/lv.md.
 LY (state on disk across lci versions, configuration changes with the leg cache; Linux only): #1485-#1488 (ly1 #1485, ly2 #1486, ly3 #1487, ly4 #1488), comments #1073, #1121. Batch 13 (2e412f57) and batch 14 (0816af9d) are merged: 0816af9d is the new main. Left-overs of batch 13 noted on #862, #886, #927, #947, #948, #1074 (all closed).
 LX (lci run by a normal user, uid 1000, instead of root; Linux only): #1489-#1493 (lx1 #1489, lx2 #1490, lx3 #1491, lx4 #1492, lx5 #1493), comment #1451. Drivers findings/lx_env.sh (clean environment as uid 1000) and findings/lx_ns.sh (private mounts, /usr/local/bin with mode 755).
+AA (what batch 14, main 0816af9d, changed; Linux only): #1494-#1496 (aa1 #1494, aa2 #1495, aa3 #1496), comments #867, #873 (also for #874), #920, #921, #950, #951, #976. 10 of the 18 fixes are complete, 8 in part. Sweeps over stored fixtures must link the Rust toolchain of the machine under a name of its own (lk_sweep.py, repro.py).
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

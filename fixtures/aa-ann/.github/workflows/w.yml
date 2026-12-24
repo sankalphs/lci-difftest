@@ -1,0 +1,148 @@
+name: aa-ann
+on: push
+permissions: {contents: read}
+jobs:
+  plain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: p1\"\necho \"sub/x.c:1: p2\"\necho \"$PWD/main.c:1: p3\"\necho \"nofile.c:1: p4\""}
+  nock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {"run": "mkdir -p gen sub/d; echo x > gen/a.c; echo '{\"problemMatcher\": [{\"owner\": \"aa\", \"pattern\": [{\"regexp\": \"^(\\\\S+):(\\\\d+): (.*)$\", \"file\": 1, \"line\": 2, \"message\": 3}]}]}' > gen/m.json"}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"gen/a.c:1: n1\"", "env": {"M": "gen/m.json"}}
+  later:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {"run": "mkdir -p gen sub/d; echo x > gen/a.c; echo '{\"problemMatcher\": [{\"owner\": \"aa\", \"pattern\": [{\"regexp\": \"^(\\\\S+):(\\\\d+): (.*)$\", \"file\": 1, \"line\": 2, \"message\": 3}]}]}' > gen/m.json"}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"gen/a.c:1: l1\"", "env": {"M": "gen/m.json"}}
+      - uses: actions/checkout@v5
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: l2\""}
+  skipco:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {"run": "mkdir -p gen sub/d; echo x > gen/a.c; echo '{\"problemMatcher\": [{\"owner\": \"aa\", \"pattern\": [{\"regexp\": \"^(\\\\S+):(\\\\d+): (.*)$\", \"file\": 1, \"line\": 2, \"message\": 3}]}]}' > gen/m.json"}
+      - {if: false, uses: actions/checkout@v5}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"gen/a.c:1: k1\"", "env": {"M": "gen/m.json"}}
+  incomp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {uses: actions/checkout@v5, with: {path: h}}
+      - {run: 'mkdir -p acts && cp -r h/acts/co acts/'}
+      - {uses: ./acts/co}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: c1\""}
+  sub:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {uses: actions/checkout@v5, with: {path: s}}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"s/main.c:1: s1\"\necho \"s/sub/x.c:1: s2\"", "env": {"M": "s/.github/m/f.json"}}
+      - {"run": "echo x > top.c; echo \"top.c:1: s3\""}
+  two:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {uses: actions/checkout@v5, with: {path: s2}}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: t1\"\necho \"s2/main.c:1: t2\""}
+  other:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {uses: actions/checkout@v5, with: {path: o, repository: actions/checkout, ref: v5}}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"o/README.md:1: o1\"\necho \"main.c:1: o2\""}
+  otherroot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {uses: actions/checkout@v5, with: {repository: actions/checkout, ref: v5}}
+      - {"run": "mkdir -p gen sub/d; echo x > gen/a.c; echo '{\"problemMatcher\": [{\"owner\": \"aa\", \"pattern\": [{\"regexp\": \"^(\\\\S+):(\\\\d+): (.*)$\", \"file\": 1, \"line\": 2, \"message\": 3}]}]}' > gen/m.json"}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"README.md:1: r1\"", "env": {"M": "gen/m.json"}}
+  manual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {"run": "git init -q . && git remote add origin \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" && git fetch -q --depth 1 origin \"$GITHUB_SHA\" && git checkout -q FETCH_HEAD"}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: m1\""}
+  url:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: u1\""}
+      - {"run": "git remote set-url origin \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git\""}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: u2\""}
+      - {"run": "git remote set-url origin \"git@github.com:$GITHUB_REPOSITORY.git\""}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: u3\""}
+      - {"run": "git remote set-url origin \"https://u:p@github.com/$GITHUB_REPOSITORY\""}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: u4\""}
+      - {"run": "git remote set-url origin \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\""}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: u5\""}
+      - {"run": "git remote rename origin up"}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: u6\""}
+      - {"run": "git remote remove up"}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: u7\""}
+  addremote:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"run": "git remote add fork https://x:y@github.com/o/r; git remote set-url --add origin https://github.com/o/r"}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: a1\""}
+  nodir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"run": "rm -rf .git"}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: d1\""}
+  nested:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"run": "mkdir -p v w/k; git init -q v; echo x > v/v.c; git init -q w; git -C w remote add origin \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\"; echo x > w/k/w.c; mkdir -p z/.git; echo x > z/z.c; git worktree add -q wt HEAD"}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"v/v.c:1: e1\"\necho \"w/k/w.c:1: e2\"\necho \"z/z.c:1: e3\"\necho \"wt/main.c:1: e4\""}
+  out:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"run": "git clone -q --depth 1 -b \"$GITHUB_REF_NAME\" \"$GITHUB_SERVER_URL/$GITHUB_REPOSITORY\" \"$RUNNER_TEMP/cl\"; echo x > \"$RUNNER_TEMP/t.c\"; echo \"::add-matcher::.github/m/f.json\"; echo \"$RUNNER_TEMP/cl/sub/x.c:1: q1\"; echo \"$RUNNER_TEMP/t.c:1: q2\"; echo \"../../../_temp/cl/main.c:1: q3\""}
+  failco:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - {"run": "mkdir -p gen sub/d; echo x > gen/a.c; echo '{\"problemMatcher\": [{\"owner\": \"aa\", \"pattern\": [{\"regexp\": \"^(\\\\S+):(\\\\d+): (.*)$\", \"file\": 1, \"line\": 2, \"message\": 3}]}]}' > gen/m.json"}
+      - {"id": "c", "continue-on-error": true, "uses": "actions/checkout@v5", "with": {"ref": "refs/heads/no-such-aa"}}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"gen/a.c:1: f1\"", "env": {"M": "gen/m.json"}}
+      - {"run": "[ -d .git ] && echo DIFF::git=yes || echo DIFF::git=no"}
+  link:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"run": "ln -s main.c l.c; ln -s sub ls; mkdir -p \"$RUNNER_TEMP/k\"; echo x > \"$RUNNER_TEMP/k/k.c\"; ln -s \"$RUNNER_TEMP/k\" lk"}
+      - {"run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"l.c:1: i1\"\necho \"ls/x.c:1: i2\"\necho \"lk/k.c:1: i3\""}
+  bg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"run": "echo \"::add-matcher::.github/m/f.json\""}
+      - {"id": "b", "background": true, "run": "echo \"main.c:1: b1\"; sleep 1; echo \"sub/x.c:1: b2\""}
+      - {"wait": "b"}
+  ctr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    container: "alpine:3.20"
+    steps:
+      - uses: actions/checkout@v5
+      - {"shell": "sh", "run": "echo \"::add-matcher::${M:-.github/m/f.json}\"\necho \"main.c:1: w1\"\necho \"/__w/lci-difftest/lci-difftest/sub/x.c:1: w2\"\necho \"$GITHUB_WORKSPACE/main.c:1: w3\""}

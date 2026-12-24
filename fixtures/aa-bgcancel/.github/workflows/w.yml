@@ -1,0 +1,53 @@
+name: aa-bgcancel
+on: push
+permissions: {contents: read}
+jobs:
+  comp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - uses: actions/checkout@v5
+      - {"id": "l", "background": true, "uses": "./acts/longa"}
+      - {"wait": "l"}
+      - {"if": "always()", "run": "echo \"DIFF::la=[$LA]\""}
+      - {"if": "always()", "run": "echo \"DIFF::js=${{ job.status }}\""}
+      - {"if": "always()", "env": {"S": "${{ toJSON(steps) }}"}, "run": "echo \"DIFF::c=$(echo \"$S\" | jq -c '[(.l|{o:.outcome,c:.conclusion,v:.outputs.v})]')\""}
+  fgal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - {"run": "exec sleep 100"}
+      - {"id": "b1", "background": true, "if": "always()", "run": "echo DIFF::b1=ran"}
+      - {"id": "b2", "background": true, "if": "cancelled()", "run": "echo DIFF::b2=ran"}
+      - {"id": "b3", "background": true, "run": "echo DIFF::b3=ran"}
+      - {"wait": ["b1", "b2"]}
+      - {"wait-all": null}
+      - {"if": "always()", "run": "echo \"DIFF::js=${{ job.status }}\""}
+      - {"if": "always()", "env": {"S": "${{ toJSON(steps) }}"}, "run": "echo \"DIFF::c=$(echo \"$S\" | jq -c '[(.b1|{o:.outcome,c:.conclusion,v:.outputs.v}),(.b2|{o:.outcome,c:.conclusion,v:.outputs.v}),(.b3|{o:.outcome,c:.conclusion,v:.outputs.v})]')\""}
+      - {"if": "steps.b1.outcome == 'success' && always()", "run": "echo DIFF::gate=ran"}
+  mixed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - {"id": "f", "background": true, "run": "exit 2"}
+      - {"id": "ok", "background": true, "run": "echo v=1 >> $GITHUB_OUTPUT; echo OKE=1 >> $GITHUB_ENV"}
+      - {"id": "al", "background": true, "continue-on-error": true, "if": "always()", "run": "echo v=2 >> $GITHUB_OUTPUT; exec sleep 100"}
+      - {"wait-all": null}
+      - {"if": "always()", "run": "echo \"DIFF::js=${{ job.status }}\""}
+      - {"if": "always()", "env": {"S": "${{ toJSON(steps) }}"}, "run": "echo \"DIFF::c=$(echo \"$S\" | jq -c '[(.f|{o:.outcome,c:.conclusion,v:.outputs.v}),(.ok|{o:.outcome,c:.conclusion,v:.outputs.v}),(.al|{o:.outcome,c:.conclusion,v:.outputs.v})]')\""}
+      - {"if": "always()", "run": "echo \"DIFF::oke=[$OKE]\""}
+  noctl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - {"id": "al", "background": true, "if": "always()", "run": "trap \"echo DIFF::trap=int; exit 0\" INT; sleep 100 & wait"}
+      - {"run": "echo DIFF::next=ran"}
+  envx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - {"run": "exec sleep 100"}
+      - {"id": "b", "background": true, "env": {"Q": "${{ fromJSON(github.ref) }}"}, "if": "always()", "run": "echo hi"}
+      - {"wait": "b"}
+      - {"if": "always()", "run": "echo \"DIFF::js=${{ job.status }}\""}
+      - {"if": "always()", "env": {"S": "${{ toJSON(steps) }}"}, "run": "echo \"DIFF::c=$(echo \"$S\" | jq -c '[(.b|{o:.outcome,c:.conclusion,v:.outputs.v})]')\""}

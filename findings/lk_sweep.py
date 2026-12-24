@@ -72,11 +72,12 @@ def env_of(rd):
     home, tmp = rd + '/home', rd + '/tmp'
     os.makedirs(home, exist_ok=True), os.makedirs(tmp, exist_ok=True)
     env = {k: v for k, v in os.environ.items() if not H.SCRUB.search(k) and k not in ('LC_WORK', 'LCI_OLD', 'LK_JOBS', 'DT_HOME', 'DIFFTEST_WORK', 'LCI', 'OLDPWD', 'KEEP') and not k.startswith('CLAUDE')}
-    os.makedirs(rd + '/rustup', exist_ok=True)  # settings of rustup are ours, the toolchains are only read
-    if not os.path.lexists(rd + '/rustup/toolchains'):
-        os.symlink(os.path.expanduser('~/.rustup/toolchains'), rd + '/rustup/toolchains')
+    os.makedirs(rd + '/rustup', exist_ok=True)
+    if not os.path.lexists(rd + '/rustup/toolchains'):  # the default toolchain under a name of its own: an install of `stable` must not reach the one of the user
+        os.makedirs(rd + '/rustup/toolchains')
+        os.symlink(os.path.expanduser('~/.rustup/toolchains/stable-x86_64-unknown-linux-gnu'), rd + '/rustup/toolchains/host')
         with open(rd + '/rustup/settings.toml', 'w') as f:
-            f.write('version = "12"\ndefault_toolchain = "stable-x86_64-unknown-linux-gnu"\nprofile = "minimal"\n')
+            f.write('version = "12"\ndefault_toolchain = "host"\nprofile = "minimal"\n')
     env['RUSTUP_HOME'] = rd + '/rustup'
     env.update(HOME=home, TMPDIR=tmp, LANG='C.UTF-8', LCI_TOOL_CACHE=W + '/tools', GRADLE_USER_HOME=home + '/.gradle')
     with open(home + '/.gitconfig', 'w') as f:

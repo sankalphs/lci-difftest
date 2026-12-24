@@ -1,0 +1,110 @@
+name: aa-bgenv
+on: push
+permissions: {contents: read}
+env: {A: job}
+jobs:
+  nest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"id": "a", "background": true, "uses": "./acts/env", "env": {"A": "stepenv"}}
+      - {"id": "n", "background": true, "uses": "./acts/nest"}
+      - {"run": "for i in $(seq 60); do [ -f \"$RUNNER_TEMP/sig\" ] && break; sleep 0.5; done;for i in $(seq 60); do [ -f \"$RUNNER_TEMP/ns\" ] && break; sleep 0.5; done; sleep 1"}
+      - {"if": "always()", "run": "echo \"DIFF::s1=A[$A] N[$N] FG[$FG] JS[$JS] path[$(echo $PATH | tr : \"\\n\" | grep ^/aa | tr \"\\n\" \" \")]\""}
+      - {"run": "echo FG=yes >> $GITHUB_ENV; echo A=fg >> $GITHUB_ENV; echo /aa/fg >> $GITHUB_PATH"}
+      - {"run": "touch $RUNNER_TEMP/go $RUNNER_TEMP/ngo; sleep 4"}
+      - {"if": "always()", "run": "echo \"DIFF::s2=A[$A] N[$N] FG[$FG] JS[$JS] path[$(echo $PATH | tr : \"\\n\" | grep ^/aa | tr \"\\n\" \" \")]\""}
+      - {"if": "always()", "env": {"S": "${{ toJSON(steps) }}"}, "run": "echo \"DIFF::c1=$(echo \"$S\" | jq -c '[(.a|{o:.outcome,c:.conclusion,v:.outputs.v}),(.n|{o:.outcome,c:.conclusion,v:.outputs.v})]')\""}
+      - {"wait": ["a", "n"]}
+      - {"if": "always()", "run": "echo \"DIFF::s3=A[$A] N[$N] FG[$FG] JS[$JS] path[$(echo $PATH | tr : \"\\n\" | grep ^/aa | tr \"\\n\" \" \")]\""}
+      - {"if": "always()", "env": {"S": "${{ toJSON(steps) }}"}, "run": "echo \"DIFF::c2=$(echo \"$S\" | jq -c '[(.a|{o:.outcome,c:.conclusion,v:.outputs.v}),(.n|{o:.outcome,c:.conclusion,v:.outputs.v})]')\""}
+  two:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"id": "a", "background": true, "uses": "./acts/env", "with": {"v": "a"}}
+      - {"run": "for i in $(seq 60); do [ -f \"$RUNNER_TEMP/sig\" ] && break; sleep 0.5; done"}
+      - {"id": "b", "background": true, "uses": "./acts/env", "with": {"v": "b", "sig": "sigb"}}
+      - {"run": "for i in $(seq 60); do [ -f \"$RUNNER_TEMP/sigb\" ] && break; sleep 0.5; done; sleep 1"}
+      - {"if": "always()", "run": "echo \"DIFF::s1=A[$A] N[$N] FG[$FG] JS[$JS] path[$(echo $PATH | tr : \"\\n\" | grep ^/aa | tr \"\\n\" \" \")]\""}
+      - {"run": "touch $RUNNER_TEMP/go; sleep 3"}
+      - {"id": "r", "background": true, "run": "echo A=run >> $GITHUB_ENV; echo /aa/run >> $GITHUB_PATH"}
+      - {"run": "sleep 1; echo A=late >> $GITHUB_ENV"}
+      - {"wait": ["b", "r", "a"]}
+      - {"if": "always()", "run": "echo \"DIFF::s2=A[$A] N[$N] FG[$FG] JS[$JS] path[$(echo $PATH | tr : \"\\n\" | grep ^/aa | tr \"\\n\" \" \")]\""}
+      - {"run": "echo A=again >> $GITHUB_ENV"}
+      - {"wait": "a"}
+      - {"if": "always()", "run": "echo \"DIFF::s3=A[$A] N[$N] FG[$FG] JS[$JS] path[$(echo $PATH | tr : \"\\n\" | grep ^/aa | tr \"\\n\" \" \")]\""}
+  zero:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"id": "z", "background": true, "uses": "./acts/zero"}
+      - {"id": "k", "background": true, "uses": "./acts/skip"}
+      - {"run": "sleep 1"}
+      - {"if": "always()", "env": {"S": "${{ toJSON(steps) }}"}, "run": "echo \"DIFF::c1=$(echo \"$S\" | jq -c '[(.z|{o:.outcome,c:.conclusion,v:.outputs.v}),(.k|{o:.outcome,c:.conclusion,v:.outputs.v})]')\""}
+      - {"run": "echo 'DIFF::null=${{ steps.z.outcome == null }}'"}
+      - {"wait-all": null}
+      - {"if": "always()", "env": {"S": "${{ toJSON(steps) }}"}, "run": "echo \"DIFF::c2=$(echo \"$S\" | jq -c '[(.z|{o:.outcome,c:.conclusion,v:.outputs.v}),(.k|{o:.outcome,c:.conclusion,v:.outputs.v})]')\""}
+  failx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"id": "f", "background": true, "uses": "./acts/failx", "continue-on-error": true}
+      - {"run": "sleep 2; echo \"DIFF::next=$BAD\""}
+      - {"id": "g", "background": true, "uses": "./acts/failx"}
+      - {"run": "sleep 2; echo \"DIFF::next2=$BAD\""}
+      - {"wait": "g"}
+      - {"if": "always()", "env": {"S": "${{ toJSON(steps) }}"}, "run": "echo \"DIFF::c=$(echo \"$S\" | jq -c '[(.f|{o:.outcome,c:.conclusion,v:.outputs.v}),(.g|{o:.outcome,c:.conclusion,v:.outputs.v})]')\""}
+  experr:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"id": "e", "background": true, "uses": "./acts/experr"}
+      - {"run": "echo DIFF::next=ran"}
+      - {"wait": "e"}
+      - {"if": "always()", "run": "echo \"DIFF::ea=$EA\""}
+      - {"if": "always()", "env": {"S": "${{ toJSON(steps) }}"}, "run": "echo \"DIFF::c=$(echo \"$S\" | jq -c '[(.e|{o:.outcome,c:.conclusion,v:.outputs.v})]')\""}
+  experrc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"id": "e", "background": true, "uses": "./acts/experr", "continue-on-error": true}
+      - {"run": "echo DIFF::next=ran"}
+      - {"wait": "e"}
+      - {"if": "always()", "env": {"S": "${{ toJSON(steps) }}"}, "run": "echo \"DIFF::c=$(echo \"$S\" | jq -c '[(.e|{o:.outcome,c:.conclusion,v:.outputs.v})]')\""}
+  fg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"id": "l", "background": true, "uses": "./acts/late"}
+      - {"uses": "./acts/fgsee"}
+      - {"wait": "l"}
+  js:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"id": "l", "background": true, "uses": "./acts/withjs"}
+      - {"run": "for i in $(seq 60); do [ -f \"$RUNNER_TEMP/jsd\" ] && break; sleep 0.5; done; sleep 1"}
+      - {"if": "always()", "run": "echo \"DIFF::js1=A[$A] N[$N] FG[$FG] JS[$JS] path[$(echo $PATH | tr : \"\\n\" | grep ^/aa | tr \"\\n\" \" \")]\""}
+      - {"id": "m", "background": true, "uses": "./acts/js"}
+      - {"run": "sleep 2"}
+      - {"if": "always()", "run": "echo \"DIFF::js2=A[$A] N[$N] FG[$FG] JS[$JS] path[$(echo $PATH | tr : \"\\n\" | grep ^/aa | tr \"\\n\" \" \")]\""}
+      - {"wait-all": null}
+      - {"if": "always()", "run": "echo \"DIFF::js3=A[$A] N[$N] FG[$FG] JS[$JS] path[$(echo $PATH | tr : \"\\n\" | grep ^/aa | tr \"\\n\" \" \")]\""}
+  par:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - {"parallel": [{"id": "a", "uses": "./acts/env", "with": {"v": "p1", "go": "sig"}}, {"id": "b", "run": "sleep 1; echo A=p2 >> $GITHUB_ENV"}]}
+      - {"if": "always()", "run": "echo \"DIFF::p=A[$A] N[$N] FG[$FG] JS[$JS] path[$(echo $PATH | tr : \"\\n\" | grep ^/aa | tr \"\\n\" \" \")]\""}
+      - {"if": "always()", "env": {"S": "${{ toJSON(steps) }}"}, "run": "echo \"DIFF::c=$(echo \"$S\" | jq -c '[(.a|{o:.outcome,c:.conclusion,v:.outputs.v}),(.b|{o:.outcome,c:.conclusion,v:.outputs.v})]')\""}
