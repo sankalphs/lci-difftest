@@ -1,0 +1,36 @@
+name: services
+on: push
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix: { service: [quarkus, micronaut] }
+    defaults: { run: { working-directory: '${{ matrix.service }}' } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21, cache: maven, cache-dependency-path: '${{ matrix.service }}/pom.xml' }
+      - run: mvn -B -ntp verify
+      - if: always()
+        run: for k in surefire failsafe; do echo "DIFF::$k=$(cat target/$k-reports/TEST-*.xml | grep -o '<testsuite [^>]*' | grep -oE '(tests|errors|failures)="[0-9]+"' | xargs)"; done
+      - uses: actions/upload-artifact@v5
+        with: { name: 'app-${{ matrix.service }}', path: '${{ matrix.service }}/target/*.jar' }
+  smoke:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/download-artifact@v5
+        with: { path: '${{ runner.temp }}/apps', pattern: app-* }
+      - working-directory: ${{ runner.temp }}
+        run: |
+          java -Dquarkus.http.port=18561 -jar apps/app-quarkus/stock-quarkus-1.0.0-runner.jar > q.log &
+          java -Dmicronaut.server.port=18562 -jar apps/app-micronaut/price-micronaut-1.0.0.jar > m.log &
+          for i in $(seq 1 100); do curl -sf -X PUT localhost:18561/stock/x/4 > q.json && break; sleep 0.3; done
+          for i in $(seq 1 100); do curl -sf localhost:18562/price/10 > m.json && break; sleep 0.3; done
+          echo "DIFF::q=$(cat q.json) m=$(cat m.json)"
