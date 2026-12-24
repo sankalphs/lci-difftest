@@ -1,0 +1,101 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-report" >> "$GITHUB_OUTPUT"
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  build:
+    name: J ${{ github.ref_type }} build
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { k: [a, b, c] } }
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-build" >> "$GITHUB_OUTPUT"
+      - run: mkdir -p "$GITHUB_WORKSPACE/c" && echo build > "$GITHUB_WORKSPACE/c/x"
+      - uses: actions/cache/save@v4
+        with: { path: c, key: "mq-build-${{ matrix.k }}-${{ github.run_id }}-${{ github.workflow }}" }
+      - run: test ${{ matrix.k }} != a
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+  lint:
+    name: lint of ${{ github.event_name }}
+    needs: [build]
+    if: "always()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "build=${{ needs.build.result }}/${{ needs.build.outputs.v }}" }
+      - id: o
+        run: echo "v=v-lint" >> "$GITHUB_OUTPUT"
+      - run: echo lint > "$GITHUB_WORKSPACE/f-lint.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "lint", path: "f-lint.txt" }
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+  gate:
+    needs: [lint]
+    if: "!cancelled() && contains(needs.*.result, 'failure')"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "lint=${{ needs.lint.result }}/${{ needs.lint.outputs.v }}" }
+      - id: o
+        run: echo "v=v-gate" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v5
+        with: { pattern: "lint*", path: "${{ github.workspace }}/in", merge-multiple: true }
+      - run: echo "DIFF::in=$(ls "$GITHUB_WORKSPACE/in" | sort | tr '\n' ' ')"
+      - run: exit 5
+        continue-on-error: true
+  scan:
+    strategy: { fail-fast: false, matrix: { m: [p, q] } }
+    uses: ./.github/workflows/_c.yml
+    with: { who: "scan-${{ matrix.m }}", bad: "yes" }
+  e2e:
+    needs: [lint]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "lint=${{ needs.lint.result }}/${{ needs.lint.outputs.v }}" }
+      - id: o
+        run: echo "v=v-e2e" >> "$GITHUB_OUTPUT"
+      - run: exit 3
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  deploy:
+    needs: [e2e, scan]
+    if: "!failure() && !cancelled()"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, matrix: { k: "${{ fromJSON(needs.e2e.outputs.v && '[1,2]' || '[9]') }}" } }
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "e2e=${{ needs.e2e.result }}/${{ needs.e2e.outputs.v }} scan=${{ needs.scan.result }}/${{ needs.scan.outputs.v }}" }
+      - id: o
+        run: echo "v=v-deploy" >> "$GITHUB_OUTPUT"
+      - run: mkdir -p "$GITHUB_WORKSPACE/c" && echo deploy > "$GITHUB_WORKSPACE/c/x"
+      - uses: actions/cache/save@v4
+        with: { path: c, key: "mq-deploy-${{ matrix.k }}-${{ github.run_id }}-${{ github.workflow }}" }
