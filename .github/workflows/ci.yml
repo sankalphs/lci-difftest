@@ -1,0 +1,90 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+
+env:
+  BUNDLE_PATH: vendor/bundle
+  BUNDLE_JOBS: 4
+
+jobs:
+  scan_ruby:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+      - name: bundler in a private folder (the image has ruby without bundler)
+        run: |
+          command -v bundle > /dev/null && exit 0
+          echo "GEM_HOME=$RUNNER_TEMP/gems" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/gems/bin" >> "$GITHUB_PATH"
+          GEM_HOME=$RUNNER_TEMP/gems gem install --no-document bundler -v 4.0.18
+      - run: ruby -v && bundle install
+      - name: Scan for common Rails security vulnerabilities using static analysis
+        run: bundle exec brakeman --no-pager
+      - name: Scan for known security vulnerabilities in gems used
+        if: success() || failure()
+        run: bin/bundler-audit
+
+  lint:
+    runs-on: ubuntu-latest
+    env:
+      RUBOCOP_CACHE_ROOT: tmp/rubocop
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+      - name: bundler in a private folder (the image has ruby without bundler)
+        run: |
+          command -v bundle > /dev/null && exit 0
+          echo "GEM_HOME=$RUNNER_TEMP/gems" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/gems/bin" >> "$GITHUB_PATH"
+          GEM_HOME=$RUNNER_TEMP/gems gem install --no-document bundler -v 4.0.18
+      - run: bundle install
+      - name: Prepare RuboCop cache
+        uses: actions/cache@v4
+        env:
+          DEPENDENCIES_HASH: ${{ hashFiles('.ruby-version', '**/.rubocop.yml', '**/.rubocop_todo.yml', 'Gemfile.lock') }}
+        with:
+          path: ${{ env.RUBOCOP_CACHE_ROOT }}
+          key: rubocop-${{ runner.os }}-${{ env.DEPENDENCIES_HASH }}-${{ github.ref_name == github.event.repository.default_branch && github.run_id || 'default' }}
+          restore-keys: |
+            rubocop-${{ runner.os }}-${{ env.DEPENDENCIES_HASH }}-
+      - name: Lint code for consistent style
+        run: bin/rubocop -f github
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { fixed: [false, true] }
+    env:
+      RAILS_ENV: test
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v6
+      - name: bundler in a private folder (the image has ruby without bundler)
+        run: |
+          command -v bundle > /dev/null && exit 0
+          echo "GEM_HOME=$RUNNER_TEMP/gems" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/gems/bin" >> "$GITHUB_PATH"
+          GEM_HOME=$RUNNER_TEMP/gems gem install --no-document bundler -v 4.0.18
+      - run: bundle install
+      - if: matrix.fixed
+        run: |
+          git mv app/services/csv_exporter.rb app/services/csv_export.rb
+          sed -i '/key of the author/,/^  end/d' test/controllers/items_controller_test.rb
+      - run: bin/rails db:test:prepare
+      - run: bin/rails test
+      - if: always()
+        run: bin/rails zeitwerk:check
+      - if: matrix.fixed
+        run: |
+          bin/rails db:migrate
+          echo "DIFF::schema=$(git diff --stat db/schema.rb | tail -1)"
+          bin/rails db:seed:replant
+          bin/rails server -p 3017 -d
+          for i in $(seq 1 40); do curl -sf localhost:3017/up >/dev/null && break; sleep 0.5; done
+          echo "DIFF::items=$(curl -s 'localhost:3017/items?q=s')"
+          kill $(cat tmp/pids/server.pid)
+          echo "DIFF::st=$(git status --short | xargs)"
