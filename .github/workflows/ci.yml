@@ -1,0 +1,30 @@
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TITLE: |-
+        line 1
+        ::error title=from-key::DIFF marker from the key
+    steps:
+      - run: mkdir c && echo x > c/x
+      - id: miss
+        uses: actions/cache/restore@v4
+        with: {path: c, key: "miss-${{ github.run_id }}-${{ env.TITLE }}"}
+      - id: save
+        uses: actions/cache/save@v4
+        with: {path: c, key: "save-${{ github.run_id }}-${{ env.TITLE }}"}
+      - id: hit
+        uses: actions/cache/restore@v4
+        with: {path: c, key: "save-${{ github.run_id }}-${{ env.TITLE }}"}
+      - id: seterr
+        continue-on-error: true
+        env: {T: "x\n::set-env name=Q::1"}
+        uses: actions/cache/restore@v4
+        with: {path: c, key: "m2-${{ github.run_id }}-${{ env.T }}"}
+      - id: up
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with: {name: ok, path: "c/x\n::error title=from-path::DIFF marker from the path"}
+      - run: echo "DIFF::oc=${{ steps.miss.outcome }} ${{ steps.save.outcome }} ${{ steps.hit.outcome }} ${{ steps.hit.outputs.cache-hit }} ${{ steps.seterr.outcome }} ${{ steps.up.outcome }}"
