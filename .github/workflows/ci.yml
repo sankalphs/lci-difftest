@@ -1,0 +1,20 @@
+name: aj-min-esmap
+on: push
+jobs:
+  search:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    services:
+      es:
+        image: elasticsearch:8.15.3
+        env:
+          node.name: es
+          cluster.initial_master_nodes: es      # a cluster of one node with the production checks on
+          xpack.security.enabled: 'false'
+          ES_JAVA_OPTS: -Xms512m -Xmx512m
+        ports: ['9200']
+        options: >-
+          --health-cmd "curl -sf http://localhost:9200/_cluster/health"
+          --health-interval 5s --health-timeout 5s --health-retries 24
+    steps:
+      - run: curl -sf "http://localhost:${{ job.services.es.ports['9200'] }}/_cluster/health?wait_for_status=yellow" | jq -r '"DIFF::es=" + .status'
