@@ -1,0 +1,25 @@
+name: mu-min-autocrlf2
+on: push
+permissions: {contents: read}
+jobs:
+  crlf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./run.sh
+      - uses: actions/upload-artifact@v4
+        with: {name: app, path: app.txt}
+      - run: |      # test with the files of a checkout on Windows
+          git config core.autocrlf true && git rm -q --cached -r . && git reset -q --hard
+          sleep 2      # the tests
+  unit:
+    needs: crlf
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: {name: app, path: in}
+      - run: echo "DIFF::crlf=$(git ls-files --eol | grep -c w/crlf) of $(git ls-files | wc -l)"
+      - run: ./run.sh
