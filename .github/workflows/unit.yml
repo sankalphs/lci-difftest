@@ -1,0 +1,26 @@
+name: unit
+on:
+  workflow_call:
+    inputs:
+      level: {type: number, required: true}
+      mode: {type: string, default: plain}
+    outputs:
+      sum: {value: "${{ jobs.calc.outputs.sum }}"}
+jobs:
+  calc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: {sum: "${{ steps.s.outputs.sum }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - id: s
+        env: {MODE: "${{ inputs.mode }}"}
+        run: ./calc.sh ${{ inputs.level }} >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::sum_${{ inputs.level }}=${{ steps.s.outputs.sum }}"
+  check:
+    needs: calc
+    if: inputs.level > 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: test "${{ needs.calc.outputs.sum }}" -gt 3
