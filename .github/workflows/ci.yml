@@ -1,0 +1,234 @@
+{
+ "name": "mx-g8",
+ "on": "push",
+ "jobs": {
+  "j0": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "strategy": {
+    "fail-fast": false,
+    "matrix": {
+     "leg": [
+      1,
+      2
+     ],
+     "include": [
+      {
+       "leg": 1,
+       "extra": "e"
+      },
+      {
+       "leg": 9,
+       "extra": "nine"
+      }
+     ]
+    }
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "run": "sleep 0.7"
+    },
+    {
+     "run": "sleep 0.7"
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::end=${{ job.status }} ${{ strategy.job-index }}/${{ strategy.job-total }}\""
+    }
+   ]
+  },
+  "j1": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "concurrency": {
+    "group": "mx-8-j1-g"
+   },
+   "env": {
+    "JE": "je-j1-x"
+   },
+   "continue-on-error": true,
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "uses": "./nodeact",
+     "with": {
+      "who": "j1-x-s2"
+     }
+    },
+    {
+     "run": "echo \"::group::s3\"; for i in 1 2 3; do echo \"j1-x $i\"; sleep 0.07; done; echo \"::endgroup::\""
+    },
+    {
+     "run": "echo \"::add-mask::secs4xzz\"; sleep 0.2; echo \"DIFF::s4=[secs4xzz] [secs51zz] [secs31zz]\""
+    },
+    {
+     "run": "echo \"::add-mask::secs5xzz\"; sleep 0.0; echo \"DIFF::s5=[secs5xzz] [secs61zz] [secs41zz]\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::end=${{ job.status }} ${{ strategy.job-index }}/${{ strategy.job-total }}\""
+    }
+   ]
+  },
+  "j2": {
+   "uses": "./.github/workflows/lib.yml",
+   "with": {
+    "name": "j2-${{ matrix.k }}",
+    "fail": "true"
+   },
+   "strategy": {
+    "fail-fast": false,
+    "matrix": {
+     "k": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  "j3": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "needs": [
+    "j0"
+   ],
+   "if": "!cancelled()",
+   "concurrency": {
+    "group": "mx-8-j3-g"
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::n.j0=${{ needs.j0.result }}\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::o.j0=${{ toJSON(needs.j0.outputs) }}\" | tr -d \"\\n \"; echo"
+    },
+    {
+     "run": "sleep 1.1"
+    },
+    {
+     "run": "echo \"out j3-x\"; echo \"err j3-x\" >&2; printf \"no newline j3-x\""
+    },
+    {
+     "run": "sleep 0.7"
+    },
+    {
+     "id": "s9",
+     "background": true,
+     "run": "sleep 0.3; echo \"b=j3-x\" >> \"$GITHUB_OUTPUT\""
+    },
+    {
+     "wait": "s9"
+    },
+    {
+     "run": "echo \"DIFF::s9=${{ steps.s9.outputs.b }}\""
+    },
+    {
+     "id": "s10",
+     "uses": "actions/cache@v4",
+     "with": {
+      "path": "cc/j3",
+      "key": "mx8-${{ github.run_id }}-j3-k"
+     }
+    },
+    {
+     "run": "mkdir -p cc/j3; sleep 0.0; echo data-j3 > cc/j3/f"
+    },
+    {
+     "id": "s11",
+     "background": true,
+     "run": "sleep 0.6; echo \"b=j3-x\" >> \"$GITHUB_OUTPUT\""
+    },
+    {
+     "wait": "s11"
+    },
+    {
+     "run": "echo \"DIFF::s11=${{ steps.s11.outputs.b }}\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::end=${{ job.status }} ${{ strategy.job-index }}/${{ strategy.job-total }}\""
+    }
+   ]
+  },
+  "j4": {
+   "runs-on": "ubuntu-latest",
+   "timeout-minutes": 5,
+   "needs": [
+    "j0"
+   ],
+   "strategy": {
+    "fail-fast": false,
+    "matrix": {
+     "leg": [
+      1,
+      2,
+      3
+     ],
+     "include": [
+      {
+       "leg": 1,
+       "extra": "e"
+      },
+      {
+       "leg": 9,
+       "extra": "nine"
+      }
+     ]
+    }
+   },
+   "steps": [
+    {
+     "uses": "actions/checkout@v5"
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::n.j0=${{ needs.j0.result }}\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::o.j0=${{ toJSON(needs.j0.outputs) }}\" | tr -d \"\\n \"; echo"
+    },
+    {
+     "uses": "actions/setup-python@v5",
+     "with": {
+      "python-version": "3.11"
+     }
+    },
+    {
+     "run": "echo \"DIFF::s12=$(python -c \"import sys; print(sys.version_info[1], sys.prefix != None)\")\""
+    },
+    {
+     "id": "s13",
+     "run": "sleep 0.2; echo \"v=j4-${{ matrix.leg }}-s13\" >> \"$GITHUB_OUTPUT\""
+    },
+    {
+     "run": "echo \"DIFF::s13=${{ steps.s13.outputs.v }} ${{ steps.s13.conclusion }}\""
+    },
+    {
+     "uses": "actions/setup-node@v4",
+     "with": {
+      "node-version": "20"
+     }
+    },
+    {
+     "run": "echo \"DIFF::s14=$(node -p \"process.versions.node.split('.')[0]\")\""
+    },
+    {
+     "if": "always()",
+     "run": "echo \"DIFF::end=${{ job.status }} ${{ strategy.job-index }}/${{ strategy.job-total }}\""
+    }
+   ]
+  }
+ }
+}
