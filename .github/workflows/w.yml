@@ -1,0 +1,20 @@
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    container: alpine:3.20
+    steps:
+      - run: "mkdir -p '\"q\"' \"$(printf 't\\tb')\" sub; printf '#!/bin/sh\\nexec sh \"$@\"\\n' > run.sh; chmod +x run.sh"
+      - {id: quote, continue-on-error: true, working-directory: '"q"', run: pwd}
+      - {id: tab, continue-on-error: true, working-directory: "t\tb", run: pwd}
+      - {id: opt, continue-on-error: true, working-directory: 'sub -u 1:1', run: 'echo "DIFF::uid=$(id -u)"'}
+      - {id: rel, continue-on-error: true, shell: './run.sh {0}', run: echo x}
+      - run: echo "DIFF::o=${{ steps.quote.outcome }} ${{ steps.tab.outcome }} ${{ steps.opt.outcome }} ${{ steps.rel.outcome }}"
+  hostrel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - run: "printf '#!/bin/sh\\nexec sh \"$@\"\\n' > run.sh; chmod +x run.sh"
+      - {id: rel, continue-on-error: true, shell: './run.sh {0}', run: echo x}
+      - run: echo "DIFF::o=${{ steps.rel.outcome }}"
