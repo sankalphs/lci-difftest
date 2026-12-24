@@ -1,0 +1,27 @@
+name: homeenv
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q pipenv==2024.4.0
+      - run: pipenv install --deploy
+      - run: pipenv run python -c "import six; print(six.__version__)" > version.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: version, path: version.txt}
+  test:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with: {name: version}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q pipenv==2024.4.0
+      - run: pipenv run python -c "import six; print('DIFF::six=' + six.__version__)"      # "pipenv install" is missing in this job
