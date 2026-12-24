@@ -1,0 +1,149 @@
+name: shell
+on: push
+jobs:
+  typo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: typo}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo start
+          pyhton3 build.py
+          echo end
+  setu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          set -u
+          echo "deploy to $DEPLOY_TARGT"
+  pipefail:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: pipefail}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          ./list.sh | sort | head -5
+  perm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          printf "#!/bin/sh\necho hi\n" > run.sh
+          ./run.sh
+  nofile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: nofile}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          cat config/prod.env
+  syntax:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: syntax}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          bash deploy.sh
+  func:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          check() { echo "check: version 1.2 is not 1.3"; return 7; }
+          check
+          echo never
+  testcmd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: testcmd}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          version=$(cat VERSION)
+          [ "$version" = "1.3" ]
+          echo ok
+  signal:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          python3 -c 'import os,signal; print("loading model", flush=True); os.kill(os.getpid(), signal.SIGKILL)'
+  segv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: segv}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          gcc -o crash crash.c && ./crash
+  pyexc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: pyexc}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          python3 load.py
+  netrefused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          curl -fsS http://127.0.0.1:9/health
+  steptimeout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "waiting for server"
+          sleep 200
+        timeout-minutes: 1
+  jobtimeout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: |
+          echo "waiting for lock"
+          sleep 200
+  oom:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          docker run --rm -m 48m --memory-swap 48m python:3.12-alpine python3 -c "b=[];
+          while True: b.append(bytearray(4<<20))"
+  diskfull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          docker run --rm --tmpfs /data:size=1m alpine:3.20 dd if=/dev/zero of=/data/f bs=64k count=100
+  dockerbuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: dockerbuild}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          docker build --progress=plain -t ak-img .
+  dockercopy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: dockercopy}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          docker build -t ak-img2 .
+  subshellset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: subshellset}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          make deploy
