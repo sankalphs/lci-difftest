@@ -1,0 +1,18 @@
+name: ci
+on: push
+permissions: {contents: read}
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - run: |      # as `go mod download`: the folders of a module are read-only (0555)
+          [ ! -e mod ] || chmod -R u+w mod; rm -rf mod; mkdir -p mod/x@v1; echo 1 > mod/x@v1/x.go; chmod -R a-w mod/x@v1
+      - uses: actions/cache/save@v4
+        with: {path: mod, key: 'ld-ro-${{ github.run_id }}-${{ github.run_attempt }}'}
+      - id: c
+        uses: actions/cache/restore@v4
+        with: {path: mod, key: 'ld-ro-${{ github.run_id }}-${{ github.run_attempt }}'}
+      - run: echo "DIFF::hit=[${{ steps.c.outputs.cache-hit }}]"
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: ./install-tools.sh       # planted bug: this file does not exist
