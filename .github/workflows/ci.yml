@@ -1,0 +1,66 @@
+name: lintjs
+on: push
+env:
+  PKGS: eslint@9.17.0 eslint-plugin-import@2.31.0 prettier@3.4.2 stylelint@16.12.0 typescript@5.7.2
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22, package-manager-cache: false}
+      - run: npm install --no-save --no-package-lock --no-audit --no-fund $PKGS
+      - run: |
+          echo "DIFF::had=$(ls -d .c pkgs/*/dist 2>/dev/null | wc -l)"
+          npx eslint --cache --cache-location .c/eslint src; echo "DIFF::eslint=$?"
+          npx prettier --cache --cache-location .c/prettier --check src css; echo "DIFF::prettier=$?"
+          npx stylelint --cache --cache-location .c/stylelint 'css/*.css'; echo "DIFF::stylelint=$?"
+          npx tsc -b; echo "DIFF::tsc=$?"
+          echo "DIFF::info=$(ls pkgs/*/*.tsbuildinfo pkgs/*/dist/*.tsbuildinfo 2>/dev/null | wc -l)"
+      - uses: actions/cache/save@v4
+        with:
+          key: lint-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .c
+            pkgs/*/dist
+            pkgs/*/*.tsbuildinfo
+  again:
+    needs: seed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix: {change: [none, export, css, type, dts, config]}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: {node-version: 22, package-manager-cache: false}
+      - run: npm install --no-save --no-package-lock --no-audit --no-fund $PKGS
+      - id: c
+        uses: actions/cache/restore@v4
+        with:
+          key: lint-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            .c
+            pkgs/*/dist
+            pkgs/*/*.tsbuildinfo
+      - run: |
+          case ${{ matrix.change }} in
+            export) echo 'export const rate = 2;' > src/b.js;;      # a.js imports tax, which is gone
+            css) sed -i 's,#fff,#ff,' css/a.css;;
+            type) echo 'export const total = (n: string): string => n;' > pkgs/core/src/index.ts;;
+            dts) rm -r pkgs/core/dist;;
+            config) echo '{"singleQuote":false}' > .prettierrc;;
+          esac
+          echo "DIFF::hit=${{ steps.c.outputs.cache-hit }}"
+          r=0
+          npx eslint --cache --cache-location .c/eslint src || { r=1; echo "DIFF::eslint=bad"; }
+          npx prettier --cache --cache-location .c/prettier --check src css || { r=1; echo "DIFF::prettier=bad"; }
+          npx stylelint --cache --cache-location .c/stylelint 'css/*.css' || { r=1; echo "DIFF::stylelint=bad"; }
+          npx tsc -b --verbose > tsc.log || { r=1; echo "DIFF::tsc=bad"; }
+          cat tsc.log; echo "DIFF::tscwhy=$(grep -o 'is up to date\|is out of date because[^.]*' tsc.log | sed "s/'[^']*'/X/g" | paste -sd, )"
+          echo "DIFF::out=$(ls pkgs/*/dist/*.js pkgs/*/dist/src/*.js 2>/dev/null | wc -l)"
+          exit $r
+      - run: git checkout -q -- src css pkgs .prettierrc
+        if: always()
