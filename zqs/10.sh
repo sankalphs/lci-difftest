@@ -1,0 +1,1 @@
+echo DIFF::sts=ran
