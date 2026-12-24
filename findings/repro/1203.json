@@ -1,0 +1,26 @@
+{
+ "issue": "1203",
+ "title": "(enhancement) A workflow with `paths:` whose files are changed only by the uncommitted edit does not run and nothing says so: `lci run` and `lci run --isolate` are green for an edit that GitHub fails",
+ "class": "enhancement",
+ "group": "single",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51438848027",
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51438848044"
+ ],
+ "fixture": "nv-min-dirtypaths",
+ "commit": "36d29b9a580e520461dfb612b788b6ef876a93dc",
+ "one_fix_is_enough": true,
+ "run": [
+  "F=$PWD; git init -q -b main ../x; cd ../x; git remote add origin https://github.com/example/x.git; cp -r \"$F/.github\" \"$F/js\" .; mkdir py; echo ok > py/a; git add -A; git commit -qm good; git update-ref refs/remotes/origin/main HEAD; echo x > README; git add -A; git commit -qm docs; cp \"$F/py/a\" py/a; lci run --json --no-cache",
+  "cd ../x && git commit -qam edit; lci run --json --no-cache"
+ ],
+ "guard": [
+  {"step": 1, "fact": "job js.yml/js", "is": "success"},
+  {"step": 2, "fact": "job py.yml/py", "is": "failure"}
+ ],
+ "check": [
+  {"step": 1, "fact": "job py.yml/py", "still": {"any": ["absent", "skipped"]}, "fixed": "failure"},
+  {"step": 1, "fact": "warning (?i)(py.yml|uncommitted|paths)", "still": false, "fixed": true}
+ ]
+}

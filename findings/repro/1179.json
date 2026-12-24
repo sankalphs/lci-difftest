@@ -1,0 +1,20 @@
+{
+ "issue": "1179",
+ "title": "(main only) --isolate with `fetch-depth: 0` in a clone with thousands of remote branches: the checkout takes 7 s with 5,000 branches and 36 s with 10,000 (quadratic); one wildcard refspec takes under 1 s",
+ "class": "false red",
+ "group": "isolate-refs",
+ "main_only": true,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51426124666"
+ ],
+ "note": "seconds that 6,000 remote branches add to one job",
+ "run": [
+  "mkdir -p .github/workflows && printf 'on: push\\njobs:\\n  full:\\n    runs-on: ubuntu-latest\\n    steps:\\n      - uses: actions/checkout@v5\\n        with: {fetch-depth: 0}\\n      - run: git branch -r | wc -l\\n' > .github/workflows/w.yml; git init -q -b main . && git add . && git commit -qm i && git remote add origin https://github.com/o/r.git; t() { s=$(date +%s%N); lci run --isolate --no-cache --json > ../o; echo $((($(date +%s%N) - s) / 1000000)); }; a=$(t); s=$(git rev-parse HEAD); seq 1 6000 | sed \"s|.*|create refs/remotes/origin/team/ticket-& $s|\" | git update-ref --stdin && git pack-refs --all; b=$(t); echo \"DIFF::more=$(((b - a) / 1000))\"; cat ../o"
+ ],
+ "guard": [
+  {"fact": "job w.yml/full", "is": "success"}
+ ],
+ "check": [
+  {"fact": "marker more", "still": {"re": "^([3-9]|\\d\\d+)$"}, "fixed": {"re": "^[01]$"}}
+ ]
+}

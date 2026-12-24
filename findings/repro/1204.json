@@ -1,0 +1,23 @@
+{
+ "issue": "1204",
+ "title": "`lci watch`: while one workflow calls a missing (or refused) reusable workflow and another has `paths:`, each run after an edit stops with `config.workflow_invalid` and runs no job; the first run and `lci run` run the valid workflows, as GitHub does",
+ "class": "false green",
+ "group": "single",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51445371874",
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51445372417"
+ ],
+ "fixture": "nv-min-watchbadcall",
+ "commit": "dfd7115163d7039fbc51907fd371d3c97ff6a78d",
+ "run": [
+  "F=$PWD; git init -q -b main ../x; cd ../x; git remote add origin https://github.com/example/x.git; cp -r \"$F/.github\" .; echo 1 > v; git add -A; git commit -qm 1; git update-ref refs/remotes/origin/main HEAD; timeout 30 lci watch --json --interval 100 --max-runs 2 > ../watch 2>/dev/null & w=$!; for i in $(seq 100); do grep -q '\"watch.run\"' ../watch && break; sleep .1; done; sleep .5; cp \"$F/v\" v; wait $w; python3 -c \"\nimport json\ne = [json.loads(l) for l in open('../watch')]\nr = [x for x in e if x.get('event') == 'watch.run']\nprint('DIFF::jobs=' + ' '.join(str(x.get('jobs')) for x in r))\"",
+  "cd ../x && lci run --json --no-cache"
+ ],
+ "guard": [
+  {"step": 2, "fact": "job good.yml/test", "is": {"any": ["success", "failure"]}}
+ ],
+ "check": [
+  {"step": 1, "fact": "marker jobs", "still": "1 0", "fixed": {"re": "^1 [1-9]"}}
+ ]
+}

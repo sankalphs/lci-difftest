@@ -1,0 +1,45 @@
+name: lj-native
+on: push
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults: { run: { working-directory: go } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with: { go-version: '1.27', cache: false }
+      - run: go test -count=1 -run 'TestTitle' ./...
+      - name: TestX11 with xvfb-run (correct)
+        run: xvfb-run -a go test -count=1 -run TestX11 ./...
+      - name: TestKeyring
+        if: ${{ !cancelled() }}
+        run: go test -count=1 -run TestKeyring ./...
+      - name: TestLoggedOut (correct)
+        if: ${{ !cancelled() }}
+        run: go test -count=1 -run TestLoggedOut ./...
+      - name: TestNotify
+        if: ${{ !cancelled() }}
+        run: go test -count=1 -run TestNotify ./...
+      - name: TestX11
+        if: ${{ !cancelled() }}
+        run: go test -count=1 -run TestX11 ./...
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults: { run: { working-directory: rust } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo test -q --test core
+      - run: cargo test -q --test bugs --no-run
+      - name: clipboard with xvfb-run (correct)
+        run: xvfb-run -a cargo test -q --test bugs clipboard
+      - name: window with xvfb-run (correct)
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a cargo test -q --test bugs window
+      - name: clipboard
+        if: ${{ !cancelled() }}
+        run: cargo test -q --test bugs clipboard
+      - name: window
+        if: ${{ !cancelled() }}
+        run: cargo test -q --test bugs window

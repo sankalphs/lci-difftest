@@ -1,0 +1,32 @@
+{
+ "issue": "1065",
+ "title": "A docker action whose image has no `chown` (`FROM scratch`, distroless) leaves files of root in the repository of the user; with --isolate the checkout of the second run fails with \"permission denied\" (false red)",
+ "class": "damage",
+ "group": "docker-owner",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51280193955"
+ ],
+ "fixture": "pz-min-scratch",
+ "commit": "ccf68a4355144ca53d3f0c0cdb8df7ae9a5874cc",
+ "needs": [
+  "docker",
+  "user"
+ ],
+ "after": [
+  "docker run --rm -v \"$TOP:/t\" alpine:3.20 chown -R $(id -u):$(id -g) /t"
+ ],
+ "run": [
+  "lci run --json --os-policy strict --no-cache",
+  "echo \"DIFF::owner=$(stat -c %u dist/app) me=$(id -u)\"",
+  "lci run --json --os-policy strict --no-cache --isolate",
+  "lci run --json --os-policy strict --no-cache --isolate"
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/build", "is": "success"},
+  {"step": 3, "fact": "job ci.yml/build", "is": "success"}
+ ],
+ "check": [
+  {"step": 4, "fact": "job ci.yml/build", "still": "failure", "fixed": "success"}
+ ]
+}

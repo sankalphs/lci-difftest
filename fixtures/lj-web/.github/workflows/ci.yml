@@ -1,0 +1,40 @@
+name: lj-web
+on: push
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - name: playwright headless
+        run: npx playwright test
+      - name: playwright headed, xvfb-run (correct)
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a npx playwright test --headed
+      - name: playwright headed
+        if: ${{ !cancelled() }}
+        env: { HEADED: '1' }
+        run: npx playwright test
+      - name: puppeteer headless
+        if: ${{ !cancelled() }}
+        run: node pptr.mjs
+      - name: puppeteer headed, xvfb-run (correct)
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a node pptr.mjs headed
+      - name: puppeteer headed
+        if: ${{ !cancelled() }}
+        run: node pptr.mjs headed
+      - name: vitest headless
+        if: ${{ !cancelled() }}
+        run: timeout 60 npx vitest run
+      - name: vitest headed
+        if: ${{ !cancelled() }}
+        env: { HEADED: '1' }
+        run: timeout 60 npx vitest run
+      - name: google-chrome opens the report
+        if: ${{ !cancelled() }}
+        run: timeout -k 5 15 google-chrome --no-sandbox --no-first-run "file://$PWD/index.html" & sleep 8; kill -0 $! 

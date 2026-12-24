@@ -1,0 +1,41 @@
+name: probe
+on: push
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          . /etc/os-release; echo "DIFF::os=$VERSION_ID"
+          echo "DIFF::sdks=$(dotnet --list-sdks | xargs)"
+          echo "DIFF::runtimes=$(dotnet --list-runtimes | cut -d' ' -f1,2 | xargs)"
+          echo "DIFF::java=$(java -version 2>&1 | head -1) $(ls /usr/lib/jvm | xargs)"
+          for t in mvn gradle sbt lein mill clj cs scala kotlinc ant; do echo "DIFF::$t=$(command -v $t)"; done
+          mvn -v | head -1; gradle --version | grep Gradle
+          env | grep -iE '^(dotnet|java|gradle|nuget|maven|m2|sdkman|ant)' | sort | sed 's/^/DIFF::env./'
+          ls -la ~ ~/.m2 ~/.nuget ~/.dotnet ~/.sbt ~/.ivy2 2>&1 | head -60
+  dotnet10only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 10.0.x }
+      - run: echo "DIFF::after=$(dotnet --list-sdks | xargs) / $(dotnet --list-runtimes | cut -d' ' -f1,2 | xargs)"
+  dotnet8:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 8.0.x }
+      - run: echo "DIFF::after=$(dotnet --version) $(dotnet --list-sdks | xargs) / $(dotnet --list-runtimes | cut -d' ' -f1,2 | xargs)"
+  toolchains:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - run: cat ~/.m2/toolchains.xml; ls -la ~/.m2; env | grep JAVA_HOME

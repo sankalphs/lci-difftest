@@ -1,0 +1,124 @@
+name: ci
+on: push
+permissions: { contents: read }
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        id: sdk
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages.lock.json'
+      - run: echo "DIFF::sdk=${{ steps.sdk.outputs.dotnet-version }} $(dotnet --version)"
+      - run: dotnet restore --locked-mode
+      - run: dotnet build --no-restore -c Release
+      - name: deterministic
+        run: |
+          dotnet build src/Shop.Core -f net8.0 -c Release -p:DebugType=none -p:IncludeSourceRevisionInInformationalVersion=false -o out/det
+          echo "DIFF::dll=$(sha256sum < out/det/Shop.Core.dll)"
+          echo "DIFF::status=$(git status --short | xargs)"
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [Core, Api, Rules]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: global.json }
+      - run: dotnet test tests/Shop.${{ matrix.project }}.Tests -c Release --logger "trx;LogFileName=${{ matrix.project }}.trx" --results-directory TestResults
+      - name: counters
+        if: always()
+        run: |
+          echo "DIFF::trx=$(grep -o '<Counters [^>]*' TestResults/*.trx | sed 's/ notExecuted.*//')"
+          echo "DIFF::bad=$(grep -o 'testName="[^"]*" [^>]*outcome="Failed"' TestResults/*.trx | cut -d'"' -f2 | sort | xargs)"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with: { name: 'trx-${{ matrix.project }}', path: TestResults }
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: global.json }
+      - run: dotnet build
+      - name: format
+        if: '!cancelled()'
+        run: dotnet format --no-restore --verify-no-changes
+      - name: coverage gate
+        if: '!cancelled()'
+        run: dotnet test tests/Shop.Core.Tests -p:CollectCoverage=true -p:CoverletOutputFormat=cobertura "-p:Include=[Shop.Core]*" -p:Threshold=90 -p:ThresholdType=line
+      - name: line rate
+        if: always()
+        run: echo "DIFF::cov=$(grep -m1 -o 'line-rate="[0-9.]*"' tests/Shop.Core.Tests/coverage.cobertura.xml)"
+  migrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: global.json }
+      - run: dotnet tool restore
+      - run: dotnet build src/Shop.Api
+      - name: model has a migration
+        run: dotnet ef migrations has-pending-model-changes --no-build --project src/Shop.Api
+      - name: apply
+        run: |
+          dotnet ef database update --no-build --project src/Shop.Api --connection "Data Source=$RUNNER_TEMP/m.db"
+          python3 -c "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); print('DIFF::tables='+','.join(sorted(r[0] for r in c.execute('select name from sqlite_master where type=\"table\"'))))" "$RUNNER_TEMP/m.db"
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      version: ${{ steps.p.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: global.json }
+      - id: p
+        run: |
+          dotnet pack src/Shop.Core -c Release -o feed
+          v=$(basename feed/*.nupkg .nupkg); echo "version=${v#Lh.Shop.Core.}" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::nupkg=$(unzip -l feed/*.nupkg | awk '/lib\//{print $4}' | sort | xargs)"
+      - uses: actions/upload-artifact@v5
+        with: { name: feed, path: feed }
+  consume:
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 8.0.x }
+      - uses: actions/download-artifact@v5
+        with: { name: feed, path: '${{ runner.temp }}/feed' }
+      - name: app with the package
+        run: |
+          mkdir "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
+          dotnet new console -f net8.0
+          dotnet add package Lh.Shop.Core --version ${{ needs.pack.outputs.version }} --source "$RUNNER_TEMP/feed"
+          cat > Program.cs <<'C'
+          var r = new Shop.Core.Rates();
+          Console.WriteLine($"DIFF::usd={r.Convert(10m, Shop.Core.Currency.EUR, Shop.Core.Currency.USD)}");
+          C
+          dotnet run
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with: { global-json-file: global.json }
+      - run: dotnet publish src/Shop.Worker -c Release -r linux-x64 --self-contained false -p:PublishSingleFile=true -p:DebugType=embedded -o out/worker
+      - run: |
+          echo "DIFF::files=$(ls out/worker | xargs)"
+          echo "DIFF::ticks=$(cd / && "$GITHUB_WORKSPACE/out/worker/shop-worker" | paste -sd,)"

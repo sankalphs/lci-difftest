@@ -1,0 +1,25 @@
+name: lj-dev
+on: push
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund
+      - name: jest with jsdom
+        run: npx jest
+      - name: dev server with open (correct)
+        run: |
+          npm run dev > dev.log 2>&1 &
+          curl -sf --retry 15 --retry-connrefused --retry-delay 1 http://localhost:5179/ | grep '<title>dev'
+      - name: open the report
+        if: ${{ !cancelled() }}
+        run: |
+          node -e 'import("open").then(async (o) => { const p = await o.default("https://example.invalid/report", { wait: true }); process.exit(p.exitCode) })'
+      - name: clipboard
+        if: ${{ !cancelled() }}
+        run: |
+          node -e 'import("clipboardy").then((c) => { c.default.writeSync("ci"); if (c.default.readSync() !== "ci") process.exit(1) })'

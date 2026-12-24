@@ -1,0 +1,28 @@
+{
+ "issue": "1165",
+ "title": "`container:`, `services:` and `docker://` with a private image and no `credentials:` pass: lci pulls with the docker login of the user (`~/.docker/config.json`), also with --isolate and --hosted; GitHub fails with \"denied\" (false green)",
+ "class": "false green",
+ "group": "host-login",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51418873677",
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51415896173"
+ ],
+ "needs": [
+  "docker"
+ ],
+ "after": [
+  "docker rm -f -v repro1165; docker rmi 127.0.0.1:5010/ci:1 registry:2 httpd:2-alpine"
+ ],
+ "run": [
+  "mkdir -p .github/workflows h/none h/own h/me/.docker; git init -q -b main; docker run --rm httpd:2-alpine htpasswd -Bbn u dummy > h/htpasswd; docker run -d --name repro1165 -p 127.0.0.1:5010:5000 -v \"$PWD/h/htpasswd:/htpasswd:ro\" -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=r -e REGISTRY_AUTH_HTPASSWD_PATH=/htpasswd registry:2 && sleep 2; echo dummy | docker --config h/own login -u u --password-stdin 127.0.0.1:5010; docker pull -q alpine:3.20; docker tag alpine:3.20 127.0.0.1:5010/ci:1; docker --config h/own push -q 127.0.0.1:5010/ci:1; docker rmi 127.0.0.1:5010/ci:1; printf 'on: push\\njobs:\\n  c:\\n    runs-on: ubuntu-latest\\n    container: 127.0.0.1:5010/ci:1\\n    steps: [{run: echo ran}]\\n' > .github/workflows/w.yml; echo h > .gitignore; git add . && git commit -qm i; git remote add origin https://github.com/o/r.git; cp \"$HOME/.gitconfig\" h/me/; cp \"$HOME/.gitconfig\" h/none/",
+  "HOME=$PWD/h/none lci run --json --no-cache",
+  "cp h/own/config.json h/me/.docker/; HOME=$PWD/h/me lci run --json --no-cache"
+ ],
+ "guard": [
+  {"step": 2, "fact": "job w.yml/c", "is": "failure"}
+ ],
+ "check": [
+  {"step": 3, "fact": "job w.yml/c", "still": "success", "fixed": "failure"}
+ ]
+}

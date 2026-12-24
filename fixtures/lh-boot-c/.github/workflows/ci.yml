@@ -1,0 +1,79 @@
+name: ci
+on: push
+permissions: { contents: read }
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        id: java
+        with: { distribution: temurin, java-version-file: .java-version, cache: maven }
+      - run: echo "DIFF::hit=${{ steps.java.outputs.cache-hit }} dist=${{ steps.java.outputs.distribution }}"
+      - run: ./mvnw -B -ntp verify
+      - name: reports
+        if: always()
+        run: |
+          for k in surefire failsafe; do echo "DIFF::$k=$(grep -ho '<testsuite [^>]*' */target/$k-reports/TEST-*.xml | grep -oE '(tests|errors|failures|skipped)="[0-9]+"' | sort | uniq -c | xargs)"; done
+          echo "DIFF::status=$(git status --short | xargs)"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: reports
+          path: |
+            **/target/surefire-reports/*.xml
+            **/target/failsafe-reports/*.xml
+      - uses: actions/upload-artifact@v5
+        with: { name: app, path: app/target/library-app-*.jar }
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: ./mvnw -B -ntp -pl core -am test -Dgroups=fast
+      - run: echo "DIFF::n=$(grep -ho 'tests="[0-9]*"' core/target/surefire-reports/TEST-*.xml | xargs)"
+  style:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: ./mvnw -B -ntp spotless:check
+  rules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: ./mvnw -B -ntp validate
+      - run: ./mvnw -B -ntp -pl core dependency:tree -Dscope=compile -DoutputFile="$RUNNER_TEMP/tree.txt" && echo "DIFF::tree=$(sed 1d "$RUNNER_TEMP/tree.txt" | xargs)"
+  jar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - run: ./mvnw -B -ntp package -DskipTests
+      - run: echo "DIFF::jar=$(sha256sum < core/target/library-core-1.4.0.jar)"
+      - run: |
+          ./mvnw -B -ntp clean package -DskipTests -q
+          echo "DIFF::again=$(sha256sum < core/target/library-core-1.4.0.jar)"
+  smoke:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: actions/download-artifact@v5
+        with: { name: app }
+      - run: |
+          java -jar library-app-*.jar --server.port=18473 > app.log &
+          for i in $(seq 1 80); do curl -sf localhost:18473/ > home.json && break; sleep 0.5; done
+          echo "DIFF::home=$(cat home.json)"

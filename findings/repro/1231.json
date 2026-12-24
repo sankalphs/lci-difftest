@@ -1,0 +1,23 @@
+{
+ "issue": "1231",
+ "title": "Shared mode: `git fetch --depth=1 origin main` in a step turns the full clone of the user into a shallow one, for good and without a message: `git log`, `git describe` and `git blame` lose the history, and later jobs and runs fail (false red)",
+ "class": "damage",
+ "group": "shared-git-state",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51459657098"
+ ],
+ "fixture": "mc-min-shallowclone",
+ "commit": "f65d373cad218dca75537e02f7ab0d8fec9b2a6b",
+ "run": [
+  "F=$PWD; T=$TOP; git config --global protocol.file.allow always; git config --global url.\"file://$T/o.git\".insteadOf https://github.com/example/x.git; git init -q --bare -b main ../o.git; git init -q -b main ../x; cd ../x; git remote add origin https://github.com/example/x.git; cp -r \"$F/.github\" .; for i in 1 2 3 4 5; do echo $i > f; git add -A; git commit -qm \"c$i\"; done; git tag -a v1.0 -m v1.0 HEAD~3; git push -q origin main v1.0; git switch -qc feat; echo 6 > g; git add -A; git commit -qm c6; lci run --json --no-cache",
+  "cd ../x && echo \"DIFF::shallow=$(git rev-parse --is-shallow-repository) commits=$(git rev-list --count HEAD)\""
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/changed", "is": "success"}
+ ],
+ "check": [
+  {"step": 2, "fact": "marker shallow", "still": "true commits=2", "fixed": "false commits=6"},
+  {"step": 1, "fact": "job ci.yml/version", "still": "failure", "fixed": "success"}
+ ]
+}

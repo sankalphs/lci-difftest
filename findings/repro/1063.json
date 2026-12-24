@@ -1,0 +1,29 @@
+{
+ "issue": "1063",
+ "title": "Job and service containers stay after SIGHUP (closed terminal, lost ssh), SIGKILL or a second Ctrl-C, and no later run removes them: a service with a fixed port then fails in every run with \"port is already allocated\"",
+ "class": "damage",
+ "group": "crash-recovery",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51276707580"
+ ],
+ "fixture": "pz-min-hup",
+ "commit": "30cfaf67f80cd6fbc2cefb1e56353aa854529fd5",
+ "needs": [
+  "docker"
+ ],
+ "after": [
+  "for c in $(docker ps -aq | xargs -r docker inspect -f \"{{.Name}} {{json .Mounts}}\" | grep \"$TOP\" | cut -d\" \" -f1 | tr -d /); do n=$(docker inspect -f \"{{range \\$k,\\$v := .NetworkSettings.Networks}}{{\\$k}}{{end}}\" $c); docker rm -f -v $c; case \"$n\" in github_network_*) docker rm -f -v $(docker ps -aq --filter network=$n); docker network rm $n;; esac; done"
+ ],
+ "run": [
+  "lci run --json --no-cache > ../o.json 2>&1 & p=$!; sleep 8; echo \"DIFF::during=$(echo $(docker ps -aq | xargs -r docker inspect -f \"{{.Name}} {{json .Mounts}}\" | grep \"$TOP\" | cut -d\" \" -f1 | tr -d /) | wc -w)\"; kill -HUP $p; wait $p; sleep 3; echo \"DIFF::after=$(echo $(docker ps -aq | xargs -r docker inspect -f \"{{.Name}} {{json .Mounts}}\" | grep \"$TOP\" | cut -d\" \" -f1 | tr -d /) | wc -w)\"",
+  "lci run --json --os-policy strict --no-cache"
+ ],
+ "guard": [
+  {"step": 1, "fact": "marker during", "is": "1"}
+ ],
+ "check": [
+  {"step": 1, "fact": "marker after", "still": "1", "fixed": "0"},
+  {"step": 2, "fact": "job ci.yml/test", "still": "failure", "fixed": "success"}
+ ]
+}

@@ -1,0 +1,58 @@
+name: gitver
+on: push
+jobs:
+  versions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix: { depth: [1, 0] }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: '${{ matrix.depth }}' }
+      - uses: actions/setup-dotnet@v5
+        with: { dotnet-version: 8.0.x }
+      - run: dotnet tool restore
+      - name: nbgv
+        if: '!cancelled()'
+        working-directory: nb
+        run: |
+          dotnet nbgv get-version
+          echo "DIFF::nbgv=$(dotnet nbgv get-version -v NuGetPackageVersion) $(dotnet nbgv get-version -v PublicRelease)"
+          dotnet build -v q
+          echo "DIFF::nbbuild=$(dotnet run --no-build)"
+      - name: gitversion
+        if: '!cancelled()'
+        run: |
+          dotnet gitversion /showvariable FullSemVer | tee gv.txt
+          echo "DIFF::gitversion=$(cat gv.txt) $(dotnet gitversion /showvariable BranchName)"
+      - name: minver
+        if: '!cancelled()'
+        working-directory: mv
+        run: |
+          dotnet pack -v q -o out
+          echo "DIFF::minver=$(ls out)"
+          unzip -p out/*.nupkg '*.nuspec' > spec.xml; echo "DIFF::repo=$(grep -o '<repository[^>]*' spec.xml | sed 's/commit="${{ github.sha }}"/commit=SHA/')"
+      - name: more commits
+        if: '!cancelled()'
+        run: |
+          git config user.name ci; git config user.email ci@example.invalid
+          for i in 1 2 3; do echo $i >> nb/n.txt; git add nb/n.txt; git commit -qm "feat: $i"; done
+          echo "DIFF::after=$(cd nb && dotnet nbgv get-version -v Version) $(cd mv && dotnet build -v q -getProperty:MinVerVersion)"
+  jgit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix: { depth: [1, 0], native: [true, false] }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: '${{ matrix.depth }}' }
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - working-directory: jv
+        run: mvn -B -ntp -q package -Dnative=${{ matrix.native }}
+      - working-directory: jv
+        run: |
+          p() { sed -n "s/^git\.$1=//p" target/classes/git.properties; }
+          test "$(p commit.id.full)" = "$GITHUB_SHA"; echo "DIFF::jgit=$(p branch) dirty=$(p dirty) n=$(p total.commit.count) msg=$(p commit.message.short) url=$(p remote.origin.url)"

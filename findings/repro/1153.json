@@ -1,0 +1,21 @@
+{
+ "issue": "1153",
+ "title": "`lci run --json` and `--events` do not validate against `lci schema` when an annotation has `step: 0` (job timeout, fail-fast cancel, dropped secret output) or a negative `line`",
+ "class": "wrong text",
+ "group": "single",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51408160214"
+ ],
+ "fixture": "nm-min-annschema",
+ "commit": "f50d6d8688f93dd9dcd8f3b85a852a75802003f9",
+ "run": [
+  "lci run --json --no-cache --job shard --parallel 2 > ../o; lci run --json --no-cache --job neg > ../n; lci schema run > ../s; python3 - <<'P'\nimport json\ndef find(x):\n    if isinstance(x, dict):\n        a = x.get('annotation')\n        if isinstance(a, dict) and 'properties' in a: return a['properties']\n        for v in x.values():\n            r = find(v)\n            if r: return r\na = find(json.load(open('../s')))\nbad = [k for f in ('../o', '../n') for x in json.load(open(f))['result'].get('annotations', []) for k in ('step', 'line') if k in x and x[k] < a[k].get('minimum', -9**9)]\nprint('DIFF::bad=%d' % len(bad))\nP\ncat ../o"
+ ],
+ "guard": [
+  {"fact": "job ci.yml/shard (1)", "is": "failure"}
+ ],
+ "check": [
+  {"fact": "marker bad", "still": {"re": "^[1-9]"}, "fixed": "0"}
+ ]
+}

@@ -1,0 +1,36 @@
+name: lj-electron
+on: push
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env: { ELECTRON_DISABLE_SECURITY_WARNINGS: '1' }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v6
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund && node node_modules/electron/install.js
+      - run: npm test
+      - name: smoke with xvfb-run (correct)
+        run: xvfb-run -a npm run smoke
+      - name: smoke without xvfb-run
+        if: ${{ !cancelled() }}
+        run: npm run smoke
+      - name: clipboard with xvfb-run (correct)
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a npm run smoke -- --smoke=clipboard
+      - name: needs a keyring
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a npm run smoke -- --smoke=vault
+      - name: needs notifications
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a npm run smoke -- --smoke=notify
+      - name: opens a browser
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a npm run smoke -- --smoke=docs
+      - name: single instance, broken page
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a npm run smoke -- --smoke=crash --single
+      - name: sandbox
+        if: ${{ !cancelled() }}
+        run: xvfb-run -a timeout -k 5 40 npx electron . --smoke

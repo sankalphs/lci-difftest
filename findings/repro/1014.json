@@ -1,0 +1,31 @@
+{
+ "issue": "1014",
+ "title": "`options: --name x` of a service or a job container: container and network stay after the run, and the next run fails with \"Conflict. The container name is already in use\"",
+ "class": "damage",
+ "group": "single",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51268143250"
+ ],
+ "fixture": "pu-min-name",
+ "commit": "c115f6e76771675956ff10ad887cf716365911f0",
+ "needs": [
+  "docker"
+ ],
+ "after": [
+  "docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' pu-min-name > net 2>/dev/null; docker rm -f -v pu-min-name; docker network rm \"$(cat net)\"",
+  "docker volume rm pu-min-name-data"
+ ],
+ "run": [
+  "lci run --json --os-policy strict --no-cache",
+  "echo \"DIFF::left=$(docker ps -a --filter name=pu-min-name --format \"{{.Names}}\")\"",
+  "lci run --json --os-policy strict --no-cache"
+ ],
+ "guard": [
+  {"step": 1, "fact": "job w.yml/j", "is": "success"}
+ ],
+ "check": [
+  {"step": 2, "fact": "marker left", "still": "pu-min-name", "fixed": ""},
+  {"step": 3, "fact": "job w.yml/j", "still": "failure", "fixed": "success"}
+ ]
+}

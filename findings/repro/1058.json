@@ -1,0 +1,32 @@
+{
+ "issue": "1058",
+ "title": "At the end of a leg with a job container or docker step, lci runs `chown -R` on the whole repository of the user, also with --isolate: a git-ignored database folder of a dev container (`./pgdata`) gets another owner and the running database breaks",
+ "class": "damage",
+ "group": "docker-owner",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51279229816",
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51279246632"
+ ],
+ "fixture": "pz-min-ctrchown",
+ "commit": "e0632ff383a99c5a7e93d90bc770413a80744dfb",
+ "needs": [
+  "docker",
+  "user"
+ ],
+ "note": "lci run by root leaves the files as they are, as the text says (a normal user)",
+ "after": [
+  "docker run --rm -v \"$TOP:/t\" alpine:3.20 chown -R $(id -u):$(id -g) /t"
+ ],
+ "run": [
+  "mkdir pgdata; docker run --rm -v \"$PWD/pgdata:/d\" alpine:3.20 sh -c \"echo x > /d/f; chown -R 70:70 /d; chmod 755 /d\"; echo \"DIFF::before=$(stat -c %u pgdata/f)\"; lci run --json --no-cache --job container",
+  "echo \"DIFF::same=$(test \"$(stat -c %u pgdata/f)\" = \"$(id -u)\" && echo user || stat -c %u pgdata/f)\"; docker run --rm -v \"$PWD/pgdata:/d\" alpine:3.20 rm -f /d/f"
+ ],
+ "guard": [
+  {"step": 1, "fact": "marker before", "is": "70"},
+  {"step": 1, "fact": "job ci.yml/container", "is": "success"}
+ ],
+ "check": [
+  {"step": 2, "fact": "marker same", "still": "user", "fixed": "70"}
+ ]
+}

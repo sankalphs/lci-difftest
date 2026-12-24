@@ -1,0 +1,25 @@
+{
+ "issue": "1117",
+ "title": "(main only) Two lci runs at once (also of two repositories): the end of one run takes `git config --global user.name` away from the running steps of the other (false red), and the user keeps `release-bot` in `~/.gitconfig` for good while the warning says \"put it back as it was\"",
+ "class": "damage",
+ "group": "single",
+ "main_only": true,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51397994060"
+ ],
+ "fixture": "nj-min-homefile",
+ "commit": "2f902eed2ba6a11616decb832d532f33375e68b2",
+ "limit": 60,
+ "run": [
+  "git clone -q . ../b; git config --global user.name me; mkdir ../ga ../gb; (NJ_GATE=$TOP/ga lci run --json > ../a.json) & a=$!; while [ ! -e ../ga/in ]; do sleep 0.1; done; (cd ../b && NJ_GATE=$TOP/gb lci run --json > ../b.json) & b=$!; while [ ! -e ../gb/in ]; do sleep 0.1; done; touch ../ga/go; wait $a; touch ../gb/go; wait $b; echo \"DIFF::name=$(git config --global user.name)\"",
+  "cat ../a.json",
+  "cat ../b.json"
+ ],
+ "guard": [
+  {"step": 2, "fact": "job ci.yml/release step 1", "is": "success"}
+ ],
+ "check": [
+  {"step": 3, "fact": "job ci.yml/release marker name", "still": "me", "fixed": "release-bot"},
+  {"step": 1, "fact": "marker name", "still": "release-bot", "fixed": "me"}
+ ]
+}

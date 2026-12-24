@@ -398,6 +398,8 @@ LG (age, size and clock: 3,000 runs, 500 branches, 60,000 files, clock steps, 13
 LC (the stored corpus against main e0abca6 with --isolate: 1,658 of 3,948 fixtures compared, 9,970 GitHub Linux jobs, no unexplained difference left, Linux only): #1421-#1423 (lc1 #1421, lc2 #1422, lc3 #1423), comments #961, #1042, #1043, #1169. findings/lc_index.json, lc_sweep.py and lc_classes.json are the index, the driver and the class of each fixture.
 LI (commands that only look, hostile names, settings files of the repository, Linux only): #1424-#1429 (li1 #1424, li2 #1425, li3 #1426, li4 #1427, li5 #1428, li6 #1429), comments #1107, #1110. 500 random repositories with hostile names and 11,000 commands: no write outside the state folder, no invalid JSON.
 LL (what the jobs of one repository leave for another one: leg cache, .NET, Rust, Go, Java, docker layers, Linux only): #1430-#1433 (ll1 #1430, ll2 #1431, ll3 #1432, ll4 #1433), comments #1022, #1189. findings/ll.md has the table of shared places.
+LJ (desktop session and GUI tests: Electron, browsers, Tk, Swing, JavaFX, Go and Rust GUI crates, Linux only): #1434-#1435 (lj1 #1434, lj2 #1435), comments #1097, #1098, #1193, #1338. From a plain shell 56 of 56 steps agree, from a desktop session 27 differ.
+LH (.NET and JVM code bases in depth, Linux only): #1436-#1438 (lh1 #1436, lh2 #1437, lh3 #1438), comments #1098, #1189, #1211, #1230, #1252, #1266.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.

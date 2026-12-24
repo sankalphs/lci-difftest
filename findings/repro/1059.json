@@ -1,0 +1,32 @@
+{
+ "issue": "1059",
+ "title": "`docker compose` steps use the compose project of the developer, also with --isolate: `docker compose down -v` in a workflow deletes the local dev database volume, and the tests run against the dev data",
+ "class": "damage",
+ "group": "single",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51279237682"
+ ],
+ "fixture": "pz-min-devdb",
+ "commit": "1100da9fef0dd49841de8b151be73c56923c7ebb",
+ "dir": "repro1059",
+ "needs": [
+  "docker"
+ ],
+ "after": [
+  "docker compose -p repro1059 down -v"
+ ],
+ "run": [
+  "docker compose up -d >/dev/null 2>&1; sleep 1; docker compose exec -T db redis-cli set user:dev bob; echo \"DIFF::vol=$(docker volume ls -q | grep -cx repro1059_data)\"",
+  "lci run --json --os-policy strict --no-cache --isolate",
+  "echo \"DIFF::vol=$(docker volume ls -q | grep -cx repro1059_data)\""
+ ],
+ "guard": [
+  {"step": 1, "fact": "marker vol", "is": "1"},
+  {"step": 2, "fact": "job ci.yml/e2e step 1", "is": "success"}
+ ],
+ "check": [
+  {"step": 3, "fact": "marker vol", "still": "0", "fixed": "1"},
+  {"step": 2, "fact": "job ci.yml/e2e marker users", "still": "1", "fixed": "0"}
+ ]
+}

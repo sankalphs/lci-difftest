@@ -1,0 +1,25 @@
+{
+ "issue": "1274",
+ "title": "Default (shared) mode: `prisma migrate reset --force` in a job empties the ignored `dev.db` of the user, and a job without `DATABASE_URL` takes it from the ignored `.env`, both without a warning (data loss, false green)",
+ "class": "damage",
+ "group": "shared-left-files",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51482617540"
+ ],
+ "fixture": "mi-min-devdb",
+ "commit": "88f40d06dd10c3d9b567b5fb35247a5598b20c52",
+ "needs": [
+  "npm"
+ ],
+ "run": [
+  "echo 'DATABASE_URL=\"file:./dev.db\"' > .env; python3 -c \"import sqlite3; c = sqlite3.connect('prisma/dev.db'); c.execute('CREATE TABLE Note (id INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL)'); c.execute('insert into Note (text) values (1)'); c.commit()\"; lci run --json --no-cache --job reset",
+  "echo \"DIFF::notes=$(python3 -c \"import sqlite3; print(sqlite3.connect('prisma/dev.db').execute('select count(*) from Note').fetchone()[0])\")\""
+ ],
+ "guard": [
+  {"step": 1, "fact": "job ci.yml/reset", "is": "success"}
+ ],
+ "check": [
+  {"step": 2, "fact": "marker notes", "still": "0", "fixed": "1"}
+ ]
+}

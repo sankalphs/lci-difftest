@@ -1,0 +1,27 @@
+{
+ "issue": "1094",
+ "title": "(Linux) SIGHUP (closed terminal, lost ssh) or SIGKILL during a run: the background servers of the steps live on, and the next run tests the old server (false green)",
+ "class": "false green",
+ "group": "crash-recovery",
+ "main_only": false,
+ "github": [
+  "https://github.com/sankalphs/lci-difftest/actions/runs/51390034563"
+ ],
+ "fixture": "nf-min-hup",
+ "commit": "6d15399a23a4fdd9023a9632f579a830ffbe29c2",
+ "needs": [
+  "node"
+ ],
+ "run": [
+  "cp server.js ../bug.js; echo 'require(\"http\").createServer((q, r) => r.end(\"v1\")).listen(3927)' > server.js; lci run --json --os-policy strict --no-cache --isolate > ../o.json 2>&1 & p=$!; sleep 6; echo \"DIFF::during=$(curl -s http://localhost:3927/)\"; kill -HUP $p; wait $p; sleep 1; cp ../bug.js server.js",
+  "lci run --json --os-policy strict --no-cache --isolate"
+ ],
+ "guard": [
+  {"step": 1, "fact": "marker during", "is": "v1"},
+  {"step": 2, "fact": "job ci.yml/smoke step 1", "is": "success"}
+ ],
+ "check": [
+  {"step": 2, "fact": "job ci.yml/smoke", "still": "success", "fixed": "failure"},
+  {"step": 2, "fact": "job ci.yml/smoke step 2", "still": "success", "fixed": "failure"}
+ ]
+}
