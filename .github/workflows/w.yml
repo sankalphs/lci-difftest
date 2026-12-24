@@ -1,0 +1,78 @@
+name: w
+on: push
+jobs:
+  paths:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    env: {JE: "${{ github.event_name }}"}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/ap
+      - run: |
+          echo "DIFF::run.ws=$(ls ${{ github.workspace }}/src 2>/dev/null || echo missing)"
+          echo "DIFF::run.temp=$(ls -d ${{ runner.temp }} >/dev/null 2>&1 && echo there || echo missing)"
+          echo "DIFF::run.tool=$(ls -d "$RUNNER_TOOL_CACHE" >/dev/null 2>&1 && echo there || echo missing)"
+      - env:
+          A: ${{ github.workspace }}/src
+          B: ${{ runner.temp }}
+          C: x ${{ github.workspace }}/src
+        run: |
+          echo "DIFF::env.a=$(ls "$A" 2>/dev/null || echo missing)"
+          echo "DIFF::env.b=$(ls -d "$B" >/dev/null 2>&1 && echo there || echo missing)"
+          echo "DIFF::env.c=$(ls "${C#x }" 2>/dev/null || echo missing)"
+      - run: echo "G=${{ github.workspace }}/src" >> "$GITHUB_ENV"
+      - run: echo "DIFF::genv=$(ls "$G" 2>/dev/null || echo missing)"
+      - working-directory: ${{ runner.temp }}
+        run: echo "DIFF::wdtemp=$([ "$PWD" = "$RUNNER_TEMP" ] && echo same || echo other)"
+      - id: d1
+        continue-on-error: true
+        uses: ./.github/actions/d
+        with: {p: "${{ github.workspace }}/src"}
+      - id: d2
+        continue-on-error: true
+        uses: ./.github/actions/d
+        with: {p: /github/workspace/src}
+      - run: echo "DIFF::docker=${{ steps.d1.outcome }} ${{ steps.d2.outcome }}"
+      - run: mkdir -p out && echo o > out/o.txt
+      - uses: actions/upload-artifact@v6
+        with: {name: tilde, path: "out\nnone", if-no-files-found: ignore}
+      - uses: actions/download-artifact@v7
+        with: {name: tilde, path: "${{ github.workspace }}/dl"}
+      - run: echo "DIFF::dl=$(find dl -type f | sort | tr '\n' ' ')"
+  cancelled:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - id: srv
+        background: true
+        run: |
+          trap '' TERM INT
+          while :; do echo x >> /tmp/beat; sleep 0.5; done
+      - run: |
+          sleep 2
+          echo "DIFF::up=$([ -s /tmp/beat ] && echo yes)"
+      - cancel: srv
+      - run: |
+          a=$(wc -l < /tmp/beat); sleep 3; b=$(wc -l < /tmp/beat)
+          echo "DIFF::after=$([ "$a" = "$b" ] && echo stopped || echo running)"
+  timeout:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - id: t
+        timeout-minutes: 1
+        continue-on-error: true
+        run: |
+          while :; do echo x >> /tmp/beat; sleep 0.5; done
+      - run: |
+          a=$(wc -l < /tmp/beat); sleep 3; b=$(wc -l < /tmp/beat)
+          echo "DIFF::after=$([ "$a" = "$b" ] && echo stopped || echo running) ${{ steps.t.outcome }}"
+  left:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - run: |
+          (while :; do echo x >> /tmp/beat; sleep 0.5; done) > /dev/null 2>&1 &
+      - run: |
+          sleep 1; a=$(wc -l < /tmp/beat); sleep 3; b=$(wc -l < /tmp/beat)
+          echo "DIFF::left=$([ "$a" = "$b" ] && echo stopped || echo running)"
