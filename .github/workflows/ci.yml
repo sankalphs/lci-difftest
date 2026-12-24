@@ -1,0 +1,51 @@
+name: ac-min-bincache
+on: push
+jobs:
+  conan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: conan}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q conan==2.24.0
+      - run: conan profile detect --exist-ok
+      - run: conan export bits && conan export codec
+      - run: conan build app -nr --build=missing -of out
+      - run: ./out/app
+  vcpkg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults: {run: {working-directory: vcpkg}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          git clone -q --depth 1 https://github.com/microsoft/vcpkg "$RUNNER_TEMP/vcpkg"
+          "$RUNNER_TEMP/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
+      - run: |
+          cmake -S app -B out -DCMAKE_TOOLCHAIN_FILE="$RUNNER_TEMP/vcpkg/scripts/buildsystems/vcpkg.cmake" -DVCPKG_OVERLAY_PORTS="$PWD/ports"
+          cmake --build out
+      - run: ./out/app
+  ccache:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: shadow}}
+    steps:
+      - uses: actions/checkout@v5
+      - run: curl -fsSL https://github.com/ccache/ccache/releases/download/v4.10.2/ccache-4.10.2-linux-x86_64.tar.xz | tar xJ -C "$RUNNER_TEMP" --strip-components=1
+      - run: |
+          "$RUNNER_TEMP/ccache" gcc -Isrc -Iinclude -c src/main.c -o main.o
+          gcc main.o -o main
+      - run: ./main
+  zig:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: {run: {working-directory: shadow}}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q ziglang==0.13.0
+      - run: python -m ziglang cc -Isrc -Iinclude -c src/main.c -o main.o && python -m ziglang cc main.o -o main
+      - run: ./main
