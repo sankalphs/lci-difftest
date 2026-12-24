@@ -1,0 +1,99 @@
+name: commands
+on: push
+jobs:
+  cmds:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: {MY_NAME: "Mona The Octocat"}
+    steps:
+      - run: |
+          echo "::debug::Set the Octocat variable"
+          echo "::notice file=app.js,line=1,col=5,endColumn=7::Missing semicolon"
+          echo "::warning file=app.js,line=1,col=5,endColumn=7,title=T::Missing semicolon"
+          echo "::error file=app.js,line=1::Missing semicolon"
+          echo "::group::My title"; echo "Inside group"; echo "::endgroup::"
+      - run: echo "::add-mask::Mona The Octocat"
+      - run: echo "DIFF::mask=$MY_NAME"
+      - run: echo "DIFF::mask2=Mona The Octocat"
+      - id: sets-a-secret
+        run: |
+          the_secret=77123499
+          echo "::add-mask::$the_secret"
+          echo "secret-number=$the_secret" >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::sec=the secret number is ${{ steps.sets-a-secret.outputs.secret-number }}"
+      - run: |
+          stopMarker=$(uuidgen)
+          echo "::stop-commands::$stopMarker"
+          echo '::add-mask::stopped'
+          echo "::$stopMarker::"
+          echo "DIFF::stop=stopped"
+      - run: |
+          echo "action_state=yellow" >> "$GITHUB_ENV"
+          echo "CI=mine" >> "$GITHUB_ENV"
+          echo "GITHUB_SHA=mine" >> "$GITHUB_ENV"
+          echo "RUNNER_OS=mine" >> "$GITHUB_ENV"
+          { echo 'JSON_RESPONSE<<EOF'; printf 'l1\nl2\n'; echo EOF; } >> "$GITHUB_ENV"
+          echo "DIFF::now=$action_state|"
+          mkdir -p "$RUNNER_TEMP/b1" "$RUNNER_TEMP/b2"
+          echo "$RUNNER_TEMP/b1" >> "$GITHUB_PATH"; echo "$RUNNER_TEMP/b2" >> "$GITHUB_PATH"
+          case "$PATH" in *_temp/b1*) echo "DIFF::pnow=yes";; *) echo "DIFF::pnow=no";; esac
+      - run: |
+          echo "DIFF::env=$action_state $CI ${#GITHUB_SHA} $RUNNER_OS $(echo "$JSON_RESPONSE" | tr '\n' +)"
+          echo "DIFF::path=$(echo "$PATH" | cut -d: -f1,2 | sed "s#$RUNNER_TEMP#T#g")"
+      - run: |
+          echo "Adding some" >> $GITHUB_STEP_SUMMARY
+          echo "new content" > $GITHUB_STEP_SUMMARY
+      - run: |
+          echo "x" >> $GITHUB_STEP_SUMMARY
+          rm $GITHUB_STEP_SUMMARY
+      - run: echo "NODE_OPTIONS=--trace-warnings" >> $GITHUB_ENV
+        continue-on-error: true
+        id: no
+      - run: echo "DIFF::nodeopt=${{ steps.no.outcome }} $NODE_OPTIONS|"
+  arts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          echo "DIFF::list0=$(tr -d ' \n' < "$GITHUB_ARTIFACTS_LIST")"
+          mkdir -p dist; echo b > dist/my-binary; echo z > dist/abc
+          { echo; echo '# comment'; echo "dist/my-binary"; echo "file://$PWD/dist/abc"; } >> "$GITHUB_ARTIFACTS"
+      - run: echo "oci://ghcr.io/octocat/myapp:1.0.0@sha256:914b38d45a65e4263a179d9c2b09cc04dcbcaa8257fa85100cf42f9a3b408cfb" >> "$GITHUB_ARTIFACTS"
+      - run: |
+          echo "dist/my-binary" >> "$GITHUB_ARTIFACTS"
+          echo "Zed@sha512:$(printf 'a%.0s' $(seq 128))" >> "$GITHUB_ARTIFACTS"
+      - run: |
+          echo "DIFF::list=$(tr -d ' \n' < "$GITHUB_ARTIFACTS_LIST")"
+          (echo x >> "$GITHUB_ARTIFACTS_LIST") 2>/dev/null && echo "DIFF::ro=writable" || echo "DIFF::ro=read-only"
+          echo "DIFF::perm=$(stat -c %a "$GITHUB_ARTIFACTS_LIST") $(stat -c %a "$GITHUB_ARTIFACTS")"
+          echo "DIFF::ctx=${{ github.artifacts != '' }} ${{ github.artifacts_list != '' }}"
+      - id: conflict
+        continue-on-error: true
+        run: echo c > dist/my-binary; echo "dist/my-binary" >> "$GITHUB_ARTIFACTS"
+      - id: dir
+        continue-on-error: true
+        run: echo "dist" >> "$GITHUB_ARTIFACTS"
+      - id: short
+        continue-on-error: true
+        run: echo "img@sha256:abcd" >> "$GITHUB_ARTIFACTS"
+      - id: upper
+        continue-on-error: true
+        run: echo "img@sha256:914B38d45a65e4263a179d9c2b09cc04dcbcaa8257fa85100cf42f9a3b408cfb" >> "$GITHUB_ARTIFACTS"
+      - run: echo "DIFF::bad=${{ steps.conflict.outcome }} ${{ steps.dir.outcome }} ${{ steps.short.outcome }} ${{ steps.upper.outcome }}"; echo "DIFF::list2=$(tr -d ' \n' < "$GITHUB_ARTIFACTS_LIST")"
+  vars:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - id: v
+        run: |
+          for v in CI GITHUB_ACTION GITHUB_ACTIONS GITHUB_API_URL GITHUB_EVENT_NAME GITHUB_GRAPHQL_URL GITHUB_JOB GITHUB_REF GITHUB_REF_NAME GITHUB_REF_PROTECTED GITHUB_REF_TYPE GITHUB_REPOSITORY GITHUB_REPOSITORY_OWNER GITHUB_RUN_ATTEMPT GITHUB_SERVER_URL GITHUB_WORKFLOW GITHUB_WORKFLOW_REF RUNNER_ARCH RUNNER_ENVIRONMENT RUNNER_OS GITHUB_RETENTION_DAYS; do echo "DIFF::$v=${!v}"; done
+          for v in GITHUB_ACTION_PATH GITHUB_ACTION_REPOSITORY GITHUB_ACTION_REF GITHUB_ACTOR GITHUB_ACTOR_ID GITHUB_ARTIFACTS GITHUB_ARTIFACTS_LIST GITHUB_BASE_REF GITHUB_ENV GITHUB_EVENT_PATH GITHUB_HEAD_REF GITHUB_OUTPUT GITHUB_PATH GITHUB_REPOSITORY_ID GITHUB_REPOSITORY_OWNER_ID GITHUB_RUN_ID GITHUB_RUN_NUMBER GITHUB_SHA GITHUB_STEP_SUMMARY GITHUB_STATE GITHUB_TRIGGERING_ACTOR GITHUB_WORKFLOW_SHA GITHUB_WORKSPACE RUNNER_DEBUG RUNNER_NAME RUNNER_TEMP RUNNER_TOOL_CACHE RUNNER_WORKSPACE; do
+            if [ -z "${!v+x}" ]; then s=unset; elif [ -z "${!v}" ]; then s=empty; else s=set; fi; echo "DIFF::$v=$s"; done
+      - run: |
+          echo "DIFF::job=$(echo '${{ toJSON(job) }}' | python3 -c 'import json,sys; print(sorted(json.load(sys.stdin)))')"
+          echo "DIFF::runner=$(echo '${{ toJSON(runner) }}' | python3 -c 'import json,sys; print(sorted(json.load(sys.stdin)))')"
+          echo "DIFF::strategy=$(echo '${{ toJSON(strategy) }}' | tr -d ' \n')"
+          echo "DIFF::matrix=$(echo '${{ toJSON(matrix) }}' | tr -d ' \n')"
+          echo "DIFF::inputs=$(echo '${{ toJSON(inputs) }}' | tr -d ' \n')"
+          echo "DIFF::steps=$(echo '${{ toJSON(steps) }}' | tr -d ' \n')"
+          echo "DIFF::gh=${{ github.action_status }}|${{ github.secret_source }}|${{ github.repositoryUrl }}|${{ github.action }}|${{ github.path != '' }}|${{ github.env != '' }}"
