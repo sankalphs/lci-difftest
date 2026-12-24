@@ -1,0 +1,57 @@
+name: extra
+on: [push, pull_request]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    strategy: { fail-fast: false, max-parallel: 2, matrix: { k: [a, b], z: [1, 2], exclude: [{ k: a, z: 2 }], include: [{ k: c, extra: hi }] } }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - id: o
+        run: echo "v=v-build" >> "$GITHUB_OUTPUT"
+      - run: echo build > "$GITHUB_WORKSPACE/f-build-${{ matrix.k }}-${{ matrix.z }}.txt"
+      - uses: actions/upload-artifact@v5
+        with: { name: "build-${{ matrix.k }}-${{ matrix.z }}", path: "f-build-${{ matrix.k }}-${{ matrix.z }}.txt" }
+      - if: failure()
+        run: echo "DIFF::onfail=yes"
+  deploy:
+    name: deploy of ${{ github.event_name }}
+    needs: [build]
+    if: "github.event_name == 'pull_request'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "build=${{ needs.build.result }}/${{ needs.build.outputs.v }}" }
+      - id: o
+        run: echo "v=v-deploy" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v5
+        with: { pattern: "build*", path: "${{ github.workspace }}/in", merge-multiple: true }
+      - run: echo "DIFF::in=$(ls "$GITHUB_WORKSPACE/in" | sort | tr '\n' ' ')"
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  scan:
+    needs: [deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    continue-on-error: ${{ github.event_name == 'push' }}
+    concurrency: grp-scan
+    outputs: { v: "${{ steps.o.outputs.v }}" }
+    steps:
+      - run: echo "DIFF::id=${{ github.job }} idx=${{ strategy.job-index }}/${{ strategy.job-total }} ff=${{ strategy.fail-fast }} mp=${{ strategy.max-parallel }}"
+      - run: 'echo "DIFF::needs=$N"'
+        env: { N: "deploy=${{ needs.deploy.result }}/${{ needs.deploy.outputs.v }}" }
+      - id: o
+        run: echo "v=v-scan" >> "$GITHUB_OUTPUT"
+      - if: always()
+        run: echo "DIFF::end=${{ job.status }}"
+  docs:
+    strategy: { fail-fast: false, matrix: { m: [p, q] } }
+    uses: ./.github/workflows/_c.yml
+    with: { who: "docs-${{ matrix.m }}", bad: "no" }
+  report:
+    strategy: { fail-fast: false, matrix: { m: [p, q] } }
+    uses: ./.github/workflows/_c.yml
+    with: { who: "report-${{ matrix.m }}", bad: "no" }
