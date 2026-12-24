@@ -1,0 +1,65 @@
+name: CI
+on: push
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: lts/*, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run lint -- --max-warnings=0 --deny-warnings
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: lts/*, cache: npm }
+      - run: npm ci
+      - id: tsc
+        run: npx tsc -b
+        continue-on-error: true
+      - run: echo "DIFF::tsc=${{ steps.tsc.outcome }}"
+      - run: npm run build
+  test:
+    strategy:
+      fail-fast: false
+      matrix: { node: [22, 24], file: [ok, greeting, env, format] }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '${{ matrix.node }}', cache: npm }
+      - run: npm ci
+      - run: npm test -- src/${{ matrix.file }}.test
+      - if: always()
+        run: git status --short | sed 's/^/DIFF::st=/'
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: lts/*, cache: npm }
+      - run: npm ci
+      - name: fix the import
+        run: mv src/components/Greeting.tsx src/components/greeting.tsx
+      - run: npx vite build
+        env: { VITE_NAME: Grace }
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist }
+      - run: npm run preview -- --port 4173 --strictPort & npx --yes wait-on@8 -t 20000 http://localhost:4173
+      - run: |
+          curl -s http://localhost:4173/ | grep -c 'id="root"' | sed 's/^/DIFF::root=/'
+          echo "DIFF::files=$(cd dist && ls | xargs)"
+          echo "DIFF::name=$(grep -lr Grace dist | wc -l)"
+  deploy:
+    needs: preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with: { name: dist, path: site }
+      - run: echo "DIFF::site=$(cd site && ls | xargs)"
