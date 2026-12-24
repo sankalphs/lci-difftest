@@ -1,0 +1,30 @@
+name: lr-rush
+on: push
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npx -y @microsoft/rush@5.183.0 update > up.log 2>&1 || { tail -40 up.log; exit 1; }
+      - run: |
+          npx -y @microsoft/rush@5.183.0 build > b.log 2>&1 || rc=$?; cat b.log
+          grep -E '^==\[ (SUCCESS|FAILURE|FROM CACHE)' b.log | tr -s '=' | sed 's/^/DIFF::build=/' | head -1; echo "DIFF::build_rc=${rc:-0}"
+          npx -y @microsoft/rush@5.183.0 rebuild 2>&1 | grep -E 'operations? (completed|restored)' | sed -E 's/ in [0-9.]+ .*//; s/ \([0-9.]+ s.*//; s/^/DIFF::rebuild=/' | head -2
+      - run: npx -y @microsoft/rush@5.183.0 list --json | jq -c '[.projects[].name]' | sed 's/^/DIFF::list=/'
+      - run: npx -y @microsoft/rush@5.183.0 test > t.log 2>&1 || rc=$?; tail -20 t.log; echo "DIFF::test_rc=${rc:-0}"; exit ${rc:-0}
+  change:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: |                              # change files are missing for a changed package
+          git clone -q . "$RUNNER_TEMP/base" && cd "$RUNNER_TEMP/base" && git checkout -q -B main && git config user.name ci && git config user.email ci@example.invalid
+          git clone -q "$RUNNER_TEMP/base" "$RUNNER_TEMP/r" && cd "$RUNNER_TEMP/r" && git config user.name ci && git config user.email ci@example.invalid
+          git checkout -q -b topic && sed -i 's/"node -e 0"/"node -e 1"/' core/package.json && git commit -qam "change core"
+          npx -y @microsoft/rush@5.183.0 change --verify --target-branch origin/main > v.log 2>&1 || rc=$?; cat v.log
+          echo "DIFF::verify_rc=${rc:-0}"; grep -iE 'following projects|@lrr' v.log | tr '\n' ' ' | sed 's/^/DIFF::verify=/'; echo
