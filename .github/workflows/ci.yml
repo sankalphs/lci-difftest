@@ -1,0 +1,23 @@
+name: am-min-session
+on: push
+jobs:
+  audio:                     # correct: the usual virtual sound card of a browser test
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Tools of this test, when the machine has none
+        run: command -v pactl pulseaudio || { sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends pulseaudio pulseaudio-utils > /dev/null; }
+      - run: |
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=ci
+          pactl set-default-sink ci
+          echo "DIFF::sink=$(pactl get-default-sink)"
+  theme:                     # correct: a screenshot test in the light theme
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Tools of this test, when the machine has none
+        run: command -v dconf || { sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends dconf-cli dconf-gsettings-backend gsettings-desktop-schemas libglib2.0-bin dbus > /dev/null; }
+      - run: |
+          dconf write /org/gnome/desktop/interface/color-scheme "'prefer-light'"
+          echo "DIFF::theme=$(dconf read /org/gnome/desktop/interface/color-scheme)"
