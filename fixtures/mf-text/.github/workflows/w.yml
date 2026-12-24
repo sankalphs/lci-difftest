@@ -1,0 +1,78 @@
+name: text
+on: push
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::stop-commands::tok123"
+          echo "::error file=a.py,line=3::shown as text"
+          echo "FAIL a.py:3 inside stop"
+          exit 1
+  group:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::group::Run tests"
+          echo "FAIL a.py:3 inside group"
+          exit 1
+      - if: always()
+        run: echo after
+  errcmd:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::error file=src/a.py,line=3,endLine=4,col=2,title=Lint%3A bad::first line%0Asecond line"
+          for i in $(seq 60); do echo "summary row $i"; done
+          exit 1
+  mask:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "::add-mask::hunter2"
+          echo "FAIL login.py:9 user=bob pass=hunter2 refused"
+          exit 1
+  long:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          python3 -c "print('g++ ' + '-Iinclude/dir '*400 + ' src/x.cc: error: no member foo')"
+          python3 -c "print('ü'*150 + ' FAIL x.py:1 ' + '日本'*80)"
+          exit 1
+  onlyerr:
+    # the tool fails without output but the runner knows the cause
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "building"
+          echo "bad line" >> "$GITHUB_ENV"
+  badout:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "tests failed: 3 of 9"
+          echo 'v<<EOF' >> "$GITHUB_OUTPUT"
+          exit 2
+  preact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/pre
+      - run: echo work
+  cancelled:
+    runs-on: ubuntu-latest
+    steps:
+      - name: parent
+        run: |
+          (sleep 1; echo "late child line") &
+          echo "FAIL now"
+          exit 1
+  matcher:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "::add-matcher::.github/m.json"
+          echo "pkg/a.x:12:5: error: bad thing"
+          echo "::remove-matcher owner=m::"
+          exit 1

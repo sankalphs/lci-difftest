@@ -1,0 +1,85 @@
+name: ctx
+on: push
+jobs:
+  nested-node:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - id: dep
+        name: Deploy (eu/west) "x"
+        uses: ./.github/actions/in
+  twofail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/bad
+      - name: notify
+        if: failure()
+        run: |
+          echo "notify: SLACK_URL is not set"
+          exit 2
+  coeinner:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/bad
+        with: {soft: 'true'}
+      - run: |
+          echo "FAIL real"
+          exit 3
+  bg:
+    runs-on: ubuntu-latest
+    steps:
+      - name: server
+        run: |
+          (sleep 2; echo "server: bind: address in use" >&2; exit 1) &
+          sleep 3
+          echo "curl: (7) Failed to connect"
+          exit 7
+  empty:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 1
+  neg:
+    runs-on: ubuntu-latest
+    steps:
+      - run: exit 300
+  sig:
+    runs-on: ubuntu-latest
+    steps:
+      - run: kill -TERM $$
+  pyshell:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: python
+        run: |
+          import os
+          x = {}
+          print("start")
+          x["region"]
+  badshell:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: fish {0}
+        run: echo hi
+  sh:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: sh
+        run: |
+          echo a
+          if [[ a == a ]]; then echo b; fi
+          nosuch-tool --x
+  heredoc:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo start
+          if true; then
+            echo x
+  multi:
+    needs: [empty, sig]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.empty.result }}" = success

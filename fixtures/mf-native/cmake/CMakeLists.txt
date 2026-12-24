@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.16)
+project(a C)
+enable_testing()
+add_executable(t t.c)
+add_test(NAME quantity COMMAND t)

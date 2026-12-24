@@ -1,0 +1,68 @@
+name: hint
+on: push
+jobs:
+  other-tool:
+    # bun is only probed; the step stops at mytool
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          bunx --version || echo "no bun, use npm"
+          mytool --check
+  in-container:
+    # node is missing in the image, not on the machine
+    runs-on: ubuntu-latest
+    steps:
+      - run: docker run --rm debian:12-slim bash -c 'node --version'
+  env-i:
+    runs-on: ubuntu-latest
+    steps:
+      - run: env -i PATH=/nonexistent /usr/bin/bash -c 'node --version'
+  path-broken:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "PATH=/usr/sbin" >> "$GITHUB_ENV"
+      - run: node --version
+  printed:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo "docs: java: command not found means that you need a JDK"
+          echo "FAIL java: command not found"
+          exit 127
+  exec-missing:
+    runs-on: ubuntu-latest
+    steps:
+      - run: ./scripts/nope.sh
+  shebang:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          printf '#!/usr/bin/env nodejs-18\nconsole.log(1)\n' > x.js; chmod +x x.js
+          ./x.js
+  local-wrapper:
+    # node_modules/.bin/npm-like name
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sh -c 'go-task build'
+  sudo-node:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          node() { echo "sh: 1: node: not found"; return 127; }
+          node
+  composite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/c
+  container-job:
+    runs-on: ubuntu-latest
+    container: debian:12-slim
+    steps:
+      - run: node --version
+  comp-missing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/n

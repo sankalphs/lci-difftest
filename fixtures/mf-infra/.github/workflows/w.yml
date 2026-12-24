@@ -1,0 +1,107 @@
+name: infra
+on: push
+env:
+  GREETING: hi
+jobs:
+  silent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "start"
+          test -f dist/app.js
+          echo "never"
+  pipefail:
+    runs-on: ubuntu-latest
+    steps:
+      - shell: bash
+        run: |
+          cat missing.txt 2>/dev/null | sort | head -5
+          echo never
+  segv:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo 'int main(){volatile int *p=0; *p=1; return 0;}' > c.c
+          gcc -O0 -o crash c.c
+          ./crash
+  oom:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          ulimit -v 300000
+          python3 -c "x = bytearray(2_000_000_000)"
+  killed:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          sh -c 'echo loading model; kill -9 $$'
+          echo never
+  selfkill:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          echo loading model
+          kill -9 $$
+  perm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./scripts/build.sh
+  nofile:
+    runs-on: ubuntu-latest
+    steps:
+      - run: cat config/prod.json
+  badwd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: ls
+        working-directory: packages/app
+  secret:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          TOKEN: ${{ secrets.MF_DEPLOY_TOKEN }}
+        run: |
+          : "${TOKEN:?TOKEN is not set}"
+  badexpr:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo '{"a":1' > m.json
+      - id: r
+        run: echo "m=$(cat m.json)" >> "$GITHUB_OUTPUT"
+      - run: echo "${{ fromJSON(steps.r.outputs.m).a }}"
+  steptimeout:
+    runs-on: ubuntu-latest
+    steps:
+      - name: wait for db
+        timeout-minutes: 1
+        run: |
+          echo "waiting for db"
+          sleep 60
+  comp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: deploy "prod" / eu
+        uses: ./.github/actions/outer
+  nodefail:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/nodeact
+  dockerbuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t mf-x .
+  service:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:16-alpine
+        ports: ['54329:5432']
+        options: --health-cmd "pg_isready" --health-interval 2s --health-retries 3 --health-timeout 2s
+    steps:
+      - run: echo never

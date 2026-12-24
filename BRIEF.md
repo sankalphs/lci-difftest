@@ -368,6 +368,7 @@ NY (Scala 3, Clojure, Kotlin, Maven multi-module, Ant/Ivy, Agda, Dhall, Solidity
 MC (tools that test what changed, stale tool caches, coverage gates, databases with migrations, Linux only): #1228-#1234, comments on #1060, #1074, #1097, #1147. State comes from repro.sh in the mc-min-* fixtures. Not run: lerna, pnpm filters, vitest --changed, flyway, liquibase, prisma, eslint/mypy/ruff/tsc caches.
 MB (timelines: groups, fail-fast, time limits, cancel, Linux only): #1235-#1241. mb.md has a table of measured GitHub facts on order. Generator findings/mb_gen.py (its seeds no longer give mb-g1 to mb-g3; the published files are in fixtures/). mb3 needs two runs without --no-cache.
 MD (regressions by reading the diff 5b2d0a9..e0abca6, Linux only): #1242-#1246. md.md lists commit, assumption, test, result. findings/md_silent.py times a command while the network never answers.
+MF (does lci point at the right error: 59 planted failures of about 40 tools, Linux only): #1247-#1252, comment on #1044. Score table in mf.md. Job, leg, step and exit code were right in all.
 #88 now also covers pwsh.exe/cmd.exe/path custom shells (fix-ups); #99 now also covers shim errors/warnings without annotations; #57 also covers pipenv/dotnet/java post-step cache checks.
 Environment: host Git 2.55 (MINGW64) vs GitHub Git 2.56.1 (UCRT64): MSYSTEM/PATH diffs are environment. Do not run
 fixtures that write into %ProgramFiles%\Git.
