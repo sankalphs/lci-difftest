@@ -1,0 +1,69 @@
+name: red
+on: push
+jobs:
+  matcher:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "::add-matcher::.github/m.json"
+      - run: |
+          echo "src/a.c:3:5: error: relative path"
+          echo "$PWD/src/b.c:4:6: error: absolute path"
+          echo "./src/c.c:5:7: warning: dot path"
+          exit 3
+  gcc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "::add-matcher::$GITHUB_WORKSPACE/.github/m.json"
+      - run: gcc -c "$PWD/src/bad.c" -o /dev/null
+  commands:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          echo "::error file=src/a.c,line=3,title=T::rel"
+          echo "::warning file=$GITHUB_WORKSPACE/src/b.c,line=4::abs"
+          echo "::notice::none"
+          for i in $(seq 40); do echo "line $i of a log with some text in it"; done
+          exit 1
+  trace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 "$GITHUB_WORKSPACE/test/boom.py"
+  nodestack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: node "$GITHUB_WORKSPACE/test/boom.js"
+  output:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: echo "no equals sign" >> "$GITHUB_OUTPUT"
+  notfound:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: ./missing.sh
+  nowd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - working-directory: nope
+        run: echo hi
+  good:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - run: test -f src/a.c

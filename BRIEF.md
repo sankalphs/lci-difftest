@@ -440,3 +440,5 @@ Known design, not bugs: setup-python venv (in_venv), setup-go exports GOROOT (AD
 (ADR 0117), checkout path: unsupported, remote actions skipped unless remote_actions: true, setup-node
 registry-url ignored, node aliases lts/* use the host node. See also findings/*.md "Ruled out".
 - Never `sleep` in the shell; use run_in_background and wait for the notification.
+
+Campaign paused on 2026-12-28: the user asked to stop filing issues and to fix the open ones. The rounds AL, AM, AN and AO were cut off. Their files (findings/al*, am*, an*, issues-al.json, fixtures/am-*, fixtures/an-*) are unreviewed drafts; nothing of them is filed.

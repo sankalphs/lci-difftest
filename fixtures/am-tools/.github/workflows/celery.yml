@@ -1,0 +1,21 @@
+name: celery
+on: push
+defaults: {run: {working-directory: celery}}
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools of this test
+        working-directory: /tmp
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends redis-server > /dev/null; sudo systemctl stop redis-server epmd 2>/dev/null || true
+          python3 -m venv /tmp/v && /tmp/v/bin/pip install -q 'celery[redis]' && ln -s python3 /tmp/v/bin/pyl && echo /tmp/v/bin >> "$GITHUB_PATH"
+      - run: |
+          redis-server --daemonize yes
+          (celery -A ok worker -c 1 -l error -n ci@%h > w.log 2>&1 &)
+          pyl call.py ok
+      - if: ${{ !cancelled() }}
+        run: |
+          celery -A ok control shutdown || true

@@ -1,0 +1,25 @@
+name: am-min-sshagent
+on: push
+jobs:
+  forgot:                    # mistake: no step starts an ssh-agent
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: |
+          ssh-keygen -q -t ed25519 -N '' -C deploy -f "$RUNNER_TEMP/key"     # stands for the deploy key from a secret
+          ssh-add "$RUNNER_TEMP/key"
+  deploy:                    # correct
+    needs: forgot
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: |
+          ssh-keygen -q -t ed25519 -N '' -C deploy2 -f "$RUNNER_TEMP/key"
+          eval "$(ssh-agent -s)"
+          ssh-add "$RUNNER_TEMP/key"
+          echo "DIFF::keys=$(ssh-add -l | wc -l)"
+          ssh-agent -k
+      - name: Remove the deploy key
+        if: always()
+        run: ssh-add -D || true

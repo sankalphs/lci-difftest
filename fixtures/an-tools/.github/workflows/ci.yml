@@ -1,0 +1,53 @@
+name: tools
+on: push
+jobs:
+  py:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: { run: { working-directory: py } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: { python-version: '3.13' }
+      - run: python -m unittest -v test_ok
+      - run: python -m venv "$RUNNER_TEMP/v" && "$RUNNER_TEMP/v/bin/python" -c 'import sys; print("DIFF::venv=%s" % (sys.prefix != sys.base_prefix))'
+      - run: python -m unittest test_bad
+  node:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: { run: { working-directory: js } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci --offline --no-audit --no-fund
+      - run: npx --no-install hello
+      - run: npm test
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env: { GOTOOLCHAIN: local }
+    defaults: { run: { working-directory: go } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: go build -o "$RUNNER_TEMP/app" . && "$RUNNER_TEMP/app"
+      - run: go vet ./...
+      - run: go test ./...
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: { run: { working-directory: rs } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: cargo build --offline
+      - run: cargo test --offline
+  c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults: { run: { working-directory: c } }
+    steps:
+      - uses: actions/checkout@v5
+      - run: make ok
+      - run: cmake -S . -B build >/dev/null && cmake --build build >/dev/null && ./build/ok
+      - run: gcc -MMD -c "$PWD/ok.c" -o "$RUNNER_TEMP/ok.o" && make -f dep.mk
+      - run: make bad

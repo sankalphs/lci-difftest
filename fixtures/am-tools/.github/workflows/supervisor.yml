@@ -1,0 +1,21 @@
+name: supervisor
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools of this test
+        working-directory: /tmp
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends supervisor > /dev/null; sudo systemctl stop supervisor epmd 2>/dev/null || true
+      - run: |
+          echo_supervisord_conf > s.conf
+          printf "[program:app]\ncommand=sleep 60\n" >> s.conf
+          supervisord -c s.conf
+          sleep 2
+          supervisorctl -c s.conf status app | grep RUNNING
+      - if: ${{ !cancelled() }}
+        run: |
+          supervisorctl -c s.conf shutdown

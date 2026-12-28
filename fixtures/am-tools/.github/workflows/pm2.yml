@@ -1,0 +1,19 @@
+name: pm2
+on: push
+defaults: {run: {working-directory: pm2}}
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools of this test
+        working-directory: /tmp
+        run: |
+          mkdir -p /tmp/n && cd /tmp/n && npm init -y > /dev/null && npm install --silent --no-audit --no-fund pm2 && echo /tmp/n/node_modules/.bin >> "$GITHUB_PATH"
+      - run: |
+          pm2 start srv.js --name api
+          curl -sf --retry 20 --retry-connrefused --retry-delay 1 http://127.0.0.1:18131/ > /dev/null
+      - if: ${{ !cancelled() }}
+        run: |
+          pm2 delete all

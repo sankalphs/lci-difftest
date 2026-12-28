@@ -1,0 +1,19 @@
+name: am-min-sccache
+on: push
+jobs:
+  build:                     # correct
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: sccache for this test, when the machine has none
+        run: command -v sccache || { sudo apt-get update -qq; sudo apt-get install -y -qq --no-install-recommends sccache > /dev/null; }
+      - run: |
+          echo "SCCACHE_DIR=$RUNNER_TEMP/sccache" >> "$GITHUB_ENV"     # the folder that actions/cache saves
+          echo 'int main(void) { return 0; }' > a.c
+      - run: sccache --start-server
+      - run: sccache gcc -c a.c -o a.o
+        if: ${{ !cancelled() }}
+      - run: test -n "$(ls "$SCCACHE_DIR")"
+        if: ${{ !cancelled() }}
+      - run: sccache --stop-server
+        if: always()
