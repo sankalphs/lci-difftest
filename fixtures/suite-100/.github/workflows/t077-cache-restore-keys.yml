@@ -1,0 +1,24 @@
+# expect: success (storage)
+name: "077 cache-restore-keys"
+on: push
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    steps:
+      - id: c
+        uses: actions/cache@v4
+        with: {path: cdir, key: 'rk-${{ github.run_id }}-${{ github.run_attempt }}-full'}
+      - run: mkdir -p cdir; echo data > cdir/f; echo "DIFF::hit=[${{ steps.c.outputs.cache-hit }}]"
+  load:
+    needs: save
+    runs-on: ubuntu-latest
+    steps:
+      - id: c
+        uses: actions/cache@v4
+        with:
+          path: cdir
+          key: rk-${{ github.run_id }}-${{ github.run_attempt }}-other
+          restore-keys: |
+            zz-none-
+            rk-${{ github.run_id }}-
+      - run: echo "DIFF::hit=[${{ steps.c.outputs.cache-hit }}] f=$(cat cdir/f) m=${{ endsWith(steps.c.outputs.cache-matched-key, '-full') }}"

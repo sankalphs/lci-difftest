@@ -1,0 +1,21 @@
+# expect: success (storage)
+name: "073 artifact-roundtrip"
+on: push
+jobs:
+  up:
+    runs-on: ubuntu-latest
+    steps:
+      - run: mkdir -p out/sub; echo a > out/a.txt; echo '#!/bin/sh' > out/sub/x.sh; chmod +x out/sub/x.sh; echo h > out/.hid
+      - id: u
+        uses: actions/upload-artifact@v4
+        with: {name: t-rt, path: out}
+      - run: echo "DIFF::id=${{ steps.u.outputs.artifact-id != '' }} dig=$(echo -n '${{ steps.u.outputs.artifact-digest }}' | wc -c)"
+  down:
+    needs: up
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: t-rt, path: got}
+      - run: |
+          echo "DIFF::files=$(cd got && find . -type f | sort | tr '\n' ' ')"
+          [ -x got/sub/x.sh ] && echo "DIFF::x=kept" || echo "DIFF::x=lost"
