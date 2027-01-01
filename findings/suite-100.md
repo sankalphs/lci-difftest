@@ -33,6 +33,30 @@ CPU does not count the docker daemon. Of the 100 tests, 3 wait on purpose, 2 are
 - **Blood, `--hosted`, fixed after this run:** each leg that waited for its turn ran a shell loop that started `mkdir`, `cat` and `sleep` ten times a second. lci now waits itself, with a file lock. The same suite then took 18.4 s of CPU and 194 s (before: 41.2 s and 197 s), with the same 97 matches. Its peak memory was 30 MiB in that one run (before: 22 MiB); in the small checks it was the same as before. The next run after a killed one also failed jobs with the old lock (5 of 6 legs of a check) and passes now.
 - Annotations differ in 7 tests, in the same tests for both. Examples: no annotation for a missing action or working directory; other texts for a cache miss.
 
+## Why lci is not 50 times faster here
+
+| Measure | GitHub | Go lci | Blood lci | Ratio |
+|---|---:|---:|---:|---:|
+| Whole suite (s) | 93-99 | 77 | 78-79 | 1.2 |
+| Without the 3 tests that wait 60 s and more (s) | 55-68 | 8.6 | 8.4 | 6-8 |
+| Also without 093, 098 and 100, which wait 3-5 s (s) | 55-68 | 5.0 | 5.1 | 11-14 |
+| One test alone, median (s) | 17-19 | 0.42 | 0.42 | 37 (30 of 97 tests: 50 and more) |
+| Machine time of those 92 tests against the time of lci (s) | 553-559 | 5.0 | 5.1 | 110 |
+
+- **Waits of the workflow.** Two tests wait for a time limit of one minute, then for the grace period of the runner: 72.5 s on each side. No runner can shorten a wait. They set the time of the whole suite.
+- **GitHub uses many machines.** Each of its jobs has a machine, so the suite takes about as long as its slowest jobs and their queue. lci has the 4 CPUs of one machine.
+- **Calls over the network.** For a branch without an upstream both programs ask the remote for its branches (`git ls-remote --heads`). lci-difftest has about 4,700. One small test takes 0.42 s (Go) and 0.37 s (Blood), and 0.20 s and 0.19 s with a remote that refuses at once.
+- **The Go lci got slower.** Isolated, `--parallel 4`, no cache, wall time:
+
+| | 2026-12-12 | 2026-12-18 | 2026-12-23 | Go now | Blood now |
+|---|---:|---:|---:|---:|---:|
+| 1 step (s) | 0.049 | 0.060 | 0.068 | 0.067 | 0.096 |
+| 200 echo steps (s) | 0.55 | 1.89 | 1.93 | 1.13 | 0.88 |
+| 60 legs (s) | 0.17 | 0.30 | 0.30 | 0.53 | 0.30 |
+
+  By CPU time, the largest steps are the merge of sankalphs/lci#781 (200 steps: 0.64 to 1.99 s; 60 legs: 0.40 to 0.74 s) and of #1285 (60 legs: 0.76 to 1.05 s). Later commits took back a part of the first. For 200 steps the Go lci makes 194,000 system calls now and made 98,000 on 2026-12-12. Which change inside these merges costs the time was not looked for.
+- **`--parallel` above 4 gives little** on 4 CPUs: 8.2 s (Go) and 8.0 s (Blood) at 8. In the shared working tree, 4 gives two more wrong results than 1 (020 and 078).
+
 ## Limits
 
 - One local machine, and the times on GitHub hold its queue. The tests are small: in long jobs the overhead of lci matters less.
