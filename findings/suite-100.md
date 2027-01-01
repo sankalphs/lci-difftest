@@ -7,18 +7,18 @@ A match needs equal jobs, job conclusions, step names and conclusions, exit code
 | | GitHub | Go lci | Blood lci |
 |---|---:|---:|---:|
 | Equal to GitHub, `--isolate --parallel 4` (2 runs) | 3 rounds equal | 98, 98 of 100 | 98, 98 of 100 |
-| Equal to GitHub, `--hosted` (1 run) |  | 97 of 100 | 97 of 100 |
+| Equal to GitHub, `--hosted` (1 run) | the reference | 97 of 100 | 97 of 100 |
 | Whole suite, push or start to last job (s) | 93.1 / 98.6 / 98.1 | 77.237 / 77.111 | 78.762 / 78.344 |
-| Whole suite, `--hosted`, one leg at a time (s) |  | 189.13 | 197.033 |
-| CPU of that `--hosted` run (s) |  | 15.61 | 41.18 |
+| Whole suite, `--hosted`, one leg at a time (s) | no such mode; time of all jobs added up: 772 / 779 / 768 | 189.13 | 197.033 |
+| CPU of that `--hosted` run (s) | not given by GitHub | 15.61 | 41.18, fixed: 18.44 |
 | 95 fast tests, 4 at a time, median of 5 (s) | 68.1 / 54.6 / 67.1 (97 tests) | 8.587 | 8.438 |
-| 95 fast tests, 1 at a time, median of 2 (s) |  | 18.7125 | 21.9445 |
-| 95 fast tests again, from the leg cache, median of 3 (s) |  | 5.101 | 5.371 |
-| `list`, median of 30 (s) |  | 0.104 | 0.06 |
-| `plan`, median of 30 (s) |  | 0.339 | 0.3005 |
-| CPU, fast tests, 4 at a time (s) |  | 11.44 | 10.58 |
-| CPU, fast tests, 1 at a time (s) |  | 9.0 | 10.925 |
-| Peak memory of lci, 4 at a time (MiB) |  | 29.2 | 21.5 |
+| 95 fast tests, 1 at a time, median of 2 (s) | no such mode | 18.7125 | 21.9445 |
+| 95 fast tests again, from the leg cache, median of 3 (s) | no such cache: each push runs all | 5.101 | 5.371 |
+| `list`, median of 30 (s) | no such command | 0.104 | 0.06 |
+| `plan`, median of 30 (s) | no such command | 0.339 | 0.3005 |
+| CPU, fast tests, 4 at a time (s) | not given by GitHub | 11.44 | 10.58 |
+| CPU, fast tests, 1 at a time (s) | not given by GitHub | 9.0 | 10.925 |
+| Peak memory of lci, 4 at a time (MiB) | not given by GitHub | 29.2 | 21.5 |
 | One test alone, median (s) | 19.0 / 17.0 / 19.0 | 0.425 | 0.4245 |
 | Wait for a runner, median / longest (s) | 9.0/46.0 ; 8.0/33.0 ; 8.0/59.0 | 0 | 0 |
 | Minutes, each job rounded up | 149 / 149 / 149 | 0 | 0 |
@@ -30,7 +30,7 @@ CPU does not count the docker daemon. Of the 100 tests, 3 wait on purpose, 2 are
 - **090, both:** after a step time limit GitHub shows the name of the next step with `${{ job.status }}` = `failure`, lci with an empty text. The value inside the step is right.
 - **079, both:** `git config user.name` gives the name of the machine; a GitHub runner has none. lci warns about it (documented).
 - **028, both, only `--hosted`:** legs take turns there by design (ADR 0083), so a fail-fast matrix has a race. The slow leg is cancelled before its step starts, or, when it goes first, it ends green: seen once with Blood in a whole run and once with Go alone. GitHub cancels it.
-- **Blood, `--hosted`:** a leg that waits for its turn uses CPU: 4 waiting legs of `sleep 4` take 1.2 s against 0.3 s with `--parallel 1` (Go: 0.39 and 0.38).
+- **Blood, `--hosted`, fixed after this run:** each leg that waited for its turn ran a shell loop that started `mkdir`, `cat` and `sleep` ten times a second. lci now waits itself, with a file lock. The same suite then took 18.4 s of CPU and 194 s (before: 41.2 s and 197 s), with the same 97 matches. Its peak memory was 30 MiB in that one run (before: 22 MiB); in the small checks it was the same as before. The next run after a killed one also failed jobs with the old lock (5 of 6 legs of a check) and passes now.
 - Annotations differ in 7 tests, in the same tests for both. Examples: no annotation for a missing action or working directory; other texts for a cache miss.
 
 ## Limits
