@@ -5,7 +5,7 @@ A test matches when the set of jobs, the conclusion of each job, the name and co
 run steps and each DIFF:: marker are equal to GitHub. Not counted, because only the form of the report differs:
   - the caller of a reusable workflow and a job with an empty matrix: lci lists them as a job, the API of GitHub does not
   - exit codes of tests whose steps are actions, or that fail by a workflow command: GitHub prints none or those of inner steps
-  - the name of a step that prints a random value (artifact digest, host port)
+  - the name of a step that prints a random value (artifact digest, host port, commit of the round)
 """
 import collections, datetime, glob, json, math, os, re, statistics as st
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -19,7 +19,7 @@ load = lambda n: json.load(open(O + n))
 
 
 def name(s):
-    return re.sub(r'localhost:\d*/|[0-9a-f]{64}', 'X', s or '')
+    return re.sub(r'localhost:\d*/|\b[0-9a-f]{64}\b|\b[0-9a-f]{40}\b', 'X', s or '')
 
 
 def diff(t, gt, L):
@@ -32,7 +32,7 @@ def diff(t, gt, L):
     G, M = gt['jobs'], L['tests'].get(f, {'jobs': {}})['jobs']
     for k in sorted(set(G) | set(M)):
         a, c = G.get(k), M.get(k)
-        if a is None and (any(x.startswith(k + ' / ') for x in M) or t['slug'] == 'matrix-empty'):
+        if a is None and (any(x.startswith((k + ' / ', k + ' (')) and ' / ' in x for x in M) or t['slug'] == 'matrix-empty'):
             continue
         if not a or not c:
             out.append(f'job `{k}` only on {"GitHub" if a else "lci"}')
@@ -69,6 +69,7 @@ def main():
         e = [T(j['completed']) - T(j['started']) for j in jobs]
         res['github'][r] = {'sha': g['sha'], 'workflow_runs': len(g['tests']), 'jobs_run': len(jobs),
                             'wall_s': round(max(T(j['completed']) for j in jobs) - g['pushed'], 1),
+                            'wall_without_sleepers_s': round(max(T(j['completed']) for f, t in g['tests'].items() if not re.search('matrix-failfast|step-timeout|job-timeout', f) for j in t['jobs'].values() if j['steps']) - g['pushed'], 1),
                             'queue_median_s': st.median(q), 'queue_max_s': max(q), 'exec_sum_s': sum(e), 'exec_median_s': st.median(e),
                             'minutes_rounded_up': sum(max(1, math.ceil(x / 60)) for x in e),
                             'run_wall_median_s': st.median(T(t['updated']) - T(t['created']) for t in g['tests'].values()),
