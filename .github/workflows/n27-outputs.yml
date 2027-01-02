@@ -1,0 +1,59 @@
+name: n27-outputs
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    outputs:
+      multi: ${{ steps.m.outputs.text }}
+      last: ${{ steps.d.outputs.k }}
+      undef: ${{ steps.nope.outputs.x }}
+      eq: ${{ steps.d.outputs.eq }}
+      calc: pre-${{ steps.d.outputs.k }}-post
+    steps:
+      - id: m
+        run: |
+          {
+            echo 'text<<END_1'
+            echo 'line one'
+            echo ''
+            echo '  indented = yes'
+            echo 'END_1 not the end'
+            echo 'END_1'
+            echo 'after=ok'
+          } >> "$GITHUB_OUTPUT"
+      - id: d
+        run: |
+          echo 'k=first' >> "$GITHUB_OUTPUT"
+          echo 'k=second' >> "$GITHUB_OUTPUT"
+          echo 'eq=a=b==c' >> "$GITHUB_OUTPUT"
+          echo ' sp = padded ' >> "$GITHUB_OUTPUT"
+          echo 'empty=' >> "$GITHUB_OUTPUT"
+          printf 'noeol=tail' >> "$GITHUB_OUTPUT"
+      - env:
+          T: ${{ steps.m.outputs.text }}
+          ALL: ${{ toJSON(steps.d.outputs) }}
+        run: |
+          echo "DIFF::lines=$(printf '%s' "$T" | wc -l)"
+          echo "DIFF::sum=$(printf '%s' "$T" | sha256sum | cut -c1-16)"
+          echo "DIFF::after=${{ steps.m.outputs.after }}"
+          echo "DIFF::all=$(echo "$ALL" | jq -Sc .)"
+      - id: bad
+        continue-on-error: true
+        run: echo 'no equals sign' >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::bad=${{ steps.bad.outcome }}/${{ steps.bad.conclusion }}"
+      - id: unterminated
+        continue-on-error: true
+        run: printf 'x<<EOF\nvalue\n' >> "$GITHUB_OUTPUT"
+      - run: echo "DIFF::unterm=${{ steps.unterminated.outcome }}[${{ steps.unterminated.outputs.x }}]"
+      - id: gone
+        run: rm "$GITHUB_OUTPUT"
+      - run: echo "DIFF::gone=${{ steps.gone.outcome }}"
+  b:
+    needs: a
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          N: ${{ toJSON(needs) }}
+        run: |
+          echo "DIFF::needs=$(echo "$N" | jq -Sc .)"
+          echo "DIFF::undef=[${{ needs.a.outputs.undef }}]"

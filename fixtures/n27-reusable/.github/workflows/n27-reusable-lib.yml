@@ -1,0 +1,39 @@
+name: lib
+on:
+  workflow_call:
+    inputs:
+      env: {type: string, required: true}
+      count: {type: number, default: 1}
+      dry: {type: boolean, default: false}
+      note: {type: string, default: "${{ github.event_name }}-dflt"}
+    secrets:
+      tok: {required: false}
+    outputs:
+      where:
+        value: ${{ jobs.work.outputs.w }}
+env:
+  LIB: lib-env
+jobs:
+  work:
+    name: work ${{ inputs.env }}
+    runs-on: ubuntu-latest
+    outputs:
+      w: at-${{ steps.s.outputs.w }}
+    steps:
+      - id: s
+        env:
+          T: ${{ secrets.tok }}
+        run: |
+          echo "DIFF::in=${{ inputs.env }}|${{ inputs.count }}|${{ inputs.dry }}|${{ inputs.note }}"
+          echo "DIFF::types=${{ inputs.count == 3 }} ${{ inputs.dry == true }} ${{ !inputs.dry }}"
+          echo "DIFF::sec=${#T} $T"
+          echo "DIFF::ctx=${{ github.event_name }} ${{ github.workflow }} $LIB ${{ github.job }}"
+          echo "w=${{ inputs.env }}" >> "$GITHUB_OUTPUT"
+      - if: inputs.env == 'broken'
+        run: exit 12
+  tail:
+    needs: work
+    if: ${{ !inputs.dry }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::tail=${{ needs.work.outputs.w }}"

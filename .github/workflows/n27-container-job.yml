@@ -1,0 +1,24 @@
+name: n27-container-job
+on: push
+jobs:
+  c:
+    runs-on: ubuntu-latest
+    container:
+      image: python:3.12-alpine
+      env: {CE: from-container}
+      options: --memory 512m
+    env: {JE: from-job}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          echo "DIFF::id=$(. /etc/os-release; echo $ID) $(id -u) $CE $JE"
+          echo "DIFF::ws=$GITHUB_WORKSPACE|$PWD|$HOME|$RUNNER_TEMP"
+          echo "DIFF::ctx=${{ github.workspace == '/__w/lci-difftest/lci-difftest' }}"
+          echo "DIFF::file=$(cat n27/container-job/f)"
+          echo "G=1" >> "$GITHUB_ENV"; echo "o=val" >> "$GITHUB_OUTPUT"
+        id: a
+      - run: echo "DIFF::cross=$G ${{ steps.a.outputs.o }}"
+      - {id: b, continue-on-error: true, shell: bash, run: echo no}
+      - run: echo "DIFF::nobash=${{ steps.b.outcome }}"
+      - {shell: python, run: "import sys; print('DIFF::py=%d.%d' % sys.version_info[:2])"}
+      - run: exit 21

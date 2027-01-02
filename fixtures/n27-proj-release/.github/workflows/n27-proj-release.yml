@@ -1,0 +1,42 @@
+name: n27-proj-release
+on: push
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs: {next: '${{ steps.v.outputs.next }}', kind: '${{ steps.v.outputs.kind }}'}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: python
+        run: |
+          import os, re
+          cur = open('n27/proj-release/VERSION').read().strip()
+          log = open('n27/proj-release/commits.txt').read().splitlines()
+          kind = 'major' if any(re.match(r'\w+(\(.*\))?!:', l) for l in log) else 'minor' if any(l.startswith('feat') for l in log) else 'patch'
+          a, b, c = map(int, cur.split('.'))
+          nxt = {'major': (a+1,0,0), 'minor': (a,b+1,0), 'patch': (a,b,c+1)}[kind]
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print('next=' + '.'.join(map(str, nxt)), file=f); print('kind=' + kind, file=f)
+  build:
+    needs: version
+    runs-on: ubuntu-latest
+    strategy: {matrix: {arch: [amd64, arm64]}}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          mkdir dist
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner --format=ustar -cf dist/app-${{ needs.version.outputs.next }}-${{ matrix.arch }}.tar -C n27/proj-release VERSION commits.txt
+      - uses: actions/upload-artifact@v4
+        with: {name: 'dist-${{ matrix.arch }}', path: dist/*.tar, retention-days: 1}
+  publish:
+    needs: [version, build]
+    if: needs.version.outputs.kind != 'patch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {pattern: dist-*, merge-multiple: true}
+      - run: |
+          echo "DIFF::files=$(ls | tr '\n' ' ')"
+          echo "DIFF::kind=${{ needs.version.outputs.kind }}"
+          sha256sum *.tar > SHA; echo "DIFF::sums=$(cut -c1-12 SHA | tr '\n' ' ')"
+  patchonly: {needs: version, if: "needs.version.outputs.kind == 'patch'", runs-on: ubuntu-latest, steps: [{run: 'true'}]}
