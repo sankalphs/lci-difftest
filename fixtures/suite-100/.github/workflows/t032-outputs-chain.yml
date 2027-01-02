@@ -1,0 +1,25 @@
+# expect: success (needs)
+name: "032 outputs-chain"
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    outputs:
+      v: ${{ steps.s.outputs.v }}
+      missing: ${{ steps.s.outputs.nope }}
+      lit: lit-${{ github.event_name }}
+    steps:
+      - id: s
+        run: printf 'v<<X\nl1\nl2\nX\n' >> "$GITHUB_OUTPUT"
+  b:
+    needs: a
+    runs-on: ubuntu-latest
+    outputs: {v2: '${{ needs.a.outputs.v }}!'}
+    steps:
+      - run: echo "DIFF::o=[${{ needs.a.outputs.missing }}]${{ needs.a.outputs.lit }}"
+  c:
+    needs: b
+    runs-on: ubuntu-latest
+    env: {V: '${{ needs.b.outputs.v2 }}', A: '${{ needs.a.outputs.lit }}'}
+    steps:
+      - run: echo "DIFF::v=$(printf '%s' "$V" | tr '\n' '/') a=[$A]"

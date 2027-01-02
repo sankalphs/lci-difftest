@@ -1,0 +1,1 @@
+public class App { public static void main(String[] a) { System.out.println(Runtime.version().feature() + " " + switchy(3)); } static String switchy(int i) { return switch (i) { case 3 -> "three"; default -> "other"; }; } }
