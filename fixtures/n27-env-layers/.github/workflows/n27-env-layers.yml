@@ -1,0 +1,48 @@
+name: n27-env-layers
+on: push
+env:
+  A: wf
+  B: wf
+  REF: ${{ github.ref_type }}
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    env:
+      B: job
+      C: ${{ github.job }}-c
+      D: job
+    steps:
+      - run: echo "DIFF::base=$A $B $C $D $REF"
+      - env:
+          B: step
+          E: ${{ env.B }}
+        run: echo "DIFF::step=$B $E ${{ env.B }}"
+      - run: |
+          echo 'D=file' >> "$GITHUB_ENV"
+          echo "DIFF::same_step=$D"
+          printf 'ML<<X\n1\n2\nX\n' >> "$GITHUB_ENV"
+      - run: |
+          echo "DIFF::file=$D ${{ env.D }}"
+          echo "DIFF::ml=$(echo "$ML" | tr '\n' ',')"
+      - env:
+          D: stepwins
+        run: echo "DIFF::stepwins=$D"
+      - run: |
+          echo 'GITHUB_SHA=hacked' >> "$GITHUB_ENV"
+          echo 'RUNNER_OS=Plan9' >> "$GITHUB_ENV"
+          echo 'CI=no' >> "$GITHUB_ENV"
+      - run: |
+          echo "DIFF::prot=$([ "$GITHUB_SHA" = hacked ] && echo hacked || echo kept) $RUNNER_OS $CI"
+      - id: n
+        continue-on-error: true
+        run: echo 'NODE_OPTIONS=--max-old-space-size=99' >> "$GITHUB_ENV"
+      - run: echo "DIFF::nodeopt=${{ steps.n.outcome }} [$NODE_OPTIONS]"
+      - run: echo 'lower=1' >> "$GITHUB_ENV"
+      - run: echo "DIFF::case=[$lower][$LOWER][${{ env.LOWER }}]"
+      - run: echo 'A=' >> "$GITHUB_ENV"
+      - run: echo "DIFF::emptied=[${A-unset}][${{ env.A }}]"
+  other:
+    needs: t
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::other=[$A][$B][${D-unset}]"

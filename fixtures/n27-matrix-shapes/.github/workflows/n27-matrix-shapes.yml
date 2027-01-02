@@ -1,0 +1,47 @@
+name: n27-matrix-shapes
+on: push
+jobs:
+  combo:
+    runs-on: ubuntu-latest
+    continue-on-error: ${{ matrix.flaky || false }}
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [pg, lite]
+        ver: [1.0, 2]
+        exclude:
+          - db: lite
+            ver: 2
+        include:
+          - db: pg
+            ver: 2
+            extra: wal
+          - db: lite
+            tag: small
+          - color: all
+          - db: mongo
+            ver: 7
+            flaky: true
+    name: c-${{ matrix.db }}-${{ matrix.ver }}-${{ matrix.extra || 'none' }}
+    steps:
+      - run: echo "DIFF::v=${{ matrix.db }}|${{ matrix.ver }}|${{ matrix.extra }}|${{ matrix.tag }}|${{ matrix.color }}|${{ matrix.flaky }}"
+      - if: matrix.flaky
+        run: exit 3
+  objs:
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1
+      matrix:
+        t:
+          - {name: a, flags: [-x, -y]}
+          - {name: b, flags: []}
+        on: [true, null]
+    steps:
+      - env:
+          F: ${{ join(matrix.t.flags, ' ') }}
+        run: echo "DIFF::o=${{ matrix.t.name }}|$F|${{ matrix.on }}|${{ matrix.t.flags[0] }}"
+  after:
+    needs: [combo, objs]
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "DIFF::after=${{ needs.combo.result }} ${{ needs.objs.result }}"

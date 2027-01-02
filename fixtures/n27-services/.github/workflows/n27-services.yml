@@ -1,0 +1,29 @@
+name: n27-services
+on: push
+jobs:
+  s:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ['16390:6379', 6379]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 2s --health-retries 20
+      pg:
+        image: postgres:16-alpine
+        env: {POSTGRES_PASSWORD: pw, POSTGRES_DB: app}
+        ports: ['15432:5432']
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+    steps:
+      - run: |
+          r() { python3 - "$@" <<'E'
+          import socket,sys
+          s=socket.create_connection(('127.0.0.1',int(sys.argv[1]))); s.sendall((sys.argv[2]+'\r\n').encode()); print(s.recv(99).decode().strip().replace('\r\n','/'))
+          E
+          }
+          echo "DIFF::ping=$(r 16390 PING) $(r 16390 'SET k 5') $(r 16390 'INCR k')"
+      - run: |
+          docker exec ${{ job.services.pg.id }} psql -U postgres -d app -qtAc "create table t(a int primary key); insert into t select generate_series(1,5); select sum(a) from t" | sed 's/^/DIFF::sum=/'
+      - run: echo "DIFF::port=${{ job.services.pg.ports['5432'] }} ${{ job.services.redis.ports['6379'] != '' }}"
+      - id: dup
+        run: docker exec ${{ job.services.pg.id }} psql -U postgres -d app -c "insert into t values (1)"

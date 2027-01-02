@@ -1,0 +1,52 @@
+name: n27-status-funcs
+on: push
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - id: soft
+        continue-on-error: true
+        run: exit 7
+      - id: ok
+        run: echo "DIFF::soft=${{ steps.soft.outcome }}/${{ steps.soft.conclusion }} ${{ job.status }}"
+      - if: failure()
+        run: echo "DIFF::f0=ran"
+      - id: hard
+        run: exit 5
+      - id: skipped
+        run: echo "DIFF::skipped=ran"
+      - if: steps.hard.outcome == 'failure'
+        run: echo "DIFF::implicit_success=ran"
+      - if: failure() && steps.hard.conclusion == 'failure'
+        run: echo "DIFF::f1=ran ${{ job.status }}"
+      - if: always()
+        run: echo "DIFF::sk=${{ steps.skipped.outcome }}/${{ steps.skipped.conclusion }}"
+      - if: "!cancelled()"
+        run: echo "DIFF::nc=ran"
+      - if: ${{ !success() }}
+        run: echo "DIFF::ns=ran"
+      - if: always() && false
+        run: echo "DIFF::af=ran"
+      - if: failure()
+        run: exit 6
+      - if: failure()
+        run: echo "DIFF::second=ran"
+  literal:
+    runs-on: ubuntu-latest
+    steps:
+      - if: ${{ 'false' }}
+        run: echo "DIFF::str_false=ran"
+      - if: ${{ false }}
+        run: echo "DIFF::bool_false=ran"
+      - if: ${{ github.event_name }} == 'pull_request'
+        run: echo "DIFF::mixed=ran"
+      - if: 0
+        run: echo "DIFF::zero=ran"
+      - if: ''
+        run: echo "DIFF::empty=ran"
+      - if: github.nothing.here
+        run: echo "DIFF::undef=ran"
+      - if: |
+          github.event_name == 'push' &&
+          contains(github.ref, 'refs/heads')
+        run: echo "DIFF::block=ran"
